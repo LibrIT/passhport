@@ -17,7 +17,7 @@ $(document).ready(function () {
             $.ajax({
                 url: addurl,
                 type: 'post',
-                data: {"username" : item, "targetgroupname": targetgroupname},
+                data: Object.assign({"username" : item, "targetgroupname": targetgroupname}, passhportExpires.field('#expiresadduser')),
                 error: function(XMLHttpRequest, textStatus, errorThrown) {
                     bootbox.alert({message:failed + item,
                                    className: "modal modal-danger fade in",

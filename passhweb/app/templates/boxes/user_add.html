@@ -1,3 +1,5 @@
+{# Target and targetgroup accesses may expire (server local time) #}
+{% set expirable = request.path.startswith('/edit/target') %}
 <div class="card">
     <div class="card-header with-border text-center">
         <h3 class="card-title">Attach new users</h3>
@@ -10,5 +12,18 @@
                 <button id="adduser" type="submit" class="btn btn-primary btn-flat">Add</button>
             </span>
         </div>
+        {% if expirable %}
+        <div class="input-group mt-2" data-toggle="tooltip" title="Optional end of the access (server local time). Empty: unlimited">
+            <div class="input-group-prepend"><span class="input-group-text"><i class="far fa-clock"></i>&nbsp;Expires</span></div>
+            <input id="expiresadduser" class="form-control expiresinput" type="datetime-local" step="60">
+            <div class="input-group-append">
+                <button type="button" class="btn btn-outline-secondary expiresquick" data-input="#expiresadduser" data-hours="1">+1h</button>
+                <button type="button" class="btn btn-outline-secondary expiresquick" data-input="#expiresadduser" data-hours="8">+8h</button>
+                <button type="button" class="btn btn-outline-secondary expiresquick" data-input="#expiresadduser" data-hours="24">+1d</button>
+                <button type="button" class="btn btn-outline-secondary expiresquick" data-input="#expiresadduser" data-hours="168">+1w</button>
+                <button type="button" class="btn btn-outline-secondary expiresquick" data-input="#expiresadduser" data-hours="0">Unlimited</button>
+            </div>
+        </div>
+        {% endif %}
     </div>
 </div>

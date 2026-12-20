@@ -2,6 +2,7 @@
 
 """Contains functions which make requests to the passhportd server"""
 import sys, locale, requests, ast, html, json, re
+from datetime import datetime, timedelta
 from flask import jsonify
 from app import app
 import config
@@ -142,6 +143,23 @@ def listeltlink(element, data):
     return output
 
 
+def get_effective_access(username):
+    """Return the html list of the targets a user can access now, with the
+       effective expiration (merged over every access path)"""
+    try:
+        r = json.loads(get("api/user/access/" + username))
+    except (ValueError, TypeError):
+        return "None"
+    if not isinstance(r, type([])) or not r:
+        return "None"
+    lines = []
+    for entry in r:
+        name = escape(entry.get("Name", ""))
+        lines.append(htmllink("/edit/target/" + name, name) + " " +
+                     htmlexpires(entry.get("Expires"), False))
+    return "<br>".join(lines)
+
+
 ### Datatables formatting ###
 def htmllink(link, text):
     """Return a html formatted link"""
@@ -207,10 +225,49 @@ def htmlclosebutton(targetname):
            "</button>"
 
 
-def get_attached_datatable(element, attached, name):
+def get_attached_datatable(element, attached, name, editable=False):
     """Return a list of attached user/target/targetgroup/usergroup"""
     tocall = "get_attached" + attached + "_datatable"
+    if attached in ("users", "usergroups"):
+        return getattr(sys.modules[__name__], tocall)(element, name,
+                                                      editable)
     return getattr(sys.modules[__name__], tocall)(element , name)
+
+
+# Access relations with an expiration date (target and targetgroup members)
+EXPIRABLE = ("target", "targetgroup")
+EXPIRES_FORMAT = re.compile(r"^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}$")
+# An access expiring within this delay is highlighted
+EXPIRES_SOON = timedelta(hours=24)
+
+
+def htmlexpires(expires, editable, now=None):
+    """Return the html of an expiration cell: date (red when expired,
+       orange when soon) or Unlimited, and the edit button"""
+    expires = (expires or "").strip()
+    if expires and not EXPIRES_FORMAT.match(expires):
+        expires = "" # never put an unexpected value in the page
+    if expires:
+        now = now or datetime.now()
+        date = datetime.strptime(expires, "%Y-%m-%dT%H:%M:%S")
+        text = date.strftime("%Y-%m-%d %H:%M")
+        if date <= now:
+            html = "<span class='badge badge-danger'>" + text + \
+                   " (expired)</span>"
+        elif date - now <= EXPIRES_SOON:
+            html = "<span class='badge badge-warning'>" + text + "</span>"
+        else:
+            html = "<span>" + text + "</span>"
+    else:
+        html = "<span class='text-muted'>Unlimited</span>"
+    # data-expires is also read by the remove/undo buttons
+    html = "<span class='expires' data-expires='" + expires + "'>" + \
+           html + "</span>"
+    if editable:
+        html = html + " <button type='button' class='editexpires btn " + \
+               "btn-sm btn-outline-secondary' data-toggle='tooltip' " + \
+               "title='Change the expiration'>&#9998;</button>"
+    return html
 
 
 def get_users_datatable():
@@ -401,7 +458,7 @@ def get_attachedmanager_datatable(element, name):
     return output
 
 
-def get_attachedusers_datatable(element, name):
+def get_attachedusers_datatable(element, name, editable=False):
     """Return a attached list compatible with datatable"""
     output = "{\"data\":[]}"
     r = get_attached(element, "user", name)
@@ -412,6 +469,9 @@ def get_attachedusers_datatable(element, name):
             output = output + "\"" + \
                      htmllink("/edit/user/" + data["Name"], data["Name"]) + "\","
             output = output + "\""+ data["Comment"] + "\","
+            if element in EXPIRABLE:
+                output = output + "\"" + \
+                         htmlexpires(data.get("Expires"), editable) + "\","
             output = output + "\""+ htmldelbutton("user", "target") + "\""
             output = output + "],"
         output = output[:-1] + "]}"""
@@ -419,7 +479,7 @@ def get_attachedusers_datatable(element, name):
     return output
 
 
-def get_attachedusergroups_datatable(element, name):
+def get_attachedusergroups_datatable(element, name, editable=False):
     """Return a attached usergroup list compatible with datatable"""
     output = "{\"data\":[]}"
     r = get_attached(element , "usergroup", name)
@@ -431,6 +491,9 @@ def get_attachedusergroups_datatable(element, name):
                      htmllink("/edit/usergroup/" + \
                      data["Name"], data["Name"]) + "\","
             output = output + "\""+ data["Comment"] + "\","
+            if element in EXPIRABLE:
+                output = output + "\"" + \
+                         htmlexpires(data.get("Expires"), editable) + "\","
             output = output + "\""+ htmldelbutton("usergroup", "target") + "\""
             output = output + "],"
         output = output[:-1] + "]}"""

@@ -296,11 +296,18 @@ class Target(db.Model):
     def username_list_json(self):
         """Return all the direct users names of the target"""
         usernames = ""
+        # Expiration of each relation ("" = unlimited)
+        expires = {}
+        for row in db.session.query(Target_User).filter(
+                   Target_User.target_id == self.id).all():
+            expires[row.user_id] = row.expires_at.strftime("%Y-%m-%dT%H:%M:%S") \
+                              if row.expires_at else ""
 
         for user in self.members:
             usernames = usernames + \
                         "{\"Name\" : \"" + user.show_name() + "\"," + \
-                        "\"Comment\" : \"" + user.show_comment() + "\"},"
+                        "\"Comment\" : \"" + user.show_comment() + "\"," + \
+                        "\"Expires\" : \"" + expires.get(user.id, "") + "\"},"
 
         return usernames[:-1]
 
@@ -387,12 +394,20 @@ class Target(db.Model):
     def usergroupname_list_json(self):
         """Return all the direct usergroups' names of the target json way"""
         usergroupnames = ""
+        # Expiration of each relation ("" = unlimited)
+        expires = {}
+        for row in db.session.query(Target_Group).filter(
+                   Target_Group.target_id == self.id).all():
+            expires[row.group_id] = row.expires_at.strftime("%Y-%m-%dT%H:%M:%S") \
+                              if row.expires_at else ""
 
         for usergroup in self.gmembers:
             usergroupnames = usergroupnames + "{\"Name\" : \"" + \
                              usergroup.show_name() + "\"," + \
                              "\"Comment\" : \"" + \
-                             usergroup.show_comment() + "\"},"
+                             usergroup.show_comment() + "\"," + \
+                             "\"Expires\" : \"" + \
+                             expires.get(usergroup.id, "") + "\"},"
 
         return usergroupnames[:-1]
 

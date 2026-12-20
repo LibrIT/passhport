@@ -8,6 +8,7 @@ import requests
 import re
 import ast
 import config
+from datetime import datetime
 
 ### Utils ###
 def is_safe_url(target):
@@ -345,7 +346,9 @@ def edit_element(element, name):
                                managesomething = is_manager(),
                                is_allowed = is_allowed(name),
                                player = player(),
-                               DBP = config.DBP)
+                               DBP = config.DBP,
+                               servernow = datetime.now().strftime(
+                                           "%Y-%m-%dT%H:%M:%S"))
     # Else print an empty form
     return render_template('pages/' + element + '.html',
                             pagename = element,
@@ -467,7 +470,9 @@ def adelelement(element, name):
 @login_required
 def aattachedelements(element, attached, eltname):
     """Return list of attached things(attached) from element (eltname)"""
-    attachedelts = rf.get_attached_datatable(element, attached, eltname)
+    # Expirations are changed by superadmins only (like adding access)
+    attachedelts = rf.get_attached_datatable(element, attached, eltname,
+                                             editable=is_superadmin())
     return str(attachedelts)
 
 
@@ -499,6 +504,17 @@ def aaccesselement(element, name):
     """Return a list of all the targets accessible by this element"""
     targets = rf.get(element + "/access/" + name)
     return rf.listeltlink("target", targets)
+
+
+@app.route('/ajax/user/effectiveaccess/<name>')
+@login_required
+def aeffectiveaccess(name):
+    """Return the targets a user can access now, with their expiration"""
+    if not is_superadmin() and not is_manager() and \
+       name != current_user.id:
+        return "Not allowed", 403, \
+               {"content-type": "text/plain; charset=utf-8"}
+    return rf.get_effective_access(name)
 
 
 @app.route('/ajax/memberof/<element>/<obj>/<name>')

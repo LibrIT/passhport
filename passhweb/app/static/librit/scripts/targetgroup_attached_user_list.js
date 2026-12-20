@@ -34,6 +34,10 @@ $(document).ready(function () {
         lastlogcell = $(this).parents('tr').children('td')[1]
         name = namecell.innerText.replace(/\n/g, '')
         button = this
+        // Expiration to restore with Undo
+        if (span.innerText != "Undo") {
+            $(button).data('expires', String($(this).parents('tr').find('.expires').data('expires') || ''))
+        }
 
         // First click
         if (span.innerText != "Undo") {
@@ -59,7 +63,7 @@ $(document).ready(function () {
             $.ajax({
                 url: '/ajax/addrm/add/targetgroup/user',
                 type: 'post',
-                data: {username : name, targetgroupname : targetgroupname},
+                data: Object.assign({username : name, targetgroupname : targetgroupname}, passhportExpires.undoField(button)),
                 success: function() {
                     // Graphical hints
                     span.innerText = "\xD7"

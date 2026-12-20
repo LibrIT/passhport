@@ -1,3 +1,5 @@
+{# Target and targetgroup accesses may expire (server local time) #}
+{% set expirable = request.path.startswith('/edit/target') %}
 <div class="card">
     <div class="card-header with-border text-center">
         <h3 class="card-title">Attached usergroups</h3>
@@ -8,6 +10,7 @@
                 <tr>
                     <th>Name</th>
                     <th>Comment</th>
+                    {% if expirable %}<th>Expires</th>{% endif %}
                     {% if manager or superadmin %}
                         <th name="remove" class="nosort"></th>
                     {% endif %}
@@ -19,11 +22,13 @@
                 <tr>
                     <th>Name</th>
                     <th>Comment</th>
+                    {% if expirable %}<th>Expires</th>{% endif %}
                     {% if manager or superadmin %}
                         <th name="remove" class="nosort"></th>
                     {% endif %}
                 </tr>
             </tfoot>
         </table>
+        {% if expirable %}<span id="servernow" data-servernow="{{ servernow }}" hidden></span>{% endif %}
     </div>
 </div>
