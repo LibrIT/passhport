@@ -232,6 +232,21 @@ def parse_expiration(value):
     except ValueError:
         return False
 
+def expiration_text(expires_at):
+    """Return the end of an access for the notifications"""
+    if expires_at is None:
+        return "no expiration"
+    return "until " + expires_at.strftime("%Y-%m-%dT%H:%M:%S")
+
+
+def notif_access_changed(who, what, expires_at, request):
+    """Notify a new expiration of an existing access (not a new access)"""
+    notif("Access of " + who + " to " + what + ": " +
+          expiration_text(expires_at) + ".",
+          "[PaSSHport] access of " + who + " to " + what + " changed",
+          request)
+
+
 # Notifications
 def send_email(msg, subject, recipient):
     """Simply send the email to recipient"""

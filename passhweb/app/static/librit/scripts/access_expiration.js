@@ -65,11 +65,11 @@ var passhportExpires = (function () {
                 data: data};
     }
 
-    // {expires_at: ...} of an add form input, {} when empty (unlimited for
-    // a new access, unchanged for an existing one)
+    // {expires_at: ...} of an add form input: empty means unlimited, as
+    // the form says, also for a member already attached
     function field(selector) {
         var v = value(selector);
-        return v ? {"expires_at": v} : {};
+        return {"expires_at": v ? v : "unlimited"};
     }
 
     // {expires_at: ...} to restore when undoing a removal (date saved on
@@ -98,6 +98,12 @@ $(document).ready(function () {
     $(document).on("click", ".editexpires", function () {
         var row = $(this).parents("tr");
         var table = $(this).parents("table");
+        // A removed member (struck out, waiting for Undo) has no access:
+        // saving a date would silently give it back
+        if (row.find(".table-cell-removed").length) {
+            bootbox.alert("This access was removed: use Undo first.");
+            return;
+        }
         var kind = table.attr("id") === "attachedusergroups" ?
                    "usergroup" : "user";
         var member = row.children("td")[0].innerText.replace(/\n/g, "");

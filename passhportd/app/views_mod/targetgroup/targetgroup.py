@@ -238,6 +238,7 @@ def targetgroup_adduser():
     # Add or update the relation with an optional expiration.
     assoc = db.session.query(TGroup_User).filter_by(
         user_id=u.id, targetgroup_id=tg.id).first()
+    existed = assoc is not None
     if assoc:
         if "expires_at" in request.form:
             assoc.expires_at = expires_at
@@ -251,8 +252,15 @@ def targetgroup_adduser():
         return utils.response('ERROR: "' + targetgroupname + '" -> ' + \
                               str(e), 409)
 
-    utils.notif("User " + username + " is now in " + targetgroupname + ".",
-                "[PaSSHport] " + username + " joins " + targetgroupname, request) 
+    if existed:
+        if "expires_at" in request.form:
+            utils.notif_access_changed(username, targetgroupname,
+                                       assoc.expires_at, request)
+    else:
+        utils.notif("User " + username + " is now in " + targetgroupname +
+                    " (" + utils.expiration_text(expires_at) + ").",
+                    "[PaSSHport] " + username + " joins " + targetgroupname,
+                    request)
     return utils.response('OK: "' + username + '" added to "' + \
                           targetgroupname + '"', 200)
 
@@ -433,6 +441,7 @@ def targetgroup_addusergroup():
     # Add or update the relation with an optional expiration.
     assoc = db.session.query(Tgroup_Group).filter_by(
         group_id=ug.id, targetgroup_id=tg.id).first()
+    existed = assoc is not None
     if assoc:
         if "expires_at" in request.form:
             assoc.expires_at = expires_at
@@ -446,9 +455,17 @@ def targetgroup_addusergroup():
         return utils.response('ERROR: "' + targetgroupname + '" -> ' + \
                               str(e), 409)
 
-    utils.notif("Users from " + usergroupname + \
-               " can now access to the targets from " + targetgroupname + ".",
-                "[PaSSHport] " + usergroupname + " added to " + targetgroupname, request)
+    if existed:
+        if "expires_at" in request.form:
+            utils.notif_access_changed("group " + usergroupname,
+                                       targetgroupname, assoc.expires_at,
+                                       request)
+    else:
+        utils.notif("Users from " + usergroupname + \
+                    " can now access to the targets from " + targetgroupname +
+                    " (" + utils.expiration_text(expires_at) + ").",
+                    "[PaSSHport] " + usergroupname + " added to " +
+                    targetgroupname, request)
     return utils.response('OK: "' + usergroupname + '" added to "' + \
                           targetgroupname + '"', 200)
 

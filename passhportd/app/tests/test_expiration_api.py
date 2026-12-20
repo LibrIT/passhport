@@ -121,3 +121,48 @@ def test_effective_access_latest_path_wins(client, objects):
 
 def test_effective_access_unknown_user(client, objects):
     assert client.get("/api/user/access/nobody").status_code == 417
+
+
+@pytest.fixture
+def notifs(monkeypatch):
+    from app.views_mod import utilities
+    sent = []
+    monkeypatch.setattr(utilities, "notif",
+                        lambda msg, subject="", request=None, **kw:
+                        sent.append((subject, msg)))
+    return sent
+
+
+def test_notifications_new_access_and_change(client, objects, notifs):
+    ok(client.post("/target/adduser", data={"username": "alice",
+       "targetname": "web01", "expires_at": iso(FUTURE)}))
+    assert notifs[-1][0] == "[PaSSHport] alice can access web01"
+    assert "until " + iso(FUTURE) in notifs[-1][1]
+    # Changing the date of an existing access is not a new access
+    ok(client.post("/target/adduser", data={"username": "alice",
+       "targetname": "web01", "expires_at": "unlimited"}))
+    assert notifs[-1] == ("[PaSSHport] access of alice to web01 changed",
+                          "Access of alice to web01: no expiration.")
+    # Adding again without date: nothing changes, no notification
+    count = len(notifs)
+    ok(client.post("/target/adduser", data={"username": "alice",
+       "targetname": "web01"}))
+    assert len(notifs) == count
+
+
+@pytest.mark.parametrize("path, data, who, what", [
+    ("/target/addusergroup", {"usergroupname": "ops", "targetname": "web01"},
+     "group ops", "web01"),
+    ("/targetgroup/adduser", {"username": "alice",
+     "targetgroupname": "prod"}, "alice", "prod"),
+    ("/targetgroup/addusergroup", {"usergroupname": "ops",
+     "targetgroupname": "prod"}, "group ops", "prod"),
+])
+def test_notifications_change_other_relations(client, objects, notifs, path,
+                                              data, who, what):
+    ok(client.post(path, data=data))
+    assert "access of" not in notifs[-1][0]
+    ok(client.post(path, data=dict(data, expires_at=iso(FUTURE))))
+    assert notifs[-1] == ("[PaSSHport] access of " + who + " to " + what +
+                          " changed", "Access of " + who + " to " + what +
+                          ": until " + iso(FUTURE) + ".")
