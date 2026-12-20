@@ -20,6 +20,23 @@ PASSHHOMEDIR="/home/passhport"
 PYTHONBIN="${PASSHHOMEDIR}/passhport-run-env/bin/python3"
 PASSHPORTBIN="${PASSHHOMEDIR}/passhport/passhport/passhport"
 
+# GET on passhportd (end of session, password change...). Uses the python
+# and requests of PaSSHport: neither wget nor curl may be installed, and a
+# missing tool silently left the sessions open in the database.
+call_passhportd() {
+    "${PYTHONBIN}" - "${URL}$1" "${CERT}" <<'PY' &> /dev/null
+import sys
+import requests
+
+url, cert = sys.argv[1], sys.argv[2]
+try:
+    requests.get(url, verify=cert if cert != "/dev/null" else True,
+                 timeout=120)
+except requests.RequestException:
+    pass
+PY
+}
+
 
 
 ###### We trap a manual window close to let the script to end ######
@@ -69,38 +86,22 @@ PY
           sleep 2
           kill -KILL -"${PID}" 2>/dev/null
           # Log the end of session in passhportd.
-          if [ "${CERT}" == "/dev/null" ]
-          then
-              wget -qO - ${URL}connection/ssh/disconnect/${PID} &> /dev/null
-          else
-              wget --ca-certificate=${CERT} -qO - ${URL}connection/ssh/disconnect/${PID} &> /dev/null
-          fi
+          call_passhportd "connection/ssh/disconnect/${PID}"
         ) &
     else
         echo "Session expired for ${TARGETNAME} at ${EXPIRES_AT}." > "${EXPIRED_NOTICE}"
         kill -TERM -"${PID}" 2>/dev/null
         sleep 2
         kill -KILL -"${PID}" 2>/dev/null
-        if [ "${CERT}" == "/dev/null" ]
-        then
-            wget -qO - ${URL}connection/ssh/disconnect/${PID} &> /dev/null
-        else
-            wget --ca-certificate=${CERT} -qO - ${URL}connection/ssh/disconnect/${PID} &> /dev/null
-        fi
+        call_passhportd "connection/ssh/disconnect/${PID}"
     fi
 fi
 
 ###### SSH CONNECTION ########
 script -q --timing=${FILELOG}.timing ${FILELOG} -c "ssh -t -p ${PORT} ${LOGIN}@${TARGET} ${OPTIONS}"
-###### CALL PASSHPORTD TO END SESSION ######
-if [ "${CERT}" == "/dev/null" ]
-then
-    wget -qO - ${URL}connection/ssh/endsession/${PID} &> /dev/null
-    wget -qO - ${URL}target/changepassword/${TARGETNAME} &> /dev/null
-else
-    wget --ca-certificate=${CERT} -qO - ${URL}connection/ssh/endsession/${PID} &> /dev/null
-    wget --ca-certificate=${CERT} -qO - ${URL}target/changepassword/${TARGETNAME} &> /dev/null
-fi
+###### CALL PASSHPORTD TO END SESSION ######
+call_passhportd "connection/ssh/endsession/${PID}"
+call_passhportd "target/changepassword/${TARGETNAME}"
 
 # Launch PaSSHport with the same user after the connection
 # If it's a direct connection, we don't connect again

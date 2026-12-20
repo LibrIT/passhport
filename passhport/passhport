@@ -197,6 +197,7 @@ def checkandconnect(indexed_target_list, choice, username, originalcmd,
             #originalcmd is not a string, it's a list of commands
             exit_status = scp.specialconnect(target, filelog, login,
                                              sshoptions, originalcmd)
+        get(url_passhport + "connection/ssh/endsession/" + str(pid))
     else:
         if not SSL:
             cert = "/dev/null"

@@ -154,6 +154,9 @@ def hours_minutes(td):
 def currentsshconnections():
     """Return a json presenting the current ssh connections associated 
        to their PID"""
+    # Sessions whose end was never received (scp -O, lost connection,
+    # missing tool...) would stay "live" forever
+    close_orphan_sessions()
     lentries = logentry.Logentry.query.filter(db.and_(
                logentry.Logentry.endsessiondate == None,
 	       logentry.Logentry.target != None,
@@ -244,31 +247,56 @@ def currecntsshconnectionskillbiglog():
 
 
 def is_pid_running(pid):
-    """Check if the process is still running"""
+    """Check if the process is still a PaSSHport session: the passhport
+       script or the connection script (not a recycled PID of another
+       program)"""
     try:
-        os.kill(pid, 0)
-    except OSError:
+        cmdline = " ".join(psutil.Process(int(pid)).cmdline())
+    except (psutil.Error, ValueError, TypeError):
         return False
-    return True
+    return config.PASSHPORT_PATH in cmdline or \
+           "passhport-connect.sh" in cmdline
+
+
+def session_end_date(entry):
+    """End date of a session whose end was not received: last write of its
+       log file, else now"""
+    try:
+        end = datetime.fromtimestamp(os.path.getmtime(
+              os.path.join(entry.logfilepath or "", entry.logfilename)))
+    except (OSError, TypeError, ValueError):
+        end = datetime.now()
+    return end.strftime("%Y%m%dT%H%M%S")
+
+
+def close_orphan_sessions():
+    """Close the open sessions of this node whose process is gone. Sessions
+       of the other nodes (HA) are never touched. Return the number closed."""
+    lentries = logentry.Logentry.query.filter(db.and_(
+               logentry.Logentry.endsessiondate == None,
+               logentry.Logentry.logfilename.like(
+                                   config.NODE_NAME + '-%'))).all()
+    closed = 0
+    for entry in lentries:
+        if entry.pid is not None and not is_pid_running(entry.pid):
+            entry.setenddate(session_end_date(entry))
+            closed = closed + 1
+            app.logger.warning("Orphan connection with PID:" + \
+                        str(entry.pid) + ". Now closed in the logentry.")
+    if closed:
+        try:
+            db.session.commit()
+        except exc.SQLAlchemyError as e:
+            db.session.rollback()
+            app.logger.error("Cannot close orphan connections: " + str(e))
+            return 0
+    return closed
 
 
 @app.route("/connection/ssh/checkandterminate")
 def checkandterminatesshsession():
     """Check all the connections and close those without a process runing"""
-    lentries = logentry.Logentry.query.filter(db.and_(
-               logentry.Logentry.endsessiondate == None,
-               logentry.Logentry.logfilename.like(
-                                   config.NODE_NAME + '-%'))).all()
-    
-    if not lentries:
-        return "No active connection."
-
-    for entry in lentries:
-        if not is_pid_running(entry.pid):
-            endsshsession(entry.pid)
-            app.logger.warning("Orphan connection with PID:" + \
-                        str(entry.pid) + ". Now closed in the logentry.")
-
+    close_orphan_sessions()
     return "Active connections: check done."
 
 
@@ -314,7 +342,8 @@ def endsshsession(pid):
     # taking the last connection with this PID (the most recent)
     lentry = logentry.Logentry.query.filter(db.and_(
              logentry.Logentry.pid == int(pid),
-             logentry.Logentry.endsessiondate == None)).first()
+             logentry.Logentry.endsessiondate == None)).order_by(
+             logentry.Logentry.id.desc()).first()
 
     if not lentry:
         return "Error: no logentry with this PID"
