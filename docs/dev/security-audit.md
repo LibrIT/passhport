@@ -166,14 +166,36 @@ chmod 640 /etc/passhport/*.ini && chgrp passhport /etc/passhport/*.ini
 `/tmp/passhport-expired-<user>` could be created beforehand by another local user (symlink to
 a file of `passhport`). Moved to `/home/passhport/var/`.
 
-## S14 — public default SALT (High, not changed automatically)
+## S14 — public default SALT (High)
 
-The stored target root passwords are encrypted with a key derived from `[Database] SALT`, whose
-default value is public. With the database (see S12), they can be decrypted. Changing the SALT
-makes the existing entries unreadable, so passhportd only logs a `SECURITY` warning at start
-when the default is used. Recommended: set a long random SALT on new installations; on existing
-ones, change it and let the next connections store new passwords (old entries become
-unreadable).
+The stored target root passwords (table `passentry`, the only data encrypted with it) use a key
+derived from `[Database] SALT`, whose default value is public. With the database (see S12), they
+can be decrypted.
+
+Fix (`passhportd/app/salt.py`), at start, when `passhportd.ini` keeps the default value:
+
+| Situation | SALT used |
+|---|---|
+| `SALT` set in passhportd.ini | that one, nothing else changes |
+| `SALT_FILE` exists | the one of the file |
+| no file, no stored password | a random SALT, written once in `SALT_FILE` (0600) |
+| no file, passwords already stored | the default one, and a `SECURITY` warning |
+
+`SALT_FILE` defaults to `<SQLALCHEMY_DATABASE_DIR>/passhportd.salt`. Changing the SALT with
+stored passwords would make them unreadable, hence the last case: the warning says to set a
+random value in passhportd.ini, knowing the stored passwords must then be entered again.
+
+Things to know:
+
+- **Backups**: `SALT_FILE` must be backed up with the database. Restoring a database without its
+  file (or with another one) makes the stored passwords unreadable.
+- **Several nodes sharing one database**: each node would generate its own file. Copy the file of
+  the first node to the others (same owner, 0600) before storing passwords, or set the same
+  `SALT` in every passhportd.ini. A synchronisation script is a follow-up (see below).
+- The file is created atomically (temporary file then `link`): the WSGI processes starting
+  together all use the same SALT.
+
+Test: `app/tests/test_salt.py`.
 
 ## S15 — passhweb doesn't check passhportd's certificate (Low)
 
@@ -186,6 +208,11 @@ Several state changing passhweb actions are GET requests (`/ajax/delete/...`,
 `/ajax/connection/ssh/disconnect/...`): a link or image on another site, opened by a logged in
 superadmin, triggered them. Session cookies are now `SameSite=Strict`, `Secure` and `HttpOnly`
 (cross-site requests don't carry the session). The forms already have Flask-WTF CSRF tokens.
+
+## Follow-ups
+
+- **SALT on several nodes**: a script synchronising `SALT_FILE` (and the other per-node secrets)
+  between the nodes of a cluster sharing one database.
 
 ## Not fixed (to decide)
 

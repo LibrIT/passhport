@@ -26,6 +26,9 @@ SQLALCHEMY_MIGRATE_REPO         = conf.get("Database", \
                                     "SQLALCHEMY_MIGRATE_REPO")
 """ SALT for password storage """
 SALT            = conf.get("Database", "SALT")
+# Generated SALT, used when SALT keeps its default value (see app/salt.py)
+SALT_FILE       = conf.get("Database", "SALT_FILE", fallback= \
+                    os.path.join(SQLALCHEMY_DATABASE_DIR, "passhportd.salt"))
 
 """ SSH Keyfile """
 SSH_KEY_FILE    = conf.get("Environment", "SSH_KEY_FILE")

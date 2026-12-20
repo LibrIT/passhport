@@ -15,11 +15,9 @@ migrate = Migrate(app, db)
 # Files created by passhportd are not readable by other local users
 os.umask(0o027)
 
-# The [Database] SALT is the key of the stored target passwords
-if app.config.get("SALT", "").strip('"') in ("thepasshportsafeandsecuresalt", ""):
-    app.logger.warning("SECURITY: [Database] SALT still has its default " +
-                       "value. Set it to a long random value in " +
-                       "passhportd.ini. Changing it resets the stored " +
-                       "target passwords: they must be entered again.")
-
 from app import views, models
+
+# The [Database] SALT is the key of the stored target passwords: the public
+# default value is replaced by a generated one while none is stored
+from app import salt
+salt.setup()
