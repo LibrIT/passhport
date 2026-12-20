@@ -6,6 +6,7 @@ from app.models_mod import targetgroup, passentry, user, usergroup
 from app.models import Target_User, Target_Group
 from flask import jsonify
 from subprocess import Popen, PIPE
+from sqlalchemy import exc
 
 
 class Target(db.Model):
@@ -544,6 +545,6 @@ class Target(db.Model):
                 db.session.commit()
                 return "Password changed"
             except exc.SQLAlchemyError as e:
-                app.logger.error('ERROR: -> ' + e.message)
+                app.logger.error('ERROR: -> ' + str(e))
         app.logger.error("Error changing password on " + self.show_name())
         return "Password unchanged"

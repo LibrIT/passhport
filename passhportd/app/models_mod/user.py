@@ -132,8 +132,7 @@ class User(db.Model):
         if self.sshkeyhash:
             return self.sshkeyhash
 
-        app.logger.warning("WARN: This user sshkey hash is not stored: " + self.name, 
-                                                         file=sys.stderr)
+        app.logger.warning("WARN: This user sshkey hash is not stored: " + self.name)
         return self.hash(self.sshkey)
 
 
@@ -320,7 +319,7 @@ class User(db.Model):
         try:
             key.parse()
         except:
-            app.logger.error("ERROR: wrong sshkey format: " + sshkey, file=sys.stderr)
+            app.logger.error("ERROR: wrong sshkey format: " + sshkey)
             return("Wrong ssh key format - " + str(uuid.uuid4()))
         # We remove the "SHA256:" header and we add "=" at the end
         return key.hash_sha256()[7:] + "="

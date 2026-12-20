@@ -7,6 +7,7 @@ import config
 from datetime import datetime
 from datetime import timedelta
 from datetime import date
+from sqlalchemy import exc
 from app import app
 from app import db
 from .views_mod import user
@@ -288,7 +289,7 @@ def oldentriesendsession():
     try:
         db.session.commit()
     except exc.SQLAlchemyError as e:
-        return utils.response('ERROR: "' + name + '" -> ' + e.message, 409)
+        return utils.response('ERROR: logentries update -> ' + str(e), 409)
 
     return "Done"
 
@@ -321,7 +322,7 @@ def endsshsession(pid):
     try:
         db.session.commit()
     except exc.SQLAlchemyError as e:
-        return utils.response('ERROR: "' + name + '" -> ' + e.message, 409)
+        return utils.response('ERROR: PID "' + str(pid) + '" -> ' + str(e), 409)
 
     return "Done"
 

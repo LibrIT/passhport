@@ -629,7 +629,7 @@ def user_delete(name):
     try:
         db.session.commit()
     except exc.SQLAlchemyError as e:
-        return utils.response('ERROR: "' + name + '" -> ' + e.message, 409)
+        return utils.response('ERROR: "' + name + '" -> ' + str(e), 409)
 
     return utils.response('OK: "' + name + '" -> deleted' + warning, 200)
 
@@ -664,7 +664,7 @@ def generate_sshkeyhash():
     try:
         db.session.commit()
     except exc.SQLAlchemyError as e:
-        return utils.response('ERROR: "' + name + '" -> ' + e.message, 409)
+        return utils.response('ERROR: sshkey hash generation -> ' + str(e), 409)
 
     return utils.response('OK: All sshkey hash generated', 200)
 

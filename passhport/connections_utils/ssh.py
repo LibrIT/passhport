@@ -53,4 +53,4 @@ def connect(target, filelog, login, port, sshoptions, pid, url_passhport,
                     r = requests.get(url)
 
             except requests.RequestException as e:
-                print("ERROR: " + str(e.message), file=sys.stderr)
+                print("ERROR: " + str(e), file=sys.stderr)

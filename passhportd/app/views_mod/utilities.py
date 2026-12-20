@@ -8,6 +8,7 @@ import smtplib
 from io import open
 from datetime import datetime
 from sshpubkeys import SSHKey
+from sqlalchemy import exc
 
 from app import app, db
 from app.models_mod import user
@@ -178,7 +179,7 @@ def db_commit():
     try:
         db.session.commit()
     except exc.SQLAlchemyError as e:
-        return response('ERROR during database writing: -> ' + e.message , 409)
+        return response('ERROR during database writing: -> ' + str(e) , 409)
     return True 
 
 

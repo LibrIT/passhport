@@ -276,7 +276,7 @@ def target_create():
     try:
         db.session.commit()
     except exc.SQLAlchemyError as e:
-        return utils.response('ERROR: "' + name + '" -> ' + e.message, 409)
+        return utils.response('ERROR: "' + name + '" -> ' + str(e), 409)
 
     return utils.response('OK: "' + name + '" -> created', 200)
 
@@ -363,7 +363,7 @@ def target_edit():
     try:
         db.session.commit()
     except exc.SQLAlchemyError as e:
-        return utils.response('ERROR: "' + name + '" -> ' + e.message, 409)
+        return utils.response('ERROR: "' + name + '" -> ' + str(e), 409)
 
     return utils.response('OK: "' + name + '" -> edited', 200)
 
@@ -400,7 +400,7 @@ def target_delete(name):
     try:
         db.session.commit()
     except exc.SQLAlchemyError as e:
-        return utils.response('ERROR: "' + name + '" -> ' + e.message, 409)
+        return utils.response('ERROR: "' + name + '" -> ' + str(e), 409)
 
     return utils.response('OK: "' + name + '" -> deleted', 200)
 
@@ -451,7 +451,7 @@ def target_adduser():
         db.session.commit()
     except exc.SQLAlchemyError as e:
         return utils.response('ERROR: "' + targetname + '" -> ' + \
-                               e.message, 409)
+                               str(e), 409)
 
     utils.notif("User " + username + " has now access to " + targetname + ".", 
                "[PaSSHport] " + username + " can access " + targetname, request)
@@ -498,7 +498,7 @@ def target_rmuser():
         db.session.commit()
     except exc.SQLAlchemyError as e:
         return utils.response('ERROR: "' + targetname + '" -> ' + \
-                              e.message, 409)
+                              str(e), 409)
 
     utils.notif("User " + username + " lost access to " + targetname + ".", 
                 "[PaSSHport] " + username + " removed from " + targetname, request)
@@ -552,7 +552,7 @@ def target_addusergroup():
         db.session.commit()
     except exc.SQLAlchemyError as e:
         return utils.response('ERROR: "' + targetname + '" -> ' + \
-                              e.message, 409)
+                              str(e), 409)
 
     utils.notif("Users from group" + usergroupname + " can now access " + \
                 targetname + ".\n\nAffected users:\n" + \
@@ -601,7 +601,7 @@ def target_rmusergroup():
         db.session.commit()
     except exc.SQLAlchemyError as e:
         return utils.response('ERROR: "' + targetname + '" -> ' + \
-                              e.message, 409)
+                              str(e), 409)
 
     utils.notif("Users from group" + usergroupname + " lost access to " + \
                 targetname + ".\n\nAffected users:\n" + \
@@ -756,7 +756,7 @@ def extcloseaccess(pid, extaccess):
         db.session.commit()
     except exc.SQLAlchemyError as e:
         return utils.response('ERROR:  impossible to change the pid ' + \
-                    'on extarget with pid: "' + pid + '" -> ' + e.message, 409)
+                    'on extarget with pid: "' + pid + '" -> ' + str(e), 409)
 
     response = "Connection closed. Click to reopen."
     return utils.response(response, 200)

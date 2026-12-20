@@ -113,7 +113,7 @@ def targetgroup_create():
         db.session.commit()
     except exc.SQLAlchemyError as e:
         return utils.response('ERROR: "' + name + '" -> ' + \
-                              e.message, 409)
+                              str(e), 409)
 
     return utils.response('OK: "' + name + '" -> created', 200)
 
@@ -168,7 +168,7 @@ def targetgroup_edit():
         db.session.commit()
     except exc.SQLAlchemyError as e:
         return utils.response('ERROR: "' + name + '" -> ' + \
-                              e.message, 409)
+                              str(e), 409)
 
     return utils.response('OK: "' + name + '" -> edited', 200)
 
@@ -198,7 +198,7 @@ def targetgroup_delete(name):
         db.session.commit()
     except exc.SQLAlchemyError as e:
         return utils.response('ERROR: "' + name + '" -> ' + \
-                              e.message, 409)
+                              str(e), 409)
 
     return utils.response('OK: "' + name + '" -> deleted', 200)
 
@@ -249,7 +249,7 @@ def targetgroup_adduser():
         db.session.commit()
     except exc.SQLAlchemyError as e:
         return utils.response('ERROR: "' + targetgroupname + '" -> ' + \
-                              e.message, 409)
+                              str(e), 409)
 
     utils.notif("User " + username + " is now in " + targetgroupname + ".",
                 "[PaSSHport] " + username + " joins " + targetgroupname, request) 
@@ -296,7 +296,7 @@ def targetgroup_rmuser():
         db.session.commit()
     except exc.SQLAlchemyError as e:
         return utils.response('ERROR: "' + targetgroupname + '" -> ' + \
-                              e.message, 409)
+                              str(e), 409)
 
     utils.notif("User " + username + " has been removed from " + \
                                                    targetgroupname + ".",
@@ -339,7 +339,7 @@ def targetgroup_addtarget():
         db.session.commit()
     except exc.SQLAlchemyError as e:
         return utils.response('ERROR: "' + targetgroupname + '" -> ' + \
-                              e.message, 409)
+                              str(e), 409)
 
     utils.notif("Users from " + targetgroupname+ " can now access to " + \
                                                               targetname + ".",
@@ -388,7 +388,7 @@ def targetgroup_rmtarget():
         db.session.commit()
     except exc.SQLAlchemyError as e:
         return utils.response('ERROR: "' + targetgroupname + '" -> ' + \
-                              e.message, 409)
+                              str(e), 409)
 
     utils.notif("Users from " + targetgroupname+ " can not access to " + \
                                  targetname + " via this targetgroup anymore.",
@@ -444,7 +444,7 @@ def targetgroup_addusergroup():
         db.session.commit()
     except exc.SQLAlchemyError as e:
         return utils.response('ERROR: "' + targetgroupname + '" -> ' + \
-                              e.message, 409)
+                              str(e), 409)
 
     utils.notif("Users from " + usergroupname + \
                " can now access to the targets from " + targetgroupname + ".",
@@ -492,7 +492,7 @@ def targetgroup_rmusergroup():
         db.session.commit()
     except exc.SQLAlchemyError as e:
         return utils.response('ERROR: "' + targetgroupname + '" -> ' + \
-                              e.message, 409)
+                              str(e), 409)
 
     utils.notif("Users from " + usergroupname + \
                " lost access to the targets from " + targetgroupname + ".",
@@ -541,7 +541,7 @@ def targetgroup_addtargetgroup():
         db.session.commit()
     except exc.SQLAlchemyError as e:
         return utils.response('ERROR: "' + targetgroupname + '" -> ' + \
-                              e.message, 409)
+                              str(e), 409)
 
     utils.notif("Users from " + subtargetgroupname + \
                " can access to the targets from " + targetgroupname + ".",
@@ -592,7 +592,7 @@ def targetgroup_rmtargetgroup():
         db.session.commit()
     except exc.SQLAlchemyError as e:
         return utils.response('ERROR: "' + targetgroupname + '" -> ' + \
-                              e.message, 409)
+                              str(e), 409)
 
     utils.notif("Users from " + subtargetgroupname + \
                " removed access to " + targetgroupname + ".",
