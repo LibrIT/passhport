@@ -16,6 +16,9 @@ from connections_utils import scp
 from ui_utils import completer
 
 
+# Session logs and files created here are not readable by other local users
+os.umask(0o027)
+
 # Reading configuration from /etc if possible else form the script directory
 conf = configparser.ConfigParser()
 conffile = "passhport.ini"
@@ -383,7 +386,8 @@ if __name__ == '__main__':
     indexed_target_list = build_targets_list(target_list)
 
     # Notify the user if the previous session ended by expiration.
-    expired_notice = "/tmp/passhport-expired-" + username
+    expired_notice = os.path.join(os.path.expanduser("~"), "var",
+                     "passhport-expired-" + username.replace("/", "_"))
     if os.path.isfile(expired_notice):
         with open(expired_notice, "r") as f:
             message = f.read().strip()

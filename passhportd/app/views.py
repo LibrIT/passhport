@@ -1,6 +1,7 @@
 # -*-coding:Utf-8 -*-
 import psutil
 import re
+import shlex
 import subprocess
 import os
 import config
@@ -328,7 +329,20 @@ def endsshsession(pid):
 
 
 def sshdisconnection(pid):
-    """Kill the pid no matter what"""
+    """Kill the process of an open PaSSHport session (and its children)"""
+    # Only PIDs of open sessions of this node: never any process of the
+    # passhport user (Apache/WSGI, passhportd...)
+    try:
+        pid = int(pid)
+    except ValueError:
+        return "Error: invalid PID"
+    if not logentry.Logentry.query.filter(db.and_(
+           logentry.Logentry.pid == pid,
+           logentry.Logentry.endsessiondate == None,
+           logentry.Logentry.logfilename.like(config.NODE_NAME + '-%'))).first():
+        app.logger.warning("Refused to kill PID " + str(pid) + \
+                           ": no open session with this PID")
+        return "Error: no open session with this PID"
     try:
         parent = psutil.Process(int(pid))
         for child in parent.children(): 
@@ -344,45 +358,61 @@ def sshdisconnection(pid):
 
 ########################
 #### FILES DOWNLOAD ####
-@app.route("/prepdownload", methods=["POST"])
-def prepdownload():
-    """Check if the file is a regular avalaible file before any transfer"""
+# Players (targets not registered in passhport, reached with a dedicated key)
+# and file names come from passhweb users: they are checked and never given
+# to a shell on the bastion. The file name is quoted for the target's shell.
+SAFE_PLAYER = re.compile(r"^[A-Za-z0-9._-]+(@[A-Za-z0-9._-]+)?$")
+SAFE_KEYNAME = re.compile(r"^[A-Za-z0-9._-]+$")
+
+
+def download_ssh_command(t, targetname, player):
+    """Return the ssh argument list to reach the target (or the player),
+       or None if the player is invalid"""
+    if player:
+        keyname = targetname.split("@", 1)[0]
+        # No option (-oProxyCommand...) nor path traversal in the key path
+        if not SAFE_PLAYER.match(player) or not SAFE_KEYNAME.match(keyname) \
+           or keyname in (".", ".."):
+            return None
+        # You need the key in the right place as shown below
+        return ["ssh", "-oBatchMode=yes", "-i",
+                "/home/passhport/players_keys/" + keyname + "/.ssh/" + \
+                keyname, "--", player]
+    return ["ssh", "-p" + str(t.show_port())] + \
+           shlex.split(t.show_options()) + \
+           ["--", t.show_login() + "@" + t.show_hostname()]
+
+
+def download_request():
+    """Return [target, ssh command, quoted file name] or an error response"""
     targetname = request.form["target"]
     filename = request.form["filename"]
-    player = None
-    if "player" in request.form:
-        player = request.form["player"]
+    player = request.form.get("player")
 
     t = target.Target.query.filter_by(name=targetname).first()
     if t is None:
         return utils.response('ERROR: No target with this name', 417)
+    if not filename or "\n" in filename or "\0" in filename:
+        return utils.response('ERROR: invalid file name', 417)
+    command = download_ssh_command(t, targetname, player)
+    if command is None:
+        return utils.response('ERROR: invalid player', 417)
+    return [t, command, shlex.quote(filename)]
 
-    # Prepare commands for connexion
-    options = t.show_options().strip() + " "
-    # Empty options breaks the command so we add " " to it
-    if options != " ":
-        options = " " + options 
-    # midcmd = port option user@target
-    midcmd = str(t.show_port()) + options + \
-                 t.show_login() + "@" + t.show_hostname()
 
-    txtcommand = "ssh -p" + midcmd + \
-                 " ls " + filename +  " | wc -l"
-    if player:
-        #In case of player, we need to create a totally different command
-        # players are target not registred in passhport but accessible
-        # No specific port, no option .. limited.
-        # You need the key in the right place as shown below
-        txtcommand = "ssh -oBatchMode=yes -i /home/passhport/players_keys/" + \
-                     targetname.split("@",1)[0] + "/.ssh/" + \
-                     targetname.split("@",1)[0] + " " + \
-                     player + " ls " + filename +  " | wc -l"
+@app.route("/prepdownload", methods=["POST"])
+def prepdownload():
+    """Check if the file is a regular avalaible file before any transfer"""
+    req = download_request()
+    if not isinstance(req, list):
+        return req
+    t, command, filename = req
 
-    command    = [ elt for elt in txtcommand.split(" ")]
     try:
-        p = subprocess.check_output(command)
-    except:
-        return utils.response("ERROR: can't connect", 404)
+        p = subprocess.check_output(command + \
+                                    ["test -f " + filename + " && echo 1"])
+    except (subprocess.CalledProcessError, OSError):
+        return utils.response("ERROR: file cannot be found", 404)
 
     if str(p.decode()) != "1\n":
         return utils.response("ERROR: file cannot be found", 404)
@@ -392,39 +422,15 @@ def prepdownload():
 @app.route("/download", methods=["POST"])
 def directdownload():
     """Return a stream containing file from target"""
-    targetname = request.form["target"]
-    filename = request.form["filename"]
-    player = None
-    if "player" in request.form:
-        player = request.form["player"]
+    req = download_request()
+    if not isinstance(req, list):
+        return req
+    t, command, filename = req
 
-    t = target.Target.query.filter_by(name=targetname).first()
-    if t is None:
-        return utils.response('ERROR: No target with this name', 417)
-
-    # Prepare commands for connexion
-    options = t.show_options().strip() + " "
-    # Empty options breaks the command so we add " " to it
-    if options != " ":
-        options = " " + options 
-    # midcmd = port option user@target
-    midcmd = str(t.show_port()) + options + \
-                 t.show_login() + "@" + t.show_hostname()
-
-    txtcommand = "scp -P" + midcmd + \
-                 ":" + filename + " " + "/dev/stdout"
-    if player:
-        # Check previous comment about players
-        txtcommand = "scp -i /home/passhport/players_keys/" + \
-                     targetname.split("@",1)[0] + "/.ssh/" + \
-                     targetname.split("@",1)[0] + " " + \
-                     player + ":" + filename +  " " + \
-                      "/dev/stdout"
-
-    command    = [ elt for elt in txtcommand.split(" ")]
     try:
-        p = subprocess.Popen(command, stdout=subprocess.PIPE)
-    except:
+        p = subprocess.Popen(command + ["cat -- " + filename],
+                             stdout=subprocess.PIPE)
+    except OSError:
         return utils.response("ERROR: can't connect", 404)
 
     return Response(stream_with_context(p.stdout))

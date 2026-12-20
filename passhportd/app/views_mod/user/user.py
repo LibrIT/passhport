@@ -6,7 +6,9 @@ import config
 import urllib
 
 from io import open
-from ldap3 import Server, Connection, ALL
+from ldap3 import Server, Connection, ALL, AUTO_BIND_TLS_BEFORE_BIND, \
+                  AUTO_BIND_NO_TLS
+from ldap3.core.exceptions import LDAPException
 from ldap3.utils.conv import escape_filter_chars
 from flask import request
 from sqlalchemy import exc
@@ -21,7 +23,7 @@ def useruid(s, login):
     """Connect to a LDAP and check the uid matching the given field data"""
     uid = False
     c = Connection(s, config.LDAPACC, 
-                   password=config.LDAPPASS, auto_bind=True)
+                   password=config.LDAPPASS, auto_bind=ldap_auto_bind())
 
     if c.result["description"] != "success":
         app.logger.error("Error connecting to the LDAP with the service account")
@@ -44,22 +46,32 @@ def useruid(s, login):
     return uid
 
 
+def ldap_auto_bind():
+    """Passwords never go in clear: STARTTLS before any bind, except with
+       ldaps:// (TLS from the start) or LDAP_TLS = none (not recommended)"""
+    if config.LDAPTLS == "starttls":
+        return AUTO_BIND_TLS_BEFORE_BIND
+    return AUTO_BIND_NO_TLS
+
+
 def try_ldap_login(login, password):
     """ Connect to a LDAP directory to verify user login/passwords"""
     result = "Wrong login/password"
     s = Server(config.LDAPURI, port=config.LDAPPORT,
-               use_ssl=False, get_info=ALL)
-    # 1. connection with service account to find the user uid
-    uid = useruid(s, escape_filter_chars(login))
-   
-    if uid: 
-        # 2. Try to bind the user to the LDAP
-        c = Connection(s, user = uid , password = password, auto_bind = True)
-        c.open()
-        c.start_tls()
-        c.bind()
-        result =  c.result["description"] # "success" if bind is ok
-        c.unbind()
+               use_ssl=(config.LDAPTLS == "ldaps"), get_info=ALL)
+    try:
+        # 1. connection with service account to find the user uid
+        uid = useruid(s, escape_filter_chars(login))
+
+        if uid:
+            # 2. Try to bind the user to the LDAP (raises if refused)
+            c = Connection(s, user = uid , password = password,
+                           auto_bind = ldap_auto_bind())
+            result =  c.result["description"] # "success" if bind is ok
+            c.unbind()
+    except LDAPException as e:
+        app.logger.warning("LDAP error: " + str(e))
+        result = "Wrong login/password"
 
     return result
 

@@ -6,7 +6,10 @@ import os, sys, configparser
 # Reading configuration from /etc if possible else form the script directory
 conf = configparser.ConfigParser()
 conffile = "passhportd.ini"
-if os.path.isfile("/etc/passhport/" + conffile):
+# PASSHPORTD_CONFIG allows to use another file (tests, containers)
+if os.environ.get("PASSHPORTD_CONFIG"):
+    conf.read(os.environ.get("PASSHPORTD_CONFIG"))
+elif os.path.isfile("/etc/passhport/" + conffile):
     conf.read("/etc/passhport/" + conffile)
 else:
     conf.read(sys.path[0] + "/" + conffile)
@@ -42,6 +45,8 @@ LDAPBASE        = conf.get("LDAP", "LDAP_USER_BASEDN", fallback='undefined')
 LDAPFIELD       = conf.get("LDAP", "LDAP_LOGIN_SEARCH_FIELD", fallback='undefined')
 LDAPACC         = conf.get("LDAP", "LDAP_ACC", fallback='undefined')
 LDAPPASS        = conf.get("LDAP", "LDAP_PASS", fallback='undefined')
+# starttls (default), ldaps (TLS from the start) or none (passwords in clear)
+LDAPTLS         = conf.get("LDAP", "LDAP_TLS", fallback='starttls').strip().lower()
 
 """ SSL Configuration """
 SSL             = conf.get("SSL", "SSL")

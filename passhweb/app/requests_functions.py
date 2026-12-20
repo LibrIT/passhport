@@ -1,17 +1,37 @@
 #-*-coding:Utf-8 -*-
 
 """Contains functions which make requests to the passhportd server"""
-import sys, locale, requests
+import sys, locale, requests, ast, html, json, re
 from flask import jsonify
 from app import app
 import config
+
+
+def safe_list(text):
+    """Parse a passhportd answer (JSON or Python literal), never as code"""
+    try:
+        return json.loads(text, strict=False)
+    except ValueError:
+        return ast.literal_eval(text)
+
+
+def escape(value):
+    """Escape a value for HTML and for the hand made JSON of datatables"""
+    if isinstance(value, dict):
+        return {k: escape(v) for k, v in value.items()}
+    if isinstance(value, list):
+        return [escape(v) for v in value]
+    if isinstance(value, str):
+        value = html.escape(value, quote=True).replace("\\", "&#92;")
+        return re.sub(r"[\x00-\x1f]", " ", value)
+    return value
 
 def get(path):
     """Send the GET request to the passhport server and print a result"""
     url = config.url_passhportd + path
     app.logger.info("==> Connection to passhportd: " + url)
     try:
-        r = requests.get(url, verify=False)
+        r = requests.get(url, verify=config.certificate_path)
     except requests.RequestException as e:
         app.logger.error("ERROR connecting to PaSSHportd")
         app.logger.error(e)
@@ -34,7 +54,7 @@ def post(path, data, author = None):
 
 
     try:
-        r = requests.post(url, data = data, verify=False)
+        r = requests.post(url, data = data, verify=config.certificate_path)
     except requests.exceptions.Timeout:
         app.logger.error("ERROR: Connection timed out." + \
                                             "Check your configuration.")
@@ -58,14 +78,17 @@ def proxypost(path, data):
     """Return a streaming object"""
     url = config.url_passhportd + path
     print("==> Connection to passhportd via stream: " + url)
-    return requests.post(url, data = data, stream = True, verify=False)
+    return requests.post(url, data = data, stream = True, verify=config.certificate_path)
 
 
-def check_list(api_resp):
-    """Check if the list is really a list or None and do a proper json"""
+def check_list(api_resp, escaped=True):
+    """Check if the list is really a list or None and do a proper json.
+       Values are HTML escaped (they are put in pages as HTML), except with
+       escaped=False (forms: Jinja escapes them)"""
     if api_resp:
-        # passhportd return a json, that we eval in dict
-        return eval(str(api_resp).replace("\r","").replace("\\","\\\\"))
+        # passhportd return a json: parsed, never evaluated as code
+        data = safe_list(str(api_resp).replace("\r","").replace("\\","\\\\"))
+        return escape(data) if escaped else data
     else:
         return None
 
@@ -94,7 +117,8 @@ def get_attached(element, attached, name):
 
 def get_element(element, name):
     """Return an element details"""
-    return check_list(get("api/" + element + "/show/" + name))
+    # Used to fill the forms: Jinja escapes the values
+    return check_list(get("api/" + element + "/show/" + name), escaped=False)
 
 
 def addrmelt(obj, elt, operation, data, author = None):
@@ -109,6 +133,8 @@ def listeltlink(element, data):
         return "None"
     
     for obj in data[1:-1].replace("', ",",").replace("'","").split(","):
+        # Names are user data: escaped before being put in HTML
+        obj = escape(obj)
         link = "/edit/" + element + "/" + obj
         output = output + htmllink(link, obj) + ", "
 
@@ -235,7 +261,7 @@ def get_player_datatable(name=None):
     print(r)
     if not r or len(r) == 0:
         return output
-    players = [p for p in eval(r) if p[:3] == "jcd"]
+    players = [p for p in escape(safe_list(r)) if p[:3] == "jcd"]
 
     # List all the targets
     r = get_dict("target")

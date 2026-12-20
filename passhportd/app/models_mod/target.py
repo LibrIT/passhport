@@ -1,5 +1,5 @@
 # -*-coding:Utf-8 -*-
-import random, os, config
+import secrets, os, shlex, subprocess, config
 from datetime import datetime, timedelta, date
 from app import app, db
 from app.models_mod import targetgroup, passentry, user, usergroup
@@ -506,14 +506,15 @@ class Target(db.Model):
         pwlist = []
     
         for i in range(pw_len//3):
-            pwlist.append(alphabet[random.randrange(len(alphabet))])
-            pwlist.append(upperalphabet[random.randrange(len(upperalphabet))])
-            pwlist.append(str(random.randrange(10)))
+            # secrets: the random module is predictable
+            pwlist.append(secrets.choice(alphabet))
+            pwlist.append(secrets.choice(upperalphabet))
+            pwlist.append(str(secrets.randbelow(10)))
 
         for i in range(pw_len-len(pwlist)):
-            pwlist.append(alphabet[random.randrange(len(alphabet))])
+            pwlist.append(secrets.choice(alphabet))
 
-        random.shuffle(pwlist)
+        secrets.SystemRandom().shuffle(pwlist)
         pwstring = "".join(pwlist)
 
         return pwstring
@@ -529,11 +530,18 @@ class Target(db.Model):
         pwdstring = self.generatepass()
 
         # 3. Propage password (this command HAS to be launched as root)
-        r = os.popen("ssh -q -o BatchMode=yes root@" + self.hostname + \
-                     ' ' + self.sshoptions + \
-                     ' -p ' + str(self.show_port()) + ' -l root \'echo "' + \
-                     self.show_login() + ':' + pwdstring + '" | chpasswd\' ' +\
-                     '&& echo -n changed').read()
+        # No shell on the bastion, and the password goes through stdin:
+        # never on a command line (visible in ps by every local user)
+        try:
+            proc = subprocess.run(["ssh", "-q", "-o", "BatchMode=yes"] + \
+                       shlex.split(self.sshoptions or "") + \
+                       ["-p", str(self.show_port()), "-l", "root", "--",
+                        self.hostname, "chpasswd && echo -n changed"],
+                       input=self.show_login() + ":" + pwdstring + "\n",
+                       capture_output=True, text=True, timeout=60)
+            r = proc.stdout
+        except (OSError, subprocess.TimeoutExpired):
+            r = ""
 
         # 4. Sore it if it has been changed
         if r == "changed":
