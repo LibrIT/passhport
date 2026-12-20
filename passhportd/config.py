@@ -6,7 +6,10 @@ import os, sys, configparser
 # Reading configuration from /etc if possible else form the script directory
 conf = configparser.ConfigParser()
 conffile = "passhportd.ini"
-if os.path.isfile("/etc/passhport/" + conffile):
+# PASSHPORTD_CONFIG allows to use another file (tests, containers)
+if os.environ.get("PASSHPORTD_CONFIG"):
+    conf.read(os.environ.get("PASSHPORTD_CONFIG"))
+elif os.path.isfile("/etc/passhport/" + conffile):
     conf.read("/etc/passhport/" + conffile)
 else:
     conf.read(sys.path[0] + "/" + conffile)
@@ -60,3 +63,11 @@ MAXLOGSIZE      = conf.get("MISC", "MAXLOGSIZE")
 NODE_NAME       = conf.get("MISC", "NODE_NAME")
 DB_SESSIONS_TO  = conf.get("MISC", "DB_SESSIONS_TO", fallback='4')
 HTACCESSFILE    = conf.get("MISC", "HTACCESSFILE", fallback='None')
+
+""" MFA """
+# Method given to users created without an explicit one (none|totp|fido2)
+DEFAULT_MFA_METHOD    = conf.get("MFA", "DEFAULT_MFA_METHOD",
+                                 fallback='none').strip().lower()
+# fido2 users: require PIN + touch (True) or touch only (False)
+FIDO2_VERIFY_REQUIRED = conf.getboolean("MFA", "FIDO2_VERIFY_REQUIRED",
+                                        fallback=True)

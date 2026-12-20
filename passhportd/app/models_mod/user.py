@@ -27,6 +27,9 @@ class User(db.Model):
     comment     = db.Column(db.String(5000), index=False)
     superadmin  = db.Column(db.Boolean, unique=False, default=False)
     logfilesize = db.Column(db.String(30), unique=False, index=False)
+    # MFA method: none, totp or fido2 (only admins can change it)
+    mfa_method  = db.Column(db.String(10), nullable=False,
+                           default="none", server_default="none")
 
 
     # Relations (in targetgroups)
@@ -70,6 +73,7 @@ class User(db.Model):
         output.append("Email: {}".format(self.name))
         output.append("SSH key: {}".format(self.sshkey))
         output.append("Comment: {}".format(self.comment))
+        output.append("MFA: {}".format(self.show_mfa_method()))
         output.append("Accessible target list: " + \
             " ".join(self.accessible_targetname_list()))
         output.append("\nDetails in access:\n" + \
@@ -90,6 +94,8 @@ class User(db.Model):
                           format(self.show_sshkeyhash()) + "\",\n"
         output = output + "\"logfilesize\": \"" + \
                           format(self.show_logfilesize()) + "\",\n"
+        output = output + "\"mfa_method\": \"" + \
+                          format(self.show_mfa_method()) + "\",\n"
         output = output + "\"comment\": \"" + format(self.comment) + "\"\n"
         output = output + "}"
 
@@ -99,6 +105,13 @@ class User(db.Model):
     def show_name(self):
         """Return a string containing the user's name"""
         return self.name
+
+
+    def show_mfa_method(self):
+        """Return the MFA method of the user (none if not set)"""
+        if not self.mfa_method:
+            return "none"
+        return self.mfa_method
 
 
     def show_usergroup(self):

@@ -155,15 +155,125 @@ def sshkey_already_taken(keyhash):
     return False
 
 
-def write_authorized_keys(name, sshkey):
+# MFA methods an admin can set on a user.
+# totp is added with the TOTP backend: it must not be accepted before
+# passhport is able to enforce it.
+MFA_METHODS = ["none", "fido2"]
+
+# Key types accepted for fido2 users (FIDO2/U2F security keys)
+SK_KEY_TYPES = ["sk-ssh-ed25519@openssh.com",
+                "sk-ecdsa-sha2-nistp256@openssh.com"]
+
+
+def default_mfa_method():
+    """Return the MFA method of a user created without explicit method"""
+    if config.DEFAULT_MFA_METHOD in MFA_METHODS:
+        return config.DEFAULT_MFA_METHOD
+
+    app.logger.warning("MFA: unknown DEFAULT_MFA_METHOD \"" + \
+                       config.DEFAULT_MFA_METHOD + "\", using \"none\"")
+    return "none"
+
+
+def sshkey_is_sk(key):
+    """Return True if the key is a FIDO2 security key (sk-*)"""
+    fields = key.strip().split()
+    return len(fields) > 1 and fields[0] in SK_KEY_TYPES
+
+
+def check_mfa_method(mfa_method, sshkey):
+    """Return True if this MFA method can be used with this key,
+       else an error response"""
+    if mfa_method not in MFA_METHODS:
+        return response("ERROR: Unknown MFA method \"" + mfa_method + \
+                        "\". Available: " + ", ".join(MFA_METHODS), 417)
+
+    if mfa_method == "fido2" and not sshkey_is_sk(sshkey):
+        return response("ERROR: fido2 MFA requires a " + \
+                        " or ".join(SK_KEY_TYPES) + " key", 417)
+
+    return True
+
+
+def authorized_keys_prefix(name):
+    """Return the beginning of the authorized_keys line of this user"""
+    return 'command="' + config.PYTHON_PATH + " " + \
+           config.PASSHPORT_PATH + " " + name + '"'
+
+
+def authorized_keys_line(name, sshkey, mfa_method="none"):
+    """Return the authorized_keys line (with \\n) of this user and key.
+       Without MFA (or with totp) the line is the historical one."""
+    line = authorized_keys_prefix(name)
+    if mfa_method == "fido2" and config.FIDO2_VERIFY_REQUIRED:
+        # sshd asks the security key for the PIN in addition to the touch
+        line = line + ",verify-required"
+
+    return line + " " + sshkey + "\n"
+
+
+def is_authorized_keys_line(line, name, sshkey):
+    """Return True if this line is the passhport line of this user and key,
+       whatever the options added after the command"""
+    prefix = authorized_keys_prefix(name)
+    suffix = " " + sshkey
+    if not line.startswith(prefix) or not line.endswith(suffix):
+        return False
+    if len(line) < len(prefix) + len(suffix):
+        return False
+
+    # Between the command and the key there are only options: ",opt1,opt2"
+    options = line[len(prefix):len(line) - len(suffix)]
+    return options == "" or options.startswith(",")
+
+
+def replace_authorized_keys_line(orig_name, orig_sshkey, new_line):
+    """Replace the line of this user/key in authorized_keys by new_line,
+       or remove it if new_line is None.
+       Return "OK", a warning message or an error response"""
+    warning = "OK"
+
+    try:
+        with open(config.SSH_KEY_FILE, "r+", encoding="utf8") as \
+                  authorized_keys_file:
+            line_edited = False
+            content = authorized_keys_file.read()
+            authorized_keys_file.seek(0)
+
+            for line in content.splitlines():
+                if not is_authorized_keys_line(line, orig_name, orig_sshkey):
+                    authorized_keys_file.write(line + '\n')
+                elif not line_edited:
+                    if new_line is not None:
+                        authorized_keys_file.write(new_line)
+                    line_edited = True
+                else:
+                    warning = ("WARNING: There is more than one line " + \
+                               "with this name and sshkey " + \
+                               orig_name + " - " + orig_sshkey + \
+                               ", probably added manually. " + \
+                               "You should check it manually")
+                    authorized_keys_file.write(line + '\n')
+
+            authorized_keys_file.truncate()
+
+    except IOError:
+        return response('ERROR: cannot write in the file ' + \
+                        '"authorized_keys"', 500)
+
+    if not line_edited:
+        app.logger.warning("No authorized_keys line found for " + orig_name)
+
+    return warning
+
+
+def write_authorized_keys(name, sshkey, mfa_method="none"):
     """Add the SSH key in authorize_keys with passhport call"""
     try:
         with open(config.SSH_KEY_FILE, "a", encoding="utf8") as \
                   authorized_keys_file:
-                  authorized_keys_file.write('command="' + \
-                                             config.PYTHON_PATH + \
-                                             " " + config.PASSHPORT_PATH + \
-                                             " " + name + '" ' + sshkey + "\n")
+                  authorized_keys_file.write(
+                          authorized_keys_line(name, sshkey, mfa_method))
     except IOError:
         return response('ERROR: cannot write in the file ' + \
                         '"authorized_keys". However, the user is ' + \
