@@ -29,6 +29,7 @@ The command injection through scp paths (`os.system` on the bastion) was fixed e
 | S14 | passhportd | Public default SALT (key of the stored root passwords) | High |
 | S15 | passhweb | TLS certificate of passhportd not checked | Low |
 | S16 | passhweb | Session cookies without SameSite/Secure (CSRF) | Medium |
+| S17 | passhportd | ssh port forwarding allowed to every user (tunnel to the local API) | Critical |
 
 ## S1 — passhweb session key in the sources (Critical)
 
@@ -208,6 +209,40 @@ Several state changing passhweb actions are GET requests (`/ajax/delete/...`,
 `/ajax/connection/ssh/disconnect/...`): a link or image on another site, opened by a logged in
 superadmin, triggered them. Session cookies are now `SameSite=Strict`, `Secure` and `HttpOnly`
 (cross-site requests don't carry the session). The forms already have Flask-WTF CSRF tokens.
+
+## S17 — ssh port forwarding allowed to every user (Critical)
+
+The authorized_keys lines only had `command="..."`. A forced command doesn't stop forwarding:
+`ssh -N -L 15000:127.0.0.1:5000 passhport@bastion` (or `-D` for a SOCKS proxy) opens no session,
+so the command never runs, while the tunnel works with the default sshd settings
+(`AllowTcpForwarding yes`). Any PaSSHport user could reach every host the bastion sees, without
+the target ACLs, and above all the local passhportd API from 127.0.0.1, which is trusted (no
+authentication, also with `[API] AUTH = token`): adding itself to every target, becoming
+superadmin, reading the stored root passwords. Nothing was logged by PaSSHport. Reproduced in the
+lab: `/user/list` answered 200 through `-L` and through `-D`.
+
+Fix: every line is written by one helper (`utilities.authorized_keys_line`) as
+`restrict,pty,command="..." <key>`. `restrict` (OpenSSH >= 7.2) forbids port, agent and X11
+forwarding and `~/.ssh/rc`; `pty` gives back the terminal of the interactive menu. PaSSHport
+uses none of them (the connection script runs `ssh -t` without `-A`; scp, sftp and rsync don't
+need them). Editing and deleting a user recognize the lines written before (with or without the
+options), so existing accounts keep working.
+
+Existing installations: the lines already in the file don't change by themselves. Once the code
+is updated, run `tools/updates_scripts/update202612.sh` (as root): it adds the options to the
+PaSSHport lines only (lines added by hand are kept), keeps a copy of the file, and can be run
+again. Defense in depth, recommended as well (protects lines added by hand too):
+
+```
+# /etc/ssh/sshd_config.d/passhport.conf
+Match User passhport
+    DisableForwarding yes
+    PermitTunnel no
+```
+
+Check: `sshd -T -C user=passhport | grep -iE "forwarding|tunnel"`.
+
+Test: `app/tests/test_authorized_keys.py`.
 
 ## Follow-ups
 

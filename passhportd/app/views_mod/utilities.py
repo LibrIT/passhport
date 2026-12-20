@@ -155,15 +155,39 @@ def sshkey_already_taken(keyhash):
     return False
 
 
+# Options of the PaSSHport lines (OpenSSH >= 7.2): "restrict" forbids port,
+# agent and X11 forwarding and ~/.ssh/rc, "pty" gives back the terminal of
+# the interactive menu. command= alone doesn't stop "ssh -N -L/-D": a user
+# could reach any host the bastion sees, the local API included.
+AUTHORIZED_KEYS_OPTIONS = "restrict,pty,"
+
+
+def authorized_keys_command(name):
+    """Forced command of a PaSSHport user"""
+    return 'command="' + config.PYTHON_PATH + " " + \
+           config.PASSHPORT_PATH + " " + name + '"'
+
+
+def authorized_keys_line(name, sshkey):
+    """authorized_keys line of a PaSSHport user (without newline)"""
+    return AUTHORIZED_KEYS_OPTIONS + authorized_keys_command(name) + " " + \
+           sshkey
+
+
+def is_authorized_keys_line(line, name, sshkey):
+    """True if line is the line of this user, also when written before the
+       options were added (tools/updates_scripts/update202612.sh adds them)"""
+    legacy = authorized_keys_command(name) + " " + sshkey
+    return line in (legacy, AUTHORIZED_KEYS_OPTIONS + legacy)
+
+
 def write_authorized_keys(name, sshkey):
     """Add the SSH key in authorize_keys with passhport call"""
     try:
         with open(config.SSH_KEY_FILE, "a", encoding="utf8") as \
                   authorized_keys_file:
-                  authorized_keys_file.write('command="' + \
-                                             config.PYTHON_PATH + \
-                                             " " + config.PASSHPORT_PATH + \
-                                             " " + name + '" ' + sshkey + "\n")
+                  authorized_keys_file.write(
+                      authorized_keys_line(name, sshkey) + "\n")
     except IOError:
         return response('ERROR: cannot write in the file ' + \
                         '"authorized_keys". However, the user is ' + \

@@ -413,9 +413,8 @@ def generate_authorized_keys():
     r = ""
     
     for userdata in query:
-        r = r + 'command="' + config.PYTHON_PATH + " " + \
-                config.PASSHPORT_PATH + " " + userdata.name + \
-                '" ' + userdata.sshkey + "\n"
+        r = r + utils.authorized_keys_line(userdata.name,
+                                           userdata.sshkey) + "\n"
     return r
 
 
@@ -430,11 +429,6 @@ def update_authorized_keys(orig_name, orig_sshkey, new_name, new_sshkey):
     if not new_sshkey:
         new_sshkey = orig_sshkey
 
-    # Line supposed to be in the authorized_file
-    authorized_keys_line = 'command="' + config.PYTHON_PATH + \
-                           " " + config.PASSHPORT_PATH + \
-                           " " + orig_name + '" ' + orig_sshkey + "\n"
-
     # Edit the SSH key in the file authorized_keys
     try:
         with open(config.SSH_KEY_FILE, "r+", encoding="utf8") as \
@@ -445,16 +439,17 @@ def update_authorized_keys(orig_name, orig_sshkey, new_name, new_sshkey):
 
             for line in content.split('\n')[:-1]:
                 if not line_edited:
-                    if line != authorized_keys_line[:-1]:
+                    if not utils.is_authorized_keys_line(line, orig_name,
+                                                         orig_sshkey):
                         authorized_keys_file.write(line + '\n')
                     else:
                         authorized_keys_file.write(
-                                'command="' + config.PYTHON_PATH + \
-                                " " + config.PASSHPORT_PATH + \
-                                " " + new_name + '" ' + new_sshkey + "\n")
+                                utils.authorized_keys_line(new_name,
+                                                           new_sshkey) + "\n")
                         line_edited = True
                 else:
-                    if line == authorized_keys_line[:-1]:
+                    if utils.is_authorized_keys_line(line, orig_name,
+                                                     orig_sshkey):
                         warning = ("WARNING: There is more " + \
                                    "than one line with this name and sshkey " + \
                                    orig_name + " - " + orig_sshkey + \
@@ -580,10 +575,6 @@ def user_delete(name):
         return utils.response('ERROR: No user with the name "' + name + \
                               '" in the database.', 417)
             
-    authorized_key_line = 'command="' + config.PYTHON_PATH + \
-                          " " + config.PASSHPORT_PATH + \
-                          " " + name + '" ' + query.sshkey + "\n"
-
     # Delete the SSH key from the file authorized_keys
     warning = ""
     try:
@@ -595,12 +586,14 @@ def user_delete(name):
 
             for line in content.split('\n')[:-1]:
                 if not line_deleted:
-                    if line != authorized_key_line[:-1]:
+                    if not utils.is_authorized_keys_line(line, name,
+                                                         query.sshkey):
                         authorized_keys_file.write(line + '\n')
                     else:
                         line_deleted = True
                 else:
-                    if line == authorized_key_line[:-1]:
+                    if utils.is_authorized_keys_line(line, name,
+                                                     query.sshkey):
                         warning = ("\nWARNING: There is more than one line "
                             "with the sshkey " + query.sshkey + ", probably "
                             "added manually. You should delete it manually")
