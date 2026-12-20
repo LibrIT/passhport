@@ -13,6 +13,7 @@ import uuid, readline, glob
 
 from connections_utils import ssh
 from connections_utils import scp
+from connections_utils import relay
 from ui_utils import completer
 
 
@@ -34,6 +35,10 @@ SCP_THROUGH_TARGET = conf.getboolean("MISC", "SCP_THROUGH_TARGET")
 UNIQ_TARGETS_ID    = conf.getboolean("MISC", "UNIQ_TARGETS_ID")
 NODE_NAME          = conf.get("MISC", "NODE_NAME")
 SSH_SCRIPT         = conf.get("Environment", "SSH_SCRIPT")
+
+# Exit status of the last non interactive connection (direct command, scp,
+# sftp, rsync), given back to the client
+exit_status = 0
 
 def signal_handler(signal, frame):
     """Handle 'ctrl-c' from the users"""
@@ -79,9 +84,11 @@ def post(url, data):
 
 
 def checkandconnect(indexed_target_list, choice, username, originalcmd,
-                    scpcmd = False):
+                    scpcmd = False, relaymode = None):
     """Check if the user have entered an accessible target
-       then check target type and launch the action"""
+       then check target type and launch the action.
+       relaymode: "sftp" or "rsync" (originalcmd: rsync remote command)"""
+    global exit_status
 
     # Check the target access and access type
     potential_target = False
@@ -99,7 +106,9 @@ def checkandconnect(indexed_target_list, choice, username, originalcmd,
 
     if not target_found:
         if not potential_target:
-            print("Error on target definition")
+            # stdout belongs to scp/sftp/rsync in non interactive mode
+            print("Error on target definition",
+                  file=sys.stderr if originalcmd else sys.stdout)
             return False
         else:
             target_found = potential_target
@@ -141,7 +150,11 @@ def checkandconnect(indexed_target_list, choice, username, originalcmd,
                   "/sshoptions/" + targetname)
 
     # Log the entry in database
-    if scpcmd == False: 
+    if relaymode:
+        cmd = relaymode + " " + login + '@' + target
+        if relaymode == "rsync":
+            cmd = cmd + " " + originalcmd
+    elif scpcmd == False:
         cmd = "ssh -t -p " + str(port) + \
               " " + login + '@' + target + \
               ' ' + sshoptions 
@@ -161,24 +174,28 @@ def checkandconnect(indexed_target_list, choice, username, originalcmd,
     # We log with this PID (will be the same than the ssh connection)
     r = post("logentry/create", data)
 
-    # It's SCP if scpcmd is set, else ssh.
-    if scpcmd == True: 
+    # sftp/rsync relay, SCP if scpcmd is set, else ssh.
+    if relaymode:
+        exit_status = relay.run(target, filelog, login, port, sshoptions,
+                                relaymode, originalcmd)
+        get(url_passhport + "connection/ssh/endsession/" + str(pid))
+    elif scpcmd == True:
         if isinstance(originalcmd, str):
-            scp.connect(target, filelog, login, sshoptions,
-                        port, originalcmd)
+            exit_status = scp.connect(target, filelog, login, sshoptions,
+                                      port, originalcmd)
         else:
             #originalcmd is not a string, it's a list of commands
-            scp.specialconnect(target, filelog, login, sshoptions,
-                               originalcmd)
+            exit_status = scp.specialconnect(target, filelog, login,
+                                             sshoptions, originalcmd)
     else:
         if not SSL:
             cert = "/dev/null"
         else:
             cert = SSL_CERTIFICAT
         # Standard SSH connection
-        ssh.connect(target, filelog, login, port, sshoptions, pid,
-                    url_passhport, cert, SSH_SCRIPT, username, targetname,
-                    originalcmd, expires_at)
+        exit_status = ssh.connect(target, filelog, login, port, sshoptions,
+                    pid, url_passhport, cert, SSH_SCRIPT, username,
+                    targetname, originalcmd, expires_at)
 
     return True
 
@@ -268,8 +285,48 @@ def ssh_direct_command(username, url_passhport, target_list, originalcmd):
                         "")
     else:
         # else we remove the target name
-        checkandconnect(build_targets_list(target_list), server, username, 
+        checkandconnect(build_targets_list(target_list), server, username,
                         re.sub("^" + server + " ", "", originalcmd))
+        # Give the target's exit status back to the client
+        sys.exit(exit_status)
+
+
+def relay_target(target_list, passhport_target, needed_for):
+    """Return the target of a sftp/rsync relay, checked against the access
+       list: PASSHPORT_TARGET (client-controlled, it only selects a target
+       among the authorized ones) or the only accessible target"""
+    targetnames = build_targetnames_list(target_list)
+    target = passhport_target
+    if not target:
+        if len(targetnames) != 1:
+            sys.exit("PaSSHport: " + needed_for + " needs a target, e.g.: " + \
+                     "scp -o SetEnv=PASSHPORT_TARGET=<target> ... " + \
+                     "(or scp -O file bastion:<target>//path)")
+        target = targetnames[0]
+    if target not in targetnames:
+        sys.exit("PaSSHport: This server is not in your access list")
+    return target
+
+
+def sftp_connection(username, target_list, passhport_target):
+    """ scp (OpenSSH >= 9 default protocol), sftp, sshfs: relay the sftp
+        subsystem to the target """
+    target = relay_target(target_list, passhport_target, "scp/sftp")
+    # A non empty command keeps checkandconnect quiet on stdout
+    checkandconnect(build_targets_list(target_list), target, username,
+                    "sftp", relaymode="sftp")
+    sys.exit(exit_status)
+
+
+def rsync_connection(username, target_list, passhport_target, originalcmd):
+    """ rsync over ssh: bastion:target//path or PASSHPORT_TARGET """
+    parsed = relay.parse_rsync(originalcmd, passhport_target)
+    if not parsed:
+        sys.exit(1)
+    target = relay_target(target_list, parsed[0], "rsync")
+    checkandconnect(build_targets_list(target_list), target, username,
+                    parsed[1], relaymode="rsync")
+    sys.exit(exit_status)
 
 
 def scp_command(username, url_passhport, target_list, originalcmd):
@@ -288,8 +345,9 @@ def scp_command(username, url_passhport, target_list, originalcmd):
 
             if not (next_user and next_target):
                 # Simple scp, setting scpcmd flag at true
-                checkandconnect(indexed_target_list, choice, 
+                checkandconnect(indexed_target_list, choice,
                                 username, command, True)
+                sys.exit(exit_status)
 
             elif SCP_THROUGH_TARGET:
                 # There is a scp through a target (ie: player)
@@ -388,11 +446,19 @@ if __name__ == '__main__':
         with open(expired_notice, "r") as f:
             message = f.read().strip()
             if message:
-                print(message)
+                # stdout belongs to scp/sftp/rsync in non interactive mode
+                print(message, file=sys.stderr if originalcmd else sys.stdout)
         os.remove(expired_notice)
 
     # Check if it's interactive ssh or another type of connection:
-    if originalcmd or passhport_target:
+    if relay.is_sftp(originalcmd):
+        # scp without -O (OpenSSH >= 9), sftp, sshfs
+        sftp_connection(username, target_list, passhport_target)
+
+    elif relay.is_rsync(originalcmd):
+        rsync_connection(username, target_list, passhport_target, originalcmd)
+
+    elif originalcmd or passhport_target:
         # Check if the target if given through the PASSHPORT_TARGET
         # environment variable
 
