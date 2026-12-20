@@ -7,14 +7,39 @@ from __future__ import absolute_import
 from __future__ import unicode_literals
 from builtins import input
 
-import sys, locale, ast
+import os, sys, locale, ast
 import requests, re
 
 from . import user as user
 from . import target as target
 from . import usergroup as usergroup
 from . import targetgroup as targetgroup
+from . import apitoken
 import config
+
+
+def auth_headers():
+    """Authorization header for a passhportd with [API] AUTH = token"""
+    if not config.API["token_command"] and not os.environ.get(apitoken.ENV):
+        return {}
+    try:
+        return {"Authorization": "Bearer " + apitoken.get_token(
+                config.API["token_command"], config.API["token_cache"])}
+    except RuntimeError as e:
+        print("ERROR: API authentication failed: " + str(e),
+              file=sys.stderr)
+        sys.exit(1)
+
+
+def send(method, url, **kwargs):
+    """Send a request with the API token. A refused token (expired,
+       revoked) is forgotten and a new one is asked once."""
+    r = requests.request(method, url, headers=auth_headers(), **kwargs)
+    if r.status_code == 401 and config.API["token_command"] and \
+       not os.environ.get(apitoken.ENV):
+        apitoken.clear_cache(config.API["token_cache"])
+        r = requests.request(method, url, headers=auth_headers(), **kwargs)
+    return r
 
 def ask_confirmation(prompt_confirmation):
     """Same as input() but check if user key in a correct input,
@@ -39,7 +64,7 @@ def ask_confirmation(prompt_confirmation):
 def get(url):
     """Send the GET request to the server and print a result"""
     try:
-        r = requests.get(url, verify=config.certificate_path, timeout=10)
+        r = send("GET", url, verify=config.certificate_path, timeout=10)
     except requests.exceptions.Timeout:
         print("ERROR: Connection timed out. Check your configuration.")
     except requests.exceptions.ConnectionError as e:
@@ -60,7 +85,7 @@ def get(url):
 def silentget(url):
     """Send the GET request to the server and return a result"""
     try:
-        r = requests.get(url, verify=config.certificate_path, timeout=10)
+        r = send("GET", url, verify=config.certificate_path, timeout=10)
     except requests.exceptions.Timeout:
         return "ERROR: Connection timed out. Check your configuration."
     except requests.exceptions.ConnectionError as e:
@@ -148,7 +173,7 @@ def delete(obj, param):
 def post(url, data):
     """Send the POST request to the server and print a result"""
     try:
-        r = requests.post(url, data = data, verify=config.certificate_path)
+        r = send("POST", url, data = data, verify=config.certificate_path)
     except requests.exceptions.Timeout:
         print("ERROR: Connection timed out. Check your configuration.")
     except requests.exceptions.ConnectionError as e:

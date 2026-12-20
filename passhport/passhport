@@ -9,13 +9,14 @@ from datetime import datetime
 from tabulate import tabulate
 
 import os, sys, locale, requests, random, re, configparser, signal
-import uuid, readline, glob, getpass, socket
+import uuid, readline, glob, getpass, socket, json
 
 from connections_utils import ssh
 from connections_utils import scp
 from connections_utils import relay
 from ui_utils import completer
 from ui_utils import sshconfig
+from ui_utils import apitoken
 
 
 # Session logs and files created here are not readable by other local users
@@ -327,6 +328,51 @@ def ssh_config(username, target_list):
                           datetime.now().strftime("%Y-%m-%d %H:%M")))
 
 
+def api_call(method, path, data=None):
+    """Return (status code, text) of a passhportd call, (None, error)"""
+    try:
+        r = requests.request(method, url_passhport + path, data=data,
+                             verify=SSL_CERTIFICAT if SSL else None,
+                             timeout=30)
+    except requests.RequestException as e:
+        return None, "ERROR: " + str(e)
+    return r.status_code, r.text
+
+
+def api_token(username, action, argument):
+    """api-token command: the token alone on stdout (for scripts and
+       passhport-admin), everything else on stderr"""
+    global exit_status
+    if action == "error":
+        print("PaSSHport: " + argument, file=sys.stderr)
+        exit_status = 2
+        return
+    if action == "create":
+        status, text = api_call("POST", "apitoken/create",
+                                {"name": username, "hours": argument})
+        if status == 200:
+            answer = json.loads(text)
+            print(answer["token"])
+            print("PaSSHport: API token " + answer["id"] + " valid until " +
+                  answer["expires"] + ". Revoke it with: ssh <bastion> " +
+                  apitoken.COMMAND + " revoke " + answer["id"],
+                  file=sys.stderr)
+            return
+    elif action == "list":
+        status, text = api_call("GET", "apitoken/list/" + username)
+        if status == 200:
+            print(text)
+            return
+    else:
+        status, text = api_call("POST", "apitoken/revoke",
+                                {"name": username, "id": argument})
+        if status == 200:
+            print(text, file=sys.stderr)
+            return
+    print("PaSSHport: " + text, file=sys.stderr)
+    exit_status = 1
+
+
 def sftp_connection(username, target_list, passhport_target):
     """ scp (OpenSSH >= 9 default protocol), sftp, sshfs: relay the sftp
         subsystem to the target """
@@ -474,6 +520,12 @@ if __name__ == '__main__':
     if sshconfig.is_request(originalcmd, build_targetnames_list(target_list)):
         # ssh bastion ssh-config > ~/.ssh/passhport_config
         ssh_config(username, target_list)
+
+    elif apitoken.parse(originalcmd, build_targetnames_list(target_list)):
+        # ssh bastion api-token: token for passhport-admin elsewhere
+        api_token(username, *apitoken.parse(originalcmd,
+                  build_targetnames_list(target_list)))
+        sys.exit(exit_status)
 
     elif relay.is_sftp(originalcmd):
         # scp without -O (OpenSSH >= 9), sftp, sshfs

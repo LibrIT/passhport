@@ -68,3 +68,17 @@ MAXLOGSIZE      = conf.get("MISC", "MAXLOGSIZE")
 NODE_NAME       = conf.get("MISC", "NODE_NAME")
 DB_SESSIONS_TO  = conf.get("MISC", "DB_SESSIONS_TO", fallback='4')
 HTACCESSFILE    = conf.get("MISC", "HTACCESSFILE", fallback='None')
+
+""" API access """
+# none: no authentication (default, the API must stay on localhost)
+# token: requests from outside TRUSTED_NETWORKS need an API token given by
+#        "ssh passhport@bastion api-token" (superadmins only)
+API_AUTH              = conf.get("API", "AUTH", fallback='none').strip().lower()
+# Clients allowed without token (the passhport script, passhweb on the bastion)
+API_TRUSTED_NETWORKS  = [n.strip() for n in conf.get("API", "TRUSTED_NETWORKS",
+                         fallback='127.0.0.0/8, ::1/128').split(",") if n.strip()]
+# Default and maximum lifetime of an API token, in hours
+API_TOKEN_HOURS       = conf.getint("API", "TOKEN_HOURS", fallback=12)
+API_TOKEN_MAX_HOURS   = conf.getint("API", "TOKEN_MAX_HOURS", fallback=720)
+# Werkzeug debugger (standalone passhportd only, never on a public address)
+DEBUG                 = conf.getboolean("Network", "DEBUG", fallback=False)

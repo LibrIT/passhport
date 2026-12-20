@@ -216,8 +216,9 @@ superadmin, triggered them. Session cookies are now `SameSite=Strict`, `Secure` 
 
 ## Not fixed (to decide)
 
-- **Unauthenticated API**: by design, local only. Optional OIDC authentication is on the branch
-  `feature/api-oidc-https`.
+- **Unauthenticated API**: by design, local only. Optional API tokens (`[API] AUTH = token`,
+  given by `ssh passhport@bastion api-token` to superadmins) allow a remote passhport-admin:
+  see docs/installation-and-configuration/api-remote-access.rst.
 - **Installation scripts** (not modified as agreed): they keep the public SALT and the default
   passhweb.ini (`SECRET`, `LDAP = False`), install `/etc/passhport/*.ini` world-readable, and the
   crons use `wget --no-check-certificate`. Proposed: generate SALT and SECRET, `chmod 640`, enable
