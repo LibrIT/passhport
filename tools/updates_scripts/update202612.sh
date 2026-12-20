@@ -33,19 +33,27 @@ then
     exit 1
 fi
 
-BACKUP="${KEYFILE}.$(date +%Y%m%d%H%M%S).bak"
-cp -p "${KEYFILE}" "${BACKUP}"
-
 # Fixed string comparison (paths may contain regex characters)
 PREFIX="command=\"${PYTHON_PATH} ${PASSHPORT_PATH} "
-TMP="$(mktemp "${KEYFILE}.XXXXXX")"
-PREFIX="${PREFIX}" awk '
+TMP="$(mktemp "${KEYFILE}.new.XXXXXX")"
+COUNT="$(mktemp)"
+trap 'rm -f "${TMP}" "${COUNT}"' EXIT
+PREFIX="${PREFIX}" awk -v count="${COUNT}" '
     index($0, ENVIRON["PREFIX"]) == 1 { print "restrict,pty," $0; n++; next }
     { print }
-    END { print n + 0 > "/dev/stderr" }
-' "${KEYFILE}" > "${TMP}" 2> "${TMP}.count"
-CHANGED="$(cat "${TMP}.count")"
-rm -f "${TMP}.count"
+    END { print n + 0 > count }
+' "${KEYFILE}" > "${TMP}"
+CHANGED="$(cat "${COUNT}")"
+
+if [ "${CHANGED}" -eq 0 ]
+then
+    echo "Nothing to do: every PaSSHport line of ${KEYFILE} is restricted"
+    exit 0
+fi
+
+# Unique copy: never overwrite the copy of a previous run
+BACKUP="$(mktemp "${KEYFILE}.$(date +%Y%m%d%H%M%S).XXXXXX.bak")"
+cp -p "${KEYFILE}" "${BACKUP}"
 
 # Same owner and mode as the original file
 chown --reference="${KEYFILE}" "${TMP}"
