@@ -17,9 +17,9 @@ os.umask(0o027)
 
 # The [Database] SALT is the key of the stored target passwords
 if app.config.get("SALT", "").strip('"') in ("thepasshportsafeandsecuresalt", ""):
-    app.logger.warning("SECURITY: [Database] SALT is the public default " +
-                       "value: stored target passwords can be decrypted " +
-                       "by anybody who reads the database. See " +
-                       "docs/dev/security-audit.md")
+    app.logger.warning("SECURITY: [Database] SALT still has its default " +
+                       "value. Set it to a long random value in " +
+                       "passhportd.ini. Changing it resets the stored " +
+                       "target passwords: they must be entered again.")
 
 from app import views, models
