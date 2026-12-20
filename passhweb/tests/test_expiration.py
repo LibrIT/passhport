@@ -166,7 +166,7 @@ def test_target_page_has_expiration_ui(client):
     login(client, "admin")
     page = client.get("/edit/target/web01").data.decode()
     assert "<th>Expires</th>" in page
-    assert 'id="servernow"' in page
+    assert page.count('id="servernow"') == 1
     assert 'id="expiresadduser"' in page
     assert "access_expiration.js" in page
 
