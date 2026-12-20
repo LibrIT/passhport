@@ -343,12 +343,14 @@ def scp_command(username, url_passhport, target_list, originalcmd):
                 else:
                     # This should never happen
                     print("WARNING: PaSSHport didn't remove the " + \
-                          "temporary file on the target.")
+                          "temporary file on the target.", file=sys.stderr)
             else:
-                print(" This type of copy is disabled by configuration.")
+                # stdout belongs to the scp protocol
+                sys.exit("This type of copy is disabled by configuration.")
 
     else:
-        sys.exit()
+        # The error has been printed on stderr by scp.parse()
+        sys.exit(1)
 
 
 ### MAIN ###
