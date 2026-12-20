@@ -416,8 +416,9 @@ def generate_authorized_keys():
     r = ""
     
     for userdata in query:
-        r = r + utils.authorized_keys_line(userdata.name, userdata.sshkey,
-                                           userdata.show_mfa_method())
+        for sshkey in userdata.all_sshkeys():
+            r = r + utils.authorized_keys_line(userdata.name, sshkey,
+                                               userdata.show_mfa_method())
     return r
 
 
@@ -469,12 +470,21 @@ def check_user_editform(mandatory, request):
             if userwiththiskey.name != form["name"]:
                 return utils.response(
                               "ERROR: Another user is using this SSHkey.", 417)
+        if utils.get_extrakey(hashkey):
+            return utils.response("ERROR: This SSHkey is already an " + \
+                                  "additional key of the user.", 417)
 
-    # The final (MFA method, key) couple must be valid: a fido2 user can't
-    # get a non-sk key and a user can't switch to fido2 with a non-sk key
+    # The final (MFA method, keys) must be valid: a fido2 user can't get a
+    # non-sk key and a user can't switch to fido2 with a non-sk key
     current = utils.get_user(form["name"])
-    final_key = form["new_sshkey"] or current.sshkey
-    return utils.check_mfa_method(edit_mfa_method(form, current), final_key)
+    mfa_method = edit_mfa_method(form, current)
+    final_keys = [form["new_sshkey"] or current.sshkey] + \
+                 [k.sshkey for k in current.extrakeys]
+    for sshkey in final_keys:
+        res = utils.check_mfa_method(mfa_method, sshkey)
+        if res is not True:
+            return res
+    return True
 
 
 def edit_mfa_method(form, current):
@@ -500,6 +510,8 @@ def user_edit():
                                             name=form["name"]).first()[0]
     legacy_mfa_method = utils.get_user(form["name"]).show_mfa_method()
     mfa_method = edit_mfa_method(form, utils.get_user(form["name"]))
+    # Read before the name may change
+    extrakeys = [k.sshkey for k in utils.get_user(form["name"]).extrakeys]
 
     # Comment
     if form["new_comment"]:
@@ -535,6 +547,12 @@ def user_edit():
                               form["new_name"], form["new_sshkey"], mfa_method)
         if res != "OK":
             return res
+        # Additional keys: same command (name) and options (MFA method)
+        for extrakey in extrakeys:
+            res = update_authorized_keys(form["name"], extrakey,
+                              form["new_name"], "", mfa_method)
+            if res != "OK":
+                return res
 
     res = utils.db_commit()
     if res is not True:
@@ -566,13 +584,18 @@ def user_delete(name):
         return utils.response('ERROR: No user with the name "' + name + \
                               '" in the database.', 417)
             
-    # Delete the SSH key from the file authorized_keys
+    # Delete the SSH keys from the file authorized_keys
     warning = ""
-    res = utils.replace_authorized_keys_line(name, query.sshkey, None)
-    if not isinstance(res, str):
-        return res # error response
-    if res != "OK":
-        warning = "\n" + res
+    for sshkey in query.all_sshkeys():
+        res = utils.replace_authorized_keys_line(name, sshkey, None)
+        if not isinstance(res, str):
+            return res # error response
+        if res != "OK":
+            warning = warning + "\n" + res
+
+    # Delete the additional keys (the bulk delete below skips ORM cascades)
+    for extrakey in list(query.extrakeys):
+        db.session.delete(extrakey)
 
     # Delete the user from the associated targets
     user_data = user.User.query.filter_by(name=name).first()
@@ -651,4 +674,102 @@ def user_attached_to_usergroup(name):
         return utils.response("ERROR: The request is not correct", 417)
 
     return utils.response(str(u.show_usergroup()), 200)
+
+
+# Additional SSH keys (the primary key is handled by /user/edit)
+@app.route("/user/sshkey/add", methods=["POST"])
+def user_sshkey_add():
+    """Add an additional SSH key to a user"""
+    if not utils.is_post(request):
+        return utils.response("ERROR: POST method is required ", 405)
+    form = request.form
+    if not form.get("name") or not form.get("sshkey"):
+        return utils.response("ERROR: The name and SSH key are required ", 417)
+
+    u = utils.get_user(form["name"])
+    if not u:
+        return utils.response("ERROR: User doesn't exist.", 417)
+
+    hashkey = utils.sshkey_good_format(form["sshkey"])
+    if not hashkey:
+        return utils.response("ERROR: The SSHkey format is not recognized", 417)
+    if utils.sshkey_already_taken(hashkey):
+        return utils.response("ERROR: This SSHkey is already used ", 417)
+
+    # A fido2 user only gets security keys
+    res = utils.check_mfa_method(u.show_mfa_method(), form["sshkey"])
+    if res is not True:
+        return res
+
+    u.extrakeys.append(user.UserSshkey(sshkey=form["sshkey"],
+                                       sshkeyhash=hashkey,
+                                       comment=form.get("comment", "")))
+    res = utils.db_commit()
+    if res is not True:
+        return res
+
+    res = utils.write_authorized_keys(u.name, form["sshkey"],
+                                      u.show_mfa_method())
+    if res is not True:
+        return res
+
+    msg = "MFA key_added user=" + u.name + " key=" + hashkey
+    app.logger.info(msg)
+    utils.notif(msg, "PaSSHport: SSH key added", request)
+    return utils.response('OK: SSH key added to "' + u.name + '"', 200)
+
+
+@app.route("/user/sshkey/remove", methods=["POST"])
+def user_sshkey_remove():
+    """Remove an additional SSH key of a user, given its hash"""
+    if not utils.is_post(request):
+        return utils.response("ERROR: POST method is required ", 405)
+    form = request.form
+    if not form.get("name") or not form.get("sshkeyhash"):
+        return utils.response("ERROR: The name and SSH key hash are " + \
+                              "required ", 417)
+
+    u = utils.get_user(form["name"])
+    if not u:
+        return utils.response("ERROR: User doesn't exist.", 417)
+
+    extrakey = utils.get_extrakey(form["sshkeyhash"])
+    if not extrakey or extrakey.user_id != u.id:
+        if u.show_sshkeyhash() == form["sshkeyhash"]:
+            return utils.response("ERROR: The primary key can't be " + \
+                                  "removed, replace it with user edit.", 417)
+        return utils.response("ERROR: No such additional key for this user.",
+                              417)
+
+    res = utils.replace_authorized_keys_line(u.name, extrakey.sshkey, None)
+    if not isinstance(res, str):
+        return res # error response
+
+    db.session.delete(extrakey)
+    commit = utils.db_commit()
+    if commit is not True:
+        return commit
+
+    msg = "MFA key_removed user=" + u.name + " key=" + form["sshkeyhash"]
+    app.logger.info(msg)
+    utils.notif(msg, "PaSSHport: SSH key removed", request)
+    warning = ""
+    if res != "OK":
+        warning = "\n" + res
+    return utils.response('OK: SSH key removed from "' + u.name + '"' + \
+                          warning, 200)
+
+
+@app.route("/user/sshkey/list/<name>")
+def user_sshkey_list(name):
+    """Return the SSH keys of a user: "<primary|additional> <hash> <key>" """
+    u = utils.get_user(urllib.parse.unquote(name))
+    if not u:
+        return utils.response('ERROR: No user with the name "' + name + \
+                              '" in the database.', 417)
+
+    lines = ["primary " + u.show_sshkeyhash() + " " + u.sshkey]
+    for k in u.extrakeys:
+        lines.append("additional " + k.sshkeyhash + " " + k.sshkey)
+    return utils.response("\n".join(lines), 200)
     

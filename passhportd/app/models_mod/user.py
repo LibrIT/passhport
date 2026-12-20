@@ -64,6 +64,12 @@ class User(db.Model):
         "Exttargetaccess",
         secondary="user_extaccess",
         back_populates="user")
+    # Additional SSH keys (sshkey stays the primary key)
+    extrakeys = db.relationship(
+        "UserSshkey",
+        back_populates="user",
+        cascade="all, delete-orphan",
+        order_by="UserSshkey.id")
 
 
     def __repr__(self):
@@ -72,6 +78,8 @@ class User(db.Model):
 
         output.append("Email: {}".format(self.name))
         output.append("SSH key: {}".format(self.sshkey))
+        for k in self.extrakeys:
+            output.append("Additional SSH key: {}".format(k.sshkey))
         output.append("Comment: {}".format(self.comment))
         output.append("MFA: {}".format(self.show_mfa_method()))
         output.append("Accessible target list: " + \
@@ -96,6 +104,9 @@ class User(db.Model):
                           format(self.show_logfilesize()) + "\",\n"
         output = output + "\"mfa_method\": \"" + \
                           format(self.show_mfa_method()) + "\",\n"
+        output = output + "\"extra_sshkeyhashes\": [" + \
+                          ", ".join(["\"" + k.sshkeyhash + "\""
+                                     for k in self.extrakeys]) + "],\n"
         output = output + "\"comment\": \"" + format(self.comment) + "\"\n"
         output = output + "}"
 
@@ -112,6 +123,11 @@ class User(db.Model):
         if not self.mfa_method:
             return "none"
         return self.mfa_method
+
+
+    def all_sshkeys(self):
+        """Return every SSH key of the user, the primary one first"""
+        return [self.sshkey] + [k.sshkey for k in self.extrakeys]
 
 
     def show_usergroup(self):
@@ -336,3 +352,21 @@ class User(db.Model):
             return("Wrong ssh key format - " + str(uuid.uuid4()))
         # We remove the "SHA256:" header and we add "=" at the end
         return key.hash_sha256()[7:] + "="
+
+
+class UserSshkey(db.Model):
+    """Additional SSH key of a user (backup security key, second laptop...).
+       The primary key stays in User.sshkey."""
+    __tablename__ = "user_sshkey"
+    id          = db.Column(db.Integer, primary_key=True)
+    user_id     = db.Column(db.Integer,
+                           db.ForeignKey("user.id", ondelete="CASCADE"),
+                           index=True, nullable=False)
+    sshkey      = db.Column(db.String(5000), nullable=False)
+    sshkeyhash  = db.Column(db.String(64),
+                           index=True, unique=True, nullable=False)
+    comment     = db.Column(db.String(500))
+    created_at  = db.Column(db.DateTime, default=datetime.now)
+
+    user = db.relationship("User", back_populates="extrakeys")
+

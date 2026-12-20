@@ -69,10 +69,24 @@ def get_targetgroup(name):
 
 
 def get_key(keyhash):
-    """Return the user with this key or None if there is not"""
+    """Return the user with this key (primary or additional key)
+       or None if there is not"""
     # We are working with SHA256 hash for performances reason
-    return db.session.query(user.User).filter(
+    u = db.session.query(user.User).filter(
             user.User.sshkeyhash.contains(keyhash)).first()
+    if u:
+        return u
+
+    extrakey = get_extrakey(keyhash)
+    if extrakey:
+        return extrakey.user
+    return None
+
+
+def get_extrakey(keyhash):
+    """Return the additional key (UserSshkey) with this hash or None"""
+    return db.session.query(user.UserSshkey).filter(
+            user.UserSshkey.sshkeyhash == keyhash).first()
 
 
 def response(errormsg, errorcode):
