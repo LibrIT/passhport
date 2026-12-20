@@ -26,8 +26,27 @@ since OpenSSH 9.0). Paths may only contain letters, digits and ``._@:/~+=,%-``.
 
 **Without -O (sftp protocol), sftp and sshfs**
 
-Give the target with the ``PASSHPORT_TARGET`` variable (the administrator must allow it with
-``AcceptEnv PASSHPORT_TARGET`` in sshd_config), and use plain paths:
+The easiest way: get a ready-made ssh configuration from the bastion, with one entry per target
+you can access (see :doc:`connect_to_passhport`):
+
+.. code-block:: none
+
+   $ ssh passhport@my-passhport-server ssh-config > ~/.ssh/passhport_config
+
+Add once ``Include ~/.ssh/passhport_config`` at the top of ``~/.ssh/config``, then use the target
+names as if they were servers (a ``@`` in a target name becomes ``_``):
+
+.. code-block:: none
+
+   $ scp /etc/passwd TARGET_NAME:/tmp/.
+   $ scp TARGET_NAME:/etc/fstab /tmp/.
+   $ sftp TARGET_NAME
+
+Run the first command again when your access list changes.
+
+Without this configuration, give the target with the ``PASSHPORT_TARGET`` variable (the
+administrator must allow it with ``AcceptEnv PASSHPORT_TARGET`` in sshd_config), and use plain
+paths:
 
 .. code-block:: none
 

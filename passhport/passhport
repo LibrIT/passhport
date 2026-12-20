@@ -9,12 +9,13 @@ from datetime import datetime
 from tabulate import tabulate
 
 import os, sys, locale, requests, random, re, configparser, signal
-import uuid, readline, glob
+import uuid, readline, glob, getpass, socket
 
 from connections_utils import ssh
 from connections_utils import scp
 from connections_utils import relay
 from ui_utils import completer
+from ui_utils import sshconfig
 
 
 # Session logs and files created here are not readable by other local users
@@ -38,6 +39,11 @@ SCP_THROUGH_TARGET = conf.getboolean("MISC", "SCP_THROUGH_TARGET")
 UNIQ_TARGETS_ID    = conf.getboolean("MISC", "UNIQ_TARGETS_ID")
 NODE_NAME          = conf.get("MISC", "NODE_NAME")
 SSH_SCRIPT         = conf.get("Environment", "SSH_SCRIPT")
+# Bastion name and port written by "ssh bastion ssh-config" (the name the
+# users reach, e.g. the virtual IP name in HA)
+SSH_CONFIG_HOSTNAME = conf.get("MISC", "SSH_CONFIG_HOSTNAME",
+                               fallback="").strip() or socket.getfqdn()
+SSH_CONFIG_PORT     = conf.get("MISC", "SSH_CONFIG_PORT", fallback="22")
 
 # Exit status of the last non interactive connection (direct command, scp,
 # sftp, rsync), given back to the client
@@ -304,11 +310,21 @@ def relay_target(target_list, passhport_target, needed_for):
         if len(targetnames) != 1:
             sys.exit("PaSSHport: " + needed_for + " needs a target, e.g.: " + \
                      "scp -o SetEnv=PASSHPORT_TARGET=<target> ... " + \
-                     "(or scp -O file bastion:<target>//path)")
+                     "(or scp -O file bastion:<target>//path). " + \
+                     "Get a ready-made ~/.ssh configuration with: " + \
+                     "ssh bastion " + sshconfig.COMMAND)
         target = targetnames[0]
     if target not in targetnames:
         sys.exit("PaSSHport: This server is not in your access list")
     return target
+
+
+def ssh_config(username, target_list):
+    """Print the ssh client configuration of the user (one Host per target)"""
+    print(sshconfig.build(build_targetnames_list(target_list), username,
+                          SSH_CONFIG_HOSTNAME, SSH_CONFIG_PORT,
+                          getpass.getuser(),
+                          datetime.now().strftime("%Y-%m-%d %H:%M")))
 
 
 def sftp_connection(username, target_list, passhport_target):
@@ -455,7 +471,11 @@ if __name__ == '__main__':
         os.remove(expired_notice)
 
     # Check if it's interactive ssh or another type of connection:
-    if relay.is_sftp(originalcmd):
+    if sshconfig.is_request(originalcmd, build_targetnames_list(target_list)):
+        # ssh bastion ssh-config > ~/.ssh/passhport_config
+        ssh_config(username, target_list)
+
+    elif relay.is_sftp(originalcmd):
         # scp without -O (OpenSSH >= 9), sftp, sshfs
         sftp_connection(username, target_list, passhport_target)
 
