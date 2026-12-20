@@ -21,8 +21,9 @@ set -euo pipefail
 
 ACTION="${1:-}"
 BRANCH="${2:-feature/mfa}"
-# The Windows checkout this script belongs to (seen through /mnt/c)
-SRC_REPO="$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd)"
+# The Windows checkout this script belongs to (seen through /mnt/c), or
+# PASSHPORT_SRC when the script is run from a copy
+SRC_REPO="${PASSHPORT_SRC:-$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd)}"
 PASSHHOME="/home/passhport"
 CODE="${PASSHHOME}/passhport"
 PYTHON="${PASSHHOME}/passhport-run-env/bin/python"
@@ -68,8 +69,9 @@ install_lab()
   info "Installing openssh-server (bastion on ports 22 and ${LAB_SSH_PORT})..."
   apt update
   apt install -y openssh-server curl
-  # Port 22 for the root@localhost target, LAB_SSH_PORT for Windows clients
-  printf 'Port 22\nPort %s\n' "${LAB_SSH_PORT}" \
+  # Port 22 for the root@localhost target, LAB_SSH_PORT for Windows clients,
+  # PASSHPORT_TARGET for scp/sftp/rsync without the target//path syntax
+  printf 'Port 22\nPort %s\nAcceptEnv PASSHPORT_TARGET\n' "${LAB_SSH_PORT}" \
     > /etc/ssh/sshd_config.d/passhport-lab.conf
   systemctl enable --now ssh
   systemctl restart ssh
