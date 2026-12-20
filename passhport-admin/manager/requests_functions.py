@@ -7,7 +7,7 @@ from __future__ import absolute_import
 from __future__ import unicode_literals
 from builtins import input
 
-import sys, locale
+import sys, locale, ast
 import requests, re
 
 from . import user as user
@@ -109,7 +109,8 @@ def show(obj, param):
     ret = get(config.url_passhport + obj + "/show/" + param["<name>"])
 
     if ret == 0 and obj == "target":
-        passwords = eval(silentget(config.url_passhport + obj + \
+        # literal_eval: the answer of a remote server is never executed
+        passwords = ast.literal_eval(silentget(config.url_passhport + obj + \
                          "/getpassword/" + param["<name>"]))
         if len(passwords) >= 1:
             passout = "Last root passwords for this targets by date:"

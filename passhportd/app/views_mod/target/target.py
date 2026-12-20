@@ -8,6 +8,7 @@ from app.models_mod import user, target, usergroup, exttargetaccess, passentry
 from app.models import Target_User, Target_Group
 from . import api
 from subprocess import Popen, PIPE
+import ast, shlex, subprocess
 from datetime import datetime, timedelta
 import os
 import config
@@ -90,17 +91,17 @@ def target_checkaccess(pattern):
                 sshoptions = ""
             # Need to trick ssh: we don't want to check fingerprints
             # neither to interfer with the local fingerprints file
-            sshcommand = "ssh -p" + str(port) + \
-                    " " + login + "@" + hostname + \
-                    " " + sshoptions + " " \
-                    "-o PasswordAuthentication=no " + \
-                    "-o UserKnownHostsFile=/dev/null " + \
-                    "-o StrictHostKeyChecking=no " + \
-                    "-o ConnectTimeout=10 " + \
-                    "echo OK"
+            # No shell: target fields are never interpreted on the bastion
+            sshargs = ["ssh", "-p" + str(port)] + shlex.split(sshoptions) + \
+                      ["-o", "PasswordAuthentication=no",
+                       "-o", "UserKnownHostsFile=/dev/null",
+                       "-o", "StrictHostKeyChecking=no",
+                       "-o", "ConnectTimeout=10",
+                       "--", login + "@" + hostname, "echo OK"]
+            sshcommand = " ".join(shlex.quote(a) for a in sshargs)
 
             # Try to connect and get the result
-            r = os.system(sshcommand)
+            r = subprocess.call(sshargs, stdout=subprocess.DEVNULL)
             if r == 0:
                 result.append("OK:   " + hostname + "\t" + \
                         targetobj.name)
@@ -658,7 +659,8 @@ def extgetaccess(ip, targetname, username):
     if output:
         # Transform the ouput on Dict
         try:
-            output = eval(output)
+            # literal_eval: the output is data, never code
+            output = ast.literal_eval(output.decode())
         except:
             app.logger.error("Error on openaccess return: " + str(output))
             return utils.response('Openaccess script is broken', 400)
@@ -739,7 +741,8 @@ def extcloseaccess(pid, extaccess):
     if output:
         # Transform the ouput on Dict
         try:
-            output = eval(output)
+            # literal_eval: the output is data, never code
+            output = ast.literal_eval(output.decode())
         except:
             app.logger.error("Error on openaccess return: " + str(output))
             return utils.response('Openaccess script is broken', 400)

@@ -37,7 +37,8 @@ do
     fi
 done
 
-EXPIRED_NOTICE="/tmp/passhport-expired-${USERNAME}"
+# Not in /tmp: a local user could create it first (symlink to another file)
+EXPIRED_NOTICE="${PASSHHOMEDIR}/var/passhport-expired-${USERNAME//\//_}"
 if [ -n "${EXPIRES_AT}" ] && [ "${EXPIRES_AT}" != "unlimited" ]
 then
     # Compute the remaining seconds before expiration in local time.
