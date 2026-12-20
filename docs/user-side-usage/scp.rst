@@ -21,7 +21,42 @@ From local to target :
 
    $ scp -O /etc/passwd passhport@my-passhport-server:TARGET_NAME//tmp/.
 
-NB : the *-O* option is mandatory since ~2021 to force scp to use the legacy *SCP* protocol, instead of *sftp*.
+NB : the *-O* option forces scp to use the legacy *SCP* protocol, instead of *sftp* (the default
+since OpenSSH 9.0). Paths may only contain letters, digits and ``._@:/~+=,%-``.
+
+**Without -O (sftp protocol), sftp and sshfs**
+
+Give the target with the ``PASSHPORT_TARGET`` variable (the administrator must allow it with
+``AcceptEnv PASSHPORT_TARGET`` in sshd_config), and use plain paths:
+
+.. code-block:: none
+
+   $ scp -o SetEnv=PASSHPORT_TARGET=TARGET_NAME /etc/passwd passhport@my-passhport-server:/tmp/.
+   $ scp -o SetEnv=PASSHPORT_TARGET=TARGET_NAME passhport@my-passhport-server:/etc/fstab /tmp/.
+   $ sftp -o SetEnv=PASSHPORT_TARGET=TARGET_NAME passhport@my-passhport-server
+
+It can be set once in ``~/.ssh/config``:
+
+.. code-block:: none
+
+   Host TARGET_NAME-via-bastion
+       HostName my-passhport-server
+       User passhport
+       SetEnv PASSHPORT_TARGET=TARGET_NAME
+
+   $ scp file TARGET_NAME-via-bastion:/tmp/.
+
+If you can access only one target, ``PASSHPORT_TARGET`` is optional.
+
+**rsync**
+
+.. code-block:: none
+
+   $ rsync -av dir/ passhport@my-passhport-server:TARGET_NAME//tmp/dir/
+   $ rsync -av passhport@my-passhport-server:TARGET_NAME//etc/hosts /tmp/.
+   $ rsync -av -e "ssh -o SetEnv=PASSHPORT_TARGET=TARGET_NAME" dir/ passhport@my-passhport-server:/tmp/dir/
+
+The exit status of scp, sftp and rsync is the one of the transfer on the target.
 
 
 **Windows**
