@@ -60,9 +60,9 @@ install_packages()
   apt update
   if [ ${DOCKER_INSTALL} -ne 1 ]
   then
-    apt install -y python3-pip python3-venv git openssl libpython3-dev postgresql apache2 libapache2-mod-wsgi-py3 libpq-dev
+    apt install -y curl python3-pip python3-venv git openssl libpython3-dev postgresql apache2 libapache2-mod-wsgi-py3 libpq-dev
   else
-    apt install -y python3-pip python3-venv git openssl libpython3-dev apache2 libapache2-mod-wsgi-py3 libpq-dev
+    apt install -y curl python3-pip python3-venv git openssl libpython3-dev apache2 libapache2-mod-wsgi-py3 libpq-dev
   fi
   echo
 }
@@ -296,7 +296,7 @@ initial_configuration()
 
 install()
 {
-  echo -e "This script will install ${GREEN}PaSSHport${NC} on a fresh Debian 11 (Bullseye)."
+  echo -e "This script will install ${GREEN}PaSSHport${NC} on a fresh Debian 12 (Bookworm)."
   echo
   echo 'This script will:'
   echo '- install PaSSHport Python dependancies'

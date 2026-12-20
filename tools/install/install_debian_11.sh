@@ -90,7 +90,7 @@ done
 # Install dependances
 echo -e "${BLUE}Installing dependances via APT… ${NC}"
 apt update
-apt install -y python3-pip python3-venv git openssl  libpython3-dev postgresql apache2 libapache2-mod-wsgi-py3 libpq-dev 
+apt install -y curl python3-pip python3-venv git openssl  libpython3-dev postgresql apache2 libapache2-mod-wsgi-py3 libpq-dev 
 echo
 
 # Passhport user creation
