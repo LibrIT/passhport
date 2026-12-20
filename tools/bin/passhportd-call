@@ -1,0 +1,96 @@
+#!/home/passhport/passhport-run-env/bin/python3
+# -*- coding:Utf-8 -*-
+"""GET a passhportd path and print the answer, for the shell scripts and
+crons of PaSSHport. Uses the python and requests of PaSSHport: neither wget
+nor curl is installed by the installers.
+
+    passhportd-call connection/ssh/checkandterminate
+    passhportd-call --url https://localhost:5000/ --cert /path/cert.pem PATH
+
+Without --url, passhportd is found in passhport.ini (/etc/passhport, else the
+copy of the repository): [Network] PASSHPORTD_HOSTNAME and PORT, [SSL] SSL
+and SSL_CERTIFICAT (checked, as by the passhport script). --insecure skips
+the certificate check (only for a host the certificate doesn't name).
+
+Exit status: 0 when passhportd answers 200, else 1 (message on stderr).
+"""
+import argparse
+import configparser
+import os
+import sys
+
+import requests
+
+INI_PATHS = ["/etc/passhport/passhport.ini",
+             os.path.join(os.path.dirname(os.path.abspath(__file__)),
+                          "..", "..", "passhport", "passhport.ini")]
+
+
+def read_config(paths=None):
+    """Return (base url, certificate) from passhport.ini"""
+    conf = configparser.ConfigParser()
+    for path in paths or INI_PATHS:
+        if os.path.isfile(path):
+            conf.read(path)
+            break
+    ssl = conf.getboolean("SSL", "SSL", fallback=True)
+    host = conf.get("Network", "PASSHPORTD_HOSTNAME", fallback="localhost")
+    port = conf.get("Network", "PORT", fallback="5000").strip()
+    cert = conf.get("SSL", "SSL_CERTIFICAT",
+                    fallback="/home/passhport/certs/cert.pem")
+    return "http" + ("s" if ssl else "") + "://" + host.strip() + ":" + \
+           port + "/", cert.strip()
+
+
+def build_url(base, path):
+    return base.rstrip("/") + "/" + path.lstrip("/")
+
+
+def verify_value(cert, insecure):
+    """requests' verify: False, a CA file, or the system CAs"""
+    if insecure:
+        return False
+    if not cert or cert == "/dev/null":
+        return True
+    return cert
+
+
+def main(argv=None, get=None):
+    parser = argparse.ArgumentParser(description="GET a passhportd path")
+    parser.add_argument("path", help="e.g. connection/ssh/checkandterminate")
+    parser.add_argument("--url", help="base URL of passhportd")
+    parser.add_argument("--cert", help="certificate of passhportd")
+    parser.add_argument("--insecure", action="store_true",
+                        help="don't check the certificate")
+    parser.add_argument("--timeout", type=int, default=120)
+    args = parser.parse_args(argv)
+
+    base, cert = read_config()
+    if args.url:
+        base = args.url
+    if args.cert:
+        cert = args.cert
+    if args.insecure:
+        import urllib3
+        urllib3.disable_warnings()
+
+    get = get or requests.get
+    url = build_url(base, args.path)
+    try:
+        r = get(url, verify=verify_value(cert, args.insecure),
+                timeout=args.timeout)
+    except requests.RequestException as e:
+        print("passhportd-call: " + url + ": " + str(e), file=sys.stderr)
+        return 1
+    sys.stdout.write(r.text)
+    if r.text and not r.text.endswith("\n"):
+        sys.stdout.write("\n")
+    if r.status_code != 200:
+        print("passhportd-call: " + url + ": HTTP " + str(r.status_code),
+              file=sys.stderr)
+        return 1
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())

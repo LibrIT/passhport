@@ -255,9 +255,11 @@ Test: `app/tests/test_authorized_keys.py`.
   given by `ssh passhport@bastion api-token` to superadmins) allow a remote passhport-admin:
   see docs/installation-and-configuration/api-remote-access.rst.
 - **Installation scripts** (not modified as agreed): they keep the public SALT and the default
-  passhweb.ini (`SECRET`, `LDAP = False`), install `/etc/passhport/*.ini` world-readable, and the
-  crons use `wget --no-check-certificate`. Proposed: generate SALT and SECRET, `chmod 640`, enable
-  an authentication by default.
+  passhweb.ini (`SECRET`, `LDAP = False`) and install `/etc/passhport/*.ini` world-readable.
+  Proposed: generate SALT and SECRET, `chmod 640`, enable an authentication by default. (The
+  crons and scripts no longer use `wget --no-check-certificate`: `tools/bin/passhportd-call`
+  checks the certificate of passhport.ini. Crons copied by hand into `/etc/cron.d` must be
+  copied again from `tools/crons/`.)
 - **Target SSH options** are passed to ssh as is: a superadmin can set `ProxyCommand` (runs on
   the bastion). Acceptable for superadmins once S2 is fixed; a deny list could be added.
 - **ControlPath** shared by all PaSSHport users (`/tmp/socket-%u-...`, `%u` is always

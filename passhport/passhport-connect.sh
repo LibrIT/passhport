@@ -20,21 +20,12 @@ PASSHHOMEDIR="/home/passhport"
 PYTHONBIN="${PASSHHOMEDIR}/passhport-run-env/bin/python3"
 PASSHPORTBIN="${PASSHHOMEDIR}/passhport/passhport/passhport"
 
-# GET on passhportd (end of session, password change...). Uses the python
-# and requests of PaSSHport: neither wget nor curl may be installed, and a
-# missing tool silently left the sessions open in the database.
+# GET on passhportd (end of session, password change...) with the python
+# of PaSSHport (tools/bin/passhportd-call): neither wget nor curl may be
+# installed, and a missing tool silently left the sessions open.
 call_passhportd() {
-    "${PYTHONBIN}" - "${URL}$1" "${CERT}" <<'PY' &> /dev/null
-import sys
-import requests
-
-url, cert = sys.argv[1], sys.argv[2]
-try:
-    requests.get(url, verify=cert if cert != "/dev/null" else True,
-                 timeout=120)
-except requests.RequestException:
-    pass
-PY
+    "${PYTHONBIN}" "${PASSHHOMEDIR}/passhport/tools/bin/passhportd-call" \
+        --url "${URL}" --cert "${CERT}" "$1" &> /dev/null
 }
 
 
