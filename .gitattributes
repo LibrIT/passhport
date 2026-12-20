@@ -1,0 +1,3 @@
+# Shell scripts run on Linux: keep LF even in Windows checkouts
+# (core.autocrlf=true would turn them into CRLF and break bash).
+*.sh text eol=lf
