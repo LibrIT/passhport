@@ -1,0 +1,259 @@
+# SOME DESCRIPTIVE TITLE.
+# Copyright (C) 2020, LibrIT
+# This file is distributed under the same license as the PaSSHport package.
+# FIRST AUTHOR <EMAIL@ADDRESS>, 2026.
+#
+#, fuzzy
+msgid ""
+msgstr ""
+"Project-Id-Version:  PaSSHport\n"
+"Report-Msgid-Bugs-To: \n"
+"POT-Creation-Date: 2026-12-21 12:58+0100\n"
+"PO-Revision-Date: YEAR-MO-DA HO:MI+ZONE\n"
+"Last-Translator: FULL NAME <EMAIL@ADDRESS>\n"
+"Language: fr\n"
+"Language-Team: fr <LL@li.org>\n"
+"Plural-Forms: nplurals=3; plural=(n == 0 || n == 1) ? 0 : n != 0 && n % "
+"1000000 == 0 ? 1 : 2;\n"
+"MIME-Version: 1.0\n"
+"Content-Type: text/plain; charset=utf-8\n"
+"Content-Transfer-Encoding: 8bit\n"
+"Generated-By: Babel 2.19.0\n"
+
+#: ../../installation-and-configuration/api-remote-access.rst:2
+msgid "Use passhport-admin from another machine (API tokens)"
+msgstr "Utiliser passhport-admin depuis une autre machine (jetons d'API)"
+
+#: ../../installation-and-configuration/api-remote-access.rst:4
+msgid ""
+"By default passhportd has **no authentication**: it must only be "
+"reachable from the bastion (``LISTENING_IP = localhost``, Apache "
+"``Require ip 127.0.0.1/8 ::1/128``). Anybody who can reach an "
+"unauthenticated API controls PaSSHport (users, targets, keys)."
+msgstr ""
+"Par défaut, passhportd n'a **aucune authentification** : il ne doit être "
+"joignable que depuis le bastion (``LISTENING_IP = localhost``, Apache "
+"``Require ip 127.0.0.1/8 ::1/128``). Toute personne qui peut joindre une "
+"API non authentifiée contrôle PaSSHport (utilisateurs, cibles, clés)."
+
+#: ../../installation-and-configuration/api-remote-access.rst:8
+msgid ""
+"To use ``passhport-admin`` (or any API client) from a workstation, enable"
+" the API tokens. A superadmin gets a token through its own ssh key, "
+"exactly like a connection to a target:"
+msgstr ""
+"Pour utiliser ``passhport-admin`` (ou n'importe quel client de l'API) "
+"depuis un poste de travail, activez les jetons d'API. Un superadmin "
+"obtient un jeton avec sa propre clé ssh, exactement comme pour une "
+"connexion à une cible :"
+
+#: ../../installation-and-configuration/api-remote-access.rst:17
+msgid ""
+"No identity provider is needed. Requests from the bastion itself (the "
+"``passhport`` script, passhweb) work as before, without token."
+msgstr ""
+"Aucun fournisseur d'identité n'est nécessaire. Les requêtes venant du "
+"bastion lui-même (le script ``passhport``, passhweb) fonctionnent comme "
+"avant, sans jeton."
+
+#: ../../installation-and-configuration/api-remote-access.rst:21
+msgid "1. passhportd"
+msgstr "1. passhportd"
+
+#: ../../installation-and-configuration/api-remote-access.rst:23
+msgid "In ``/etc/passhport/passhportd.ini``:"
+msgstr "Dans ``/etc/passhport/passhportd.ini`` :"
+
+#: ../../installation-and-configuration/api-remote-access.rst:34
+msgid ""
+"The ``apitoken`` table is created by the database migrations of the "
+"update (:doc:`upgrade`)."
+msgstr ""
+"La table ``apitoken`` est créée par les migrations de base de données de "
+"la mise à jour (:doc:`upgrade`)."
+
+#: ../../installation-and-configuration/api-remote-access.rst:37
+msgid ""
+"A request from outside ``TRUSTED_NETWORKS`` is accepted only with a token"
+" that exists, is not expired and belongs to a user who is **still a "
+"superadmin** (``passhport-admin user toggleadmin``). Removing the "
+"superadmin flag or deleting the user disables its tokens at once. Only a "
+"SHA-256 of the token is stored. Accepted and refused calls are logged "
+"with the user name and the client IP."
+msgstr ""
+"Une requête venant de l'extérieur de ``TRUSTED_NETWORKS`` n'est acceptée "
+"qu'avec un jeton qui existe, n'a pas expiré et appartient à un "
+"utilisateur qui est **toujours superadmin** (``passhport-admin user "
+"toggleadmin``). Retirer le statut de superadmin ou supprimer "
+"l'utilisateur désactive immédiatement ses jetons. Seul un SHA-256 du "
+"jeton est stocké. Les appels acceptés et refusés sont journalisés avec le"
+" nom de l'utilisateur et l'IP du client."
+
+#: ../../installation-and-configuration/api-remote-access.rst:43
+msgid ""
+"The token management (``/apitoken/...``) is only reachable from the "
+"trusted networks: a token can't create, list or revoke tokens."
+msgstr ""
+"La gestion des jetons (``/apitoken/...``) n'est joignable que depuis les "
+"réseaux de confiance : un jeton ne permet ni de créer, ni de lister, ni "
+"de révoquer des jetons."
+
+#: ../../installation-and-configuration/api-remote-access.rst:46
+msgid ""
+"``TRUSTED_NETWORKS`` is compared to the TCP client address only; ``X"
+"-Forwarded-For`` is ignored. Never list the address of a reverse proxy "
+"there. In HA, list only the bastion nodes themselves."
+msgstr ""
+"``TRUSTED_NETWORKS`` est comparé uniquement à l'adresse TCP du client ; "
+"``X-Forwarded-For`` est ignoré. N'y mettez jamais l'adresse d'un reverse "
+"proxy. En haute disponibilité, n'y mettez que les nœuds du bastion eux-"
+"mêmes."
+
+#: ../../installation-and-configuration/api-remote-access.rst:50
+msgid "2. HTTPS with Apache"
+msgstr "2. HTTPS avec Apache"
+
+#: ../../installation-and-configuration/api-remote-access.rst:52
+msgid ""
+"Remote clients check the certificate against the name they connect to: "
+"replace the self-signed certificate generated at installation by one "
+"whose subject alternative name is the bastion's DNS name (company CA, "
+"ACME...). Then in ``/etc/apache2/sites-available/passhport.conf``:"
+msgstr ""
+"Les clients distants vérifient le certificat par rapport au nom auquel "
+"ils se connectent : remplacez le certificat auto-signé généré à "
+"l'installation par un certificat dont le nom alternatif (subject "
+"alternative name) est le nom DNS du bastion (AC de l'entreprise, "
+"ACME...). Puis dans ``/etc/apache2/sites-available/passhport.conf`` :"
+
+#: ../../installation-and-configuration/api-remote-access.rst:79
+msgid ""
+"Without ``WSGIPassAuthorization On`` every remote call is refused with "
+"401. Keep a network filter (``Require ip`` or a firewall) to the admin "
+"networks: the token is a second barrier, not a reason to expose the API "
+"to the Internet."
+msgstr ""
+"Sans ``WSGIPassAuthorization On``, tout appel distant est refusé avec une"
+" erreur 401. Gardez un filtrage réseau (``Require ip`` ou un pare-feu) "
+"limité aux réseaux d'administration : le jeton est une seconde barrière, "
+"pas une raison d'exposer l'API sur Internet."
+
+#: ../../installation-and-configuration/api-remote-access.rst:83
+msgid ""
+"The standalone ``passhportd`` (without Apache) also serves HTTPS when "
+"``[SSL] SSL = True``; its debugger is only enabled with ``[Network] DEBUG"
+" = True`` and never on a non-localhost address."
+msgstr ""
+"Le ``passhportd`` autonome (sans Apache) sert aussi en HTTPS quand "
+"``[SSL] SSL = True`` ; son débogueur n'est activé qu'avec ``[Network] "
+"DEBUG = True``, et jamais sur une adresse autre que localhost."
+
+#: ../../installation-and-configuration/api-remote-access.rst:87
+msgid "3. passhport-admin on a workstation"
+msgstr "3. passhport-admin sur un poste de travail"
+
+#: ../../installation-and-configuration/api-remote-access.rst:89
+msgid ""
+"In ``/etc/passhport/passhport-admin.ini`` (or the ``passhport-admin.ini``"
+" next to the script):"
+msgstr ""
+"Dans ``/etc/passhport/passhport-admin.ini`` (ou le ``passhport-"
+"admin.ini`` situé à côté du script) :"
+
+#: ../../installation-and-configuration/api-remote-access.rst:105
+msgid ""
+"At the first command, passhport-admin runs ``TOKEN_COMMAND`` (your ssh "
+"key, its passphrase if any), caches the token in ``~/.cache/passhport-"
+"admin/token`` (mode 0600) and uses it. When the token expires or is "
+"revoked, it gets a new one automatically. Remove the file to forget it."
+msgstr ""
+"À la première commande, passhport-admin exécute ``TOKEN_COMMAND`` (votre "
+"clé ssh, et sa phrase de passe s'il y en a une), met le jeton en cache "
+"dans ``~/.cache/passhport-admin/token`` (mode 0600) et l'utilise. Quand "
+"le jeton expire ou est révoqué, il en obtient automatiquement un nouveau."
+" Supprimez le fichier pour l'oublier."
+
+#: ../../installation-and-configuration/api-remote-access.rst:109
+msgid ""
+"``TOKEN_COMMAND`` is any command printing a token, e.g. with another port"
+" or key: ``ssh -p 2222 -i ~/.ssh/admin_key passhport@bastion api-token "
+"48`` (48 hours)."
+msgstr ""
+"``TOKEN_COMMAND`` est n'importe quelle commande qui affiche un jeton, par"
+" exemple avec un autre port ou une autre clé : ``ssh -p 2222 -i "
+"~/.ssh/admin_key passhport@bastion api-token 48`` (48 heures)."
+
+#: ../../installation-and-configuration/api-remote-access.rst:112
+msgid ""
+"``[API] TOKEN_CACHE`` changes the cache file. In cron jobs, use a key "
+"without passphrase and ``ssh -o BatchMode=yes ...`` in ``TOKEN_COMMAND``,"
+" or give a token in the ``PASSHPORT_ADMIN_TOKEN`` environment variable."
+msgstr ""
+"``[API] TOKEN_CACHE`` change le fichier de cache. Dans les tâches cron, "
+"utilisez une clé sans phrase de passe et ``ssh -o BatchMode=yes ...`` "
+"dans ``TOKEN_COMMAND``, ou fournissez un jeton dans la variable "
+"d'environnement ``PASSHPORT_ADMIN_TOKEN``."
+
+#: ../../installation-and-configuration/api-remote-access.rst:116
+msgid ""
+"If the superadmin has a ``totp`` MFA method, ``api-token`` is a non-"
+"interactive connection: it works within ``GRACE_MINUTES`` after a code "
+"typed in the interactive menu, from the same address (see :doc:`mfa`). A "
+"``fido2`` superadmin touches the key, as for any connection."
+msgstr ""
+"Si le superadmin a la méthode MFA ``totp``, ``api-token`` est une "
+"connexion non interactive : elle fonctionne pendant ``GRACE_MINUTES`` "
+"après un code saisi dans le menu interactif, depuis la même adresse (voir"
+" :doc:`mfa`). Un superadmin ``fido2`` touche sa clé, comme pour toute "
+"connexion."
+
+#: ../../installation-and-configuration/api-remote-access.rst:121
+msgid "4. Managing the tokens"
+msgstr "4. Gestion des jetons"
+
+#: ../../installation-and-configuration/api-remote-access.rst:123
+msgid "From any machine with the superadmin's ssh key:"
+msgstr "Depuis n'importe quelle machine disposant de la clé ssh du superadmin :"
+
+#: ../../installation-and-configuration/api-remote-access.rst:133
+msgid ""
+"Expired tokens are refused, and deleted at the next ``api-token`` or "
+"``api-token list``."
+msgstr ""
+"Les jetons expirés sont refusés, et supprimés au prochain ``api-token`` "
+"ou ``api-token list``."
+
+#: ../../installation-and-configuration/api-remote-access.rst:136
+msgid "What it does not protect"
+msgstr "Ce que cela ne protège pas"
+
+#: ../../installation-and-configuration/api-remote-access.rst:138
+msgid ""
+"Local access to the bastion: processes on the bastion are trusted, as "
+"before."
+msgstr ""
+"L'accès local au bastion : les processus du bastion sont de confiance, "
+"comme avant."
+
+#: ../../installation-and-configuration/api-remote-access.rst:139
+msgid ""
+"A stolen token can be used until it expires or is revoked: keep the "
+"lifetimes short, and revoke the tokens of a lost laptop (``api-token "
+"revoke all``)."
+msgstr ""
+"Un jeton volé est utilisable jusqu'à son expiration ou sa révocation : "
+"gardez des durées de vie courtes, et révoquez les jetons d'un ordinateur "
+"portable perdu (``api-token revoke all``)."
+
+#: ../../installation-and-configuration/api-remote-access.rst:141
+msgid ""
+"A stolen ssh key of a superadmin gives tokens, as it already gives access"
+" to the targets."
+msgstr ""
+"Une clé ssh de superadmin volée permet d'obtenir des jetons, comme elle "
+"donne déjà accès aux cibles."
+
+#: ../../installation-and-configuration/api-remote-access.rst:142
+msgid "passhweb keeps its own authentication (LDAP / htaccess)."
+msgstr "passhweb garde sa propre authentification (LDAP / htaccess)."
+

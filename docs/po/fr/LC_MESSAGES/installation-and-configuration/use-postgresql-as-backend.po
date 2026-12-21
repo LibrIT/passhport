@@ -35,7 +35,7 @@ msgid ""
 msgstr ""
 "Si vous n'avez pas utilisé la version paqueté de PaSSHport (dep/rpm), "
 "procédez comme suit. Si vous avez utilisé la version packageé, aller "
-"directement à la section `Configuration de PostgreSQL`_."
+"directement à la section `PostgreSQL configuration`_."
 
 #: ../../installation-and-configuration/use-postgresql-as-backend.rst:9
 msgid ""
@@ -94,7 +94,7 @@ msgid ""
 "passhportd.ini``). You need to change the ``SQLALCHEMY_DATABASE_URI`` "
 "parameter to :"
 msgstr ""
-"On  modifie le fichier de configuration *passhportd.ini*(``/etc/passhport/"
+"On  modifie le fichier de configuration *passhportd.ini* (``/etc/passhport/"
 "passhportd.ini``). On change le paramètre  ``SQLALCHEMY_DATABASE_URI`` :"
 
 #: ../../installation-and-configuration/use-postgresql-as-backend.rst:63
@@ -110,6 +110,3 @@ msgstr "On lance alors *passhportd* (arrêtez le process s'il tourne) :"
 #: ../../installation-and-configuration/use-postgresql-as-backend.rst:75
 msgid "PaSSHport now use PostgreSQL backend."
 msgstr "PaSSHport utilise maintenant la base de données PostgreSQL."
-
-#~ msgid "For Debian, install *postgresql-common* and *postgresql-server*"
-#~ msgstr "Pour Debian, installez *postgresql-common* et *postgresql-server*"

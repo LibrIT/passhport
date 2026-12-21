@@ -1,0 +1,145 @@
+# SOME DESCRIPTIVE TITLE.
+# Copyright (C) 2020, LibrIT
+# This file is distributed under the same license as the PaSSHport package.
+# FIRST AUTHOR <EMAIL@ADDRESS>, 2026.
+#
+#, fuzzy
+msgid ""
+msgstr ""
+"Project-Id-Version:  PaSSHport\n"
+"Report-Msgid-Bugs-To: \n"
+"POT-Creation-Date: 2026-12-21 12:58+0100\n"
+"PO-Revision-Date: YEAR-MO-DA HO:MI+ZONE\n"
+"Last-Translator: FULL NAME <EMAIL@ADDRESS>\n"
+"Language: fr\n"
+"Language-Team: fr <LL@li.org>\n"
+"Plural-Forms: nplurals=3; plural=(n == 0 || n == 1) ? 0 : n != 0 && n % "
+"1000000 == 0 ? 1 : 2;\n"
+"MIME-Version: 1.0\n"
+"Content-Type: text/plain; charset=utf-8\n"
+"Content-Transfer-Encoding: 8bit\n"
+"Generated-By: Babel 2.19.0\n"
+
+#: ../../user-side-usage/mfa.rst:2
+msgid "Second factor (MFA)"
+msgstr "Second facteur (MFA)"
+
+#: ../../user-side-usage/mfa.rst:4
+msgid "Your admin may ask for a second factor when you connect to PaSSHport."
+msgstr ""
+"Votre administrateur peut exiger un second facteur quand vous vous "
+"connectez à PaSSHport."
+
+#: ../../user-side-usage/mfa.rst:7
+msgid "Code on a phone (TOTP)"
+msgstr "Code sur un téléphone (TOTP)"
+
+#: ../../user-side-usage/mfa.rst:9
+msgid ""
+"Install an authenticator application (Google Authenticator, FreeOTP, "
+"Microsoft Authenticator...)."
+msgstr ""
+"Installez une application d'authentification (Google Authenticator, "
+"FreeOTP, Microsoft Authenticator...)."
+
+#: ../../user-side-usage/mfa.rst:11
+msgid "**First login**: connect as usual, without command:"
+msgstr "**Première connexion** : connectez-vous comme d'habitude, sans commande :"
+
+#: ../../user-side-usage/mfa.rst:23
+msgid ""
+"**Next logins**: ``MFA code:`` is asked before the list of servers. Back "
+"to the list after a session on a server, no code is asked again."
+msgstr ""
+"**Connexions suivantes** : ``MFA code:`` est demandé avant la liste des "
+"serveurs. De retour à la liste après une session sur un serveur, aucun "
+"code n'est redemandé."
+
+#: ../../user-side-usage/mfa.rst:26
+msgid ""
+"**scp, rsync, sftp, direct commands** never ask for a code: they work "
+"during the next hour (the delay is set by your admin) after you typed a "
+"code in the menu, from the same computer. Otherwise:"
+msgstr ""
+"**scp, rsync, sftp, commandes directes** ne demandent jamais de code : "
+"ils fonctionnent pendant l'heure qui suit (le délai est défini par votre "
+"administrateur) la saisie d'un code dans le menu, depuis le même "
+"ordinateur. Sinon :"
+
+#: ../../user-side-usage/mfa.rst:35
+msgid ""
+"Log in once (``ssh passhport@bastion``, type the code, leave), then run "
+"your copy again."
+msgstr ""
+"Connectez-vous une fois (``ssh passhport@bastion``, saisissez le code, "
+"quittez), puis relancez votre copie."
+
+#: ../../user-side-usage/mfa.rst:37
+msgid ""
+"After 5 wrong codes the account is locked for 15 minutes. Lost phone: ask"
+" your admin for a reset, you will scan a new QR code."
+msgstr ""
+"Après 5 codes erronés, le compte est verrouillé pendant 15 minutes. "
+"Téléphone perdu : demandez une réinitialisation à votre administrateur, "
+"vous scannerez un nouveau QR code."
+
+#: ../../user-side-usage/mfa.rst:41
+msgid "Security key (FIDO2)"
+msgstr "Clé de sécurité (FIDO2)"
+
+#: ../../user-side-usage/mfa.rst:43
+msgid ""
+"You need OpenSSH ≥ 8.4 (Linux, Windows 10/11 recent builds; on macOS the "
+"OpenSSH of Homebrew) and a FIDO2 key. Generate a key pair while the "
+"security key is plugged in:"
+msgstr ""
+"Il vous faut OpenSSH ≥ 8.4 (Linux, versions récentes de Windows 10/11 ; "
+"sur macOS, l'OpenSSH de Homebrew) et une clé FIDO2. Générez une paire de "
+"clés pendant que la clé de sécurité est branchée :"
+
+#: ../../user-side-usage/mfa.rst:50
+msgid ""
+"Give ``~/.ssh/id_passhport_sk.pub`` to your admin (or paste it when "
+"PaSSHport asks, see below). Then connect with it: the SSH client asks for"
+" the PIN and a touch of the key."
+msgstr ""
+"Donnez ``~/.ssh/id_passhport_sk.pub`` à votre administrateur (ou collez-"
+"la quand PaSSHport la demande, voir ci-dessous). Connectez-vous ensuite "
+"avec : le client SSH demande le PIN et un toucher de la clé."
+
+#: ../../user-side-usage/mfa.rst:57
+msgid ""
+"The file ``id_passhport_sk`` is not a secret key: it only points to the "
+"security key, which keeps the secret. Registering a second security key "
+"as a spare is a good idea: give its public key to your admin "
+"(``passhport-admin user addkey``)."
+msgstr ""
+"Le fichier ``id_passhport_sk`` n'est pas une clé secrète : il ne fait que"
+" désigner la clé de sécurité, qui garde le secret. Enregistrer une "
+"seconde clé de sécurité de secours est une bonne idée : donnez sa clé "
+"publique à votre administrateur (``passhport-admin user addkey``)."
+
+#: ../../user-side-usage/mfa.rst:62
+msgid "Your choice"
+msgstr "Votre choix"
+
+#: ../../user-side-usage/mfa.rst:64
+msgid "If your admin lets you choose, the first interactive login shows:"
+msgstr ""
+"Si votre administrateur vous laisse le choix, la première connexion "
+"interactive affiche :"
+
+#: ../../user-side-usage/mfa.rst:72
+msgid "``1``: TOTP enrollment, as above."
+msgstr "``1`` : enrôlement TOTP, comme ci-dessus."
+
+#: ../../user-side-usage/mfa.rst:73
+msgid ""
+"``2``: generate the key pair as shown above, paste the content of "
+"``id_passhport_sk.pub``. **Your current SSH keys are removed**: reconnect"
+" with the security key."
+msgstr ""
+"``2`` : générez la paire de clés comme indiqué ci-dessus, collez le "
+"contenu de ``id_passhport_sk.pub``. **Vos clés SSH actuelles sont "
+"supprimées** : reconnectez-vous avec la clé de sécurité."
+

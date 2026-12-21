@@ -5,19 +5,18 @@
 #
 msgid ""
 msgstr ""
-"Project-Id-Version: PaSSHport\n"
+"Project-Id-Version:  PaSSHport\n"
 "Report-Msgid-Bugs-To: \n"
-"POT-Creation-Date: 2020-04-12 15:03+0200\n"
+"POT-Creation-Date: 2026-12-21 12:58+0100\n"
 "PO-Revision-Date: 2020-04-12 17:20+0200\n"
-"MIME-Version: 1.0\n"
-"Content-Type: text/plain; charset=UTF-8\n"
-"Content-Transfer-Encoding: 8bit\n"
-"Generated-By: Babel 2.8.0\n"
-"Plural-Forms: nplurals=2; plural=(n > 1);\n"
 "Last-Translator: \n"
-"Language-Team: LibrIT\n"
 "Language: fr_FR\n"
-"X-Generator: Poedit 2.2.1\n"
+"Language-Team: LibrIT\n"
+"Plural-Forms: nplurals=2; plural=(n > 1);\n"
+"MIME-Version: 1.0\n"
+"Content-Type: text/plain; charset=utf-8\n"
+"Content-Transfer-Encoding: 8bit\n"
+"Generated-By: Babel 2.19.0\n"
 
 #: ../../user-side-usage/scp.rst:2
 msgid "scp through PaSSHport"
@@ -28,37 +27,133 @@ msgid "Using CLI"
 msgstr "En utilisant la CLI"
 
 #: ../../user-side-usage/scp.rst:7
-msgid "To use SCP throug PaSSHport, use one of the following syntax..."
-msgstr ""
-"Pour utiliser SCP à travers PaSSHport, utilisez l'une des syntaxe "
-"suivante…"
+msgid "**Linux**"
+msgstr "**Linux**"
 
 #: ../../user-side-usage/scp.rst:9
+msgid "To use SCP throug PaSSHport, use one of the following syntax :"
+msgstr ""
+"Pour utiliser SCP à travers PaSSHport, utilisez l'une des syntaxes "
+"suivantes :"
+
+#: ../../user-side-usage/scp.rst:11
 msgid "From target to local :"
 msgstr "Depuis la target distante vers la machine local :"
 
-#: ../../user-side-usage/scp.rst:16
+#: ../../user-side-usage/scp.rst:18
 msgid "From local to target :"
 msgstr "Depuis la machine locale vers la target distante :"
 
-#: ../../user-side-usage/scp.rst:23
+#: ../../user-side-usage/scp.rst:24
 msgid ""
-"For Windows, you have to consider using \"pscp\" command. You can find "
-"it here: https://www.chiark.greenend.org.uk/~sgtatham/putty/latest.html "
-"Be aware that you will need a private key file in \"ppk\" format. You "
-"can use puttygen to generate one or convert your current private key. "
-"Pscp command tries to use SFTP protocol leading to this error:"
+"NB : the *-O* option forces scp to use the legacy *SCP* protocol, instead"
+" of *sftp* (the default since OpenSSH 9.0). Paths may only contain "
+"letters, digits and ``._@:/~+=,%-``."
+msgstr ""
+"NB : l'option *-O* force scp à utiliser l'ancien protocole *SCP*, au lieu"
+" de *sftp* (le défaut depuis OpenSSH 9.0). Les chemins ne peuvent "
+"contenir que des lettres, des chiffres et ``._@:/~+=,%-``."
+
+#: ../../user-side-usage/scp.rst:27
+msgid "**Without -O (sftp protocol), sftp and sshfs**"
+msgstr "**Sans -O (protocole sftp), sftp et sshfs**"
+
+#: ../../user-side-usage/scp.rst:29
+msgid ""
+"The easiest way: get a ready-made ssh configuration from the bastion, "
+"with one entry per target you can access (see "
+":doc:`connect_to_passhport`):"
+msgstr ""
+"Le plus simple : récupérez depuis le bastion une configuration ssh prête "
+"à l'emploi, avec une entrée par cible à laquelle vous avez accès (voir "
+":doc:`connect_to_passhport`) :"
+
+#: ../../user-side-usage/scp.rst:36
+msgid ""
+"Add once ``Include ~/.ssh/passhport_config`` at the top of "
+"``~/.ssh/config``, then use the target names as if they were servers "
+"(characters other than letters, digits and ``._-`` become ``_``, e.g. "
+"``root@web01`` becomes ``root_web01``):"
+msgstr ""
+"Ajoutez une fois ``Include ~/.ssh/passhport_config`` en haut de "
+"``~/.ssh/config``, puis utilisez les noms des cibles comme s'il "
+"s'agissait de serveurs (les caractères autres que les lettres, les "
+"chiffres et ``._-`` deviennent ``_``, par exemple ``root@web01`` devient "
+"``root_web01``) :"
+
+#: ../../user-side-usage/scp.rst:46
+msgid "Run the first command again when your access list changes."
+msgstr "Relancez la première commande quand votre liste d'accès change."
+
+#: ../../user-side-usage/scp.rst:48
+msgid ""
+"Without this configuration, give the target with the ``PASSHPORT_TARGET``"
+" variable (the administrator must allow it with ``AcceptEnv "
+"PASSHPORT_TARGET`` in sshd_config), and use plain paths:"
+msgstr ""
+"Sans cette configuration, indiquez la cible avec la variable "
+"``PASSHPORT_TARGET`` (l'administrateur doit l'autoriser avec ``AcceptEnv "
+"PASSHPORT_TARGET`` dans sshd_config), et utilisez des chemins simples :"
+
+#: ../../user-side-usage/scp.rst:58
+msgid "It can be set once in ``~/.ssh/config``:"
+msgstr "Elle peut être définie une fois pour toutes dans ``~/.ssh/config`` :"
+
+#: ../../user-side-usage/scp.rst:67
+msgid "then:"
+msgstr "puis :"
+
+#: ../../user-side-usage/scp.rst:73
+msgid "If you can access only one target, ``PASSHPORT_TARGET`` is optional."
+msgstr ""
+"Si vous n'avez accès qu'à une seule cible, ``PASSHPORT_TARGET`` est "
+"facultatif."
+
+#: ../../user-side-usage/scp.rst:75
+msgid "**rsync**"
+msgstr "**rsync**"
+
+#: ../../user-side-usage/scp.rst:83
+msgid ""
+"rsync paths follow the same rule as ``scp -O``: letters, digits and "
+"``._@:/~+=,%-`` only."
+msgstr ""
+"Les chemins rsync suivent la même règle que ``scp -O`` : lettres, "
+"chiffres et ``._@:/~+=,%-`` uniquement."
+
+#: ../../user-side-usage/scp.rst:85
+msgid ""
+"The exit status of scp, sftp and rsync is the one of the transfer on the "
+"target. Error messages of PaSSHport go to stderr: stdout only carries the"
+" transfer."
+msgstr ""
+"Le code de retour de scp, sftp et rsync est celui du transfert sur la "
+"cible. Les messages d'erreur de PaSSHport vont sur stderr : stdout ne "
+"transporte que le transfert."
+
+#: ../../user-side-usage/scp.rst:89
+msgid "**Windows**"
+msgstr "**Windows**"
+
+#: ../../user-side-usage/scp.rst:91
+msgid ""
+"For Windows, you have to consider using \"pscp\" command. You can find it"
+" here: https://www.chiark.greenend.org.uk/~sgtatham/putty/latest.html Be "
+"aware that you will need a private key file in \"ppk\" format. You can "
+"use puttygen to generate one or convert your current private key. Pscp "
+"command tries to use SFTP protocol leading to this error:"
 msgstr ""
 "Pour Windows, vous devez utiliser la commande \"pscp\". Vous pouvez la "
-"trouver ici :  https://www.chiark.greenend.org.uk/~sgtatham/putty/"
-"latest.html . Attention, vous devrez avoir votre clé au format \"ppk\". "
-"Vous pouvez utiliser puttygen pour en générer une, ou convertir votre "
-"clé privée actuelle. La commande pscp, par défaut, utilise le protocole "
-"SFTP, ce qui ne peut pas fonctionner, et mène à l'erreur suivante :"
+"trouver ici :  "
+"https://www.chiark.greenend.org.uk/~sgtatham/putty/latest.html . "
+"Attention, vous devrez avoir votre clé au format \"ppk\". Vous pouvez "
+"utiliser puttygen pour en générer une, ou convertir votre clé privée "
+"actuelle. La commande pscp, par défaut, utilise le protocole SFTP, ce qui"
+" ne peut pas fonctionner, et mène à l'erreur suivante :"
 
-#: ../../user-side-usage/scp.rst:32
+#: ../../user-side-usage/scp.rst:100
 msgid ""
-"In order to use pscp with PaSSHport, consider using this syntax "
-"including \"-scp\" flag:"
-msgstr ""
-"Pour pouvoir utiliser pscp avec PaSSHport, ajouter l'option \"-scp\":"
+"In order to use pscp with PaSSHport, consider using this syntax including"
+" \"-scp\" flag:"
+msgstr "Pour pouvoir utiliser pscp avec PaSSHport, ajouter l'option \"-scp\":"
+

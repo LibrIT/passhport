@@ -29,7 +29,8 @@ Features
 - **Administration** from the command line (`passhport-admin`), the web interface
   (`passhweb`) or the REST API, also from a workstation with short-lived API tokens *(new)*.
 - **Several SSH keys per user** *(new)*: second computer, spare security key.
-- **Backup, restore and update scripts** *(new)*.
+- **Guided updates, backup and restore** *(new)*: one command updates, asks about the new
+  features and lists what is left to do; secrets synchronization for high availability.
 
 What makes it different
 -----------------------
@@ -114,12 +115,18 @@ Full documentation: **https://docs.passhport.org** (sources in [`docs/`](docs/))
 Upgrade and migration
 ---------------------
 
-Updates from 3.0.x are done by one script, which backs everything up first and tells how to go
-back if needed:
+One command, as root. It backs everything up first, updates, asks about each new feature (with
+its impact), and ends with a summary of what is left to do and how to go back if needed:
 
 ```
-cd /home/passhport/passhport && su passhport -c "git fetch origin"
-su passhport -c "git show origin/master:tools/bin/update-passhport.sh" > /tmp/update-passhport.sh
+bash /home/passhport/passhport/tools/bin/update-passhport.sh
+```
+
+From 3.0.x, get the new update script once (the 3.0 one doesn't know the new steps):
+
+```
+su passhport -c "git -C /home/passhport/passhport fetch --tags origin"
+su passhport -c "git -C /home/passhport/passhport show origin/master:tools/bin/update-passhport.sh" > /tmp/update-passhport.sh
 bash /tmp/update-passhport.sh -r master
 ```
 
@@ -137,7 +144,8 @@ Bug reports and feature requests: [GitHub issues](https://github.com/LibrIT/pass
 [LibrIT/passhport](https://github.com/LibrIT/passhport); run the tests of the parts you change
 (`python -m pytest` in `passhportd`, `passhport`, `passhweb` and `passhport-admin`).
 
-Since 2026, PaSSHport is developed with the help of AI coding assistants. Every change is
+Version 4.0 introduces AI-assisted development: since 2026, PaSSHport is developed with the
+help of AI coding assistants. Every change is
 reviewed, tested and validated by the maintainers before it is published.
 
 Website: http://www.passhport.org

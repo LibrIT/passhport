@@ -5,9 +5,9 @@
 #
 msgid ""
 msgstr ""
-"Project-Id-Version: PaSSHport\n"
+"Project-Id-Version:  PaSSHport\n"
 "Report-Msgid-Bugs-To: \n"
-"POT-Creation-Date: 2020-04-12 17:12+0200\n"
+"POT-Creation-Date: 2026-12-21 12:58+0100\n"
 "PO-Revision-Date: 2020-04-12 17:15+0200\n"
 "Last-Translator: \n"
 "Language: fr_FR\n"
@@ -16,8 +16,7 @@ msgstr ""
 "MIME-Version: 1.0\n"
 "Content-Type: text/plain; charset=utf-8\n"
 "Content-Transfer-Encoding: 8bit\n"
-"Generated-By: Babel 2.8.0\n"
-"X-Generator: Poedit 2.2.1\n"
+"Generated-By: Babel 2.19.0\n"
 
 #: ../../user-side-usage/connect_to_passhport.rst:2
 msgid "Connect to PaSSHport"
@@ -29,11 +28,11 @@ msgstr "Sur Windows"
 
 #: ../../user-side-usage/connect_to_passhport.rst:7
 msgid ""
-"You can use Putty to connect to the passhport bastion indicating your private "
-"key."
+"You can use Putty to connect to the passhport bastion indicating your "
+"private key."
 msgstr ""
-"Vous pouvez utiliser le client `Putty` pour vous connecter à PaSSHport, en "
-"indiquant votre clé privée."
+"Vous pouvez utiliser le client `Putty` pour vous connecter à PaSSHport, "
+"en indiquant votre clé privée."
 
 #: ../../user-side-usage/connect_to_passhport.rst:11
 msgid "On Linux / \\*nix"
@@ -45,19 +44,85 @@ msgstr ""
 "Utilisez votre client standard SSH et connectez vous à PaSSHport en tant "
 "qu'utilisateur `passhport`:"
 
-#: ../../user-side-usage/connect_to_passhport.rst:19
-msgid ""
-"If you want to be directly connected, you have to specify the target name in "
-"the command AND to activate the -t option:"
-msgstr ""
-"Si vous voulez vous connecter directement à une target, vous devez spécifier le "
-"nom de la target dans la commande ET utiliser l'option `-t` (pour forcer le "
-"rattachement à un terminal, sans quoi vous aurez un comportement incertain) :"
+#: ../../user-side-usage/connect_to_passhport.rst:20
+msgid "Ready-made ssh configuration"
+msgstr "Configuration ssh prête à l'emploi"
 
-#: ../../user-side-usage/connect_to_passhport.rst:25
+#: ../../user-side-usage/connect_to_passhport.rst:22
 msgid ""
-"If you want to launch a command directly, you can use the same syntax adding "
-"the command at the end"
+"The bastion gives an ssh client configuration with one entry per target "
+"you can access:"
 msgstr ""
-"Si vous voulez lancer directement une commande, vous pouvez utiliser la même "
-"syntaxe, en ajoutant la commande à la fin"
+"Le bastion fournit une configuration de client ssh avec une entrée par "
+"cible à laquelle vous avez accès :"
+
+#: ../../user-side-usage/connect_to_passhport.rst:28
+msgid ""
+"Add this line once, at the top of ``~/.ssh/config`` (before any ``Host`` "
+"line):"
+msgstr ""
+"Ajoutez cette ligne une fois, en haut de ``~/.ssh/config`` (avant toute "
+"ligne ``Host``) :"
+
+#: ../../user-side-usage/connect_to_passhport.rst:34
+msgid ""
+"Then connect, copy or browse files with the target name (in the alias, "
+"characters other than letters, digits and ``._-`` become ``_``, e.g. "
+"``root@web01`` becomes ``root_web01``; the comments of the generated file"
+" list the targets without alias):"
+msgstr ""
+"Ensuite, connectez-vous, copiez ou parcourez des fichiers avec le nom de "
+"la cible (dans l'alias, les caractères autres que les lettres, les "
+"chiffres et ``._-`` deviennent ``_``, par exemple ``root@web01`` devient "
+"``root_web01`` ; les commentaires du fichier généré listent les cibles "
+"sans alias) :"
+
+#: ../../user-side-usage/connect_to_passhport.rst:44
+msgid ""
+"Run the first command again when your access list changes. It needs "
+"OpenSSH 7.8 or later on your computer (``SetEnv``: recent Windows 10 and "
+"11 builds, older ones ship OpenSSH 7.7), and the administrator must have "
+"allowed the ``PASSHPORT_TARGET`` variable (see :doc:`../installation-and-"
+"configuration/make-passhport-more-transparent-for-user`)."
+msgstr ""
+"Relancez la première commande quand votre liste d'accès change. Il faut "
+"OpenSSH 7.8 ou ultérieur sur votre ordinateur (``SetEnv`` : versions "
+"récentes de Windows 10 et 11, les plus anciennes fournissent OpenSSH "
+"7.7), et l'administrateur doit avoir autorisé la variable "
+"``PASSHPORT_TARGET`` (voir :doc:`../installation-and-configuration/make-"
+"passhport-more-transparent-for-user`)."
+
+#: ../../user-side-usage/connect_to_passhport.rst:49
+msgid ""
+"With a ``totp`` second factor (:doc:`mfa`), only the interactive menu "
+"(``ssh passhport@bastion.tld``) asks for the code: ``ssh targetname``, "
+"scp, sftp and rsync then work for the grace delay (one hour by default) "
+"from the same computer."
+msgstr ""
+"Avec un second facteur ``totp`` (:doc:`mfa`), seul le menu interactif "
+"(``ssh passhport@bastion.tld``) demande le code : ``ssh targetname``, "
+"scp, sftp et rsync fonctionnent ensuite pendant le délai de grâce (une "
+"heure par défaut) depuis le même ordinateur."
+
+#: ../../user-side-usage/connect_to_passhport.rst:54
+msgid "Direct connection without this configuration"
+msgstr "Connexion directe sans cette configuration"
+
+#: ../../user-side-usage/connect_to_passhport.rst:56
+msgid ""
+"If you want to be directly connected, you have to specify the target name"
+" in the command AND to activate the -t option:"
+msgstr ""
+"Si vous voulez vous connecter directement à une target, vous devez "
+"spécifier le nom de la target dans la commande ET utiliser l'option `-t` "
+"(pour forcer le rattachement à un terminal, sans quoi vous aurez un "
+"comportement incertain) :"
+
+#: ../../user-side-usage/connect_to_passhport.rst:62
+msgid ""
+"If you want to launch a command directly, you can use the same syntax "
+"adding the command at the end"
+msgstr ""
+"Si vous voulez lancer directement une commande, vous pouvez utiliser la "
+"même syntaxe, en ajoutant la commande à la fin"
+

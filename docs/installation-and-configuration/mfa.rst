@@ -31,8 +31,9 @@ key kept in a separate file. Create it once (``update-passhport.sh -k`` does it 
 
 * Never reuse the ``[Database] SALT``. Back the file up: without it, every TOTP user must enroll
   again.
-* With several nodes sharing a database, copy **the same file** on every node, and give every node
-  a unique ``NODE_NAME`` (``passhport.ini``).
+* With several nodes sharing a database, copy **the same file** on every node
+  (``tools/bin/passhport-sync-secrets.sh <node>...``, see :doc:`upgrade`), and give every node a
+  unique ``NODE_NAME`` (``passhport.ini``).
 * Rotation: put a new key on the first line, keep the old one below: new secrets use the first key,
   all of them decrypt.
 * A missing file, or a file with any group or other permission (only 0600 or 0400 are

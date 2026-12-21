@@ -12,7 +12,8 @@ Supported upgrades
 ============================= =============================================================
 Installed version             Procedure
 ============================= =============================================================
-3.0.x (and later)             ``update-passhport.sh``, below
+4.0 and later                 `Update`_: one command
+3.0.x                         `From 3.0`_: get the new update script once
 older than 3.0                see `Older versions`_ first
 ============================= =============================================================
 
@@ -22,42 +23,70 @@ restore of the previous version, update again.
 Before the update
 -----------------
 
-1. Read `Breaking changes`_ below: some of them need an action (passhweb authentication, LDAP).
+1. Read `Breaking changes`_ below: some of them need an action (passhweb login, LDAP).
 2. Plan a short maintenance window: passhportd and passhweb are restarted, the SSH connections
    opened during the restart may be refused.
 
 Update
 ------
 
-As root, get the update script of the new version, then run it:
+As root:
 
 .. code-block:: none
 
-    cd /home/passhport/passhport
-    su passhport -c "git fetch origin"
-    su passhport -c "git show origin/master:tools/bin/update-passhport.sh" > /tmp/update-passhport.sh
+    bash /home/passhport/passhport/tools/bin/update-passhport.sh
+
+or, if you prefer to update the code yourself:
+
+.. code-block:: none
+
+    su passhport -c "git -C /home/passhport/passhport pull"
+    bash /home/passhport/passhport/tools/updates_scripts/update-latest.sh
+
+Options of ``update-passhport.sh``: ``-r <branch or tag>`` installs another version (without it,
+the current branch is followed, fast-forward only), ``-y`` asks no question, ``-n`` skips the
+backup (not recommended), ``-k`` creates the TOTP key file of the MFA (see :doc:`mfa`).
+``update-latest.sh`` takes ``-y``, ``-n`` and ``-k``.
+
+From 3.0
+^^^^^^^^
+
+The update script of 3.0 doesn't know the new steps (it would skip the backup, the new Python
+packages and the configuration). Get the one of the new version, then run it:
+
+.. code-block:: none
+
+    su passhport -c "git -C /home/passhport/passhport fetch --tags origin"
+    su passhport -c "git -C /home/passhport/passhport show origin/master:tools/bin/update-passhport.sh" > /tmp/update-passhport.sh
     bash /tmp/update-passhport.sh -r master
 
-``-r`` gives the branch or the tag to install (e.g. ``-r <tag>``). Without ``-r``, the current
-branch is followed. Other options: ``-k`` creates the TOTP key file of the MFA (see :doc:`mfa`),
-``-y`` doesn't ask for confirmation, ``-n`` skips the backup (not recommended).
+(``-r <tag>`` for a release). The next updates use the one-line command above.
 
-The script:
+What the update does
+^^^^^^^^^^^^^^^^^^^^
 
-1. checks the installation: no local change in the code, a database managed by the migrations;
-2. **backs up** the database, the configuration and the keys (``passhport-backup.sh``, below);
-3. installs the new code (fast-forward only, never a merge);
-4. installs the Python requirements (``requirements.txt``: new packages ``pyotp`` and
-   ``qrcode``);
+1. **Checks** the installation: no local change in the code, a database managed by the
+   migrations.
+2. **Backs up** the database, the configuration and the keys (``passhport-backup.sh``, below).
+3. Installs the new code (``update-passhport.sh`` only), then runs ``update-latest.sh`` of the new
+   code, which:
+4. installs the Python requirements (``requirements.txt``);
 5. upgrades the database (migrations);
-6. adds ``restrict,pty`` in front of the PaSSHport lines of ``authorized_keys``
-   (``tools/updates_scripts/update202612.sh``: no port, agent or X11 forwarding);
-7. lists the settings of the new version that your ``/etc/passhport/*.ini`` files don't have
-   (their default value applies: nothing to do unless you want another value), and the crons
-   still using ``wget``;
-8. restarts Apache and checks that passhportd answers.
+6. runs every version script of ``tools/updates_scripts`` (``update<YYYYMM>.sh``), in order: each
+   one can run several times. ``update202612.sh`` adds ``restrict,pty`` in front of the PaSSHport
+   lines of ``authorized_keys`` (no port, agent or X11 forwarding);
+7. restarts Apache and checks that passhportd answers;
+8. **configures the new features**, one question each, with its impact: a passhweb login
+   (htaccess) when none is configured, ``DisableForwarding`` for the passhport account in sshd,
+   the TOTP key file, MFA for the users who have none. Nothing is changed without a "yes";
+   with ``-y`` (or without a terminal) nothing is changed;
+9. **checks** the certificate of passhportd, the LDAP connection (STARTTLS), HTTPS for passhweb,
+   the SALT, the clock (NTP), the crons still using ``wget``, the new settings;
+10. prints a **summary**: what was done, what is left **to do** (with the commands), what is
+    **recommended**.
 
-If a step fails, the script stops and prints the command that puts the previous version back.
+If a step fails before the restart, the script stops and prints the command that puts the
+previous version back (``passhport-restore.sh -c``).
 
 Manual update
 ^^^^^^^^^^^^^
@@ -66,7 +95,7 @@ The same steps by hand, as root:
 
 .. code-block:: none
 
-    su - passhport -c "cd passhport && git fetch origin"
+    su passhport -c "git -C /home/passhport/passhport fetch origin"
     su passhport -c "git -C /home/passhport/passhport show origin/master:tools/bin/passhport-backup.sh" > /tmp/passhport-backup.sh
     bash /tmp/passhport-backup.sh
     su - passhport -c "cd passhport && git checkout master && git merge --ff-only"
@@ -77,65 +106,75 @@ The same steps by hand, as root:
     systemctl restart apache2
 
 Always install the requirements and run the migrations **before** restarting Apache: until
-then, passhportd runs the previous code.
-
-After the update
-----------------
-
-* **passhweb**: check that you can log in (see `Breaking changes`_).
-* **sshd** (recommended): forbid forwarding for the PaSSHport account in
-  ``/etc/ssh/sshd_config``, then ``systemctl restart ssh``:
-
-  .. code-block:: none
-
-      Match User passhport
-          DisableForwarding yes
-          PermitTunnel no
-
-* **New features**, all disabled until you use them: per-user MFA (:doc:`mfa`), API tokens for
-  a remote passhport-admin (:doc:`api-remote-access`), ``ssh bastion ssh-config``, scp without
-  ``-O``, sftp and rsync (:doc:`../user-side-usage/scp`, needs ``AcceptEnv PASSHPORT_TARGET``,
-  see :doc:`make-passhport-more-transparent-for-user`), access expirations in passhweb.
-* **Crons** copied from ``tools/crons`` before this version call ``wget``: copy them again (they
-  use ``tools/bin/passhportd-call``, no wget or curl needed) and set the recipient again.
-* **SALT**: if ``[Database] SALT`` kept its default value and no target password was stored,
-  passhportd generated a random SALT in ``SALT_FILE`` (``passhportd.salt`` next to the database).
-  It is part of the backups. With several nodes sharing a database, copy this file on every node.
-  If passwords were already stored with the default SALT, passhportd logs a SECURITY warning: set
-  a real SALT and enter the target passwords again.
+then, passhportd runs the previous code. Then go through `Breaking changes`_.
 
 Breaking changes
 ----------------
 
-=================================== ===========================================================
-Change                              Action
-=================================== ===========================================================
-passhweb refuses to log in when no  Enable LDAP (``[Modules] LDAP = True`` in passhweb.ini, LDAP
-authentication is configured (was:  or ``HTACCESSFILE`` in passhportd.ini). Only for a test
-everybody superadmin)               setup: ``ANONYMOUS_ADMIN = True`` in passhweb.ini.
-passhweb session key: the public    Nothing: a random key is stored in ``SECRET_FILE``
-default ``SECRET`` is no longer     (``/home/passhport/var/passhweb.secret``). Users log in
-used                                again once.
-passhweb cookies are HTTPS only     Serve passhweb over HTTPS (the default with Apache). Plain
-                                    HTTP test setups: ``COOKIE_SECURE = False``.
-passhweb checks the certificate of  ``PASSHPORTD_HOSTNAME`` must be in the certificate (the
-passhportd                          default certificate has ``localhost``); renew an expired
-                                    certificate (:doc:`renew-certificate`).
-LDAP: STARTTLS before any bind      Servers without STARTTLS: ``LDAP_TLS = ldaps`` (port 636) or,
-(``LDAP_TLS = starttls`` by         not recommended, ``none``. ``LDAP_CA_FILE`` checks the
-default)                            server certificate.
-scp -O and rsync paths: letters,    Paths with spaces or other characters are refused.
-digits and ``._@:/~+=,%-`` only
-Exit status of scp, sftp, rsync     Scripts that ignored errors may now see them.
-and direct commands is the one of
-the target; messages on stderr
-User names: no quotes,              Only new names and renames are checked.
-backslashes, slashes or control
-characters
-authorized_keys lines start with    Done by the update (``update202612.sh``). Lines added by hand
-``restrict,pty,``                   are kept as they are.
-passhportd standalone debugger off  ``[Network] DEBUG = True`` to enable it (localhost only).
-=================================== ===========================================================
+Changes from 3.0 that can break something, what they imply, and what to do.
+
+**passhweb refuses every login when no authentication is configured.**
+  *Impact:* before, anybody reaching passhweb was superadmin without a password. After the
+  update, nobody can log in to passhweb until LDAP or an htaccess file is configured. The SSH
+  bastion is not affected.
+
+  *Action:* the update offers to create an htaccess login. Otherwise see
+  :doc:`installation-on-debian` ("Web interface login"): ``[Modules] LDAP = True`` in
+  passhweb.ini, with LDAP or ``HTACCESSFILE`` in passhportd.ini. Test setups only:
+  ``ANONYMOUS_ADMIN = True``.
+
+**passhweb sessions: new session key, HTTPS-only cookies, CSRF token.**
+  *Impact:* everybody is logged out once. Over plain HTTP the login no longer holds (the cookie
+  is not sent back). Scripts that posted to passhweb forms get 400 (passhweb's own pages are not
+  affected).
+
+  *Action:* serve passhweb over HTTPS, as the default Apache setup does. Plain HTTP test setups:
+  ``COOKIE_SECURE = False``.
+
+**passhweb checks the certificate of passhportd.**
+  *Impact:* if the certificate is expired or doesn't name ``PASSHPORTD_HOSTNAME``, every passhweb
+  page fails.
+
+  *Action:* the default certificate names ``localhost``; renew it otherwise
+  (:doc:`renew-certificate`). The update checks it.
+
+**LDAP: STARTTLS before any bind** (``LDAP_TLS = starttls`` by default).
+  *Impact:* LDAP logins to passhweb fail with a server that has no STARTTLS.
+
+  *Action:* ``LDAP_TLS = ldaps`` (port 636) or, not recommended, ``none``. ``LDAP_CA_FILE`` checks
+  the server certificate. The update tests the connection.
+
+**scp -O and rsync paths: letters, digits and** ``._@:/~+=,%-`` **only.**
+  *Impact:* copying through the bastion a file whose path has spaces, quotes, accents or shell
+  characters is refused (these characters allowed commands to be run on the bastion).
+
+  *Action:* rename, or use scp without ``-O`` (sftp), which has no such limit.
+
+**Exit status of scp, sftp, rsync and direct commands is the one of the target, messages on stderr.**
+  *Impact:* scripts, crons and CI jobs that check ``$?`` now see the real failures: a job that
+  "succeeded" while its copy or command failed now fails. Scripts reading stdout no longer get
+  PaSSHport messages mixed with the output of the command.
+
+  *Action:* check the scripts that run commands through the bastion.
+
+**User names: no quotes, backslashes, slashes, spaces or control characters.**
+  *Impact:* creating or renaming such a user is refused (passhport-admin, passhweb). Existing
+  users keep working.
+
+  *Action:* none.
+
+**authorized_keys lines start with** ``restrict,pty,``.
+  *Impact:* ``ssh -L``, ``-R``, ``-D``, ``-W``, agent and X11 forwarding through the passhport
+  account stop working: no more tunnels, and ``ssh -J passhport@bastion`` (ProxyJump) no longer
+  works. These connections were never recorded by PaSSHport.
+
+  *Action:* done by the update (``update202612.sh``); lines added by hand are kept as they are.
+  Users who used tunnels must go through targets.
+
+**passhportd standalone debugger off.**
+  *Impact:* only for passhportd run by hand (development).
+
+  *Action:* ``[Network] DEBUG = True`` to enable it (localhost only).
 
 Backup and restore
 ------------------
@@ -145,7 +184,11 @@ Backup and restore
 
 * the database: SQLite (consistent copy) or PostgreSQL (``pg_dump``, package
   ``postgresql-client``);
-* ``/etc/passhport`` (ini files, TOTP key file), the generated SALT file, ``authorized_keys``;
+* ``/etc/passhport``: ini files, so a ``[Database] SALT`` set in passhportd.ini, the TOTP key
+  file, the htaccess file;
+* every file named by the configuration, wherever it is: the generated SALT file
+  (``SALT_FILE``), the TOTP key file, ``authorized_keys``, the htaccess file, the LDAP CA file,
+  the certificates and keys, the passhweb session key;
 * ``/home/passhport/.ssh`` (keys of the bastion towards the targets), ``/home/passhport/certs``,
   the Apache sites of PaSSHport;
 * a manifest: date, code version, database revision.
@@ -162,6 +205,33 @@ Apache, puts the files and the database back, and starts Apache again. ``-c`` al
 back at the version of the backup (``git checkout`` of the saved commit and its requirements):
 use it to go back to the version installed before an update. Restoring on a new machine: install
 PaSSHport with the same paths first, then restore.
+
+SALT
+^^^^
+
+The SALT encrypts the stored target passwords. Three cases:
+
+* ``[Database] SALT`` set in passhportd.ini: it is used, and saved with the ini files.
+* ``SALT`` kept its default value and no target password was stored: passhportd generated a
+  random SALT in ``SALT_FILE`` (``passhportd.salt`` next to the database), saved by the backup.
+* passwords were already stored with the default SALT: passhportd logs a SECURITY warning. Set a
+  real SALT and enter the target passwords again.
+
+Several nodes
+^^^^^^^^^^^^^
+
+Nodes sharing a database need the same SALT and the same TOTP key file (and, behind a load
+balancer, the same htaccess file and passhweb session key). From the reference node, as root,
+with root SSH access to the others:
+
+.. code-block:: none
+
+    /home/passhport/passhport/tools/bin/passhport-sync-secrets.sh -n node2 node3   # compare
+    /home/passhport/passhport/tools/bin/passhport-sync-secrets.sh node2 node3      # copy
+
+A ``SALT`` set in passhportd.ini is compared, never copied. A file that is different on a node is
+not overwritten without ``-f``: only one of them decrypts the stored passwords and TOTP secrets
+of the shared database. Apache is restarted on the nodes that received a file (``-R`` not to).
 
 Older versions
 --------------
