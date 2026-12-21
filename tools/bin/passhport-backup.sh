@@ -75,6 +75,8 @@ do
     if [ -e "${path}" ]
     then
         cp -a --parents "${path}" "${STAGE}/files/"
+        # Restored one by one: the parent directories are never touched
+        echo "${path}" >> "${STAGE}/PATHS"
     fi
 done
 
@@ -131,6 +133,6 @@ db_revision=${REVISION}
 EOF
 
 ARCHIVE="${OUTPUT}/passhport-${STAMP}.tar.gz"
-tar -czf "${ARCHIVE}" -C "${STAGE}" MANIFEST files db
+tar -czf "${ARCHIVE}" -C "${STAGE}" MANIFEST PATHS files db
 chmod 600 "${ARCHIVE}"
 echo "${ARCHIVE}"

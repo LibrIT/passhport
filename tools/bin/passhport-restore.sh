@@ -41,7 +41,8 @@ ARCHIVE="${1:-}"
 STAGE="$(mktemp -d)"
 trap 'rm -rf "${STAGE}"' EXIT
 tar -xzf "${ARCHIVE}" -C "${STAGE}"
-[ -f "${STAGE}/MANIFEST" ] || die "not a PaSSHport backup (no MANIFEST)"
+[ -f "${STAGE}/MANIFEST" ] && [ -f "${STAGE}/PATHS" ] || \
+    die "not a PaSSHport backup (no MANIFEST or PATHS)"
 manifest() { sed -n "s/^$1=//p" "${STAGE}/MANIFEST"; }
 
 echo "Backup of $(manifest host), $(manifest date)"
@@ -71,8 +72,26 @@ then
     systemctl stop apache2
 fi
 
-# Files, at their absolute path, with their owner and mode
-cp -a "${STAGE}/files/." /
+# Files and directories that were saved, at their absolute path, with their
+# owner and mode (the parent directories are left as they are)
+while IFS= read -r path
+do
+    case "${path}" in
+        /*) ;;
+        *) continue ;;
+    esac
+    if [ -d "${STAGE}/files${path}" ]
+    then
+        mkdir -p "${path}"
+        cp -a "${STAGE}/files${path}/." "${path}/"
+        chown --reference="${STAGE}/files${path}" "${path}"
+        chmod --reference="${STAGE}/files${path}" "${path}"
+    elif [ -e "${STAGE}/files${path}" ]
+    then
+        mkdir -p "$(dirname "${path}")"
+        cp -a "${STAGE}/files${path}" "${path}"
+    fi
+done < "${STAGE}/PATHS"
 
 # Database (read the restored configuration)
 INI="${CONF_DIR}/passhportd.ini"
