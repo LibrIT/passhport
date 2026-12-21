@@ -70,6 +70,8 @@ if systemctl is-active --quiet apache2 2>/dev/null
 then
     APACHE_WAS_ACTIVE=1
     systemctl stop apache2
+    # Started again even if the restore fails
+    trap 'rm -rf "${STAGE}"; systemctl start apache2' EXIT
 fi
 
 # Files and directories that were saved, at their absolute path, with their
@@ -133,8 +135,4 @@ then
         '${VENV}/bin/pip' install -q -r '${CODE}/requirements.txt'"
 fi
 
-if [ "${APACHE_WAS_ACTIVE}" -eq 1 ]
-then
-    systemctl start apache2
-fi
 echo "Restore done."
