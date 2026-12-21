@@ -158,7 +158,7 @@ do
         if [ -n "${remote_sum}" ] && [ "${FORCE}" -ne 1 ]
         then
             echo "ERROR: ${label} ${dst} is different on ${node}. Keep the file that decrypts" >&2
-            echo "       the database (see the HA section of the MFA documentation), then use -f" >&2
+            echo "       the database (upgrade.rst, 'Several nodes'), then use -f" >&2
             ERRORS=$((ERRORS + 1))
             continue
         fi

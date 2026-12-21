@@ -135,7 +135,9 @@ def ldap_check():
     conf = configparser.ConfigParser()
     conf.read(os.path.join(CONF_DIR, "passhportd.ini"))
     url = conf.get("LDAP", "LDAP_PROVIDER_URL", fallback="undefined").strip()
-    if url in ("", "undefined") or "example" in url:
+    # passhportd checks the htaccess file instead of LDAP when it is set
+    htaccess = conf.get("MISC", "HTACCESSFILE", fallback="None").strip()
+    if htaccess not in ("", "None") or url in ("", "undefined"):
         print("disabled")
         return 0
     port = conf.getint("LDAP", "LDAP_PORT", fallback=389)
