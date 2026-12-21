@@ -15,7 +15,8 @@
 # restart, smoke test. On failure, the backup can be restored with
 # passhport-restore.sh -c <archive>. Run as root. Supported: updates from
 # PaSSHport 3.0 or later (database managed by migrations).
-set -euo pipefail
+# -E: the ERR trap (restore hint) also fires inside functions
+set -Eeuo pipefail
 
 HOME_DIR=/home/passhport
 CODE="${HOME_DIR}/passhport"
@@ -105,7 +106,14 @@ fi
 
 ###############################################################################
 step "Fetching the new code"
-as_passhport "git -C '${CODE}' fetch --tags --quiet origin '+refs/heads/*:refs/remotes/origin/*'"
+# A clone of one tag (install script with -b <tag>) doesn't follow the
+# branches: add the usual refspec so that "-r master" works
+if ! as_passhport "git -C '${CODE}' config --get-all remote.origin.fetch" | \
+     grep -qxF '+refs/heads/*:refs/remotes/origin/*'
+then
+    as_passhport "git -C '${CODE}' config --add remote.origin.fetch '+refs/heads/*:refs/remotes/origin/*'"
+fi
+as_passhport "git -C '${CODE}' fetch --tags --quiet origin"
 if [ -n "${REF}" ]
 then
     if as_passhport "git -C '${CODE}' rev-parse -q --verify 'origin/${REF}^{commit}'" >/dev/null
