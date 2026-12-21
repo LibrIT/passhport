@@ -1,0 +1,112 @@
+#!/bin/bash
+# Restore a backup made by passhport-backup.sh (same machine, or a new one
+# installed with the same paths).
+#
+#   passhport-restore.sh [-y] [-c] <archive.tar.gz>
+#     -y  don't ask for confirmation
+#     -c  also put the code back at the version of the backup (git checkout
+#         of the saved commit, then pip install of its requirements)
+#
+# Apache is stopped during the restore. The current database and files are
+# first saved with passhport-backup.sh (unless the database is missing).
+# Run as root.
+set -euo pipefail
+umask 077
+
+HOME_DIR="${PASSHPORT_HOME:-/home/passhport}"
+VENV="${PASSHPORT_RUN_ENV:-${HOME_DIR}/passhport-run-env}"
+CONF_DIR="${PASSHPORT_CONF_DIR:-/etc/passhport}"
+HERE="$(cd "$(dirname "$0")" && pwd)"
+YES=0
+CODE_TOO=0
+
+usage() { sed -n '2,12p' "$0" | sed 's/^# \{0,1\}//'; exit "${1:-0}"; }
+die() { echo "ERROR: $*" >&2; exit 1; }
+
+while getopts "ych" OPTION
+do
+    case "${OPTION}" in
+        y) YES=1 ;;
+        c) CODE_TOO=1 ;;
+        h) usage 0 ;;
+        *) usage 1 ;;
+    esac
+done
+shift $((OPTIND - 1))
+ARCHIVE="${1:-}"
+[ -n "${ARCHIVE}" ] || usage 1
+[ "$(id -u)" -eq 0 ] || die "run as root"
+[ -f "${ARCHIVE}" ] || die "${ARCHIVE} not found"
+
+STAGE="$(mktemp -d)"
+trap 'rm -rf "${STAGE}"' EXIT
+tar -xzf "${ARCHIVE}" -C "${STAGE}"
+[ -f "${STAGE}/MANIFEST" ] || die "not a PaSSHport backup (no MANIFEST)"
+manifest() { sed -n "s/^$1=//p" "${STAGE}/MANIFEST"; }
+
+echo "Backup of $(manifest host), $(manifest date)"
+echo "  code:     $(manifest code_version) ($(manifest code_commit))"
+echo "  database: $(manifest db_kind), revision $(manifest db_revision)"
+if [ "${YES}" -ne 1 ]
+then
+    read -r -p "Replace the current database and configuration? [y/N] " ANSWER
+    case "${ANSWER}" in
+        y|Y|yes) ;;
+        *) echo "Aborted."; exit 1 ;;
+    esac
+fi
+
+# Safety copy of the current state
+if [ -f "${CONF_DIR}/passhportd.ini" ]
+then
+    echo "Saving the current state first..."
+    "${HERE}/passhport-backup.sh" || \
+        echo "WARNING: the current state could not be saved" >&2
+fi
+
+APACHE_WAS_ACTIVE=0
+if systemctl is-active --quiet apache2 2>/dev/null
+then
+    APACHE_WAS_ACTIVE=1
+    systemctl stop apache2
+fi
+
+# Files, at their absolute path, with their owner and mode
+cp -a "${STAGE}/files/." /
+
+# Database (read the restored configuration)
+INI="${CONF_DIR}/passhportd.ini"
+DB_URI="$(sed -n 's/^[[:space:]]*SQLALCHEMY_DATABASE_URI[[:space:]]*=[[:space:]]*//p' "${INI}" | tail -1)"
+case "$(manifest db_kind)" in
+    sqlite)
+        DB_FILE="$(manifest db_file)"
+        [ -n "${DB_FILE}" ] || DB_FILE="${DB_URI#sqlite:///}"
+        mkdir -p "$(dirname "${DB_FILE}")"
+        install -o passhport -g passhport -m 640 \
+                "${STAGE}/db/passhport.sqlite" "${DB_FILE}"
+        ;;
+    postgresql)
+        command -v pg_restore >/dev/null || die "pg_restore not found"
+        pg_restore --clean --if-exists --no-owner \
+                   --dbname="$(echo "${DB_URI}" | sed 's#^postgresql+psycopg2://#postgresql://#')" \
+                   "${STAGE}/db/passhport.dump"
+        ;;
+    *)
+        die "unknown database kind in MANIFEST"
+        ;;
+esac
+
+if [ "${CODE_TOO}" -eq 1 ]
+then
+    COMMIT="$(manifest code_commit)"
+    CODE="$(manifest code_dir)"
+    echo "Code back to ${COMMIT}..."
+    su - passhport -c "git -C '${CODE}' checkout -q '${COMMIT}' && \
+        '${VENV}/bin/pip' install -q -r '${CODE}/requirements.txt'"
+fi
+
+if [ "${APACHE_WAS_ACTIVE}" -eq 1 ]
+then
+    systemctl start apache2
+fi
+echo "Restore done."
