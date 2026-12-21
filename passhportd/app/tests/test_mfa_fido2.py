@@ -115,8 +115,7 @@ def test_create_fido2_refuses_non_sk_key(client, key, authorized_keys):
 
 
 def test_create_unknown_method(client, key):
-    # totp is only accepted once passhport can enforce it (TOTP lot)
-    for method in ["totp", "sms", "FIDO3"]:
+    for method in ["sms", "FIDO3"]:
         assert create(client, "alice", key(), mfa_method=method) \
                .status_code == 417
 

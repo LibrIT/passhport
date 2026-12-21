@@ -24,8 +24,10 @@ psutil==5.9.2
 psycopg2-binary==2.9.11
 pyasn1==0.6.3
 pycparser==2.21
+pyotp==2.12.5
 python-dateutil==2.8.2
 python-editor==1.0.4
+qrcode==8.3.1
 flask_login==0.6.3
 flask_wtf==1.2.2
 requests==2.32.5

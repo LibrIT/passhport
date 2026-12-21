@@ -1,0 +1,528 @@
+# -*-coding:Utf-8 -*-
+"""MFA endpoints, called by the passhport script (code typed in the
+interactive menu, KEEPCONNECT relaunch, grace window), passhport-admin and
+passhweb (reset, unlock). See docs/dev/mfa-architecture.md, sections 6 to 8.
+
+The decision is always taken here: the script only collects the code and
+the identity of the SSH connection (SSH_CONNECTION, pid). No endpoint
+returns a confirmed TOTP secret."""
+import ipaddress
+import json
+from datetime import datetime, timedelta
+
+from flask import request
+from sqlalchemy import exc, or_
+
+import config
+from app import app, db
+from app.models_mod import user
+from app.models_mod.mfa import MfaTotp, MfaSession
+from .. import utilities as utils
+from . import totp
+
+# MFA methods whose user enrolls in self-service at the first menu login
+ENROLL_METHODS = ["totp", "choice"]
+# Locked "forever" (TOTP_LOCKOUT_MINUTES = 0): until an admin unlocks
+LOCKED_FOREVER = datetime(9999, 12, 31)
+
+
+def now():
+    """Current time (replaced in the tests)"""
+    return datetime.now()
+
+
+def isoformat(date):
+    return date.isoformat(" ", "minutes") if date else ""
+
+
+def json_response(data, code=200):
+    return json.dumps(data), code, {"content-type": "application/json"}
+
+
+def client_ip(ssh_connection):
+    """Return the client IP of SSH_CONNECTION ("cip cport sip sport"),
+       None if it is not well formed"""
+    fields = (ssh_connection or "").split()
+    if len(fields) != 4 or len(ssh_connection) > 128:
+        return None
+    try:
+        return str(ipaddress.ip_address(fields[0]))
+    except ValueError:
+        return None
+
+
+def log(event, name, ip="", node="", detail=""):
+    """Stable format, easy to grep: never the code nor the secret"""
+    msg = "MFA " + event + " user=" + name
+    if ip:
+        msg = msg + " ip=" + ip
+    if node:
+        msg = msg + " node=" + node
+    if detail:
+        msg = msg + " " + detail
+    app.logger.warning(msg)
+    return msg
+
+
+def enroll_deadline():
+    """End of the self-service enrollment window, None if no deadline"""
+    if config.TOTP_ENROLL_HOURS <= 0:
+        return None
+    return now() + timedelta(hours=config.TOTP_ENROLL_HOURS)
+
+
+def method_change(user_id, new_method):
+    """Forget the MFA state of a user whose method changes. Return the user
+       fields to update. The caller commits."""
+    MfaSession.query.filter_by(user_id=user_id).delete()
+    if new_method != "totp":
+        # Leaving totp: the secret is deleted, a return means a new enrollment
+        MfaTotp.query.filter_by(user_id=user_id).delete()
+    if new_method in ENROLL_METHODS:
+        return {"mfa_enroll_before": enroll_deadline()}
+    return {"mfa_enroll_before": None}
+
+
+def delete_user_data(user_id):
+    """User deletion (bulk delete: no ORM cascade). The caller commits."""
+    MfaSession.query.filter_by(user_id=user_id).delete()
+    MfaTotp.query.filter_by(user_id=user_id).delete()
+
+
+def purge_sessions():
+    """Delete the expired MFA sessions, return how many"""
+    return MfaSession.query.filter(MfaSession.expires_at <= now()).delete()
+
+
+def get_totp(u):
+    return MfaTotp.query.filter_by(user_id=u.id).first()
+
+
+def locked_until(t):
+    """Return the end of the lockout, None if not locked. An expired lockout
+       is cleared (the failures count restarts from 0)."""
+    if t is None or t.locked_until is None:
+        return None
+    if t.locked_until > now():
+        return t.locked_until
+    t.locked_until = None
+    t.failed_count = 0
+    return None
+
+
+def enroll_expired(u):
+    return u.mfa_enroll_before is not None and u.mfa_enroll_before < now()
+
+
+def mfa_status(u):
+    """Return the MFA status of a user as a dict (no secret)"""
+    method = u.show_mfa_method()
+    status = {"method": method, "state": "none", "locked": False,
+              "locked_until": "", "enroll_before": "",
+              "grace_minutes": config.GRACE_MINUTES}
+    if method not in ENROLL_METHODS:
+        return status
+
+    t = get_totp(u)
+    lock = locked_until(t)
+    if lock:
+        status["locked"] = True
+        status["locked_until"] = isoformat(lock)
+    if method == "totp" and t is not None and t.confirmed:
+        status["state"] = "enrolled"
+    elif enroll_expired(u):
+        status["state"] = "expired"
+    else:
+        status["state"] = "pending"
+        status["enroll_before"] = isoformat(u.mfa_enroll_before)
+    return status
+
+
+def get_user_or_error(name):
+    """Return (User, None) or (None, error response)"""
+    u = user.User.query.filter_by(name=name).first()
+    if u is None:
+        return None, utils.response('ERROR: No user with the name "' +
+                                    name + '" in the database.', 417)
+    return u, None
+
+
+def post_user():
+    """Return (User, None) for a POST with a name, or (None, error)"""
+    if not utils.is_post(request):
+        return None, utils.response("ERROR: POST method is required ", 405)
+    return get_user_or_error(request.form.get("name", ""))
+
+
+def connection_fields():
+    """Return (ssh_connection, client_ip, pid, node) of the request, or None
+       if they are not well formed"""
+    sshc = request.form.get("ssh_connection", "")
+    ip = client_ip(sshc)
+    pid = request.form.get("pid", "")
+    node = request.form.get("node", "")[:120]
+    if ip is None or not pid.isdigit() or not node:
+        return None
+    return sshc, ip, int(pid), node
+
+
+def new_session(u, fields):
+    sshc, ip, pid, node = fields
+    db.session.add(MfaSession(user_id=u.id, node_name=node,
+                              ssh_connection=sshc, pid=pid, client_ip=ip,
+                              verified_at=now(),
+                              expires_at=now() + timedelta(
+                                  hours=config.MFA_SESSION_MAX_HOURS)))
+
+
+def commit():
+    try:
+        db.session.commit()
+    except exc.SQLAlchemyError as e:
+        db.session.rollback()
+        app.logger.error("MFA database error: " + str(e))
+        return utils.response("ERROR: database error", 500)
+    return True
+
+
+def key_error(name, e):
+    """Fail closed when the Fernet key is not usable"""
+    db.session.rollback()
+    log("key_error", name, detail=str(e))
+    return utils.response("ERROR: MFA is not available on the bastion " +
+                          "(TOTP key file), contact an admin", 500)
+
+
+def failure(u, t, event, ip):
+    """A wrong or replayed code: count it, lock at TOTP_MAX_FAILURES"""
+    t.failed_count = (t.failed_count or 0) + 1
+    log(event, u.name, ip, detail="failures=" + str(t.failed_count))
+    if t.failed_count >= config.TOTP_MAX_FAILURES:
+        if config.TOTP_LOCKOUT_MINUTES > 0:
+            t.locked_until = now() + \
+                             timedelta(minutes=config.TOTP_LOCKOUT_MINUTES)
+        else:
+            t.locked_until = LOCKED_FOREVER
+        msg = log("locked", u.name, ip,
+                  detail="until=" + isoformat(t.locked_until))
+        utils.notif(msg, "PaSSHport MFA: user locked")
+    res = commit()
+    if res is not True:
+        return res
+    return utils.response("ERROR: invalid code", 403)
+
+
+def locked_response(lock):
+    return utils.response("ERROR: locked until " + isoformat(lock), 403)
+
+
+###############################################################################
+# Status
+###############################################################################
+@app.route("/mfa/status/<name>")
+def mfa_status_view(name):
+    """MFA method and state of a user, as JSON (never the secret)"""
+    u, error = get_user_or_error(name)
+    if error:
+        return error
+    status = mfa_status(u)
+    res = commit() # an expired lockout may have been cleared
+    if res is not True:
+        return res
+    return json_response(status)
+
+
+###############################################################################
+# Enrollment (totp, or choice when the user picks totp)
+###############################################################################
+@app.route("/mfa/totp/enroll/start", methods=["POST"])
+def mfa_totp_enroll_start():
+    """Generate a new secret (every call while not confirmed) and return it
+       with its QR code. Refused once the enrollment is confirmed."""
+    u, error = post_user()
+    if error:
+        return error
+    if u.show_mfa_method() not in ENROLL_METHODS:
+        return utils.response("ERROR: TOTP is not the MFA method of " +
+                              u.name, 403)
+    t = get_totp(u)
+    if t is not None and t.confirmed:
+        return utils.response("ERROR: TOTP already enrolled, an admin " +
+                              "must reset it", 409)
+    lock = locked_until(t)
+    if lock:
+        return locked_response(lock)
+    if enroll_expired(u):
+        return utils.response("ERROR: the enrollment window expired, " +
+                              "contact an admin", 403)
+
+    secret = totp.new_secret()
+    try:
+        encrypted = totp.encrypt_secret(secret)
+    except totp.MfaKeyError as e:
+        return key_error(u.name, e)
+    if t is None:
+        t = MfaTotp(user_id=u.id, secret=encrypted, confirmed=False,
+                    failed_count=0)
+        db.session.add(t)
+    else:
+        t.secret = encrypted
+        t.created_at = now()
+    res = commit()
+    if res is not True:
+        return res
+
+    log("enroll_start", u.name, client_ip(request.form.get("ssh_connection")))
+    uri = totp.provisioning_uri(secret, u.name)
+    return json_response({"qr": totp.ascii_qr(uri), "secret": secret,
+                          "uri": uri})
+
+
+@app.route("/mfa/totp/enroll/confirm", methods=["POST"])
+def mfa_totp_enroll_confirm():
+    """First code of the new secret: the enrollment is confirmed, a choice
+       user becomes a totp user, an MFA session is opened"""
+    u, error = post_user()
+    if error:
+        return error
+    fields = connection_fields()
+    if fields is None:
+        return utils.response("ERROR: ssh_connection, pid and node are " +
+                              "required", 417)
+    t = get_totp(u)
+    if u.show_mfa_method() not in ENROLL_METHODS or t is None or \
+       t.confirmed:
+        return utils.response("ERROR: no pending TOTP enrollment", 403)
+    lock = locked_until(t)
+    if lock:
+        return locked_response(lock)
+    if enroll_expired(u):
+        return utils.response("ERROR: the enrollment window expired, " +
+                              "contact an admin", 403)
+
+    try:
+        counter = totp.match_counter(totp.decrypt_secret(t.secret),
+                                     request.form.get("code", ""))
+    except totp.MfaKeyError as e:
+        return key_error(u.name, e)
+    if counter is None:
+        return failure(u, t, "enroll_fail", fields[1])
+
+    t.confirmed = True
+    t.confirmed_at = now()
+    t.last_counter = counter
+    t.failed_count = 0
+    old_method = u.show_mfa_method()
+    u.mfa_method = "totp"
+    u.mfa_enroll_before = None
+    new_session(u, fields)
+    res = commit()
+    if res is not True:
+        return res
+
+    detail = "choice->totp" if old_method == "choice" else ""
+    msg = log("enroll_ok", u.name, fields[1], fields[3], detail)
+    utils.notif(msg, "PaSSHport MFA: TOTP enrolled")
+    return utils.response("OK", 200)
+
+
+###############################################################################
+# Verification
+###############################################################################
+@app.route("/mfa/totp/verify", methods=["POST"])
+def mfa_totp_verify():
+    """Code typed in the interactive menu: opens an MFA session"""
+    u, error = post_user()
+    if error:
+        return error
+    fields = connection_fields()
+    if fields is None:
+        return utils.response("ERROR: ssh_connection, pid and node are " +
+                              "required", 417)
+    t = get_totp(u)
+    if u.show_mfa_method() != "totp" or t is None or not t.confirmed:
+        return utils.response("ERROR: no TOTP enrolled for " + u.name, 403)
+    lock = locked_until(t)
+    if lock:
+        # The code is not even evaluated
+        return locked_response(lock)
+
+    try:
+        counter = totp.match_counter(totp.decrypt_secret(t.secret),
+                                     request.form.get("code", ""))
+    except totp.MfaKeyError as e:
+        return key_error(u.name, e)
+    if counter is None:
+        return failure(u, t, "verify_fail", fields[1])
+
+    # Anti-replay, atomic between processes and nodes sharing the database
+    accepted = MfaTotp.query.filter(
+        MfaTotp.user_id == u.id,
+        or_(MfaTotp.last_counter.is_(None), MfaTotp.last_counter < counter)
+        ).update({"last_counter": counter, "failed_count": 0},
+                 synchronize_session=False)
+    if accepted != 1:
+        db.session.expire(t)
+        return failure(u, t, "replay", fields[1])
+
+    new_session(u, fields)
+    res = commit()
+    if res is not True:
+        return res
+    log("verify_ok", u.name, fields[1], fields[3])
+    return utils.response("OK", 200)
+
+
+@app.route("/mfa/session/check", methods=["POST"])
+def mfa_session_check():
+    """Same SSH connection, same node, same script (KEEPCONNECT relaunch)"""
+    u, error = post_user()
+    if error:
+        return error
+    fields = connection_fields()
+    if fields is None or u.show_mfa_method() != "totp":
+        return utils.response("NO", 403)
+    sshc, ip, pid, node = fields
+    purge_sessions()
+    s = MfaSession.query.filter(MfaSession.user_id == u.id,
+                                MfaSession.node_name == node,
+                                MfaSession.ssh_connection == sshc,
+                                MfaSession.pid == pid,
+                                MfaSession.expires_at > now()).first()
+    res = commit()
+    if res is not True:
+        return res
+    if s is None:
+        return utils.response("NO", 403)
+    log("session_reuse", u.name, ip, node)
+    return utils.response("OK", 200)
+
+
+@app.route("/mfa/grace/check", methods=["POST"])
+def mfa_grace_check():
+    """Non-interactive connection (scp, rsync, direct command): accepted if
+       the user typed a code in the menu from the same IP within
+       GRACE_MINUTES"""
+    u, error = post_user()
+    if error:
+        return error
+    ip = client_ip(request.form.get("ssh_connection", ""))
+    if ip is None or u.show_mfa_method() != "totp" or \
+       config.GRACE_MINUTES <= 0:
+        return utils.response("NO", 403)
+    s = MfaSession.query.filter(
+            MfaSession.user_id == u.id,
+            MfaSession.client_ip == ip,
+            MfaSession.verified_at >= now() -
+                                      timedelta(minutes=config.GRACE_MINUTES),
+            MfaSession.expires_at > now()).first()
+    if s is None:
+        log("grace_denied", u.name, ip)
+        return utils.response("NO", 403)
+    log("grace_ok", u.name, ip)
+    return utils.response("OK", 200)
+
+
+@app.route("/mfa/session/purge")
+def mfa_session_purge():
+    """Called by tools/bin/garbage-collector.sh"""
+    count = purge_sessions()
+    res = commit()
+    if res is not True:
+        return res
+    return utils.response("OK: " + str(count) +
+                          " expired MFA sessions purged", 200)
+
+
+###############################################################################
+# Choice: the user picks a security key instead of TOTP
+###############################################################################
+@app.route("/mfa/choice/fido2", methods=["POST"])
+def mfa_choice_fido2():
+    """A choice user gives the public key of their security key (sk-*): it
+       replaces all their keys and they become a fido2 user. Their next
+       connections need the security key."""
+    u, error = post_user()
+    if error:
+        return error
+    sshkey = request.form.get("sshkey", "").strip()
+    if u.show_mfa_method() != "choice":
+        return utils.response("ERROR: " + u.name + " has no MFA method " +
+                              "to choose", 403)
+    if enroll_expired(u):
+        return utils.response("ERROR: the enrollment window expired, " +
+                              "contact an admin", 403)
+    if not utils.sshkey_is_sk(sshkey):
+        return utils.response("ERROR: a security key is required: " +
+                              " or ".join(utils.SK_KEY_TYPES), 417)
+    keyhash = utils.sshkey_good_format(sshkey)
+    if not keyhash:
+        return utils.response("ERROR: wrong SSH key format", 417)
+    owner = utils.get_key(keyhash)
+    if owner is not None and owner.id != u.id:
+        return utils.response("ERROR: this SSH key is already used by " +
+                              "another user", 417)
+
+    old_keys = u.all_sshkeys()
+    for extrakey in list(u.extrakeys):
+        db.session.delete(extrakey)
+    u.sshkey = sshkey
+    u.sshkeyhash = keyhash
+    u.mfa_method = "fido2"
+    u.mfa_enroll_before = None
+    delete_user_data(u.id)
+    res = commit()
+    if res is not True:
+        return res
+
+    for oldkey in old_keys:
+        res = utils.replace_authorized_keys_line(u.name, oldkey, None)
+        if not isinstance(res, str):
+            return res
+    res = utils.write_authorized_keys(u.name, sshkey, "fido2")
+    if res is not True:
+        return res
+
+    msg = log("choice_fido2", u.name,
+              client_ip(request.form.get("ssh_connection", "")),
+              detail="choice->fido2 keys_replaced=" + str(len(old_keys)))
+    utils.notif(msg, "PaSSHport MFA: security key enrolled")
+    return utils.response("OK: security key enrolled, reconnect with it", 200)
+
+
+###############################################################################
+# Admin: reset, unlock
+###############################################################################
+@app.route("/mfa/totp/reset", methods=["POST"])
+def mfa_totp_reset():
+    """Forget the TOTP secret and the sessions: a totp (or choice) user
+       enrolls again, with a new enrollment window"""
+    u, error = post_user()
+    if error:
+        return error
+    u.mfa_enroll_before = method_change(u.id, u.show_mfa_method()) \
+                          ["mfa_enroll_before"]
+    MfaTotp.query.filter_by(user_id=u.id).delete()
+    res = commit()
+    if res is not True:
+        return res
+    msg = log("reset", u.name, detail="method=" + u.show_mfa_method())
+    utils.notif(msg, "PaSSHport MFA: reset", request)
+    return utils.response('OK: "' + u.name + '" -> MFA reset', 200)
+
+
+@app.route("/mfa/totp/unlock", methods=["POST"])
+def mfa_totp_unlock():
+    u, error = post_user()
+    if error:
+        return error
+    t = get_totp(u)
+    if t is not None:
+        t.locked_until = None
+        t.failed_count = 0
+    res = commit()
+    if res is not True:
+        return res
+    msg = log("unlocked", u.name)
+    utils.notif(msg, "PaSSHport MFA: user unlocked", request)
+    return utils.response('OK: "' + u.name + '" -> unlocked', 200)

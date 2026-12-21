@@ -169,10 +169,9 @@ def sshkey_already_taken(keyhash):
     return False
 
 
-# MFA methods an admin can set on a user.
-# totp is added with the TOTP backend: it must not be accepted before
-# passhport is able to enforce it.
-MFA_METHODS = ["none", "fido2"]
+# MFA methods an admin can set on a user. choice: MFA is mandatory, the user
+# picks totp or fido2 at their first interactive login.
+MFA_METHODS = ["none", "choice", "totp", "fido2"]
 
 # Key types accepted for fido2 users (FIDO2/U2F security keys)
 SK_KEY_TYPES = ["sk-ssh-ed25519@openssh.com",

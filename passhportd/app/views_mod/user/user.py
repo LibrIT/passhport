@@ -17,6 +17,7 @@ from app import app, db
 from app.models_mod import user, target
 from . import api
 from .. import utilities as utils
+from ..mfa import mfa
 
 
 def useruid(s, login):
@@ -373,6 +374,8 @@ def user_create():
             sshkeyhash=hashkey,
             comment=request.form["comment"],
             mfa_method=mfa_method)
+    if mfa_method in mfa.ENROLL_METHODS:
+        u.mfa_enroll_before = mfa.enroll_deadline()
 
     res = utils.db_add_commit(u)
     if res is not True:
@@ -549,7 +552,10 @@ def user_edit():
 
     # MFA method (optional field, the authorized_keys options depend on it)
     if mfa_method != legacy_mfa_method:
-        usertoupdate.update({"mfa_method": mfa_method})
+        mfa_fields = mfa.method_change(utils.get_user(form["name"]).id,
+                                       mfa_method)
+        mfa_fields["mfa_method"] = mfa_method
+        usertoupdate.update(mfa_fields)
         need_authorizedkey_update = True
 
 
@@ -608,6 +614,7 @@ def user_delete(name):
     # Delete the additional keys (the bulk delete below skips ORM cascades)
     for extrakey in list(query.extrakeys):
         db.session.delete(extrakey)
+    mfa.delete_user_data(query.id)
 
     # Delete the user from the associated targets
     user_data = user.User.query.filter_by(name=name).first()

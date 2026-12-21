@@ -30,6 +30,8 @@ class User(db.Model):
     # MFA method: none, totp or fido2 (only admins can change it)
     mfa_method  = db.Column(db.String(10), nullable=False,
                            default="none", server_default="none")
+    # totp and choice: self-service enrollment deadline (None: no deadline)
+    mfa_enroll_before = db.Column(db.DateTime, nullable=True)
 
 
     # Relations (in targetgroups)
