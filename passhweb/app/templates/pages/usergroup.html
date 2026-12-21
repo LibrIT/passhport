@@ -29,6 +29,9 @@
                 {% if elt %}
                     {% include "boxes/usergroup_access.html" %}
                 {% endif %} 
+                {% if superadmin and elt %}
+                    {% include "boxes/usergroup_mfa.html" %}
+                {% endif %}
             </div>
             <!-- right-column -->
             <div class="col-md-6">
@@ -60,6 +63,7 @@
     {% if elt and superadmin %}
         {% include "scripts/element_delete.html" %}
         {% include "scripts/usergroup_attach_manager.html" %}
+        <script src="/static/librit/scripts/usergroup_mfa.js"></script>
     {% endif %}
     {% if elt %}
         {% include "scripts/usergroup_attached_manager_list.html" %}

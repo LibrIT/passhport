@@ -394,3 +394,15 @@ def test_no_deadline(client, key, mfakey, clock, monkeypatch):
     create(client, "alice", key(), "totp")
     clock.shift(days=365)
     assert status(client, "alice")["state"] == "pending"
+
+
+def test_state_in_user_show(client, key, mfakey):
+    create(client, "alice", key(), "totp")
+    assert "MFA: totp (pending enrollment until" in \
+           client.get("/user/show/alice").data.decode()
+    enrolled(client, key, "bob")
+    assert "MFA: totp (enrolled)" in client.get("/user/show/bob").data.decode()
+    shown = json.loads(client.get("/api/user/show/bob").data)[0]
+    assert shown["mfa_method"] == "totp" and shown["mfa_state"] == "enrolled"
+    create(client, "nobody", key(), "none")
+    assert "MFA: none\n" in client.get("/user/show/nobody").data.decode()

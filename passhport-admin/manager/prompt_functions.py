@@ -178,3 +178,20 @@ def rmtargetgroup(obj):
         return req.rmtargetgroup(obj, data)
 
     return None
+
+
+def mfareset(obj):
+    """Ask the user whose MFA is reset"""
+    name = input("Name: ")
+    return req.mfareset(obj, {"<name>": name})
+
+
+def mfaunlock(obj):
+    """Ask the user to unlock"""
+    name = input("Name: ")
+    return req.mfaunlock(obj, {"<name>": name})
+
+
+def setmfa(obj):
+    """Ask arguments for a batch MFA assignment"""
+    return req.setmfa(obj, user.prompt_setmfa())

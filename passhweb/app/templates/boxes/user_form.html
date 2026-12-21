@@ -47,6 +47,23 @@
                 {% endif %}
             </div>
             <br>
+            <div class="input-group mb-3" data-toggle="tooltip" title="Second factor at SSH login. User's choice: TOTP or security key, picked at the first login. Security key: the SSH keys of the user must be sk-* keys.">
+                <div class="input-group-prepend"><span class="input-group-text"><i class="fa fa-shield"></i></span></div>
+                {% if elt %}
+                    {% set f = form.mfa_method.process_data(elt[0]['mfa_method']) %}
+                    {% if superadmin %}
+                        {{ form.mfa_method(class_="form-control") }}
+                    {% else %}
+                        {{ form.mfa_method(class_="form-control", disabled="") }}
+                    {% endif %}
+                {% else %}
+                    {{ form.mfa_method(class_="form-control") }}
+                {% endif %}
+            </div>
+            {% if elt and elt[0]['mfa_state'] %}
+            <p id="mfastate" class="text-muted small">MFA: {{ elt[0]['mfa_state'] }}</p>
+            {% endif %}
+            <br>
             <div class="input-group mb-3" data-toggle="tooltip" title="Any comment or description of the user">
                 <div class="input-group-prepend"><span class="input-group-text"><i class="fa fa-comment"></i></span></div>
                 {% if elt %}

@@ -23,6 +23,9 @@
             <!-- left column -->
             <div class="col-md-6">
                 {% include "boxes/user_form.html" %}
+                {% if superadmin and elt and elt[0]['mfa_method'] in ('totp', 'choice') %}
+                    {% include "boxes/user_mfa.html" %}
+                {% endif %}
                 {% if superadmin and elt %}
                     {% include "boxes/delete.html" %}
                 {% endif %}
@@ -48,6 +51,7 @@
     {% include "scripts/lists_common.html" %}
     {% if elt and superadmin %}
         {% include "scripts/element_delete.html" %}
+        <script src="/static/librit/scripts/user_mfa.js"></script>
     {% endif %}
     {% if elt %}
         {% if superadmin or me %}

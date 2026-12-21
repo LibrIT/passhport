@@ -16,6 +16,7 @@ from sqlalchemy import exc, or_
 import config
 from app import app, db
 from app.models_mod import user
+from app.models_mod import mfa as mfa_model
 from app.models_mod.mfa import MfaTotp, MfaSession
 from .. import utilities as utils
 from . import totp
@@ -123,17 +124,13 @@ def mfa_status(u):
     if method not in ENROLL_METHODS:
         return status
 
-    t = get_totp(u)
-    lock = locked_until(t)
+    locked_until(get_totp(u)) # clears an expired lockout
+    state, lock = mfa_model.user_state(u, now())
+    status["state"] = state
     if lock:
         status["locked"] = True
         status["locked_until"] = isoformat(lock)
-    if method == "totp" and t is not None and t.confirmed:
-        status["state"] = "enrolled"
-    elif enroll_expired(u):
-        status["state"] = "expired"
-    else:
-        status["state"] = "pending"
+    if state == "pending":
         status["enroll_before"] = isoformat(u.mfa_enroll_before)
     return status
 

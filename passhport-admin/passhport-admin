@@ -10,9 +10,13 @@ Usage:
     passhport-admin user search [<pattern>]
     passhport-admin user show [<name>]
     passhport-admin user create [((<name> <sshkey>) \
-[--comment=<comment>])]
+[--comment=<comment>] [--mfa=<method>])]
     passhport-admin user edit [(<name> [--newname=<name>] \
-[--newsshkey=<sshkey>] [--newcomment=<comment>])]
+[--newsshkey=<sshkey>] [--newcomment=<comment>] [--newmfa=<method>])]
+    passhport-admin user mfareset [([-f | --force] <name>)]
+    passhport-admin user mfaunlock [<name>]
+    passhport-admin user setmfa [(<method> [--usergroup=<usergroupname>] \
+[--dry-run] [<names>...])]
     passhport-admin user delete [([-f | --force] <name>)]
     passhport-admin user toggleadmin [<name>] 
     passhport-admin target list
@@ -70,6 +74,9 @@ Arguments:
     pattern             A SQL search pattern. For checkaccess, can be \
 hostname or targetname
     sshkey              The SSH key used to authenticate the user.
+    method              MFA method: none, choice (the user picks totp or \
+fido2 at their first login), totp or fido2 (security keys only).
+    names               User names (setmfa: with or instead of --usergroup).
     hostname            The name of the server of the target.
     login               Login used to log on the target.
     sshoptions          Options used in the case of a scp or ssh connection.
@@ -89,6 +96,12 @@ when supported.
     --newname=<name>                Set the new name of the object.
     --newcomment=<comment>          Set the new comment of the object.
     --newsshkey=<sshkey>            Set the new SSH key of the user.
+    --mfa=<method>                  MFA method of the new user (default: \
+DEFAULT_MFA_METHOD of passhportd.ini).
+    --newmfa=<method>               Set the new MFA method of the user.
+    --usergroup=<usergroupname>     setmfa: every member of the usergroup \
+and of its subgroups.
+    --dry-run                       setmfa: only show what would change.
     --newhostname=<hostname>        Set the new hostname of the target.
     --newlogin=<login>              Set the new login of the target.
     --newsshoptions=<sshoptions>    Set the new SSH options \
@@ -175,6 +188,9 @@ Usage:
     user edit 
     user delete
     user toggleadmin
+    user mfareset
+    user mfaunlock
+    user setmfa
         """
         getattr(prompt_functions, self.method(arg.items))("user")
 
@@ -249,7 +265,8 @@ def requests_object_method(opt):
     objects = {"user", "target", "usergroup", "targetgroup"}
     methods = {"list", "search", "checkaccess", "show", "delete", "create", "edit",
                "adduser", "rmuser", "addusergroup", "rmusergroup", "toggleadmin",
-               "addtarget", "rmtarget", "addtargetgroup", "rmtargetgroup"}
+               "addtarget", "rmtarget", "addtargetgroup", "rmtargetgroup",
+               "mfareset", "mfaunlock", "setmfa"}
     param = {}
 
     # Determine which object/method to use

@@ -30,6 +30,23 @@ class MfaTotp(db.Model):
                                                          self.confirmed)
 
 
+def user_state(u, now):
+    """Return (state, locked_until) of a user: state is none (no TOTP to
+       enroll), pending, expired (enrollment window) or enrolled"""
+    method = u.show_mfa_method()
+    if method not in ("totp", "choice"):
+        return "none", None
+    t = MfaTotp.query.filter_by(user_id=u.id).first()
+    lock = None
+    if t is not None and t.locked_until and t.locked_until > now:
+        lock = t.locked_until
+    if method == "totp" and t is not None and t.confirmed:
+        return "enrolled", lock
+    if u.mfa_enroll_before is not None and u.mfa_enroll_before < now:
+        return "expired", lock
+    return "pending", lock
+
+
 class MfaSession(db.Model):
     """A TOTP code validated in an SSH connection: the KEEPCONNECT relaunches
        of this connection (same node, SSH_CONNECTION and pid) don't ask again,

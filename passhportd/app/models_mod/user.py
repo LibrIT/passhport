@@ -83,7 +83,7 @@ class User(db.Model):
         for k in self.extrakeys:
             output.append("Additional SSH key: {}".format(k.sshkey))
         output.append("Comment: {}".format(self.comment))
-        output.append("MFA: {}".format(self.show_mfa_method()))
+        output.append("MFA: {}".format(self.show_mfa()))
         output.append("Accessible target list: " + \
             " ".join(self.accessible_targetname_list()))
         output.append("\nDetails in access:\n" + \
@@ -106,6 +106,8 @@ class User(db.Model):
                           format(self.show_logfilesize()) + "\",\n"
         output = output + "\"mfa_method\": \"" + \
                           format(self.show_mfa_method()) + "\",\n"
+        output = output + "\"mfa_state\": \"" + \
+                          format(self.show_mfa_state()) + "\",\n"
         output = output + "\"extra_sshkeyhashes\": [" + \
                           ", ".join(["\"" + k.sshkeyhash + "\""
                                      for k in self.extrakeys]) + "],\n"
@@ -125,6 +127,34 @@ class User(db.Model):
         if not self.mfa_method:
             return "none"
         return self.mfa_method
+
+
+    def show_mfa_state(self):
+        """Return the MFA enrollment state as text (never the secret)"""
+        from app.models_mod import mfa
+        state, lock = mfa.user_state(self, datetime.now())
+        if state == "none":
+            return ""
+        if state == "pending" and self.mfa_enroll_before:
+            text = "pending enrollment until " + \
+                   self.mfa_enroll_before.isoformat(" ", "minutes")
+        elif state == "pending":
+            text = "pending enrollment"
+        elif state == "expired":
+            text = "enrollment window expired (reset needed)"
+        else:
+            text = "enrolled"
+        if lock:
+            text = text + ", locked until " + lock.isoformat(" ", "minutes")
+        return text
+
+
+    def show_mfa(self):
+        """Return the MFA method and its state, e.g. totp (enrolled)"""
+        state = self.show_mfa_state()
+        if state:
+            return self.show_mfa_method() + " (" + state + ")"
+        return self.show_mfa_method()
 
 
     def all_sshkeys(self):
