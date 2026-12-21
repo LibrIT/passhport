@@ -145,7 +145,7 @@ behaves exactly as today.
 
 ```ini
 [MFA]
-# MFA method given to a user created without an explicit method (none|totp|fido2).
+# MFA method given to a user created without an explicit method (none|choice|totp|fido2).
 # Only applied at creation: the per-user value set by an admin always wins
 # (e.g. a deployment service account can stay "none").
 DEFAULT_MFA_METHOD    = none
@@ -194,7 +194,7 @@ a script constant; the real limit is the server-side lockout.
 In `passhportd/app/views_mod/utilities.py`:
 
 - `authorized_keys_line(name, sshkey, mfa_method)` returns
-  `command="<PY> <PATH> <name>" <sshkey>` for `none` and `totp` (**byte-for-byte identical to
+  `command="<PY> <PATH> <name>" <sshkey>` for `none` and `totp` (since the forwarding fix, every line starts with `restrict,pty,`; **otherwise identical to
   today**), and `command="<PY> <PATH> <name>",verify-required <sshkey>` for `fido2` (without the
   option when `FIDO2_VERIFY_REQUIRED=False`; touch stays required by default for `sk-*` keys).
 - `replace_authorized_keys_line(orig_name, orig_sshkey, new_line)` rewrites the file, replacing (or
@@ -290,7 +290,7 @@ fields. State-changing operations use POST.
 
 | Method | Route | Parameters | Answers |
 |---|---|---|---|
-| GET | `/mfa/status/<name>` | — | 200 JSON `{"method": "none\|totp\|fido2", "state": "none\|pending\|enrolled\|expired", "locked": bool}`; 417 unknown user |
+| GET | `/mfa/status/<name>` | — | 200 JSON `{"method": "none\|choice\|totp\|fido2", "state": "none\|pending\|enrolled\|expired", "locked": bool, "locked_until", "enroll_before", "grace_minutes"}`; 417 unknown user |
 | POST | `/mfa/totp/enroll/start` | `name` | 200 JSON `{"qr": "...", "secret": "...", "uri": "..."}`; 409 already enrolled; 403 deadline passed or method is not totp |
 | POST | `/mfa/totp/enroll/confirm` | `name, code, ssh_connection, pid, node` | 200 `OK` (session created); 403 `ERROR: invalid code` |
 | POST | `/mfa/totp/verify` | `name, code, ssh_connection, pid, node` | 200 `OK` (session created); 403 `ERROR: invalid code` or `ERROR: locked until …` |
@@ -364,7 +364,7 @@ else (totp):
 
 **passhport-admin** (`passhport-admin/passhport-admin`, `manager/user.py`,
 `manager/requests_functions.py`, `manager/prompt_functions.py`):
-- `user create … [--mfa=<none|totp|fido2>]` and `user edit … [--newmfa=<none|totp|fido2>]`, also in
+- `user create … [--mfa=<none|choice|totp|fido2>]` and `user edit … [--newmfa=<none|choice|totp|fido2>]`, also in
   prompt mode;
 - `user mfareset [<name>]` (with confirmation) and `user mfaunlock [<name>]`;
 - `user addkey [<name> <sshkey> [--comment=<comment>]]`, `user rmkey [<name> <sshkeyhash>]`,

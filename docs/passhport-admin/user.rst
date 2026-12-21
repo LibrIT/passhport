@@ -11,9 +11,13 @@ Usages :
   passhport-admin user create [((<name> <sshkey>) [--comment=<comment>] [--mfa=<method>])]
   passhport-admin user edit [(<name> [--newname=<name>] [--newsshkey=<sshkey>] [--newcomment=<comment>] [--newmfa=<method>])]
   passhport-admin user delete [([-f | --force] <name>)]
+  passhport-admin user toggleadmin [<name>]
   passhport-admin user mfareset [([-f | --force] <name>)]
   passhport-admin user mfaunlock [<name>]
-  passhport-admin user setmfa [(<method> [--usergroup=<usergroupname>] [--dry-run] [<names>...])]
+  passhport-admin user setmfa [(<method> [--usergroup=<usergroupname>] [--dry-run] [-f | --force] [<names>...])]
+  passhport-admin user addkey [(<name> <sshkey> [--comment=<comment>])]
+  passhport-admin user rmkey [(<name> <sshkeyhash>)]
+  passhport-admin user listkeys [<name>]
 
 list
 -----
@@ -99,7 +103,7 @@ If no pattern is given, user enters in interactive mode.
 create
 ----------
 
-`passhport-admin user create [((<name> <sshkey>) [--comment=<comment>])]` creates a new user.
+`passhport-admin user create [((<name> <sshkey>) [--comment=<comment>] [--mfa=<method>])]` creates a new user. The name can't contain spaces, quotes, backslashes, slashes or control characters.
 
 ================== ===================================================================
 Argument           Description
@@ -140,7 +144,7 @@ If no argument is given, user enters in interactive mode.
 edit
 -----------
 
-`passhport-admin user edit [(<name> [--newname=<name>] [--newsshkey=<sshkey>] [--newcomment=<comment>])]` edits an existing user.
+`passhport-admin user edit [(<name> [--newname=<name>] [--newsshkey=<sshkey>] [--newcomment=<comment>] [--newmfa=<method>])]` edits an existing user.
 
 ================== ===================================================================
 Argument           Description
@@ -253,8 +257,9 @@ setmfa
 
 `passhport-admin user setmfa <METHOD> [--usergroup=<USERGROUP>] [--dry-run] [<NAMES>...]` sets the
 MFA method of every member of the usergroup (subgroups included) and/or of the given users. The
-changes are shown first, then applied after confirmation (``--dry-run``: shown only). With
-``fido2``, users having classic SSH keys are skipped.
+changes are shown first, then applied after confirmation (``--dry-run``: shown only; ``-f``:
+applied without confirmation, for scripts). With ``fido2``, users having classic SSH keys are
+skipped.
 
 **Example :**
 
@@ -268,3 +273,17 @@ changes are shown first, then applied after confirmation (``--dry-run``: shown o
   OK: 2 user(s) set to choice
     alice@ext.com: none -> choice
     bob@ext.com: none -> choice
+
+addkey, rmkey, listkeys
+-----------------------
+
+A user can have additional SSH keys (second computer, spare security key): each one opens
+PaSSHport with the same access and MFA method. A ``fido2`` user can only get sk-* keys.
+
+.. code-block:: none
+
+  admin@bastion:~$ passhport-admin user addkey bob@compagny.com "sk-ssh-ed25519@openssh.com AAAA... bob@spare" --comment="spare YubiKey"
+  admin@bastion:~$ passhport-admin user listkeys bob@compagny.com
+  admin@bastion:~$ passhport-admin user rmkey bob@compagny.com <hash shown by listkeys>
+
+The primary key (``--newsshkey``) can't be removed with ``rmkey``.

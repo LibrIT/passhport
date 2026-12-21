@@ -34,7 +34,8 @@ you can access (see :doc:`connect_to_passhport`):
    $ ssh passhport@my-passhport-server ssh-config > ~/.ssh/passhport_config
 
 Add once ``Include ~/.ssh/passhport_config`` at the top of ``~/.ssh/config``, then use the target
-names as if they were servers (a ``@`` in a target name becomes ``_``):
+names as if they were servers (characters other than letters, digits and ``._-`` become ``_``,
+e.g. ``root@web01`` becomes ``root_web01``):
 
 .. code-block:: none
 
@@ -63,6 +64,10 @@ It can be set once in ``~/.ssh/config``:
        User passhport
        SetEnv PASSHPORT_TARGET=TARGET_NAME
 
+then:
+
+.. code-block:: none
+
    $ scp file TARGET_NAME-via-bastion:/tmp/.
 
 If you can access only one target, ``PASSHPORT_TARGET`` is optional.
@@ -75,7 +80,10 @@ If you can access only one target, ``PASSHPORT_TARGET`` is optional.
    $ rsync -av passhport@my-passhport-server:TARGET_NAME//etc/hosts /tmp/.
    $ rsync -av -e "ssh -o SetEnv=PASSHPORT_TARGET=TARGET_NAME" dir/ passhport@my-passhport-server:/tmp/dir/
 
-The exit status of scp, sftp and rsync is the one of the transfer on the target.
+rsync paths follow the same rule as ``scp -O``: letters, digits and ``._@:/~+=,%-`` only.
+
+The exit status of scp, sftp and rsync is the one of the transfer on the target. Error messages
+of PaSSHport go to stderr: stdout only carries the transfer.
 
 
 **Windows**

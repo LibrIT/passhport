@@ -55,7 +55,8 @@ Then connect with it: the SSH client asks for the PIN and a touch of the key.
     ssh -i ~/.ssh/id_passhport_sk passhport@bastion.example.org
 
 The file ``id_passhport_sk`` is not a secret key: it only points to the security key, which keeps
-the secret. Registering a second security key as a spare is a good idea (ask your admin).
+the secret. Registering a second security key as a spare is a good idea: give its public key to
+your admin (``passhport-admin user addkey``).
 
 Your choice
 -----------

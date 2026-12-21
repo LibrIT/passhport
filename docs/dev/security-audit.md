@@ -158,7 +158,9 @@ Fix: `umask 027` in the `passhport` script (session logs, inherited by `passhpor
 and in passhportd. Existing files keep their mode: run once
 
 ```bash
-chmod -R o-rwx /var/log/passhport /home/passhport/var
+# <db dir>: SQLALCHEMY_DATABASE_DIR of passhportd.ini (/home/passhport/var with
+# SQLite, /var/lib/passhport on the Debian 11/12 installs)
+chmod -R o-rwx /var/log/passhport <db dir>
 chmod 640 /etc/passhport/*.ini && chgrp passhport /etc/passhport/*.ini
 ```
 

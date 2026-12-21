@@ -20,7 +20,7 @@ before.
 ----------------------
 
 **TOTP key file** (``totp`` and ``choice``). The TOTP secrets are encrypted in the database with a
-key kept in a separate file. Create it once:
+key kept in a separate file. Create it once (``update-passhport.sh -k`` does it too):
 
 .. code-block:: none
 
@@ -35,12 +35,13 @@ key kept in a separate file. Create it once:
   a unique ``NODE_NAME`` (``passhport.ini``).
 * Rotation: put a new key on the first line, keep the old one below: new secrets use the first key,
   all of them decrypt.
-* A missing or group/world-readable file refuses every TOTP login (fail closed, logged).
+* A missing file, or a file with any group or other permission (only 0600 or 0400 are
+  accepted), refuses every TOTP login (fail closed, logged).
 
 **Clocks**: TOTP needs NTP on every node (a ±30 s drift is accepted).
 
 **fido2**: OpenSSH ≥ 8.2 on the bastion for sk-* keys, ≥ 8.4 for the PIN (``verify-required``).
-Debian 11 and 12 are fine, RHEL 8 is not.
+Debian 11, 12 and 13 are fine, RHEL 8 is not.
 
 **sshd**: if you use ``AcceptEnv`` (see :doc:`make-passhport-more-transparent-for-user`), keep it
 limited to ``PASSHPORT_TARGET``. No MFA decision uses a client variable, but ``AcceptEnv *`` would
@@ -51,20 +52,35 @@ give clients control over the environment of PaSSHport.
 
 ``[MFA]`` section of ``/etc/passhport/passhportd.ini`` (every key is optional):
 
-========================= ======= =================================================================
-Key                       Default Role
-========================= ======= =================================================================
-DEFAULT_MFA_METHOD        none    Method of the users created without one (creation only)
-FIDO2_VERIFY_REQUIRED     True    fido2: PIN + touch (False: touch only)
-TOTP_KEY_FILE             ...     ``/etc/passhport/mfa.key``
-TOTP_MAX_FAILURES         5       Wrong codes before lockout
-TOTP_LOCKOUT_MINUTES      15      Lockout duration (0: until an admin unlocks)
-TOTP_ENROLL_HOURS         72      Time given to enroll (totp, choice) after the method is set
-MFA_SESSION_MAX_HOURS     12      Back to the menu (KEEPCONNECT) without a new code
-GRACE_MINUTES             60      scp, rsync, direct commands: see below (0: refused)
-========================= ======= =================================================================
+========================= ======================== ==================================================
+Key                       Default                  Role
+========================= ======================== ==================================================
+DEFAULT_MFA_METHOD        none                     Method of the users created without one
+                                                   (creation only): none, choice, totp, fido2
+FIDO2_VERIFY_REQUIRED     True                     fido2: PIN + touch (False: touch only)
+TOTP_KEY_FILE             /etc/passhport/mfa.key   Fernet key file (see above)
+TOTP_ISSUER               PaSSHport                Name shown by the phone application
+TOTP_DIGITS               6                        Digits of a code
+TOTP_PERIOD               30                       Seconds per code
+TOTP_VALID_WINDOW         1                        Accepted drift, in periods (±30 s)
+TOTP_MAX_FAILURES         5                        Wrong codes before lockout
+TOTP_LOCKOUT_MINUTES      15                       Lockout duration (0: until an admin unlocks)
+TOTP_ENROLL_HOURS         72                       Time given to enroll (totp, choice) after the
+                                                   method is set (0: no deadline)
+MFA_SESSION_MAX_HOURS     12                       Back to the menu (KEEPCONNECT) without a new code
+GRACE_MINUTES             60                       scp, rsync, direct commands: see below
+                                                   (0: refused)
+========================= ======================== ==================================================
 
-Upgrade the database after the update, as for any new version.
+The new tables are created by the database migrations of the update (:doc:`upgrade`).
+
+Changing ``FIDO2_VERIFY_REQUIRED`` doesn't rewrite the existing authorized_keys lines: they change
+when a user is edited, or all at once with, on the bastion (as passhport):
+
+.. code-block:: none
+
+    /home/passhport/passhport-run-env/bin/python3 \
+        /home/passhport/passhport/tools/bin/passhportd-call user/generate/authorized_keys
 
 3. Set the method of the users
 ------------------------------
@@ -84,9 +100,18 @@ changes are shown first, then applied after confirmation:
     passhport-admin user setmfa choice --usergroup=contractors --dry-run
     passhport-admin user setmfa totp --usergroup=contractors alice@example.com
 
-In passhweb, the usergroup page has a "MFA of the members" box (Preview, Apply). Users with classic
-SSH keys are skipped by ``fido2``: give them ``choice``, they will register their security key
-themselves.
+Add ``-f`` to apply without confirmation (scripts). In passhweb, the usergroup page has a "MFA of
+the members" box (Preview, Apply). Users with classic SSH keys are skipped by ``fido2``: give them
+``choice``, they will register their security key themselves.
+
+A spare security key (or a second computer) is an additional key of the user, with the same
+method and rules (a fido2 user can only get sk-* keys):
+
+.. code-block:: none
+
+    passhport-admin user addkey bob@example.com "sk-ssh-ed25519@openssh.com AAAA... bob@spare"
+    passhport-admin user listkeys bob@example.com
+    passhport-admin user rmkey bob@example.com <hash shown by listkeys>
 
 A typical migration: ``totp`` or ``choice`` for the people, ``none`` for the service accounts that
 run unattended scp or rsync.
@@ -107,6 +132,7 @@ Only the interactive menu asks for a code. scp, sftp, rsync, ``ssh bastion targe
 ``ssh -t bastion target`` and ``PASSHPORT_TARGET`` are accepted for a ``totp`` user who typed a
 code in the menu **from the same address** less than ``GRACE_MINUTES`` ago; otherwise they are
 refused with a message on stderr. A ``choice`` or not yet enrolled user must use the menu first.
+This also applies to the aliases generated by ``ssh bastion ssh-config`` and to ``api-token``.
 
 5. Lost phone, lockout, departure
 ---------------------------------

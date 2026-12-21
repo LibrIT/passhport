@@ -31,7 +31,9 @@ Add this line once, at the top of ``~/.ssh/config`` (before any ``Host`` line):
 
   Include ~/.ssh/passhport_config
 
-Then connect, copy or browse files with the target name (a ``@`` in a target name becomes ``_``):
+Then connect, copy or browse files with the target name (in the alias, characters other than
+letters, digits and ``._-`` become ``_``, e.g. ``root@web01`` becomes ``root_web01``; the comments
+of the generated file list the targets without alias):
 
 .. code-block:: none
 
@@ -40,8 +42,13 @@ Then connect, copy or browse files with the target name (a ``@`` in a target nam
   sftp targetname
 
 Run the first command again when your access list changes. It needs OpenSSH 7.8 or later on your
-computer (Windows 10 and 11 included), and the administrator must have allowed the
-``PASSHPORT_TARGET`` variable (see "Make passhport more transparent for user").
+computer (``SetEnv``: recent Windows 10 and 11 builds, older ones ship OpenSSH 7.7), and the
+administrator must have allowed the ``PASSHPORT_TARGET`` variable (see
+:doc:`../installation-and-configuration/make-passhport-more-transparent-for-user`).
+
+With a ``totp`` second factor (:doc:`mfa`), only the interactive menu (``ssh passhport@bastion.tld``)
+asks for the code: ``ssh targetname``, scp, sftp and rsync then work for the grace delay
+(one hour by default) from the same computer.
 
 Direct connection without this configuration
 ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^

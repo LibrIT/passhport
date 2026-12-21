@@ -31,11 +31,12 @@ In ``/etc/passhport/passhportd.ini``:
     TOKEN_HOURS     = 12
     TOKEN_MAX_HOURS = 720
 
-Upgrade the database (new ``apitoken`` table), as for any new version.
+The ``apitoken`` table is created by the database migrations of the update
+(:doc:`upgrade`).
 
 A request from outside ``TRUSTED_NETWORKS`` is accepted only with a token that exists, is not
 expired and belongs to a user who is **still a superadmin** (``passhport-admin user
-togglesuperadmin``). Removing the superadmin flag or deleting the user disables its tokens at
+toggleadmin``). Removing the superadmin flag or deleting the user disables its tokens at
 once. Only a SHA-256 of the token is stored. Accepted and refused calls are logged with the user
 name and the client IP.
 
@@ -108,7 +109,13 @@ token expires or is revoked, it gets a new one automatically. Remove the file to
 ``TOKEN_COMMAND`` is any command printing a token, e.g. with another port or key:
 ``ssh -p 2222 -i ~/.ssh/admin_key passhport@bastion api-token 48`` (48 hours).
 
-For scripts: give a token in the ``PASSHPORT_ADMIN_TOKEN`` environment variable.
+``[API] TOKEN_CACHE`` changes the cache file. In cron jobs, use a key without passphrase
+and ``ssh -o BatchMode=yes ...`` in ``TOKEN_COMMAND``, or give a token in the
+``PASSHPORT_ADMIN_TOKEN`` environment variable.
+
+If the superadmin has a ``totp`` MFA method, ``api-token`` is a non-interactive connection: it
+works within ``GRACE_MINUTES`` after a code typed in the interactive menu, from the same address
+(see :doc:`mfa`). A ``fido2`` superadmin touches the key, as for any connection.
 
 4. Managing the tokens
 ----------------------
@@ -123,7 +130,7 @@ From any machine with the superadmin's ssh key:
     ssh passhport@bastion api-token revoke 0a1b2c3d4e5f
     ssh passhport@bastion api-token revoke all
 
-Expired tokens are deleted automatically.
+Expired tokens are refused, and deleted at the next ``api-token`` or ``api-token list``.
 
 What it does not protect
 ------------------------
