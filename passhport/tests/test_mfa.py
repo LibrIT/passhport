@@ -1,6 +1,7 @@
 # -*-coding:Utf-8 -*-
 """MFA in the passhport script: the decision table of section 8 of
 docs/dev/mfa-architecture.md, with a fake passhportd"""
+import io
 import json
 import os
 import sys
@@ -177,20 +178,82 @@ def test_choice_totp():
     assert "mfa/session/check" not in api.paths()
 
 
-def test_choice_fido2():
-    sk = "sk-ssh-ed25519@openssh.com AAAA user@laptop"
-    api = FakeApi(status("choice", "pending"),
-                  {"mfa/choice/fido2": (200, "OK")})
-    result, printed = run(api, inputs=["2", "ssh-ed25519 AAAA x", sk, "y"])
-    # enrolled, but this connection was opened with the old key: reconnect
-    assert result == (False, "", 0)
-    assert api.calls[-1][2]["sshkey"] == sk
-    assert any("not a security key" in p for p in printed)
+SK = "sk-ssh-ed25519@openssh.com AAAA user@laptop"
 
 
-def test_choice_fido2_not_confirmed():
-    sk = "sk-ssh-ed25519@openssh.com AAAA user@laptop"
+def enroll(data, answers=None, color=False):
+    api = FakeApi(status("choice", "pending"), answers)
+    printed = []
+    m = mfa.Mfa("alice", api, "node1", {"SSH_CONNECTION": SSHC}, 4242,
+                None, None, printed.append, "-p 2222 passhport@bastion", color)
+    return m.enroll_key(io.BytesIO(data)), printed, api
+
+
+def test_choice_fido2_prints_the_line():
     api = FakeApi(status("choice", "pending"))
-    result, _ = run(api, inputs=["2", sk, "n"])
-    assert result[0] is False
+    result, printed = run(api, inputs=["2"])
+    # back on the user's computer, nothing registered yet
+    assert result == (False, "", 0)
     assert "mfa/choice/fido2" not in api.paths()
+    line = [l for l in "\n".join(printed).split("\n")
+            if l.startswith("ssh-keygen")]
+    assert line == [mfa.FIDO2_LINE + "<bastion> enroll-key"]
+    # Windows PowerShell 5.1: ~ is not expanded for ssh-keygen, no && nor <
+    assert "~" not in mfa.FIDO2_KEYGEN
+    assert "&&" not in mfa.FIDO2_LINE and "<" not in mfa.FIDO2_LINE
+    assert "\033" not in "\n".join(printed)
+    # cmd.exe has no cat and no ";"
+    assert "PowerShell, not cmd" in "\n".join(printed)
+
+
+def test_color():
+    assert mfa.has_color("xterm-256color", True)
+    assert not mfa.has_color("xterm-256color", False)
+    assert not mfa.has_color("dumb", True)
+    assert not mfa.has_color(None, True)
+    printed = []
+    m = mfa.Mfa("alice", None, "n", {}, 1, None, None, printed.append,
+                "passhport@bastion", True)
+    m.enroll_fido2()
+    # the line stays alone and whole: easy to select
+    assert "\n\033[1;33m" + mfa.FIDO2_LINE + \
+           "passhport@bastion enroll-key\033[0m\n" in printed[0]
+
+
+@pytest.mark.parametrize("data", [
+    SK.encode() + b"\n",                          # bash
+    b"\xef\xbb\xbf" + SK.encode() + b"\r\n\r\n",  # PowerShell
+    b"\r\n" + SK.encode()])
+def test_enroll_key(data):
+    result, printed, api = enroll(data, {"mfa/choice/fido2": (200, "OK")})
+    assert result == mfa.ACCEPTED
+    assert api.calls == [("POST", "mfa/choice/fido2",
+                          {"name": "alice", "sshkey": SK,
+                           "ssh_connection": SSHC})]
+    assert "ssh -p 2222 passhport@bastion" in printed[0]
+
+
+@pytest.mark.parametrize("data,message", [
+    (b"", "no key received"), (b"\n\r\n", "no key received"),
+    (b"ssh-ed25519 AAAA x\n", "not a security key"),
+    (b"\xff\xfe\x00", "not a security key")])
+def test_enroll_key_wrong_input(data, message):
+    result, printed, api = enroll(data)
+    assert result[0] is False and message in result[1] and result[2] == 1
+    assert api.calls == []
+
+
+def test_enroll_key_refused_by_passhportd():
+    # not a choice user, enrollment window expired, key of someone else...
+    result, printed, _ = enroll(SK.encode(),
+                                {"mfa/choice/fido2": (403, "ERROR: no")})
+    assert result == (False, "PaSSHport: no", 1)
+    assert printed == []
+
+
+def test_enroll_request():
+    assert mfa.is_enroll_request("enroll-key", [])
+    assert mfa.is_enroll_request(" enroll-key ", ["web"])
+    assert not mfa.is_enroll_request("enroll-key", ["enroll-key"])
+    assert not mfa.is_enroll_request("enroll-key x", [])
+    assert not mfa.is_enroll_request(None, [])

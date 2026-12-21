@@ -8,7 +8,7 @@ msgid ""
 msgstr ""
 "Project-Id-Version: PaSSHport\n"
 "Report-Msgid-Bugs-To: \n"
-"POT-Creation-Date: 2026-12-21 13:09+0100\n"
+"POT-Creation-Date: 2026-12-21 23:13+0100\n"
 "PO-Revision-Date: YEAR-MO-DA HO:MI+ZONE\n"
 "Last-Translator: FULL NAME <EMAIL@ADDRESS>\n"
 "Language-Team: fr <LL@li.org>\n"
@@ -438,17 +438,23 @@ msgstr ""
 #: ../../installation-and-configuration/mfa.rst:127
 msgid ""
 "**choice**: a menu: TOTP (as above) or security key. For a security key "
-"the user pastes the public key generated on their computer; it **replaces "
-"all their SSH keys** and they reconnect with it. They become ``totp`` or "
-"``fido2``; set ``choice`` again to let them choose again."
+"PaSSHport shows one line to paste on their computer (``ssh-keygen ... | "
+"ssh passhport@bastion enroll-key``): the new key **replaces all their SSH "
+"keys** and they reconnect with it. Behind a NAT or in HA, set "
+"``SSH_CONFIG_HOSTNAME`` (``passhport.ini``) so that this line has the "
+"address the users type. They become ``totp`` or ``fido2``; set ``choice`` "
+"again to let them choose again."
 msgstr ""
 "**choice** : un menu : TOTP (comme ci-dessus) ou clé de sécurité. Pour une"
-" clé de sécurité, l'utilisateur colle la clé publique générée sur son "
-"ordinateur ; elle **remplace toutes ses clés SSH** et il se reconnecte "
-"avec. Il passe en ``totp`` ou ``fido2`` ; remettez ``choice`` pour le "
-"laisser choisir à nouveau."
+" clé de sécurité, PaSSHport affiche une ligne à coller sur leur ordinateur"
+" (``ssh-keygen ... | ssh passhport@bastion enroll-key``) : la nouvelle clé"
+" **remplace toutes leurs clés SSH** et ils se reconnectent avec elle. "
+"Derrière un NAT ou en haute disponibilité, définissez "
+"``SSH_CONFIG_HOSTNAME`` (``passhport.ini``) pour que cette ligne contienne"
+" l'adresse que tapent les utilisateurs. Ils passent en ``totp`` ou "
+"``fido2`` ; remettez ``choice`` pour les laisser choisir à nouveau."
 
-#: ../../installation-and-configuration/mfa.rst:130
+#: ../../installation-and-configuration/mfa.rst:131
 msgid ""
 "**fido2**: nothing changes in PaSSHport; the SSH client asks for the PIN "
 "and a touch."
@@ -456,7 +462,7 @@ msgstr ""
 "**fido2** : rien ne change dans PaSSHport ; le client SSH demande le PIN "
 "et un toucher de la clé."
 
-#: ../../installation-and-configuration/mfa.rst:132
+#: ../../installation-and-configuration/mfa.rst:133
 msgid ""
 "Only the interactive menu asks for a code. scp, sftp, rsync, ``ssh bastion"
 " target command``, ``ssh -t bastion target`` and ``PASSHPORT_TARGET`` are "
@@ -474,11 +480,11 @@ msgstr ""
 "encore enrôlé doit d'abord passer par le menu. Cela s'applique aussi aux "
 "alias générés par ``ssh bastion ssh-config`` et à ``api-token``."
 
-#: ../../installation-and-configuration/mfa.rst:139
+#: ../../installation-and-configuration/mfa.rst:140
 msgid "5. Lost phone, lockout, departure"
 msgstr "5. Téléphone perdu, verrouillage, départ"
 
-#: ../../installation-and-configuration/mfa.rst:146
+#: ../../installation-and-configuration/mfa.rst:147
 msgid ""
 "The same buttons are on the user page of passhweb. Leaving ``totp`` "
 "deletes the secret. Enrollment, lockout, reset and method changes are "
@@ -491,11 +497,11 @@ msgstr ""
 "<event> user=...``) et notifiés selon la configuration de "
 "``[NOTIFICATIONS]``."
 
-#: ../../installation-and-configuration/mfa.rst:151
+#: ../../installation-and-configuration/mfa.rst:152
 msgid "6. Limits"
 msgstr "6. Limites"
 
-#: ../../installation-and-configuration/mfa.rst:153
+#: ../../installation-and-configuration/mfa.rst:154
 msgid ""
 "MFA protects against a stolen or copied SSH private key. It does not "
 "protect against someone who already has access to the bastion itself "

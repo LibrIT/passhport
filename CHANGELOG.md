@@ -6,6 +6,14 @@ this repository (published on [docs.passhport.org](https://docs.passhport.org)).
 
 ## [Unreleased]
 
+### Fixed
+
+- **Security key enrollment:** the `ssh-keygen` command shown by the menu failed in Windows PowerShell (`~` not expanded).
+
+### Changed
+
+- **Security key enrollment in one line:** PaSSHport shows a single line to paste in the same window (PowerShell, Linux, macOS). It creates the key and registers it with the new command `ssh passhport@bastion enroll-key`; the public key is no longer copied by hand ([user guide](docs/user-side-usage/mfa.rst)).
+
 ## [4.0.0] - 2026-12-21
 
 This version introduces AI-assisted development: since 2026, PaSSHport is developed with the

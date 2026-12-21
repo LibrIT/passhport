@@ -41,20 +41,33 @@ Security key (FIDO2)
 --------------------
 
 You need OpenSSH ≥ 8.4 (Linux, Windows 10/11 recent builds; on macOS the OpenSSH of Homebrew) and a
-FIDO2 key. Generate a key pair while the security key is plugged in:
+FIDO2 key.
+
+**Your admin lets you choose** (see `Your choice`_ below): insert the security key into your computer,
+then paste this line in PowerShell (Windows, not ``cmd``) or a terminal (Linux, macOS). PaSSHport shows it with
+the right address:
 
 .. code-block:: none
 
-    ssh-keygen -t ed25519-sk -O verify-required -f ~/.ssh/id_passhport_sk
+    ssh-keygen -t ed25519-sk -O verify-required; cat ~/.ssh/id_ed25519_sk.pub | ssh passhport@bastion.example.org enroll-key
 
-Give ``~/.ssh/id_passhport_sk.pub`` to your admin (or paste it when PaSSHport asks, see below).
-Then connect with it: the SSH client asks for the PIN and a touch of the key.
+Follow what your computer displays (keep the file it proposes). The first part creates the key pair, the second one registers it, using your current SSH key one last time.
+Add your usual options (``-i``, ``-p``...) after ``| ssh``.
+
+**Otherwise**, run the first part only (``ssh-keygen -t ed25519-sk -O verify-required``) and give the
+content of ``~/.ssh/id_ed25519_sk.pub`` to your admin.
+
+Then connect as usual, without ``-i``: the SSH client asks for the PIN and a touch of the key.
 
 .. code-block:: none
 
-    ssh -i ~/.ssh/id_passhport_sk passhport@bastion.example.org
+    ssh passhport@bastion.example.org
 
-The file ``id_passhport_sk`` is not a secret key: it only points to the security key, which keeps
+If ``id_ed25519_sk`` already exists, it is kept and registered. It must have been created with
+``verify-required``, otherwise the bastion refuses it: ask your admin to set ``choice`` again and
+create another one.
+
+The file ``id_ed25519_sk`` is not a secret key: it only points to the security key, which keeps
 the secret. Registering a second security key as a spare is a good idea: give its public key to
 your admin (``passhport-admin user addkey``).
 
@@ -65,10 +78,10 @@ If your admin lets you choose, the first interactive login shows:
 
 .. code-block:: none
 
-    Your account needs a second factor. Choose one:
-      1) a code from a phone application (TOTP)
-      2) a security key (FIDO2: YubiKey, Windows Hello...)
+    Your account needs a second factor. Choose one (to do only once):
+      1) my phone: an application gives a code to type at each login
+      2) my security key (YubiKey...): a PIN and a touch at each login
 
 * ``1``: TOTP enrollment, as above.
-* ``2``: generate the key pair as shown above, paste the content of ``id_passhport_sk.pub``.
+* ``2``: PaSSHport shows the line above and closes the connection: paste the line in the same window.
   **Your current SSH keys are removed**: reconnect with the security key.

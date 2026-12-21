@@ -124,9 +124,10 @@ See :doc:`../user-side-usage/mfa`. In short:
 
 * **totp**: at their next interactive login (``ssh passhport@bastion``), a QR code to scan, then a
   code. Then a code at every interactive login.
-* **choice**: a menu: TOTP (as above) or security key. For a security key the user pastes the
-  public key generated on their computer; it **replaces all their SSH keys** and they reconnect with
-  it. They become ``totp`` or ``fido2``; set ``choice`` again to let them choose again.
+* **choice**: a menu: TOTP (as above) or security key. For a security key PaSSHport shows one
+  line to paste on their computer (``ssh-keygen ... | ssh passhport@bastion enroll-key``): the new
+  key **replaces all their SSH keys** and they reconnect with it. Behind a NAT or in HA, set
+  ``SSH_CONFIG_HOSTNAME`` (``passhport.ini``) so that this line has the address the users type. They become ``totp`` or ``fido2``; set ``choice`` again to let them choose again.
 * **fido2**: nothing changes in PaSSHport; the SSH client asks for the PIN and a touch.
 
 Only the interactive menu asks for a code. scp, sftp, rsync, ``ssh bastion target command``,

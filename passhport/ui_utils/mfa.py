@@ -19,8 +19,42 @@ import json
 # Code attempts in one connection (the real limit is the server lockout)
 ATTEMPTS = 3
 
-FIDO2_KEYGEN = "ssh-keygen -t ed25519-sk -O verify-required " + \
-               "-f ~/.ssh/id_passhport_sk"
+# Enrollment of a security key, from the user's computer: the bastion can't
+# reach a key plugged there. One line, the same in PowerShell, bash and zsh:
+# no "&&" nor "<" (PowerShell 5.1), no "-f ~/..." (PowerShell gives ~ as is to
+# ssh-keygen). The default file is right everywhere and ssh tries it without -i.
+ENROLL_COMMAND = "enroll-key"
+FIDO2_KEYGEN = "ssh-keygen -t ed25519-sk -O verify-required"
+FIDO2_LINE = FIDO2_KEYGEN + "; cat ~/.ssh/id_ed25519_sk.pub | ssh "
+
+# Lines of stdin read by enroll-key, and their size
+MAX_LINES = 20
+MAX_LENGTH = 4096
+
+
+def is_enroll_request(originalcmd, targetnames):
+    """True for "ssh bastion enroll-key" (a target with the same name keeps
+       the priority)"""
+    return bool(originalcmd) and originalcmd.strip() == ENROLL_COMMAND and \
+           ENROLL_COMMAND not in targetnames
+
+
+def has_color(term, isatty):
+    """TERM is sent by the ssh client with the terminal request"""
+    return bool(isatty) and (term or "dumb") not in ("dumb", "unknown")
+
+
+def read_key(stream):
+    """First non empty line of stream (bytes), "" if there is none.
+       PowerShell may add a BOM and CRLF."""
+    for _ in range(MAX_LINES):
+        line = stream.readline(MAX_LENGTH)
+        if not line:
+            break
+        text = line.decode("utf-8", "replace").strip("\ufeff \t\r\n")
+        if text:
+            return text
+    return ""
 
 
 def refused(message):
@@ -33,10 +67,12 @@ ACCEPTED = (True, "", 0)
 class Mfa(object):
     """api(method, path, data=None) -> (status code or None, text)
        ask(prompt) -> visible input, ask_secret(prompt) -> hidden input,
-       out(text) -> print in the interactive menu"""
+       out(text) -> print in the interactive menu
+       address: ssh arguments to reach the bastion ("-p 2222 login@host")
+       color: the terminal of the user understands colors"""
 
     def __init__(self, username, api, node, environ, pid,
-                 ask, ask_secret, out):
+                 ask, ask_secret, out, address="<bastion>", color=False):
         self.username = username
         self.api = api
         self.node = node
@@ -45,6 +81,12 @@ class Mfa(object):
         self.ask = ask
         self.ask_secret = ask_secret
         self.out = out
+        self.address = address
+        self.color = color
+
+    def style(self, code, text):
+        """text in color (ANSI code), as is if the terminal has no color"""
+        return "\033[" + code + "m" + text + "\033[0m" if self.color else text
 
     def connection(self, **extra):
         data = {"name": self.username,
@@ -169,9 +211,12 @@ class Mfa(object):
         return refused("MFA enrollment not confirmed, try again later")
 
     def choose(self):
-        self.out("Your account needs a second factor. Choose one:\n" +
-                 "  1) a code from a phone application (TOTP)\n" +
-                 "  2) a security key (FIDO2: YubiKey, Windows Hello...)")
+        self.out("Your account needs a second factor. Choose one " +
+                 "(to do only once):\n" +
+                 "  1) my phone: an application gives a code to type " +
+                 "at each login\n" +
+                 "  2) my security key (YubiKey...): a PIN and a touch " +
+                 "at each login")
         while True:
             answer = self.ask("Your choice (1 or 2): ").strip()
             if answer == "1":
@@ -180,32 +225,51 @@ class Mfa(object):
                 return self.enroll_fido2()
 
     def enroll_fido2(self):
-        self.out("\nOn your computer, with the security key plugged in, " +
-                 "run (OpenSSH >= 8.4):\n    " + FIDO2_KEYGEN + "\n" +
-                 "then paste here the content of " +
-                 "~/.ssh/id_passhport_sk.pub (empty line: cancel).")
-        while True:
-            sshkey = self.ask("Public key: ").strip()
-            if not sshkey:
-                return refused("MFA choice cancelled")
-            if not sshkey.startswith("sk-"):
-                self.out("This is not a security key (it must start " +
-                         "with sk-ssh-ed25519@openssh.com or " +
-                         "sk-ecdsa-sha2-nistp256@openssh.com).")
-                continue
-            break
-        confirm = self.ask("Your current SSH keys will be removed: only " +
-                           "the security key will open PaSSHport. " +
-                           "Continue? [y/N] ").strip().lower()
-        if confirm not in ("y", "yes"):
-            return refused("MFA choice cancelled")
+        """Print the line to paste, then leave: the user is back on their
+           computer, in the same window. enroll_key() does the rest."""
+        title = lambda text: self.style("1;36", text)
+        rule = title("=" * 64)
+        self.out("\n".join([
+            "",
+            rule,
+            title("   ADD YOUR SECURITY KEY"),
+            rule,
+            "",
+            title(" 1. INSERT") + " your security key into your computer",
+            "",
+            title(" 2. COPY") + " this line, " + title("PASTE") +
+            " it below, press Enter:",
+            "    (Windows: use PowerShell, not cmd)",
+            "",
+            self.style("1;33", FIDO2_LINE + self.address + " " +
+                       ENROLL_COMMAND),
+            "",
+            title(" 3. FOLLOW") + " what your computer displays",
+            "",
+            rule,
+            " Then only this key opens PaSSHport: your old SSH keys are " +
+            "removed.",
+            " If you usually connect with -i <file>, add it after \"| ssh\".",
+            ""]))
+        return (False, "", 0)
+
+    def enroll_key(self, stream):
+        """ssh bastion enroll-key: public key of the security key on stdin.
+           Same rules as the menu, checked by passhportd (choice users only,
+           within the enrollment window)."""
+        sshkey = read_key(stream)
+        if not sshkey:
+            return refused("no key received: the security key was not " +
+                           "created. Nothing changed, you can try again.")
+        if not sshkey.startswith("sk-"):
+            return refused("this is not a security key (sk-ssh-ed25519... " +
+                           "or sk-ecdsa...). Nothing changed.")
         status, text = self.api("POST", "mfa/choice/fido2",
                                 {"name": self.username, "sshkey": sshkey,
                                  "ssh_connection":
                                      self.environ.get("SSH_CONNECTION", "")})
         if status != 200:
             return refused(text.replace("ERROR: ", "").strip())
-        self.out("\nSecurity key enrolled. Reconnect with it, e.g.:\n" +
-                 "    ssh -i ~/.ssh/id_passhport_sk <bastion>")
-        # The current connection was opened with the old key
-        return (False, "", 0)
+        self.out("\nDONE: your security key is registered.\n" +
+                 "Log in with it now:  ssh " + self.address + "\n")
+        return ACCEPTED

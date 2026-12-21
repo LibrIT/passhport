@@ -387,12 +387,32 @@ def api_token(username, action, argument):
     exit_status = 1
 
 
-def mfa_check(username, interactive):
+def bastion_address():
+    """ssh arguments of the user to reach this bastion: SSH_CONFIG_HOSTNAME
+       if it is set, else the address and port of the current connection"""
+    host, port = SSH_CONFIG_HOSTNAME, SSH_CONFIG_PORT.strip()
+    connection = os.environ.get("SSH_CONNECTION", "").split()
+    if not conf.get("MISC", "SSH_CONFIG_HOSTNAME", fallback="").strip() and \
+       len(connection) == 4:
+        host, port = connection[2:]
+    return ("" if port in ("", "22") else "-p " + port + " ") + \
+           getpass.getuser() + "@" + host
+
+
+def mfa_check(username, interactive, enroll=False):
     """MFA of the user (totp, choice), before anything is printed. Exit if
-       refused: the message goes to stderr, stdout may belong to scp."""
-    accepted, message, status = mfa.Mfa(
+       refused: the message goes to stderr, stdout may belong to scp.
+       enroll: register the security key given on stdin, then exit"""
+    user_mfa = mfa.Mfa(
         username, api_call, NODE_NAME, os.environ, os.getpid(),
-        input, getpass.getpass, print).check(interactive)
+        input, getpass.getpass, print, bastion_address(),
+        mfa.has_color(os.environ.get("TERM"), sys.stdout.isatty()))
+    if enroll:
+        accepted, message, status = user_mfa.enroll_key(sys.stdin.buffer)
+        if accepted:
+            sys.exit(0)
+    else:
+        accepted, message, status = user_mfa.check(interactive)
     if not accepted:
         if message:
             print(message, file=sys.stderr)
@@ -537,7 +557,10 @@ if __name__ == '__main__':
 
     # MFA (totp, choice): only the interactive menu asks for a code, the
     # other connections need a recent code from the same address
-    mfa_check(username, not originalcmd and not passhport_target)
+    # (enroll-key: a choice user registers a security key)
+    mfa_check(username, not originalcmd and not passhport_target,
+              mfa.is_enroll_request(originalcmd,
+                                    build_targetnames_list(target_list)))
 
     #Construct the indexted targets list
     indexed_target_list = build_targets_list(target_list)
