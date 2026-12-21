@@ -13,7 +13,9 @@ app.config.update(SESSION_COOKIE_SAMESITE="Strict",
                   REMEMBER_COOKIE_SECURE=config.COOKIE_SECURE,
                   REMEMBER_COOKIE_HTTPONLY=True)
 # CSRF token on every POST (forms and ajax): SameSite alone trusts the
-# sibling sub-domains
+# sibling sub-domains. The token is enough: no Referer check, it breaks
+# behind a reverse proxy and with browsers that don't send the header.
+app.config["WTF_CSRF_SSL_STRICT"] = False
 csrf = CSRFProtect(app)
 
 if config.FIRSTLAUNCH == True:
