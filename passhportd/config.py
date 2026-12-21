@@ -50,6 +50,9 @@ LDAPACC         = conf.get("LDAP", "LDAP_ACC", fallback='undefined')
 LDAPPASS        = conf.get("LDAP", "LDAP_PASS", fallback='undefined')
 # starttls (default), ldaps (TLS from the start) or none (passwords in clear)
 LDAPTLS         = conf.get("LDAP", "LDAP_TLS", fallback='starttls').strip().lower()
+# Check the certificate of the LDAP server: CA file, "system", or empty (any
+# certificate is accepted)
+LDAPCAFILE      = conf.get("LDAP", "LDAP_CA_FILE", fallback='').strip()
 
 """ SSL Configuration """
 SSL             = conf.get("SSL", "SSL")
@@ -61,7 +64,10 @@ SSL_KEY         = conf.get("SSL", "SSL_KEY")
 NOTIF_LOG_TYPE  = conf.get("NOTIFICATIONS", "NOTIF_LOG_TYPE", fallback='None')
 NOTIF_TO        = conf.get("NOTIFICATIONS", "NOTIF_TO", fallback='root')
 NOTIF_FROM      = conf.get("NOTIFICATIONS", "NOTIF_FROM", fallback='passhport@bastion')
-NOTIF_SMTP      = conf.get("NOTIFICATIONS", "SMTP", fallback='127.0.0.1')
+# NOTIF_SMTP is the key of passhportd.ini, SMTP the one read until 2026
+NOTIF_SMTP      = conf.get("NOTIFICATIONS", "NOTIF_SMTP",
+                           fallback=conf.get("NOTIFICATIONS", "SMTP",
+                                             fallback='127.0.0.1'))
 
 """ MISC """
 MAXLOGSIZE      = conf.get("MISC", "MAXLOGSIZE")

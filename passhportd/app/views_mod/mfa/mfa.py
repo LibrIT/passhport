@@ -47,7 +47,8 @@ def client_ip(ssh_connection):
     if len(fields) != 4 or len(ssh_connection) > 128:
         return None
     try:
-        return str(ipaddress.ip_address(fields[0]))
+        # IPv6 scope (fe80::1%eth0) dropped: one address per client
+        return str(ipaddress.ip_address(fields[0].split("%")[0]))
     except ValueError:
         return None
 
@@ -158,7 +159,7 @@ def connection_fields():
     ip = client_ip(sshc)
     pid = request.form.get("pid", "")
     node = request.form.get("node", "")[:120]
-    if ip is None or not pid.isdigit() or not node:
+    if ip is None or not (pid.isascii() and pid.isdigit()) or not node:
         return None
     return sshc, ip, int(pid), node
 
@@ -192,9 +193,17 @@ def key_error(name, e):
 
 def failure(u, t, event, ip):
     """A wrong or replayed code: count it, lock at TOTP_MAX_FAILURES"""
-    t.failed_count = (t.failed_count or 0) + 1
+    # Atomic increment: parallel connections can't get more attempts
+    db.session.flush() # pending changes of t (expired lockout cleared)
+    MfaTotp.query.filter_by(user_id=u.id).update(
+        {"failed_count": MfaTotp.failed_count + 1},
+        synchronize_session=False)
+    db.session.refresh(t)
     log(event, u.name, ip, detail="failures=" + str(t.failed_count))
-    if t.failed_count >= config.TOTP_MAX_FAILURES:
+    if t.failed_count >= config.TOTP_MAX_FAILURES and \
+       not (t.locked_until and t.locked_until > now()):
+        # The grace window of the earlier sessions ends too
+        MfaSession.query.filter_by(user_id=u.id).delete()
         if config.TOTP_LOCKOUT_MINUTES > 0:
             t.locked_until = now() + \
                              timedelta(minutes=config.TOTP_LOCKOUT_MINUTES)
@@ -461,6 +470,18 @@ def mfa_choice_fido2():
                               "another user", 417)
 
     old_keys = u.all_sshkeys()
+    # authorized_keys first: the old keys must stop working even if the
+    # database commit fails (the admin can set choice again)
+    res = utils.write_authorized_keys(u.name, sshkey, "fido2")
+    if res is not True:
+        db.session.rollback()
+        return res
+    res = utils.remove_sshkey_lines([k for k in old_keys if k != sshkey])
+    if not isinstance(res, int):
+        db.session.rollback()
+        log("key_error", u.name, detail="old keys not removed")
+        return res
+
     for extrakey in list(u.extrakeys):
         db.session.delete(extrakey)
     u.sshkey = sshkey
@@ -469,14 +490,6 @@ def mfa_choice_fido2():
     u.mfa_enroll_before = None
     delete_user_data(u.id)
     res = commit()
-    if res is not True:
-        return res
-
-    for oldkey in old_keys:
-        res = utils.replace_authorized_keys_line(u.name, oldkey, None)
-        if not isinstance(res, str):
-            return res
-    res = utils.write_authorized_keys(u.name, sshkey, "fido2")
     if res is not True:
         return res
 

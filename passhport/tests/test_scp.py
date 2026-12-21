@@ -77,7 +77,7 @@ def test_specialconnect_runs_three_ssh(tmp_path, monkeypatch):
     rc = scp.specialconnect("web01", str(tmp_path / "log"), "root",
                             "-o Opt=1", ["mkdir -p /tmp/d", "cp1", "cp2"])
     assert rc == 0
-    ssh = ["ssh", "-q", "-t", "-o", "Opt=1", "root@web01"]
+    ssh = ["ssh", "-q", "-p", "22", "-t", "-o", "Opt=1", "root@web01"]
     assert [c[0] for c in calls] == [ssh + ["mkdir -p /tmp/d"],
                                      ssh + ["cp1"], ssh + ["cp2"]]
     assert calls[1][1] == {"stdin": scp.subprocess.DEVNULL}

@@ -143,6 +143,18 @@ def miss_mandatory(mandatory, form):
     return False
 
 
+# Characters that would break the authorized_keys line (command="... name")
+# or the API URLs (/user/show/<name>)
+NAME_FORMAT_ERROR = "ERROR: The name can't contain quotes, backslashes, " + \
+                    "slashes or control characters."
+
+
+def name_good_format(name):
+    """Return True if the name can be used in authorized_keys and URLs"""
+    return not any(c in '"\\/' or c.isspace() or not c.isprintable()
+                   for c in name)
+
+
 def name_already_taken(name):
     """Return True if the name exist in database"""
     if get_user(name):
@@ -290,6 +302,31 @@ def replace_authorized_keys_line(orig_name, orig_sshkey, new_line):
         app.logger.warning("No authorized_keys line found for " + orig_name)
 
     return warning
+
+
+def remove_sshkey_lines(sshkeys):
+    """Remove every authorized_keys line using one of these keys, whatever
+       its options and command (lines added by hand included). Return the
+       number of removed lines or an error response."""
+    blobs = set(" ".join(k.split()[:2]) for k in sshkeys if k.strip())
+    removed = 0
+    try:
+        with open(config.SSH_KEY_FILE, "r+", encoding="utf8") as f:
+            content = f.read()
+            f.seek(0)
+            for line in content.splitlines():
+                fields = line.split()
+                pairs = set(" ".join(fields[i:i + 2])
+                            for i in range(len(fields) - 1))
+                if blobs & pairs:
+                    removed = removed + 1
+                else:
+                    f.write(line + "\n")
+            f.truncate()
+    except IOError:
+        return response('ERROR: cannot write in the file ' + \
+                        '"authorized_keys"', 500)
+    return removed
 
 
 def write_authorized_keys(name, sshkey, mfa_method="none"):

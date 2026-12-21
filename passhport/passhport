@@ -67,7 +67,8 @@ def get(url):
             r = requests.get(url)
 
     except requests.RequestException as e:
-        print("ERROR: " + str(e))
+        # stdout may belong to scp/sftp/rsync
+        print("ERROR: " + str(e), file=sys.stderr)
     else:
         if r.status_code == requests.codes.ok:
             return r.text
@@ -86,12 +87,20 @@ def post(url, data):
             r = requests.post(url_passhport + url, data=data)
 
     except requests.RequestException as e:
-        print("ERROR: " + str(e))
+        print("ERROR: " + str(e), file=sys.stderr)
     else:
         if r.status_code == requests.codes.ok:
             return r.text
 
     return 1
+
+
+def status_code(status):
+    """Exit status for the client: a target killed by a signal (negative
+       subprocess status) gives 128 + signal, like a shell"""
+    if status < 0:
+        return 128 - status
+    return status
 
 
 def checkandconnect(indexed_target_list, choice, username, originalcmd,
@@ -159,6 +168,9 @@ def checkandconnect(indexed_target_list, choice, username, originalcmd,
                  targetname)
     sshoptions = get(url_passhport + "target" + \
                   "/sshoptions/" + targetname)
+    if not all(isinstance(v, str) for v in (login, port, sshoptions)):
+        sys.exit("PaSSHport: the settings of " + targetname +
+                 " can't be read (passhportd unreachable?)")
 
     # Log the entry in database
     if relaymode:
@@ -197,7 +209,7 @@ def checkandconnect(indexed_target_list, choice, username, originalcmd,
         else:
             #originalcmd is not a string, it's a list of commands
             exit_status = scp.specialconnect(target, filelog, login,
-                                             sshoptions, originalcmd)
+                                             sshoptions, originalcmd, port)
         get(url_passhport + "connection/ssh/endsession/" + str(pid))
     else:
         if not SSL:
@@ -300,7 +312,7 @@ def ssh_direct_command(username, url_passhport, target_list, originalcmd):
         checkandconnect(build_targets_list(target_list), server, username,
                         re.sub("^" + server + " ", "", originalcmd))
         # Give the target's exit status back to the client
-        sys.exit(exit_status)
+        sys.exit(status_code(exit_status))
 
 
 def relay_target(target_list, passhport_target, needed_for):
@@ -394,7 +406,7 @@ def sftp_connection(username, target_list, passhport_target):
     # A non empty command keeps checkandconnect quiet on stdout
     checkandconnect(build_targets_list(target_list), target, username,
                     "sftp", relaymode="sftp")
-    sys.exit(exit_status)
+    sys.exit(status_code(exit_status))
 
 
 def rsync_connection(username, target_list, passhport_target, originalcmd):
@@ -405,7 +417,7 @@ def rsync_connection(username, target_list, passhport_target, originalcmd):
     target = relay_target(target_list, parsed[0], "rsync")
     checkandconnect(build_targets_list(target_list), target, username,
                     parsed[1], relaymode="rsync")
-    sys.exit(exit_status)
+    sys.exit(status_code(exit_status))
 
 
 def scp_command(username, url_passhport, target_list, originalcmd):
@@ -424,15 +436,17 @@ def scp_command(username, url_passhport, target_list, originalcmd):
 
             if not (next_user and next_target):
                 # Simple scp, setting scpcmd flag at true
-                checkandconnect(indexed_target_list, choice,
-                                username, command, True)
-                sys.exit(exit_status)
+                if not checkandconnect(indexed_target_list, choice,
+                                       username, command, True):
+                    sys.exit(1)
+                sys.exit(status_code(exit_status))
 
             elif SCP_THROUGH_TARGET:
                 # There is a scp through a target (ie: player)
                 # Warning: this is a dangerous action since we do a "rm -rf"
                 # Command on the proxy target. DO NOT MODIFY THIS.
                 
+                copy_status = 1
                 # 1. Create an unique temporary directory on the "proxy" target
                 tmpdir   = "/tmp/passhport-" + next_user + \
                            "@" +next_target + "-" + str(uuid.uuid4()) 
@@ -453,6 +467,7 @@ def scp_command(username, url_passhport, target_list, originalcmd):
                                     username, sshcmd1, True)
                     checkandconnect(indexed_target_list, choice,
                                     username, sshcmd2, False)
+                    copy_status = exit_status
 
                 if copyway == "-f":
                     # if we receive a file we copy the wanted file(s) from 
@@ -469,6 +484,7 @@ def scp_command(username, url_passhport, target_list, originalcmd):
                     checkandconnect(indexed_target_list, choice,
                                     username, [mktmpdir, sshcmd1, sshcmd2], 
                                     True)
+                    copy_status = exit_status
 
                 # 4. We remove the intermediary files
                 if "/tmp/passhport-" in tmpdir:
@@ -481,6 +497,8 @@ def scp_command(username, url_passhport, target_list, originalcmd):
                     # This should never happen
                     print("WARNING: PaSSHport didn't remove the " + \
                           "temporary file on the target.", file=sys.stderr)
+                # Status of the copy, not of the cleanup
+                sys.exit(status_code(copy_status))
             else:
                 # stdout belongs to the scp protocol
                 sys.exit("This type of copy is disabled by configuration.")
@@ -512,8 +530,9 @@ if __name__ == '__main__':
     passhport_target = os.environ.get('PASSHPORT_TARGET')
     choice = 0
  
-    # If the user can't access any target
-    if target_list == [u'']:
+    # If the user can't access any target (a superadmin can still get an API
+    # token)
+    if target_list == [u''] and not apitoken.parse(originalcmd, []):
         sys.exit("Sorry you can't access any server") 
 
     # MFA (totp, choice): only the interactive menu asks for a code, the
@@ -543,7 +562,7 @@ if __name__ == '__main__':
         # ssh bastion api-token: token for passhport-admin elsewhere
         api_token(username, *apitoken.parse(originalcmd,
                   build_targetnames_list(target_list)))
-        sys.exit(exit_status)
+        sys.exit(status_code(exit_status))
 
     elif relay.is_sftp(originalcmd):
         # scp without -O (OpenSSH >= 9), sftp, sshfs

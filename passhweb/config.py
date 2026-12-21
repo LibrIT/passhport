@@ -42,6 +42,11 @@ SECRET_FILE = conf.get("Misc", "SECRET_FILE",
                        fallback="/home/passhport/var/passhweb.secret")
 
 
+# Session cookies sent over HTTPS only. False only for a plain HTTP test
+# setup (run.py): the session could be stolen on the network.
+COOKIE_SECURE = conf.getboolean("Misc", "COOKIE_SECURE", fallback=True)
+
+
 def persistent_secret(path):
     """Return the secret stored in path, created (0600) if needed"""
     try:
@@ -53,7 +58,10 @@ def persistent_secret(path):
         pass
     secret = secrets.token_hex(32)
     try:
+        # The directory doesn't exist on every installation
+        os.makedirs(os.path.dirname(path), mode=0o750, exist_ok=True)
         fd = os.open(path, os.O_WRONLY | os.O_CREAT | os.O_TRUNC, 0o600)
+        os.fchmod(fd, 0o600) # an existing file keeps its mode otherwise
         with os.fdopen(fd, "w") as f:
             f.write(secret)
     except OSError:

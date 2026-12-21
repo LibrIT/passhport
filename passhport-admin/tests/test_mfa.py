@@ -53,3 +53,23 @@ def test_setmfa():
                                   ["user", "mfareset"], ["user", "setmfa"]])
 def test_commands_parse(argv):
     assert argv[1] in parse(argv)
+
+
+def test_setmfa_force_and_keys():
+    assert "--force" in parse(["user", "setmfa", "totp", "-f", "--usergroup=x"]) \
+        or "-f" in parse(["user", "setmfa", "totp", "-f", "--usergroup=x"])
+    opt = parse(["user", "addkey", "alice", "sk-ssh-ed25519@openssh.com AAAA",
+                 "--comment=spare"])
+    assert user.addkey(opt) == {"name": "alice",
+                                "sshkey": "sk-ssh-ed25519@openssh.com AAAA",
+                                "comment": "spare"}
+    assert parse(["user", "rmkey", "alice", "abc="])["<sshkeyhash>"] == "abc="
+    assert "listkeys" in parse(["user", "listkeys", "alice"])
+
+
+def test_confirmation_without_terminal(monkeypatch):
+    from manager import requests_functions as req
+    def no_stdin(prompt=""):
+        raise EOFError
+    monkeypatch.setattr(req, "input", no_stdin)
+    assert req.ask_confirmation("Apply? [y/N] ") is False

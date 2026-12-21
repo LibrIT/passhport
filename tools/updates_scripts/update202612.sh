@@ -13,8 +13,12 @@
 set -euo pipefail
 
 INI=/etc/passhport/passhportd.ini
+# Last value of a key, without the spaces around it nor a CR (like
+# configparser, used by passhportd)
 ini_value() {
-    sed -n "s/^[[:space:]]*$1[[:space:]]*=[[:space:]]*//p" "${INI}" | tail -1
+    tr -d '\r' < "${INI}" | \
+        sed -n "s/^[[:space:]]*$1[[:space:]]*=[[:space:]]*//p" | tail -1 | \
+        sed 's/[[:space:]]*$//'
 }
 
 KEYFILE="$(ini_value SSH_KEY_FILE)"
@@ -47,6 +51,13 @@ CHANGED="$(cat "${COUNT}")"
 
 if [ "${CHANGED}" -eq 0 ]
 then
+    # Lines with a forced command but no restrict: written with other paths
+    OTHERS="$(grep -c '^command="' "${KEYFILE}" || true)"
+    if [ "${OTHERS}" -gt 0 ]
+    then
+        echo "WARNING: ${OTHERS} line(s) of ${KEYFILE} start with command=\" but not with ${PREFIX}" >&2
+        echo "(PYTHON_PATH or PASSHPORT_PATH changed?). Check them: they allow ssh forwarding." >&2
+    fi
     echo "Nothing to do: every PaSSHport line of ${KEYFILE} is restricted"
     exit 0
 fi

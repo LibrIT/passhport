@@ -60,7 +60,7 @@ def post(path, data, author = None):
         app.logger.error("ERROR: Connection timed out." + \
                                             "Check your configuration.")
     except requests.exceptions.ConnectionError as e:
-        app.logger.errror("ERROR: Connection error. " + \
+        app.logger.error("ERROR: Connection error. " + \
                                   "Check your configuration.\n" + str(e))
     except requests.exceptions.TooManyRedirects:
         app.logger.error("ERROR: Too many redirects.")

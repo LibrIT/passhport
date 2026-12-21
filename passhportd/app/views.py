@@ -253,6 +253,9 @@ def is_pid_running(pid):
        program)"""
     try:
         cmdline = " ".join(psutil.Process(int(pid)).cmdline())
+    except psutil.AccessDenied:
+        # Exists but not readable (other user, hidepid): never close it
+        return True
     except (psutil.Error, ValueError, TypeError):
         return False
     return config.PASSHPORT_PATH in cmdline or \

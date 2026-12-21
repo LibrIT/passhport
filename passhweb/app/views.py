@@ -118,6 +118,10 @@ def is_allowed(target):
 ### Routes ###
 @login_manager.user_loader
 def load_user(user_id):
+    # No authentication configured: the sessions opened before are refused
+    # too (see /login)
+    if config.LDAP == False and config.ANONYMOUS_ADMIN == False:
+        return None
     return User.get(user_id)
 
 
@@ -460,7 +464,7 @@ def alistselect2element(element):
     return getattr(rf, "get_" + element +"_select2")()
 
 
-@app.route('/ajax/delete/<element>/<name>')
+@app.route('/ajax/delete/<element>/<name>', methods=["POST"])
 @login_required
 def adelelement(element, name):
     """ Delete element from passhportd database... definitively"""
@@ -593,7 +597,7 @@ def acurrentdbconnections():
     return str(rf.get_current_db_connections())
 
 
-@app.route('/ajax/connection/ssh/disconnect/<pid>')
+@app.route('/ajax/connection/ssh/disconnect/<pid>', methods=["POST"])
 @login_required
 def asshdiconnection(pid):
     """Kill the PID on passhportd"""
@@ -625,8 +629,10 @@ def aaskaccess(targetname):
                   "/" + current_user.id)
 
 
-@app.route('/ajax/user/database/access/close/<targetname>')
-@app.route('/ajax/user/database/access/close/<targetname>/<username>')
+@app.route('/ajax/user/database/access/close/<targetname>',
+           methods=["POST"])
+@app.route('/ajax/user/database/access/close/<targetname>/<username>',
+           methods=["POST"])
 @login_required
 def acloseaccess(targetname, username = None):
     """Ask passhportd to close a connection (between user/target)"""

@@ -16,7 +16,10 @@ Usage:
     passhport-admin user mfareset [([-f | --force] <name>)]
     passhport-admin user mfaunlock [<name>]
     passhport-admin user setmfa [(<method> [--usergroup=<usergroupname>] \
-[--dry-run] [<names>...])]
+[--dry-run] [-f | --force] [<names>...])]
+    passhport-admin user addkey [(<name> <sshkey> [--comment=<comment>])]
+    passhport-admin user rmkey [(<name> <sshkeyhash>)]
+    passhport-admin user listkeys [<name>]
     passhport-admin user delete [([-f | --force] <name>)]
     passhport-admin user toggleadmin [<name>] 
     passhport-admin target list
@@ -77,6 +80,7 @@ hostname or targetname
     method              MFA method: none, choice (the user picks totp or \
 fido2 at their first login), totp or fido2 (security keys only).
     names               User names (setmfa: with or instead of --usergroup).
+    sshkeyhash          Hash of an additional SSH key (see user listkeys).
     hostname            The name of the server of the target.
     login               Login used to log on the target.
     sshoptions          Options used in the case of a scp or ssh connection.
@@ -85,8 +89,8 @@ fido2 at their first login), totp or fido2 (security keys only).
 Options:
     -i, --interactive               Interactive mode.
     -h, --help                      Show this screen and exit.
-    -f, --force                     Force deletion without asking \
-confirmation.
+    -f, --force                     Don't ask for confirmation (delete, \
+mfareset, setmfa).
     --comment=<comment>             Set a comment to the object.
     --sshoptions=<sshoptions>       Set SSH options to the target.
     --port=<port>                   Set port used to connect with \
@@ -191,6 +195,9 @@ Usage:
     user mfareset
     user mfaunlock
     user setmfa
+    user addkey
+    user rmkey
+    user listkeys
         """
         getattr(prompt_functions, self.method(arg.items))("user")
 
@@ -266,7 +273,8 @@ def requests_object_method(opt):
     methods = {"list", "search", "checkaccess", "show", "delete", "create", "edit",
                "adduser", "rmuser", "addusergroup", "rmusergroup", "toggleadmin",
                "addtarget", "rmtarget", "addtargetgroup", "rmtargetgroup",
-               "mfareset", "mfaunlock", "setmfa"}
+               "mfareset", "mfaunlock", "setmfa", "addkey", "rmkey",
+               "listkeys"}
     param = {}
 
     # Determine which object/method to use

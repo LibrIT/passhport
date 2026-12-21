@@ -6,7 +6,7 @@ $(document).ready(function () {
         var elttype = pathArray[pathArray.length -2];
         url = '/ajax/delete/' + elttype;
        
-        $.get(url + "/" + eltname, function() {
+        $.post(url + "/" + eltname, function() {
             window.location.href = '/list/' + elttype;
         });
     };

@@ -30,7 +30,7 @@ $(document).ready(function () {
             
         $.ajax({
             url: '/ajax/user/database/access/close/' + target,
-            type: 'get',
+            type: 'post',
             success: function(data) {
                 openbutton.innerText = data
                 openbutton.classList.add("btn-primary")
@@ -75,7 +75,7 @@ $(document).ready(function () {
         } else {
             $.ajax({
                 url: '/ajax/user/database/access/close/' + target,
-                type: 'get',
+                type: 'post',
                 success: function(data) {
                     button.innerText = data
                     button.classList.add("btn-primary")

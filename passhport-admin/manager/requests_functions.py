@@ -47,13 +47,18 @@ def ask_confirmation(prompt_confirmation):
     """
     # Hack for the sake of compatibility between 2.7 and 3.4
     sys.stdout.write(prompt_confirmation)
-    confirmation = str.upper(input(""))
-
-    # Loop until user types [y/N]
-    while confirmation != "Y" and confirmation != "N" and confirmation:
-        print("You didn't type 'Y' or 'N', please try again.")
-        sys.stdout.write(prompt_confirmation)
+    try:
         confirmation = str.upper(input(""))
+
+        # Loop until user types [y/N]
+        while confirmation != "Y" and confirmation != "N" and confirmation:
+            print("You didn't type 'Y' or 'N', please try again.")
+            sys.stdout.write(prompt_confirmation)
+            confirmation = str.upper(input(""))
+    except EOFError:
+        # No terminal (script, cron): no
+        print("")
+        return False
 
     if confirmation == "Y":
         return True
@@ -330,8 +335,29 @@ def setmfa(obj, param):
     if post(url, preview) != 0 or "--dry-run" in param:
         return None
 
-    if not ask_confirmation("Apply? [y/N] "):
+    if "-f" not in param and "--force" not in param and \
+       not ask_confirmation("Apply? [y/N] "):
         print("Operation aborted.")
         return None
 
     return post(url, data)
+
+
+def addkey(obj, param):
+    """Add an SSH key to a user (backup security key, second computer...)"""
+    return post(config.url_passhport + "user/sshkey/add",
+                user.addkey(param))
+
+
+def rmkey(obj, param):
+    """Remove an additional SSH key of a user"""
+    return post(config.url_passhport + "user/sshkey/remove",
+                {"name": param["<name>"], "sshkeyhash": param["<sshkeyhash>"]})
+
+
+def listkeys(obj, param):
+    """List the SSH keys of a user, with their hash"""
+    if isinstance(param["<name>"], bytes):
+        param["<name>"] = param["<name>"].decode("utf8")
+
+    return get(config.url_passhport + "user/sshkey/list/" + param["<name>"])

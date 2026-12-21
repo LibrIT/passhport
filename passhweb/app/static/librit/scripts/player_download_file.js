@@ -32,6 +32,7 @@ $(document).ready(function () {
             form.append($("<input></input>").attr('type', 'hidden').attr('name', "targetname").attr('value', targetname));
             form.append($("<input></input>").attr('type', 'hidden').attr('name', "player").attr('value', playername));
             form.append($("<input></input>").attr('type', 'hidden').attr('name', "filename").attr('value', filename));
+            form.append($("<input></input>").attr('type', 'hidden').attr('name', "csrf_token").attr('value', $('meta[name=csrf-token]').attr('content')));
             //send request
             form.appendTo('body').submit().remove();
 	};

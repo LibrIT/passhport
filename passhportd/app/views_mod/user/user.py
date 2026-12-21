@@ -1,20 +1,20 @@
 # -*- coding:Utf-8 -*-
 
 
-import os, sys, stat, re, bcrypt
+import os, sys, stat, re, bcrypt, ssl
 import config
 import urllib
 
 from io import open
 from ldap3 import Server, Connection, ALL, AUTO_BIND_TLS_BEFORE_BIND, \
-                  AUTO_BIND_NO_TLS
+                  AUTO_BIND_NO_TLS, Tls
 from ldap3.core.exceptions import LDAPException
 from ldap3.utils.conv import escape_filter_chars
 from flask import request
 from sqlalchemy import exc
 from sqlalchemy.orm import sessionmaker
 from app import app, db
-from app.models_mod import user, target
+from app.models_mod import user, target, apitoken
 from . import api
 from .. import utilities as utils
 from ..mfa import mfa
@@ -55,11 +55,23 @@ def ldap_auto_bind():
     return AUTO_BIND_NO_TLS
 
 
+def ldap_tls():
+    """Check the certificate of the LDAP server when LDAP_CA_FILE is set
+       (system: the CAs of the system), else accept any certificate (the
+       behaviour of the previous versions)"""
+    if not config.LDAPCAFILE:
+        return None
+    if config.LDAPCAFILE == "system":
+        return Tls(validate=ssl.CERT_REQUIRED)
+    return Tls(validate=ssl.CERT_REQUIRED, ca_certs_file=config.LDAPCAFILE)
+
+
 def try_ldap_login(login, password):
     """ Connect to a LDAP directory to verify user login/passwords"""
     result = "Wrong login/password"
     s = Server(config.LDAPURI, port=config.LDAPPORT,
-               use_ssl=(config.LDAPTLS == "ldaps"), get_info=ALL)
+               use_ssl=(config.LDAPTLS == "ldaps"), get_info=ALL,
+               tls=ldap_tls())
     try:
         # 1. connection with service account to find the user uid
         uid = useruid(s, escape_filter_chars(login))
@@ -325,6 +337,8 @@ def check_user_form(mandatory, request):
     # User name can't contain spaces
     if form["name"] != form["name"].replace(" ",""):
         return utils.response("ERROR: The name can't contain spaces.", 417)
+    if not utils.name_good_format(form["name"]):
+        return utils.response(utils.NAME_FORMAT_ERROR, 417)
     
     # Check SSHkey format
     hashkey = utils.sshkey_good_format(form["sshkey"])
@@ -469,6 +483,8 @@ def check_user_editform(mandatory, request):
         # User can't have same username
         if form["new_name"] != form["new_name"].replace(" ",""):
             return utils.response("ERROR: The name can't contain spaces.", 417)
+        if not utils.name_good_format(form["new_name"]):
+            return utils.response(utils.NAME_FORMAT_ERROR, 417)
         if form["new_name"] != form["name"] and  utils.name_already_taken(form["new_name"]):
             return utils.response("ERROR: The name is already taken.", 417)
     
@@ -519,14 +535,15 @@ def user_edit():
 
     need_authorizedkey_update = False
     form = request.form
-    usertoupdate = db.session.query(user.User).filter_by(
-                                                     name=form["name"])
-    legacysshkey = db.session.query(user.User.sshkey).filter_by(
-                                            name=form["name"]).first()[0]
-    legacy_mfa_method = utils.get_user(form["name"]).show_mfa_method()
-    mfa_method = edit_mfa_method(form, utils.get_user(form["name"]))
     # Read before the name may change
-    extrakeys = [k.sshkey for k in utils.get_user(form["name"]).extrakeys]
+    current = utils.get_user(form["name"])
+    user_id = current.id
+    # By id: the updates after a rename must still find the user
+    usertoupdate = db.session.query(user.User).filter_by(id=user_id)
+    legacysshkey = current.sshkey
+    legacy_mfa_method = current.show_mfa_method()
+    mfa_method = edit_mfa_method(form, current)
+    extrakeys = [k.sshkey for k in current.extrakeys]
 
     # Comment
     if form["new_comment"]:
@@ -552,8 +569,7 @@ def user_edit():
 
     # MFA method (optional field, the authorized_keys options depend on it)
     if mfa_method != legacy_mfa_method:
-        mfa_fields = mfa.method_change(utils.get_user(form["name"]).id,
-                                       mfa_method)
+        mfa_fields = mfa.method_change(user_id, mfa_method)
         mfa_fields["mfa_method"] = mfa_method
         usertoupdate.update(mfa_fields)
         need_authorizedkey_update = True
@@ -615,6 +631,8 @@ def user_delete(name):
     for extrakey in list(query.extrakeys):
         db.session.delete(extrakey)
     mfa.delete_user_data(query.id)
+    # Its API tokens (SQLite reuses the id of the last deleted row)
+    apitoken.Apitoken.query.filter_by(user_id=query.id).delete()
 
     # Delete the user from the associated targets
     user_data = user.User.query.filter_by(name=name).first()

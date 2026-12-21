@@ -47,6 +47,8 @@ done
 
 # Not in /tmp: a local user could create it first (symlink to another file)
 EXPIRED_NOTICE="${PASSHHOMEDIR}/var/passhport-expired-${USERNAME//\//_}"
+# Not created by every installation (database in /var/lib/passhport)
+mkdir -p "${PASSHHOMEDIR}/var" 2>/dev/null
 if [ -n "${EXPIRES_AT}" ] && [ "${EXPIRES_AT}" != "unlimited" ]
 then
     # Compute the remaining seconds before expiration in local time.

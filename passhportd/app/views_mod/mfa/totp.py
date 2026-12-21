@@ -6,8 +6,6 @@ import os
 import stat
 import time
 
-import pyotp
-import qrcode
 from cryptography.fernet import Fernet, MultiFernet, InvalidToken
 
 import config
@@ -61,10 +59,14 @@ def decrypt_secret(token, path=None):
 
 def new_secret():
     """160 random bits, base32"""
+    import pyotp
     return pyotp.random_base32(32)
 
 
 def _totp(secret):
+    # Imported here: passhportd starts without pyotp/qrcode when MFA is not
+    # used (requirements.txt not installed again after an update)
+    import pyotp
     return pyotp.TOTP(secret, digits=config.TOTP_DIGITS,
                       interval=config.TOTP_PERIOD)
 
@@ -77,7 +79,8 @@ def match_counter(secret, code, timestamp=None):
     """Return the TOTP step matching this code within the accepted drift,
        None if the code is wrong"""
     code = (code or "").strip()
-    if len(code) != config.TOTP_DIGITS or not code.isdigit():
+    if len(code) != config.TOTP_DIGITS or not (code.isascii() and
+                                               code.isdigit()):
         return None
     if timestamp is None:
         timestamp = time.time()
@@ -100,6 +103,7 @@ def provisioning_uri(secret, name):
 
 def ascii_qr(uri):
     """QR code drawn with block characters, readable in a terminal"""
+    import qrcode
     qr = qrcode.QRCode(border=1)
     qr.add_data(uri)
     qr.make(fit=True)

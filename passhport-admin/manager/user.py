@@ -99,3 +99,18 @@ def setmfa(param):
     return {"method": param["<method>"],
             "usergroup": param.get("--usergroup") or "",
             "names": " ".join(param.get("<names>") or [])}
+
+
+def prompt_addkey():
+    """Prompt user to obtain data for an additional SSH key"""
+    name = input("Name of the user: ")
+    sshkey = input("Additional SSH key: ")
+    comment = input("Comment: ")
+
+    return {"<name>": name, "<sshkey>": sshkey, "--comment": comment}
+
+
+def addkey(param):
+    """Format param for an additional SSH key"""
+    return {"name": param["<name>"], "sshkey": param["<sshkey>"],
+            "comment": param.get("--comment") or ""}

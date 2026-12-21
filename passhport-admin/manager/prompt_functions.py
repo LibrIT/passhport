@@ -195,3 +195,22 @@ def mfaunlock(obj):
 def setmfa(obj):
     """Ask arguments for a batch MFA assignment"""
     return req.setmfa(obj, user.prompt_setmfa())
+
+
+def addkey(obj):
+    """Ask arguments for an additional SSH key"""
+    return req.addkey(obj, user.prompt_addkey())
+
+
+def rmkey(obj):
+    """Ask the user and the hash of the key to remove"""
+    name = input("Name of the user: ")
+    req.listkeys(obj, {"<name>": name})
+    sshkeyhash = input("Hash of the key to remove: ")
+    return req.rmkey(obj, {"<name>": name, "<sshkeyhash>": sshkeyhash})
+
+
+def listkeys(obj):
+    """Ask the user whose keys are listed"""
+    name = input("Name of the user: ")
+    return req.listkeys(obj, {"<name>": name})
