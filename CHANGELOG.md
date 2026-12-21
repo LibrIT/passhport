@@ -1,0 +1,135 @@
+# Changelog
+
+All notable changes to PaSSHport are listed here. The format follows
+[Keep a Changelog](https://keepachangelog.com/en/1.1.0/). Links point to the documentation in
+this repository (published on [docs.passhport.org](https://docs.passhport.org)).
+
+## [Unreleased]
+
+Next stable release. Its version number is chosen at release time. It contains breaking
+changes, so a major version (4.0.0) is proposed. Changes since 3.0.0.
+
+### ⚠ Breaking changes
+
+Read the [upgrade guide](docs/installation-and-configuration/upgrade.rst#breaking-changes)
+before updating. In short:
+
+- **passhweb refuses to log in when no authentication is configured.** Before, anybody was a
+  superadmin when LDAP was disabled.
+  - *Action:* enable LDAP or htaccess.
+  - *Test setups only:* set `ANONYMOUS_ADMIN = True` in `passhweb.ini`.
+- **passhweb sessions:**
+  - the session key is no longer the public default (users log in again once);
+  - cookies are HTTPS only;
+  - passhweb checks the certificate of passhportd;
+  - POST requests need a CSRF token.
+  - *Action:* serve passhweb over HTTPS, as the default Apache setup does. Make sure the passhportd certificate is valid and contains `PASSHPORTD_HOSTNAME`.
+- **LDAP:** STARTTLS before any bind (`LDAP_TLS = starttls` by default).
+  - *Action:* for servers without STARTTLS, set `LDAP_TLS = ldaps`, or `none` (not recommended).
+- **scp -O and rsync paths:** only letters, digits and `._@:/~+=,%-` are accepted.
+- **Exit status:** scp, sftp, rsync and direct commands return the status of the target. PaSSHport messages go to stderr.
+- **User names:** names containing quotes, backslashes, slashes or control characters are refused (new names and renames only).
+- **authorized_keys:** PaSSHport lines start with `restrict,pty,` (no forwarding). The update does it.
+
+### Migration
+
+- **Supported path:** updates from 3.0.x, with SQLite or PostgreSQL.
+- **Update command:** `tools/bin/update-passhport.sh`. It runs a backup, the code update, `requirements.txt`, the database migrations, the authorized_keys hardening, a restart and a check. See the [upgrade guide](docs/installation-and-configuration/upgrade.rst).
+- **Mandatory steps:**
+  - `pip install -r requirements.txt` (new: `pyotp`, `qrcode`);
+  - database migrations (5 new revisions, head `e7a1c4b9d2f6`);
+  - `tools/updates_scripts/update202612.sh`.
+- **Recommended in `sshd_config`:** `Match User passhport` / `DisableForwarding yes`.
+- **No ini key is required.** Every new setting has a default, and the update script lists them.
+- **Older versions (before 3.0):** mark the database at its revision first ([older versions](docs/installation-and-configuration/upgrade.rst#older-versions)).
+
+### Added
+
+- **Per-user multi-factor authentication.** See [mfa](docs/installation-and-configuration/mfa.rst) and [user guide](docs/user-side-usage/mfa.rst).
+  - Methods:
+    - `none` (default);
+    - `totp`: a phone application, with a QR code enrollment in the SSH menu;
+    - `fido2`: security keys, `verify-required`;
+    - `choice`: the user picks TOTP or a security key at first login.
+  - TOTP secrets are encrypted with a separate key file. There is anti-replay, a lockout after wrong codes, and a self-service enrollment window.
+  - A grace window lets scp, rsync and direct commands through after a code typed in the menu.
+  - KEEPCONNECT returns to the menu without a new code.
+  - Admin commands: `passhport-admin user create --mfa`, `user edit --newmfa`, `user mfareset`, `user mfaunlock`.
+  - Batch assignment: `user setmfa <method> --usergroup=G [--dry-run] [names]`, `POST /mfa/batch`.
+  - passhweb: method, state, Reset MFA and Unlock on the user page; "MFA of the members" on the usergroup page.
+- **Several SSH keys per user** (spare security key, second computer): `passhport-admin user addkey | rmkey | listkeys`, `/user/sshkey/*`.
+- **scp without `-O`, sftp, sshfs and rsync through the bastion**, through a relay to the target ([scp](docs/user-side-usage/scp.rst)).
+- **`ssh passhport@bastion ssh-config`**: a ready-made `~/.ssh` configuration with one `Host` per target ([connect](docs/user-side-usage/connect_to_passhport.rst)).
+- **API tokens for a remote passhport-admin:** `ssh passhport@bastion api-token`, `[API] AUTH = token`, `TOKEN_COMMAND` in passhport-admin ([api-remote-access](docs/installation-and-configuration/api-remote-access.rst)).
+- **Access expirations in passhweb:** a column and an editor on the attached users and usergroups, quick buttons, and an "Effective access" card. Changes are notified.
+- **Backup, restore and update scripts:** `tools/bin/passhport-backup.sh`, `passhport-restore.sh`, and `update-passhport.sh` (rewritten) ([upgrade](docs/installation-and-configuration/upgrade.rst)).
+- **`tools/bin/passhportd-call`:** passhportd calls from scripts and crons, without wget or curl.
+- **Generated SALT:** a random SALT is created in `SALT_FILE` while no target password is stored.
+- **New settings:**
+  - passhportd: `[MFA]` section, `[API]` section, `[LDAP] LDAP_TLS` and `LDAP_CA_FILE`, `[Database] SALT_FILE`, `[Network] DEBUG`;
+  - passhweb: `[Misc] SECRET_FILE` and `COOKIE_SECURE`, `[Modules] ANONYMOUS_ADMIN`;
+  - passhport: `SSH_CONFIG_HOSTNAME`, `SSH_CONFIG_PORT`.
+- **Documentation:** upgrade guide, MFA admin and user guides, API remote access.
+
+### Changed
+
+- **Live SSH sessions** (passhweb): sessions whose end was never received are closed, and `scp -O` sessions are closed at the end of the copy. The disconnect column now has a title.
+- **Crons and scripts** call passhportd through `passhportd-call` instead of `wget`.
+- **Installation scripts:** fixed Debian version in the headers; curl is installed.
+- **Notifications:** `[NOTIFICATIONS] NOTIF_SMTP` is read (it is the key of `passhportd.ini`).
+- **Files created by passhportd and the passhport script** are no longer readable by other local users (`umask 027`).
+- **Development:** since 2026, PaSSHport is developed with the help of AI coding assistants. Every change is reviewed and tested by the maintainers.
+
+### Deprecated
+
+- `[NOTIFICATIONS] SMTP`: use `NOTIF_SMTP`. The old key is still read when the new one is missing.
+- Positional arguments of `update-passhport.sh` (`<passhport dir> <venv dir>`): still accepted.
+
+### Removed
+
+- The public default session key of passhweb (`SECRET = bsqdttyqiuceccmcmpgg`).
+- The anonymous superadmin of passhweb when no authentication is configured (see breaking changes).
+- The Werkzeug debugger of the standalone passhportd, which is now off unless `[Network] DEBUG = True`, and only on localhost.
+- The dependency on `wget` in `tools/`.
+
+### Fixed
+
+- **passhportd `/user/edit`:** a rename lost the other changes of the same request (MFA method, log size).
+- **Deleting a user** now deletes its API tokens. SQLite reuses the ids.
+- **The passhport script** writes passhportd errors to stderr. It gives a clear error instead of a traceback when the target settings can't be read.
+- **scp -O:** error status on a wrong target. The target port and ssh options are used.
+- **passhweb:** the session key survives restarts (its directory is created).
+- **The live sessions cleanup** never closes a process it can't read.
+- **Python 3 error handling and configuration typos** (e.g. `NOTIF_FROM`).
+
+### Security
+
+Details: [security audit](docs/dev/security-audit.md).
+
+- **ssh forwarding forbidden** to PaSSHport users (`restrict,pty`). Before, `ssh -N -L/-D` reached any host the bastion sees, including the local API (S17).
+- **Command injection** on the bastion through scp paths and file downloads (S4).
+- **passhweb:**
+  - session key in the sources (S1);
+  - forms without authorization (S2);
+  - `/config` (S3);
+  - stored XSS (S6);
+  - anonymous superadmin (S7);
+  - killing arbitrary processes (S8);
+  - CSRF on actions (S16): token on every POST, destructive actions are POST.
+- **`eval()` on data** (S5); **access check through a shell** (S10); **target root password change** (S9).
+- **LDAP passwords in clear** (S11): STARTTLS by default, optional certificate check.
+- **Files readable by every local user** (S12); **predictable file in `/tmp`** (S13).
+- **Public default SALT** (S14): a random SALT is generated, and a warning is shown when the default protects stored passwords.
+- **passhweb now checks the passhportd certificate** (S15).
+- **User names** that could add options or lines to `authorized_keys` are refused.
+- **TOTP:** an atomic failure counter (no extra attempts with parallel connections), and a lockout ends the grace window.
+- **choice → fido2:** the old keys are removed from authorized_keys before the database changes.
+
+### Known limitations
+
+- **French translation:** the new pages are not translated yet (`docs/po/fr`).
+- **v3.0.0 installer:** the Debian 12 installer of v3.0.0 doesn't run on Debian 13. Use the installer matching the distribution.
+
+## [3.0.0] - 2026-04-29
+
+See the [release](https://github.com/LibrIT/passhport/releases/tag/v3.0.0) and the git history.

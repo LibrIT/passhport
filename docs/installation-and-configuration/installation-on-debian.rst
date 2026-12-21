@@ -1,7 +1,7 @@
-Installation on Debian 12
+Installation on Debian
 =================================
 
-The followings shows you how to install and run PaSSHport on Debian 8 (Jessie), 9 (Stretch) or 10 (Buster). We start from a minimal installation of Debian (available `here <http://www.debian.org>`__), **with openssh-server and curl** packages installed.
+The followings shows you how to install and run PaSSHport on Debian 11 (Bullseye), 12 (Bookworm) or 13 (Trixie), with the script matching your version (``install_debian_11.sh``, ``install_debian_12.sh``, ``install_debian_13.sh``). We start from a minimal installation of Debian (available `here <http://www.debian.org>`__), **with openssh-server and curl** packages installed. The examples below use Debian 12.
 
 The easy, automated way
 -----------------------
@@ -13,7 +13,25 @@ You can run it directly from command line ( please ensure that curl is installed
 
   root@debian:~#  bash <(curl -s https://raw.githubusercontent.com/librit/passhport/master/tools/install/install_debian_12.sh)
 
-Once finished, you can go to the `Getting Started <../getting-started.html>`_ chapter.
+Once finished, you can go to the `Getting Started <../getting-started.html>`_ chapter. To update
+later, see :doc:`upgrade`.
+
+Web interface login
+^^^^^^^^^^^^^^^^^^^
+
+passhweb (``https://<bastion>/``) refuses every login until an authentication is configured.
+Without LDAP, use a password file (bcrypt), for a PaSSHport user who is superadmin:
+
+.. code-block:: none
+
+  root@debian:~# htpasswd -B -c /etc/passhport/htaccess admin@example.com
+  root@debian:~# chown passhport /etc/passhport/htaccess && chmod 600 /etc/passhport/htaccess
+  root@debian:~# su - passhport -c 'passhport-admin user create admin@example.com "ssh-ed25519 AAAA..."'
+  root@debian:~# su - passhport -c 'passhport-admin user toggleadmin admin@example.com'
+
+then set ``HTACCESSFILE = /etc/passhport/htaccess`` in ``/etc/passhport/passhportd.ini``,
+``LDAP = True`` in ``/etc/passhport/passhweb.ini`` (logins checked by passhportd: LDAP or the
+password file), and ``systemctl restart apache2``.
 
 
 The long, manual way
