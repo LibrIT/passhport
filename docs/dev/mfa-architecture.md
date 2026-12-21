@@ -1,8 +1,7 @@
 # PaSSHport: per-user MFA (none / totp / fido2) — architecture
 
-> Status: architecture approved by the maintainer, open questions answered (see §15).
-> Nothing implemented yet. Pre-existing bugs found during the review are fixed first, in a separate
-> branch (`fix/preexisting-bugs`).
+> Status: implemented on `feature/mfa` (lots 1 to 6, see §14 and §17). User and admin docs:
+> `docs/installation-and-configuration/mfa.rst`, `docs/user-side-usage/mfa.rst`.
 
 ## 0. Context
 
@@ -460,6 +459,10 @@ Exact versions pinned at implementation time.
 
 Each lot works on its own, with MFA disabled by default.
 
+Added at the maintainer's request (December 2026):
+
+6. **`choice` method and batch assignment**: see §17.
+
 ## 15. Decisions (answers to the open questions)
 
 | # | Question | Decision |
@@ -515,3 +518,58 @@ in-memory SQLite, temporary Fernet key and authorized_keys file, frozen clock by
 7. Same code replayed in a second connection within 30 s → refused.
 8. HA: two nodes on one PostgreSQL database, enroll on A, connect on B → code asked, no re-enrollment.
 9. passhport-admin `user show` and passhweb: method, state and keys shown, no secret.
+
+## 17. `choice` method, batch assignment, implementation notes
+
+### 17.1 `choice`
+
+`MFA_METHODS = none, choice, totp, fido2`. `choice` means "MFA mandatory, the user picks": useful
+for people whose equipment the admin doesn't know (contractors). PaSSHport has no notion of
+"external user", so this is just a method an admin gives.
+
+- State `pending` until the user chooses, `expired` after `TOTP_ENROLL_HOURS`. Like a pending
+  `totp` user, a `choice` user has no grace window: only the interactive menu is accepted.
+- Menu choice 1: the TOTP enrollment of §6.2 (`enroll/start` and `enroll/confirm` accept
+  `choice`); the confirmation turns the user into `totp`.
+- Menu choice 2: the user pastes the public key generated on their computer
+  (`ssh-keygen -t ed25519-sk -O verify-required`). `POST /mfa/choice/fido2` (`name, sshkey`):
+  sk-* key only, not used by another user; it **replaces every key of the user** (a classic key
+  can't stay with fido2), the user becomes `fido2`, the authorized_keys lines are rewritten with
+  `verify-required`, logged + notified. The current connection was opened with the old key, so the
+  script stops and asks to reconnect with the security key. Nothing proves the pasted key belongs
+  to the user: a wrong key only locks the user out (admin sets `choice` again).
+- After the choice the user is `totp` or `fido2`; an admin sets `choice` again to allow a new choice.
+
+### 17.2 Batch assignment
+
+`POST /mfa/batch`: `method`, `usergroup` (members of its subgroups included) and/or `names`
+(spaces or commas), `dryrun=1`, `author`. Nothing is applied if a name or the usergroup is
+unknown. Users already on the method are listed as unchanged; with `fido2`, users having a
+non-sk key are skipped (listed). Each change has the effects of a method change in `/user/edit`
+(sessions purged, secret deleted when leaving `totp`, new enrollment window for `totp`/`choice`,
+authorized_keys options), then one log line per user and one notification. The API has no caller
+identity: "superadmin only" is enforced by passhweb; passhport-admin needs local or token access.
+
+Clients: `passhport-admin user setmfa <method> [--usergroup=G] [--dry-run] [names]` (preview, then
+confirmation) and the "MFA of the members" box of the passhweb usergroup page (Preview, Apply).
+
+### 17.3 Differences with the sections above
+
+- The enrollment deadline is `user.mfa_enroll_before` (not a `mfa_totp` column): it exists before
+  any secret, and also serves `choice`. Set when the method becomes `totp`/`choice` (creation,
+  edit, batch) and by a reset.
+- The script module is `passhport/ui_utils/mfa.py` (not `mfa_utils/totp.py`), next to the other
+  helpers. It gets `api_call`, `input`, `getpass` and `print` from the script, so it is tested
+  without network.
+- `/mfa/status` also returns `locked_until`, `enroll_before` and `grace_minutes` (the script prints
+  the grace delay in its refusal message).
+- An expired lockout resets the failure counter.
+- `User.__repr__` (`user show`) prints `MFA: totp (enrolled)`, `MFA: choice (pending enrollment
+  until ...)`, `..., locked until ...`; `simplejson` gives `mfa_method` and `mfa_state`. Never the
+  secret.
+- passhweb: method select on the user page (superadmins; a user editing their own page can't change
+  it), state line, "Reset MFA" / "Unlock" box (`/ajax/user/mfa/reset|unlock/<name>`).
+- Migration `e7a1c4b9d2f6` (after the merge revision `d4e8f1a2b3c5`). Checked upgrade → downgrade →
+  upgrade on SQLite from `d4e8f1a2b3c5` (an older migration doesn't run on an empty SQLite database:
+  pre-existing, out of scope).
+- Dependencies: `pyotp==2.12.5`, `qrcode==8.3.1` (pure Python, ASCII rendering).

@@ -9,3 +9,4 @@ This chapter shows how to connect to a target, through PaSSHport, from key gener
    generate_key
    connect_to_passhport
    scp
+   mfa

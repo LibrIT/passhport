@@ -8,9 +8,12 @@ Usages :
   passhport-admin user list
   passhport-admin user search [<pattern>]
   passhport-admin user show [<name>]
-  passhport-admin user create [((<name> <sshkey>) [--comment=<comment>])]
-  passhport-admin user edit [(<name> [--newname=<name>] [--newsshkey=<sshkey>] [--newcomment=<comment>])]
+  passhport-admin user create [((<name> <sshkey>) [--comment=<comment>] [--mfa=<method>])]
+  passhport-admin user edit [(<name> [--newname=<name>] [--newsshkey=<sshkey>] [--newcomment=<comment>] [--newmfa=<method>])]
   passhport-admin user delete [([-f | --force] <name>)]
+  passhport-admin user mfareset [([-f | --force] <name>)]
+  passhport-admin user mfaunlock [<name>]
+  passhport-admin user setmfa [(<method> [--usergroup=<usergroupname>] [--dry-run] [<names>...])]
 
 list
 -----
@@ -106,6 +109,9 @@ Argument           Description
 <sshkey>           SSH key of the user (use ``"`` as the below example)
 
 --comment          Comment concerning the user (optional)
+
+--mfa              MFA method: none, choice, totp or fido2 (optional, default:
+                   DEFAULT_MFA_METHOD of passhportd.ini). See :doc:`../installation-and-configuration/mfa`
 ================== ===================================================================
 
 **Example :**
@@ -146,6 +152,8 @@ Argument           Description
 --newsshkey        New SSH key of the user (use ``"`` as the below example) (optional)
 
 --newcomment       New comment concerning the user (optional)
+
+--newmfa           New MFA method: none, choice, totp or fido2 (optional)
 ================== ===================================================================
 
 **Example :**
@@ -232,3 +240,31 @@ If no argument is given, user enters in interactive mode.
  Are you sure you want to delete bob@compagny.com? [y/N] y
  OK: "bob@compagny.com" -> deleted
  admin@bastion:~$
+
+mfareset, mfaunlock
+-------------------
+
+`passhport-admin user mfareset <NAME>` forgets the TOTP secret of the user: they enroll again at
+their next interactive login (lost phone). Asks a confirmation, unless ``-f``.
+`passhport-admin user mfaunlock <NAME>` unlocks a user locked by too many wrong codes.
+
+setmfa
+------
+
+`passhport-admin user setmfa <METHOD> [--usergroup=<USERGROUP>] [--dry-run] [<NAMES>...]` sets the
+MFA method of every member of the usergroup (subgroups included) and/or of the given users. The
+changes are shown first, then applied after confirmation (``--dry-run``: shown only). With
+``fido2``, users having classic SSH keys are skipped.
+
+**Example :**
+
+.. code-block:: none
+
+  admin@bastion:~$ passhport-admin user setmfa choice --usergroup=contractors
+  DRY RUN, nothing changed: 2 user(s) would be set to choice
+    alice@ext.com: none -> choice
+    bob@ext.com: none -> choice
+  Apply? [y/N] y
+  OK: 2 user(s) set to choice
+    alice@ext.com: none -> choice
+    bob@ext.com: none -> choice

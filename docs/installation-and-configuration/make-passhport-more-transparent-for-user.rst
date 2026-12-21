@@ -11,7 +11,8 @@ First you need to allow passing a the environment variable PASSHPORT_TARGET to s
   systemctl restart ssh
 
 Only accept this variable: never ``AcceptEnv *`` nor other variables, they would be given to
-PaSSHport by any client.
+PaSSHport by any client. PASSHPORT_TARGET only selects a target among the authorized ones: it
+never takes part in an access or MFA decision (see :doc:`mfa`).
 
 Users can then get their configuration from the bastion, one ``Host`` per target they can
 access:
