@@ -106,8 +106,17 @@ case "$(manifest db_kind)" in
         ;;
     postgresql)
         command -v pg_restore >/dev/null || die "pg_restore not found"
-        pg_restore --clean --if-exists --no-owner \
-                   --dbname="$(echo "${DB_URI}" | sed 's#^postgresql+psycopg2://#postgresql://#')" \
+        PG_URI="$(echo "${DB_URI}" | sed 's#^postgresql+psycopg2://#postgresql://#')"
+        # Empty the database first: tables of a newer version reference the
+        # restored ones, "pg_restore --clean" can't drop them
+        psql -q -v ON_ERROR_STOP=1 --dbname="${PG_URI}" <<'SQL'
+DO $$ DECLARE r record; BEGIN
+  FOR r IN SELECT tablename FROM pg_tables WHERE schemaname = 'public' LOOP
+    EXECUTE 'DROP TABLE IF EXISTS public.' || quote_ident(r.tablename) || ' CASCADE';
+  END LOOP;
+END $$;
+SQL
+        pg_restore --no-owner --exit-on-error --dbname="${PG_URI}" \
                    "${STAGE}/db/passhport.dump"
         ;;
     *)
