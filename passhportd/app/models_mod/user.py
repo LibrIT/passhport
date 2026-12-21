@@ -27,6 +27,11 @@ class User(db.Model):
     comment     = db.Column(db.String(5000), index=False)
     superadmin  = db.Column(db.Boolean, unique=False, default=False)
     logfilesize = db.Column(db.String(30), unique=False, index=False)
+    # MFA method: none, totp or fido2 (only admins can change it)
+    mfa_method  = db.Column(db.String(10), nullable=False,
+                           default="none", server_default="none")
+    # totp and choice: self-service enrollment deadline (None: no deadline)
+    mfa_enroll_before = db.Column(db.DateTime, nullable=True)
 
 
     # Relations (in targetgroups)
@@ -61,6 +66,12 @@ class User(db.Model):
         "Exttargetaccess",
         secondary="user_extaccess",
         back_populates="user")
+    # Additional SSH keys (sshkey stays the primary key)
+    extrakeys = db.relationship(
+        "UserSshkey",
+        back_populates="user",
+        cascade="all, delete-orphan",
+        order_by="UserSshkey.id")
 
 
     def __repr__(self):
@@ -69,7 +80,10 @@ class User(db.Model):
 
         output.append("Email: {}".format(self.name))
         output.append("SSH key: {}".format(self.sshkey))
+        for k in self.extrakeys:
+            output.append("Additional SSH key: {}".format(k.sshkey))
         output.append("Comment: {}".format(self.comment))
+        output.append("MFA: {}".format(self.show_mfa()))
         output.append("Accessible target list: " + \
             " ".join(self.accessible_targetname_list()))
         output.append("\nDetails in access:\n" + \
@@ -90,6 +104,13 @@ class User(db.Model):
                           format(self.show_sshkeyhash()) + "\",\n"
         output = output + "\"logfilesize\": \"" + \
                           format(self.show_logfilesize()) + "\",\n"
+        output = output + "\"mfa_method\": \"" + \
+                          format(self.show_mfa_method()) + "\",\n"
+        output = output + "\"mfa_state\": \"" + \
+                          format(self.show_mfa_state()) + "\",\n"
+        output = output + "\"extra_sshkeyhashes\": [" + \
+                          ", ".join(["\"" + k.sshkeyhash + "\""
+                                     for k in self.extrakeys]) + "],\n"
         output = output + "\"comment\": \"" + format(self.comment) + "\"\n"
         output = output + "}"
 
@@ -99,6 +120,46 @@ class User(db.Model):
     def show_name(self):
         """Return a string containing the user's name"""
         return self.name
+
+
+    def show_mfa_method(self):
+        """Return the MFA method of the user (none if not set)"""
+        if not self.mfa_method:
+            return "none"
+        return self.mfa_method
+
+
+    def show_mfa_state(self):
+        """Return the MFA enrollment state as text (never the secret)"""
+        from app.models_mod import mfa
+        state, lock = mfa.user_state(self, datetime.now())
+        if state == "none":
+            return ""
+        if state == "pending" and self.mfa_enroll_before:
+            text = "pending enrollment until " + \
+                   self.mfa_enroll_before.isoformat(" ", "minutes")
+        elif state == "pending":
+            text = "pending enrollment"
+        elif state == "expired":
+            text = "enrollment window expired (reset needed)"
+        else:
+            text = "enrolled"
+        if lock:
+            text = text + ", locked until " + lock.isoformat(" ", "minutes")
+        return text
+
+
+    def show_mfa(self):
+        """Return the MFA method and its state, e.g. totp (enrolled)"""
+        state = self.show_mfa_state()
+        if state:
+            return self.show_mfa_method() + " (" + state + ")"
+        return self.show_mfa_method()
+
+
+    def all_sshkeys(self):
+        """Return every SSH key of the user, the primary one first"""
+        return [self.sshkey] + [k.sshkey for k in self.extrakeys]
 
 
     def show_usergroup(self):
@@ -323,3 +384,21 @@ class User(db.Model):
             return("Wrong ssh key format - " + str(uuid.uuid4()))
         # We remove the "SHA256:" header and we add "=" at the end
         return key.hash_sha256()[7:] + "="
+
+
+class UserSshkey(db.Model):
+    """Additional SSH key of a user (backup security key, second laptop...).
+       The primary key stays in User.sshkey."""
+    __tablename__ = "user_sshkey"
+    id          = db.Column(db.Integer, primary_key=True)
+    user_id     = db.Column(db.Integer,
+                           db.ForeignKey("user.id", ondelete="CASCADE"),
+                           index=True, nullable=False)
+    sshkey      = db.Column(db.String(5000), nullable=False)
+    sshkeyhash  = db.Column(db.String(64),
+                           index=True, unique=True, nullable=False)
+    comment     = db.Column(db.String(500))
+    created_at  = db.Column(db.DateTime, default=datetime.now)
+
+    user = db.relationship("User", back_populates="extrakeys")
+

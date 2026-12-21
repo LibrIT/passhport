@@ -31,7 +31,17 @@ def write(path_text):
 
 def test_line_format():
     line = utils.authorized_keys_line("alice", "ssh-ed25519 AAAA c")
-    assert line == "restrict,pty," + command("alice") + " ssh-ed25519 AAAA c"
+    assert line == "restrict,pty," + command("alice") + \
+           " ssh-ed25519 AAAA c\n"
+
+
+def test_fido2_line_format():
+    line = utils.authorized_keys_line("alice", "sk-ssh-ed25519@openssh.com A",
+                                      "fido2")
+    assert line == "restrict,pty," + command("alice") + \
+           ",verify-required sk-ssh-ed25519@openssh.com A\n"
+    assert utils.is_authorized_keys_line(line[:-1], "alice",
+                                         "sk-ssh-ed25519@openssh.com A")
 
 
 def test_is_line_accepts_both_formats():

@@ -294,3 +294,44 @@ def rmtargetgroup(obj, param):
     url = config.url_passhport + obj + "/rmtargetgroup"
 
     return post(url, data)
+
+
+def mfareset(obj, param):
+    """Forget the TOTP secret of a user: they enroll again at their next
+       interactive login (new enrollment window)"""
+    if isinstance(param["<name>"], bytes):
+        param["<name>"] = param["<name>"].decode("utf8")
+
+    if "-f" not in param and "--force" not in param and \
+       not ask_confirmation("Reset the MFA of " + param["<name>"] +
+                            "? They will enroll again. [y/N] "):
+        print("Operation aborted.")
+        return None
+
+    return post(config.url_passhport + "mfa/totp/reset",
+                {"name": param["<name>"]})
+
+
+def mfaunlock(obj, param):
+    """Unlock a user locked by too many wrong MFA codes"""
+    if isinstance(param["<name>"], bytes):
+        param["<name>"] = param["<name>"].decode("utf8")
+
+    return post(config.url_passhport + "mfa/totp/unlock",
+                {"name": param["<name>"]})
+
+
+def setmfa(obj, param):
+    """MFA method of several users: shows what would change, then applies
+       after confirmation (nothing applied with --dry-run)"""
+    data = user.setmfa(param)
+    url = config.url_passhport + "mfa/batch"
+    preview = dict(data, dryrun="1")
+    if post(url, preview) != 0 or "--dry-run" in param:
+        return None
+
+    if not ask_confirmation("Apply? [y/N] "):
+        print("Operation aborted.")
+        return None
+
+    return post(url, data)

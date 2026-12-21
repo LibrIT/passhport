@@ -48,6 +48,8 @@ def edit_form(element, form, name=None):
     elif element == "user":
         if name:
             formated["new_sshkey"] = form.sshkey.data
+            if form.mfa_method.data:
+                formated["new_mfa_method"] = form.mfa_method.data
             # For log file size 3 possibilities : 0=unlimited,
             # any number=size in MB, Empty = Default
             if not form.logfilesize.data and  form.logfilesize.data != 0 :
@@ -56,6 +58,8 @@ def edit_form(element, form, name=None):
                 formated["new_logfilesize"] = form.logfilesize.data
         else:
             formated["sshkey"] = form.sshkey.data
+            if form.mfa_method.data:
+                formated["mfa_method"] = form.mfa_method.data
             if not form.logfilesize.data and form.logfilesize.data != 0 :
                 formated["logfilesize"] = "Default"
             else:
@@ -307,9 +311,10 @@ def edit_element(element, name):
             print("Edition of " + element + ": " + name)
             data = edit_form(element, form, name)
             if not is_superadmin():
-                # Neither rename (identity) nor log size limit
+                # Neither rename (identity), log size limit nor MFA method
                 data["new_name"] = name
                 data.pop("new_logfilesize", None)
+                data.pop("new_mfa_method", None)
             r = rf.post(element + "/edit", data)
         else:
             print("Creation of " + element +": " + form.name.data)
@@ -515,6 +520,38 @@ def aeffectiveaccess(name):
         return "Not allowed", 403, \
                {"content-type": "text/plain; charset=utf-8"}
     return rf.get_effective_access(name)
+
+
+@app.route('/ajax/user/mfa/<action>/<name>', methods=["POST"])
+@login_required
+def amfa(action, name):
+    """Reset (new enrollment) or unlock the MFA of a user"""
+    if request.method != "POST" or action not in ("reset", "unlock") or \
+       not is_superadmin():
+        return "Not allowed", 403, \
+               {"content-type": "text/plain; charset=utf-8"}
+    result = rf.post("mfa/totp/" + action, {"name": name}, current_user.id)
+    if result is None:
+        return "ERROR: see the passhportd logs", 500, \
+               {"content-type": "text/plain; charset=utf-8"}
+    return result, 200, {"content-type": "text/plain; charset=utf-8"}
+
+
+@app.route('/ajax/usergroup/mfa/<name>', methods=["POST"])
+@login_required
+def ausergroupmfa(name):
+    """MFA method of every member of a usergroup (subgroups included),
+       dryrun=1 only lists what would change"""
+    if request.method != "POST" or not is_superadmin():
+        return "Not allowed", 403, \
+               {"content-type": "text/plain; charset=utf-8"}
+    data = {"method": request.form.get("method", ""), "usergroup": name,
+            "dryrun": "1" if request.form.get("dryrun") else ""}
+    result = rf.post("mfa/batch", data, current_user.id)
+    if result is None:
+        return "ERROR: see the passhportd logs", 500, \
+               {"content-type": "text/plain; charset=utf-8"}
+    return result, 200, {"content-type": "text/plain; charset=utf-8"}
 
 
 @app.route('/ajax/memberof/<element>/<obj>/<name>')

@@ -6,14 +6,18 @@ from __future__ import absolute_import
 from __future__ import unicode_literals
 from builtins import input
 
+MFA_METHODS = "none, choice, totp, fido2"
+
 
 def prompt_create():
     """Prompt user to obtain data for request"""
     name = input("Email (user name): ")
     sshkey = input("SSH Key: ")
     comment = input("Comment: ")
+    mfa = input("MFA method (" + MFA_METHODS + ", empty: default): ")
 
-    return {"<name>": name, "<sshkey>": sshkey, "--comment": comment}
+    return {"<name>": name, "<sshkey>": sshkey, "--comment": comment,
+            "--mfa": mfa}
 
 
 def create(param):
@@ -23,9 +27,13 @@ def create(param):
     if "--comment" in param:
         comment = param["--comment"]
 
-    return {"name": param["<name>"],
+    data = {"name": param["<name>"],
             "sshkey": param["<sshkey>"],
             "comment": comment}
+    if param.get("--mfa"):
+        data["mfa_method"] = param["--mfa"]
+
+    return data
 
 
 def prompt_edit(req):
@@ -40,11 +48,14 @@ def prompt_edit(req):
             answer = input("Remove original comment? [y/N]")
             if answer == "y":
                 new_comment = "PASSHPORTREMOVECOMMENT"
+        new_mfa = input("New MFA method (" + MFA_METHODS +
+                        ", empty: unchanged): ")
 
         return {"<name>": name,
                 "--newname": new_name,
                 "--newsshkey": new_sshkey,
-                "--newcomment": new_comment}
+                "--newcomment": new_comment,
+                "--newmfa": new_mfa}
 
     return None
 
@@ -62,7 +73,29 @@ def edit(param):
     if "--newcomment" in param:
         new_comment = param["--newcomment"]
 
-    return {"name": param["<name>"],
+    data = {"name": param["<name>"],
             "new_name": new_name,
             "new_sshkey": new_sshkey,
             "new_comment": new_comment}
+    if param.get("--newmfa"):
+        data["new_mfa_method"] = param["--newmfa"]
+
+    return data
+
+
+def prompt_setmfa():
+    """Prompt user to obtain data for a batch MFA assignment"""
+    method = input("MFA method (" + MFA_METHODS + "): ")
+    usergroup = input("Usergroup (members of its subgroups included, " +
+                      "empty: none): ")
+    names = input("User names, separated by spaces (empty: none): ")
+
+    return {"<method>": method, "--usergroup": usergroup,
+            "<names>": names.split()}
+
+
+def setmfa(param):
+    """Format param for a batch MFA assignment"""
+    return {"method": param["<method>"],
+            "usergroup": param.get("--usergroup") or "",
+            "names": " ".join(param.get("<names>") or [])}

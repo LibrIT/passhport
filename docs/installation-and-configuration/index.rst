@@ -13,4 +13,5 @@ This chapter describes the installation on different distro, and the main config
    renew-certificate
    make-passhport-more-transparent-for-user
    api-remote-access
+   mfa
    toggle-group-administrator

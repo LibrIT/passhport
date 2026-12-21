@@ -17,6 +17,7 @@ from connections_utils import relay
 from ui_utils import completer
 from ui_utils import sshconfig
 from ui_utils import apitoken
+from ui_utils import mfa
 
 
 # Session logs and files created here are not readable by other local users
@@ -374,6 +375,18 @@ def api_token(username, action, argument):
     exit_status = 1
 
 
+def mfa_check(username, interactive):
+    """MFA of the user (totp, choice), before anything is printed. Exit if
+       refused: the message goes to stderr, stdout may belong to scp."""
+    accepted, message, status = mfa.Mfa(
+        username, api_call, NODE_NAME, os.environ, os.getpid(),
+        input, getpass.getpass, print).check(interactive)
+    if not accepted:
+        if message:
+            print(message, file=sys.stderr)
+        sys.exit(status)
+
+
 def sftp_connection(username, target_list, passhport_target):
     """ scp (OpenSSH >= 9 default protocol), sftp, sshfs: relay the sftp
         subsystem to the target """
@@ -502,6 +515,10 @@ if __name__ == '__main__':
     # If the user can't access any target
     if target_list == [u'']:
         sys.exit("Sorry you can't access any server") 
+
+    # MFA (totp, choice): only the interactive menu asks for a code, the
+    # other connections need a recent code from the same address
+    mfa_check(username, not originalcmd and not passhport_target)
 
     #Construct the indexted targets list
     indexed_target_list = build_targets_list(target_list)

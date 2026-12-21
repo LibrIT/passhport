@@ -69,6 +69,29 @@ NODE_NAME       = conf.get("MISC", "NODE_NAME")
 DB_SESSIONS_TO  = conf.get("MISC", "DB_SESSIONS_TO", fallback='4')
 HTACCESSFILE    = conf.get("MISC", "HTACCESSFILE", fallback='None')
 
+""" MFA """
+# Method given to users created without an explicit one
+# (none|choice|totp|fido2)
+DEFAULT_MFA_METHOD    = conf.get("MFA", "DEFAULT_MFA_METHOD",
+                                 fallback='none').strip().lower()
+# fido2 users: require PIN + touch (True) or touch only (False)
+FIDO2_VERIFY_REQUIRED = conf.getboolean("MFA", "FIDO2_VERIFY_REQUIRED",
+                                        fallback=True)
+
+# TOTP: Fernet key file (0600, one key per line, the first one encrypts, all
+# of them decrypt). Never generated automatically, never the [Database] SALT.
+TOTP_KEY_FILE         = conf.get("MFA", "TOTP_KEY_FILE",
+                                 fallback='/etc/passhport/mfa.key')
+TOTP_ISSUER           = conf.get("MFA", "TOTP_ISSUER", fallback='PaSSHport')
+TOTP_DIGITS           = conf.getint("MFA", "TOTP_DIGITS", fallback=6)
+TOTP_PERIOD           = conf.getint("MFA", "TOTP_PERIOD", fallback=30)
+TOTP_VALID_WINDOW     = conf.getint("MFA", "TOTP_VALID_WINDOW", fallback=1)
+TOTP_MAX_FAILURES     = conf.getint("MFA", "TOTP_MAX_FAILURES", fallback=5)
+TOTP_LOCKOUT_MINUTES  = conf.getint("MFA", "TOTP_LOCKOUT_MINUTES", fallback=15)
+TOTP_ENROLL_HOURS     = conf.getint("MFA", "TOTP_ENROLL_HOURS", fallback=72)
+MFA_SESSION_MAX_HOURS = conf.getint("MFA", "MFA_SESSION_MAX_HOURS", fallback=12)
+GRACE_MINUTES         = conf.getint("MFA", "GRACE_MINUTES", fallback=60)
+
 """ API access """
 # none: no authentication (default, the API must stay on localhost)
 # token: requests from outside TRUSTED_NETWORKS need an API token given by

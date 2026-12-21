@@ -69,10 +69,24 @@ def get_targetgroup(name):
 
 
 def get_key(keyhash):
-    """Return the user with this key or None if there is not"""
+    """Return the user with this key (primary or additional key)
+       or None if there is not"""
     # We are working with SHA256 hash for performances reason
-    return db.session.query(user.User).filter(
+    u = db.session.query(user.User).filter(
             user.User.sshkeyhash.contains(keyhash)).first()
+    if u:
+        return u
+
+    extrakey = get_extrakey(keyhash)
+    if extrakey:
+        return extrakey.user
+    return None
+
+
+def get_extrakey(keyhash):
+    """Return the additional key (UserSshkey) with this hash or None"""
+    return db.session.query(user.UserSshkey).filter(
+            user.UserSshkey.sshkeyhash == keyhash).first()
 
 
 def response(errormsg, errorcode):
@@ -155,39 +169,136 @@ def sshkey_already_taken(keyhash):
     return False
 
 
-# Options of the PaSSHport lines (OpenSSH >= 7.2): "restrict" forbids port,
-# agent and X11 forwarding and ~/.ssh/rc, "pty" gives back the terminal of
-# the interactive menu. command= alone doesn't stop "ssh -N -L/-D": a user
-# could reach any host the bastion sees, the local API included.
+# MFA methods an admin can set on a user. choice: MFA is mandatory, the user
+# picks totp or fido2 at their first interactive login.
+MFA_METHODS = ["none", "choice", "totp", "fido2"]
+
+# Key types accepted for fido2 users (FIDO2/U2F security keys)
+SK_KEY_TYPES = ["sk-ssh-ed25519@openssh.com",
+                "sk-ecdsa-sha2-nistp256@openssh.com"]
+
+
+def default_mfa_method():
+    """Return the MFA method of a user created without explicit method"""
+    if config.DEFAULT_MFA_METHOD in MFA_METHODS:
+        return config.DEFAULT_MFA_METHOD
+
+    app.logger.warning("MFA: unknown DEFAULT_MFA_METHOD \"" + \
+                       config.DEFAULT_MFA_METHOD + "\", using \"none\"")
+    return "none"
+
+
+def sshkey_is_sk(key):
+    """Return True if the key is a FIDO2 security key (sk-*)"""
+    fields = key.strip().split()
+    return len(fields) > 1 and fields[0] in SK_KEY_TYPES
+
+
+def check_mfa_method(mfa_method, sshkey):
+    """Return True if this MFA method can be used with this key,
+       else an error response"""
+    if mfa_method not in MFA_METHODS:
+        return response("ERROR: Unknown MFA method \"" + mfa_method + \
+                        "\". Available: " + ", ".join(MFA_METHODS), 417)
+
+    if mfa_method == "fido2" and not sshkey_is_sk(sshkey):
+        return response("ERROR: fido2 MFA requires a " + \
+                        " or ".join(SK_KEY_TYPES) + " key", 417)
+
+    return True
+
+
+# Options in front of every PaSSHport line (OpenSSH >= 7.2): "restrict"
+# forbids port, agent and X11 forwarding and ~/.ssh/rc, "pty" gives back the
+# terminal of the interactive menu. command= alone doesn't stop
+# "ssh -N -L/-D": a user could reach any host the bastion sees, the local
+# API included.
 AUTHORIZED_KEYS_OPTIONS = "restrict,pty,"
 
 
-def authorized_keys_command(name):
-    """Forced command of a PaSSHport user"""
+def authorized_keys_prefix(name):
+    """Return the forced command of the authorized_keys line of this user"""
     return 'command="' + config.PYTHON_PATH + " " + \
            config.PASSHPORT_PATH + " " + name + '"'
 
 
-def authorized_keys_line(name, sshkey):
-    """authorized_keys line of a PaSSHport user (without newline)"""
-    return AUTHORIZED_KEYS_OPTIONS + authorized_keys_command(name) + " " + \
-           sshkey
+def authorized_keys_line(name, sshkey, mfa_method="none"):
+    """Return the authorized_keys line (with \\n) of this user and key:
+       restrict,pty,command="..."[,verify-required] <key>"""
+    line = AUTHORIZED_KEYS_OPTIONS + authorized_keys_prefix(name)
+    if mfa_method == "fido2" and config.FIDO2_VERIFY_REQUIRED:
+        # sshd asks the security key for the PIN in addition to the touch
+        line = line + ",verify-required"
+
+    return line + " " + sshkey + "\n"
 
 
 def is_authorized_keys_line(line, name, sshkey):
-    """True if line is the line of this user, also when written before the
-       options were added (tools/updates_scripts/update202612.sh adds them)"""
-    legacy = authorized_keys_command(name) + " " + sshkey
-    return line in (legacy, AUTHORIZED_KEYS_OPTIONS + legacy)
+    """Return True if this line is the passhport line of this user and key,
+       with or without the leading options (lines written before them, see
+       tools/updates_scripts/update202612.sh) and whatever the options added
+       after the command (verify-required)"""
+    if line.startswith(AUTHORIZED_KEYS_OPTIONS):
+        line = line[len(AUTHORIZED_KEYS_OPTIONS):]
+    prefix = authorized_keys_prefix(name)
+    suffix = " " + sshkey
+    if not line.startswith(prefix) or not line.endswith(suffix):
+        return False
+    if len(line) < len(prefix) + len(suffix):
+        return False
+
+    # Between the command and the key there are only options: ",opt1,opt2"
+    options = line[len(prefix):len(line) - len(suffix)]
+    return options == "" or options.startswith(",")
 
 
-def write_authorized_keys(name, sshkey):
+def replace_authorized_keys_line(orig_name, orig_sshkey, new_line):
+    """Replace the line of this user/key in authorized_keys by new_line,
+       or remove it if new_line is None.
+       Return "OK", a warning message or an error response"""
+    warning = "OK"
+
+    try:
+        with open(config.SSH_KEY_FILE, "r+", encoding="utf8") as \
+                  authorized_keys_file:
+            line_edited = False
+            content = authorized_keys_file.read()
+            authorized_keys_file.seek(0)
+
+            for line in content.splitlines():
+                if not is_authorized_keys_line(line, orig_name, orig_sshkey):
+                    authorized_keys_file.write(line + '\n')
+                elif not line_edited:
+                    if new_line is not None:
+                        authorized_keys_file.write(new_line)
+                    line_edited = True
+                else:
+                    warning = ("WARNING: There is more than one line " + \
+                               "with this name and sshkey " + \
+                               orig_name + " - " + orig_sshkey + \
+                               ", probably added manually. " + \
+                               "You should check it manually")
+                    authorized_keys_file.write(line + '\n')
+
+            authorized_keys_file.truncate()
+
+    except IOError:
+        return response('ERROR: cannot write in the file ' + \
+                        '"authorized_keys"', 500)
+
+    if not line_edited:
+        app.logger.warning("No authorized_keys line found for " + orig_name)
+
+    return warning
+
+
+def write_authorized_keys(name, sshkey, mfa_method="none"):
     """Add the SSH key in authorize_keys with passhport call"""
     try:
         with open(config.SSH_KEY_FILE, "a", encoding="utf8") as \
                   authorized_keys_file:
                   authorized_keys_file.write(
-                      authorized_keys_line(name, sshkey) + "\n")
+                          authorized_keys_line(name, sshkey, mfa_method))
     except IOError:
         return response('ERROR: cannot write in the file ' + \
                         '"authorized_keys". However, the user is ' + \

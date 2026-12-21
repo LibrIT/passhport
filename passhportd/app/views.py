@@ -17,6 +17,7 @@ from .views_mod import usergroup
 from .views_mod import targetgroup
 from .views_mod import logentry
 from .views_mod import apitoken
+from .views_mod import mfa
 from .views_mod import utils
 from .models_mod import logentry
 from .models_mod import user
