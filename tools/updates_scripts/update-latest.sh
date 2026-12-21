@@ -1,0 +1,463 @@
+#!/bin/bash
+# Bring a PaSSHport bastion to the version of this checkout, from any
+# supported version (3.0 or later). Run as root once the new code is in
+# place: update-passhport.sh runs it after the code update, or by hand:
+#
+#   su passhport -c "git -C /home/passhport/passhport pull"
+#   bash /home/passhport/passhport/tools/updates_scripts/update-latest.sh
+#
+#   update-latest.sh [-y] [-n] [-k]
+#     -y   no question: nothing is changed in the configuration, the summary
+#          lists what is left to do
+#     -n   no backup (made by update-passhport.sh when it runs this script)
+#     -k   create the TOTP key file if missing
+#
+# Steps: backup, Python requirements, database migrations, version scripts
+# (tools/updates_scripts/update<YYYYMM>.sh, in order: each one can run
+# several times), restart, configuration of the new features (one question
+# per feature, with its impact), checks, summary: done, to do, recommended.
+# -E: the ERR trap (restore hint) also fires inside functions
+set -Eeuo pipefail
+
+CODE="$(cd "$(dirname "$0")/../.." && pwd)"
+HOME_DIR=/home/passhport
+VENV="${UPDATE_VENV:-${HOME_DIR}/passhport-run-env}"
+CONF_DIR=/etc/passhport
+INI="${CONF_DIR}/passhportd.ini"
+WEB_INI="${CONF_DIR}/passhweb.ini"
+PYTHON="${VENV}/bin/python3"
+HELPER="${CODE}/tools/updates_scripts/update_helper.py"
+ARCHIVE="${UPDATE_ARCHIVE:-}"
+YES="${UPDATE_YES:-0}"
+CREATE_KEY="${UPDATE_CREATE_KEY:-0}"
+BACKUP=1
+[ -n "${UPDATE_ARCHIVE+set}" ] && BACKUP=0
+
+usage() { sed -n '2,18p' "$0" | sed 's/^# \{0,1\}//'; exit "${1:-0}"; }
+while getopts "ynkh" OPTION
+do
+    case "${OPTION}" in
+        y) YES=1 ;;
+        n) BACKUP=0 ;;
+        k) CREATE_KEY=1 ;;
+        h) usage 0 ;;
+        *) usage 1 ;;
+    esac
+done
+# No terminal: no question
+[ -t 0 ] || YES=1
+
+die() {
+    echo -e "\033[0;31mERROR: $*\033[0m" >&2
+    [ "$(type -t restore_hint)" = function ] && restore_hint
+    exit 1
+}
+step() { echo -e "\n\033[0;34m==> $*\033[0m"; }
+explain() { echo -e "\033[0;33m$*\033[0m"; }
+as_passhport() { su - passhport -c "$1"; }
+helper() { "${PYTHON}" "${HELPER}" "$@"; }
+ini_get() {
+    [ -f "$1" ] || return 0
+    tr -d '\r' < "$1" | \
+        sed -n "s/^[[:space:]]*$2[[:space:]]*=[[:space:]]*//p" | tail -1 | \
+        sed 's/[[:space:]]*$//'
+}
+ini_value() { ini_get "${INI}" "$1"; }
+is_true() { case "${1,,}" in true|yes|1|on) return 0 ;; *) return 1 ;; esac; }
+# ask "question" default(y|n): 0 for yes
+ask() {
+    local answer
+    [ "${YES}" -eq 1 ] && return 1
+    read -r -p "$1 " answer < /dev/tty || answer=""
+    answer="${answer:-$2}"
+    case "${answer,,}" in y|yes|o|oui) return 0 ;; *) return 1 ;; esac
+}
+# Commands given in the summary: with sudo when the system has it
+if command -v sudo >/dev/null
+then
+    SUDO="sudo "
+    AS_ROOT=""
+else
+    SUDO=""
+    AS_ROOT=" (as root)"
+fi
+
+DONE=()
+TODO=()
+ADVICE=()
+RESTART_NEEDED=0
+summary() {
+    local line
+    step "Summary"
+    echo "Version: ${UPDATE_FROM:-?} -> $(as_passhport "git -C '${CODE}' describe --tags --always" 2>/dev/null || echo ?)"
+    [ -n "${ARCHIVE}" ] && echo "Backup: ${ARCHIVE}"
+    if [ "${#DONE[@]}" -gt 0 ]
+    then
+        echo -e "\n\033[0;32mDone:\033[0m"
+        for line in "${DONE[@]}"; do echo -e "  - ${line}"; done
+    fi
+    if [ "${#TODO[@]}" -gt 0 ]
+    then
+        echo -e "\n\033[0;31mTo do:\033[0m"
+        for line in "${TODO[@]}"; do echo -e "  - ${line}"; done
+    fi
+    if [ "${#ADVICE[@]}" -gt 0 ]
+    then
+        echo -e "\n\033[0;33mRecommended:\033[0m"
+        for line in "${ADVICE[@]}"; do echo -e "  - ${line}"; done
+    fi
+    echo -e "\nNew, optional (see the documentation): ssh-config for the users' ~/.ssh,"
+    echo "scp/sftp/rsync without -O, API tokens for a remote passhport-admin, several"
+    echo "SSH keys per user (passhport-admin user addkey), backups (passhport-backup.sh)."
+    echo "Changes: ${CODE}/CHANGELOG.md, docs/installation-and-configuration/upgrade.rst"
+}
+restore_hint() {
+    if [ -n "${ARCHIVE}" ]
+    then
+        echo "To go back: bash ${CODE}/tools/bin/passhport-restore.sh -c ${ARCHIVE}" >&2
+    fi
+}
+trap 'echo "Update failed." >&2; restore_hint' ERR
+
+restart() {
+    if systemctl is-active --quiet apache2 2>/dev/null
+    then
+        systemctl restart apache2
+        sleep 2
+    else
+        TODO+=("apache2 is not running: restart passhportd and passhweb yourself")
+    fi
+    RESTART_NEEDED=0
+}
+
+###############################################################################
+step "Checks"
+[ "$(id -u)" -eq 0 ] || die "run as root"
+[ -x "${PYTHON}" ] || die "${PYTHON} not found"
+[ -f "${INI}" ] || die "${INI} not found"
+
+DB_URI="$(ini_value SQLALCHEMY_DATABASE_URI)"
+db_revision() {
+    "${PYTHON}" - "${DB_URI}" <<'EOF'
+import sys
+from sqlalchemy import create_engine, inspect, text
+engine = create_engine(sys.argv[1])
+with engine.connect() as c:
+    tables = inspect(c).get_table_names()
+    if "alembic_version" in tables:
+        print(",".join(r[0] for r in c.execute(text("select version_num from alembic_version"))) or "empty")
+    elif "user" in tables:
+        print("unmanaged")
+    else:
+        print("nodatabase")
+EOF
+}
+REVISION="$(db_revision)" || die "cannot read the database (${INI}: SQLALCHEMY_DATABASE_URI)"
+case "${REVISION}" in
+    unmanaged|empty)
+        die "the database is not managed by the migrations (PaSSHport older than 3.0?).
+See docs/installation-and-configuration/upgrade.rst, 'Older versions'." ;;
+    nodatabase)
+        die "no PaSSHport database found: install it first" ;;
+esac
+echo "Code: ${CODE}, database revision ${REVISION}"
+
+###############################################################################
+if [ "${BACKUP}" -eq 1 ]
+then
+    step "Backup"
+    # After a "git pull", ORIG_HEAD is the code that matches the database:
+    # recorded in the backup so that passhport-restore.sh -c brings it back
+    HEAD_COMMIT="$(as_passhport "git -C '${CODE}' rev-parse HEAD")"
+    OLD_COMMIT="$(as_passhport "git -C '${CODE}' rev-parse -q --verify ORIG_HEAD" 2>/dev/null || true)"
+    if [ -z "${OLD_COMMIT}" ] || [ "${OLD_COMMIT}" = "${HEAD_COMMIT}" ]
+    then
+        OLD_COMMIT="${HEAD_COMMIT}"
+        echo "Note: previous code unknown (no git pull?): the backup records the current code."
+    fi
+    UPDATE_FROM="${UPDATE_FROM:-$(as_passhport "git -C '${CODE}' describe --tags --always '${OLD_COMMIT}'")}"
+    ARCHIVE="$(CODE_COMMIT="${OLD_COMMIT}" PASSHPORT_DIR="${CODE}" PASSHPORT_RUN_ENV="${VENV}" \
+               bash "${CODE}/tools/bin/passhport-backup.sh")" || die "backup failed"
+    echo "Backup: ${ARCHIVE}"
+fi
+
+###############################################################################
+step "Python requirements"
+as_passhport "'${VENV}/bin/pip' install --quiet -r '${CODE}/requirements.txt'"
+DONE+=("Python requirements installed")
+
+###############################################################################
+step "Database migrations"
+as_passhport "cd '${CODE}/passhportd' && '${PYTHON}' -c \
+    'from app import app; from flask_migrate import upgrade; \
+     app.app_context().push(); upgrade(directory=\"migrations\")'"
+NEW_REVISION="$(db_revision)"
+if [ "${NEW_REVISION}" = "${REVISION}" ]
+then
+    DONE+=("database already up to date (${NEW_REVISION})")
+else
+    DONE+=("database migrated: ${REVISION} -> ${NEW_REVISION}")
+fi
+
+###############################################################################
+step "Version scripts"
+for script in "${CODE}"/tools/updates_scripts/update[0-9]*.sh
+do
+    echo "$(basename "${script}"):"
+    bash "${script}" 2>&1 | sed 's/^/    /'
+done
+DONE+=("version scripts run (authorized_keys: restrict,pty, no forwarding)")
+
+###############################################################################
+step "Restart"
+restart
+if as_passhport "'${PYTHON}' '${CODE}/tools/bin/passhportd-call' user/list" >/dev/null
+then
+    DONE+=("passhportd restarted and answering")
+else
+    die "passhportd does not answer (see /var/log/apache2/error.log)"
+fi
+# From here, the bastion runs the new version: a failure is not a reason
+# to restore the backup any more
+trap - ERR
+set +e
+
+###############################################################################
+step "Configuration of the new features"
+
+# --- passhweb login ----------------------------------------------------------
+if [ -f "${WEB_INI}" ] && [ -e /etc/apache2/sites-enabled/passhweb.conf ]
+then
+    WEB_LDAP="$(ini_get "${WEB_INI}" LDAP)"
+    WEB_ANON="$(ini_get "${WEB_INI}" ANONYMOUS_ADMIN)"
+    if is_true "${WEB_LDAP}"
+    then
+        DONE+=("passhweb: logins checked by passhportd (LDAP or htaccess)")
+    elif is_true "${WEB_ANON}"
+    then
+        ADVICE+=("passhweb: ANONYMOUS_ADMIN = True gives superadmin rights to every visitor: configure LDAP or an htaccess file (docs: installation-on-debian.rst, 'Web interface login')")
+    else
+        echo
+        explain "passhweb (web interface): it now REFUSES every login while no authentication"
+        explain "is configured. Before, every visitor was superadmin without a password."
+        explain "An htaccess file gives logins to PaSSHport users (bcrypt passwords); LDAP is"
+        explain "the other choice (see the documentation)."
+        if ask "Create an htaccess login for an administrator now? [y/N]" n
+        then
+            read -r -p "PaSSHport user name of the administrator: " WEB_ADMIN < /dev/tty
+            HTACCESS="$(ini_value HTACCESSFILE)"
+            case "${HTACCESS}" in /*) ;; *) HTACCESS="${CONF_DIR}/htaccess" ;; esac
+            if [ -z "${WEB_ADMIN}" ] || ! helper user-exists "${WEB_ADMIN}"
+            then
+                TODO+=("passhweb login: \"${WEB_ADMIN}\" is not a PaSSHport user. Create it (passhport-admin user create), then follow installation-on-debian.rst, 'Web interface login'")
+            elif ! command -v htpasswd >/dev/null
+            then
+                TODO+=("passhweb login: htpasswd not found (apt install apache2-utils), then follow installation-on-debian.rst, 'Web interface login'")
+            else
+                HTFLAGS="-B"
+                [ -f "${HTACCESS}" ] || HTFLAGS="-B -c"
+                # htpasswd asks the password itself
+                # shellcheck disable=SC2086
+                if htpasswd ${HTFLAGS} "${HTACCESS}" "${WEB_ADMIN}" < /dev/tty
+                then
+                    chown passhport:passhport "${HTACCESS}"
+                    chmod 600 "${HTACCESS}"
+                    helper ini-set "${INI}" MISC HTACCESSFILE "${HTACCESS}"
+                    helper ini-set "${WEB_INI}" Modules LDAP True
+                    if ! helper is-superadmin "${WEB_ADMIN}"
+                    then
+                        as_passhport "'${PYTHON}' '${CODE}/tools/bin/passhportd-call' user/togglesuperadmin/${WEB_ADMIN}" >/dev/null
+                    fi
+                    RESTART_NEEDED=1
+                    DONE+=("passhweb: login of ${WEB_ADMIN} in ${HTACCESS} (superadmin). Other logins: ${SUDO}htpasswd -B ${HTACCESS} <name>${AS_ROOT}")
+                else
+                    TODO+=("passhweb login: htpasswd failed. Follow installation-on-debian.rst, 'Web interface login'")
+                fi
+            fi
+        else
+            TODO+=("passhweb refuses every login until LDAP or an htaccess file is configured: installation-on-debian.rst, 'Web interface login'")
+        fi
+    fi
+
+    # Cookies are HTTPS only
+    if ! grep -qiE '^[[:space:]]*SSLEngine[[:space:]]+on' /etc/apache2/sites-enabled/passhweb.conf && \
+       ! [ "$(ini_get "${WEB_INI}" COOKIE_SECURE | tr 'A-Z' 'a-z')" = "false" ]
+    then
+        TODO+=("passhweb is not served over HTTPS (no SSLEngine on in passhweb.conf): its cookies are now HTTPS only, so logins fail. Serve it over HTTPS (recommended) or set COOKIE_SECURE = False in [Misc] of ${WEB_INI}")
+    fi
+fi
+
+# --- sshd: no forwarding for the passhport account ---------------------------
+if command -v sshd >/dev/null
+then
+    SSHD_EFFECTIVE="$(sshd -T -C user=passhport,host=localhost,addr=127.0.0.1 2>/dev/null)"
+    if [ -z "${SSHD_EFFECTIVE}" ]
+    then
+        ADVICE+=("sshd configuration not readable by this script: check that forwarding is disabled for passhport: ${SUDO}sshd -T -C user=passhport,host=localhost,addr=127.0.0.1 | grep -i forwarding${AS_ROOT}")
+    elif echo "${SSHD_EFFECTIVE}" | grep -qi '^disableforwarding yes' || \
+         echo "${SSHD_EFFECTIVE}" | grep -qi '^allowtcpforwarding no'
+    then
+        DONE+=("sshd: forwarding already disabled for passhport")
+    else
+        echo
+        explain "sshd allows TCP forwarding to the passhport account. The PaSSHport lines of"
+        explain "authorized_keys now refuse it (restrict), but a line added by hand would let"
+        explain "its owner reach any host the bastion sees (local API included), with no trace"
+        explain "in PaSSHport. Adding 'Match User passhport / DisableForwarding yes' at the end"
+        explain "of /etc/ssh/sshd_config closes it for good. No impact on PaSSHport."
+        if ask "Add it to /etc/ssh/sshd_config and reload sshd? [Y/n]" y
+        then
+            SSHD_BACKUP="/etc/ssh/sshd_config.$(date +%Y%m%d%H%M%S).bak"
+            cp -p /etc/ssh/sshd_config "${SSHD_BACKUP}"
+            printf '\n# PaSSHport: no forwarding for the bastion account\nMatch User passhport\n    DisableForwarding yes\n' >> /etc/ssh/sshd_config
+            if sshd -t
+            then
+                systemctl reload ssh 2>/dev/null || systemctl reload sshd 2>/dev/null
+                DONE+=("sshd: Match User passhport / DisableForwarding yes added (copy: ${SSHD_BACKUP})")
+            else
+                cp -p "${SSHD_BACKUP}" /etc/ssh/sshd_config
+                TODO+=("sshd refused the change (restored): add 'Match User passhport' / 'DisableForwarding yes' by hand at the end of /etc/ssh/sshd_config")
+            fi
+        else
+            ADVICE+=("disable forwarding for passhport in sshd (authorized_keys lines added by hand would allow it):
+      printf '\\\\nMatch User passhport\\\\n    DisableForwarding yes\\\\n' | ${SUDO}tee -a /etc/ssh/sshd_config
+      ${SUDO}sshd -t && ${SUDO}systemctl reload ssh${AS_ROOT}")
+        fi
+    fi
+fi
+
+# --- MFA: TOTP key file -------------------------------------------------------
+KEY_FILE="$(ini_value TOTP_KEY_FILE)"
+KEY_FILE="${KEY_FILE:-${CONF_DIR}/mfa.key}"
+if [ -f "${KEY_FILE}" ]
+then
+    DONE+=("MFA: TOTP key file present (${KEY_FILE})")
+else
+    if [ "${CREATE_KEY}" -ne 1 ]
+    then
+        echo
+        explain "MFA (new, per user, off by default): the totp and choice methods need a key"
+        explain "file that encrypts the TOTP secrets (${KEY_FILE}). It is a secret: it is"
+        explain "in the backups, and must be the same on every node sharing the database."
+        explain "Creating it changes nothing for the users."
+        ask "Create it now? [Y/n]" y && CREATE_KEY=1
+    fi
+    if [ "${CREATE_KEY}" -eq 1 ]
+    then
+        ( umask 077; "${PYTHON}" -c "from cryptography.fernet import Fernet; print(Fernet.generate_key().decode())" > "${KEY_FILE}" )
+        chown passhport:passhport "${KEY_FILE}"
+        chmod 600 "${KEY_FILE}"
+        RESTART_NEEDED=1
+        DONE+=("MFA: TOTP key file created (${KEY_FILE})")
+    else
+        ADVICE+=("MFA: no TOTP key file, the totp and choice methods are refused until it exists: rerun with -k, or see mfa.rst")
+    fi
+fi
+
+# --- MFA: users without a method ------------------------------------------------
+if [ -f "${KEY_FILE}" ]
+then
+    [ "${RESTART_NEEDED}" -eq 1 ] && restart
+    NO_MFA="$(helper users-without-mfa 2>/dev/null)"
+    NO_MFA_COUNT="$(echo "${NO_MFA}" | wc -w)"
+    if [ "${NO_MFA_COUNT}" -gt 0 ]
+    then
+        echo
+        explain "${NO_MFA_COUNT} user(s) have no MFA. With the 'choice' method, each one picks TOTP"
+        explain "(phone application, QR code in the SSH menu) or a security key at the next"
+        explain "interactive login, within TOTP_ENROLL_HOURS. Then: a code at each menu login;"
+        explain "scp, rsync and direct commands need a code typed in the menu during the last"
+        explain "GRACE_MINUTES. Accounts used by scripts (no menu) must stay 'none'."
+        explain "Per user later: passhport-admin user setmfa <method> <names> (or --usergroup)."
+        if ask "Enable MFA ('choice') for these ${NO_MFA_COUNT} user(s) now? [y/N]" n
+        then
+            echo "Users: ${NO_MFA}"
+            if ask "Confirm? [y/N]" n && \
+               helper post mfa/batch method=choice "names=${NO_MFA}" author=update-latest.sh >/dev/null
+            then
+                DONE+=("MFA: method 'choice' for ${NO_MFA_COUNT} user(s)")
+            else
+                ADVICE+=("MFA not enabled: passhport-admin user setmfa choice --usergroup=<group> (mfa.rst)")
+            fi
+        else
+            ADVICE+=("MFA available: passhport-admin user setmfa choice --usergroup=<group> --dry-run (mfa.rst)")
+        fi
+    fi
+fi
+
+[ "${RESTART_NEEDED}" -eq 1 ] && restart
+
+###############################################################################
+step "Checks"
+
+# Certificate of passhportd (checked by passhweb and the passhport script)
+if CERT_MSG="$(helper cert-check 2>&1)"
+then
+    DONE+=("${CERT_MSG}")
+else
+    TODO+=("${CERT_MSG}. passhweb now checks it: the certificate must name PASSHPORTD_HOSTNAME (docs: renew-certificate.rst)")
+fi
+
+# LDAP: STARTTLS by default
+if is_true "$(ini_get "${WEB_INI}" LDAP)"
+then
+    if LDAP_MSG="$(helper ldap-check 2>&1)"
+    then
+        [ "${LDAP_MSG}" = "disabled" ] || DONE+=("${LDAP_MSG}")
+    else
+        TODO+=("${LDAP_MSG}. LDAP connections now start with STARTTLS: set LDAP_TLS = ldaps (port 636) or, if the server has no TLS at all, none (passwords in clear) in [LDAP] of ${INI}")
+    fi
+fi
+
+# SALT of the stored target passwords
+SALT="$(ini_value SALT | tr -d '"')"
+SALT_FILE="$(ini_value SALT_FILE)"
+SALT_FILE="${SALT_FILE:-$(ini_value SQLALCHEMY_DATABASE_DIR)/passhportd.salt}"
+case "${SALT}" in
+    thepasshportsafeandsecuresalt|"")
+        if [ -f "${SALT_FILE}" ]
+        then
+            DONE+=("SALT: generated SALT in ${SALT_FILE} (in the backups)")
+        else
+            ADVICE+=("SALT: the stored target passwords are protected by the public default SALT (see upgrade.rst, 'SALT')")
+        fi ;;
+    *)  DONE+=("SALT: set in ${INI} (in the backups)") ;;
+esac
+ADVICE+=("several nodes sharing the database? Same SALT and TOTP key file everywhere: tools/bin/passhport-sync-secrets.sh <node>...")
+
+# TOTP needs the right time
+if [ -f "${KEY_FILE}" ] && \
+   [ "$(timedatectl show -p NTPSynchronized --value 2>/dev/null)" = "no" ]
+then
+    ADVICE+=("the clock is not synchronized (NTP): TOTP codes need the right time")
+fi
+
+# Crons copied from an older version may still call wget
+for cron in /etc/cron.d/* /var/spool/cron/crontabs/passhport
+do
+    if [ -f "${cron}" ] && grep -q "passhport" "${cron}" && grep -q "wget" "${cron}"
+    then
+        ADVICE+=("${cron} uses wget: compare it with ${CODE}/tools/crons/ (wget is no longer needed)")
+    fi
+done
+
+# Settings of the new version absent from the local configuration
+for ini in passhportd passhport passhweb passhport-admin
+do
+    case "${ini}" in
+        passhportd) REF_INI="${CODE}/passhportd/passhportd.ini" ;;
+        passhport) REF_INI="${CODE}/passhport/passhport.ini" ;;
+        passhweb) REF_INI="${CODE}/passhweb/passhweb.ini" ;;
+        passhport-admin) REF_INI="${CODE}/passhport-admin/passhport-admin.ini" ;;
+    esac
+    [ -f "${CONF_DIR}/${ini}.ini" ] && [ -f "${REF_INI}" ] || continue
+    MISSING="$(sed -n 's/^\([A-Z_][A-Z0-9_]*\)[[:space:]]*=.*/\1/p' "${REF_INI}" | sort -u | \
+               while read -r key; do grep -Eq "^[[:space:]]*#?[[:space:]]*${key}[[:space:]]*=" "${CONF_DIR}/${ini}.ini" || echo "${key}"; done | tr '\n' ' ')"
+    if [ -n "${MISSING}" ]
+    then
+        ADVICE+=("new settings, default values apply (see ${REF_INI}): ${ini}.ini: ${MISSING}")
+    fi
+done
+
+summary
+exit 0

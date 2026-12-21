@@ -10,11 +10,12 @@
 #                needed by the totp and choice MFA methods)
 #     -y         don't ask for confirmation
 #
-# Steps: checks, backup (passhport-backup.sh), code, Python requirements,
-# database migrations, update scripts (authorized_keys hardening), Apache
-# restart, smoke test. On failure, the backup can be restored with
-# passhport-restore.sh -c <archive>. Run as root. Supported: updates from
-# PaSSHport 3.0 or later (database managed by migrations).
+# Steps: checks, backup (passhport-backup.sh), code, then the update
+# script of the new code (tools/updates_scripts/update-latest.sh: Python
+# requirements, database migrations, version scripts, restart, questions
+# about the new features, checks, summary). On failure, the backup can be
+# restored with passhport-restore.sh -c <archive>. Run as root. Supported:
+# updates from PaSSHport 3.0 or later (database managed by migrations).
 # -E: the ERR trap (restore hint) also fires inside functions
 set -Eeuo pipefail
 
@@ -28,7 +29,11 @@ CREATE_KEY=0
 YES=0
 
 usage() { sed -n '2,19p' "$0" | sed 's/^# \{0,1\}//'; exit "${1:-0}"; }
-die() { echo -e "\033[0;31mERROR: $*\033[0m" >&2; exit 1; }
+die() {
+    echo -e "\033[0;31mERROR: $*\033[0m" >&2
+    [ "$(type -t restore_hint)" = function ] && restore_hint
+    exit 1
+}
 step() { echo -e "\033[0;34m==> $*\033[0m"; }
 as_passhport() { su - passhport -c "$1"; }
 
@@ -167,82 +172,11 @@ NEW_VERSION="$(as_passhport "git -C '${CODE}' describe --tags --always")"
 echo "Code: ${OLD_VERSION} -> ${NEW_VERSION}"
 
 ###############################################################################
-step "Python requirements"
-as_passhport "'${VENV}/bin/pip' install --quiet -r '${CODE}/requirements.txt'"
-
-###############################################################################
-step "Database migrations"
-as_passhport "cd '${CODE}/passhportd' && '${PYTHON}' -c \
-    'from app import app; from flask_migrate import upgrade; \
-     app.app_context().push(); upgrade(directory=\"migrations\")'"
-
-###############################################################################
-step "Update scripts"
-# Idempotent: restrict,pty in front of the PaSSHport authorized_keys lines
-bash "${CODE}/tools/updates_scripts/update202612.sh"
-
-KEY_FILE="$(ini_value TOTP_KEY_FILE)"
-KEY_FILE="${KEY_FILE:-${CONF_DIR}/mfa.key}"
-if [ ! -f "${KEY_FILE}" ]
-then
-    if [ "${CREATE_KEY}" -eq 1 ]
-    then
-        ( umask 077; "${PYTHON}" -c "from cryptography.fernet import Fernet; print(Fernet.generate_key().decode())" > "${KEY_FILE}" )
-        chown passhport:passhport "${KEY_FILE}"
-        chmod 600 "${KEY_FILE}"
-        echo "TOTP key file created: ${KEY_FILE}. Back it up; copy the same file on every node sharing the database."
-    else
-        echo "Note: no TOTP key file (${KEY_FILE}): the totp and choice MFA methods are refused until it exists (option -k, or see the MFA documentation)."
-    fi
-fi
-
-# Crons copied from an older version may still call wget
-for cron in /etc/cron.d/* /var/spool/cron/crontabs/passhport
-do
-    if [ -f "${cron}" ] && grep -q "passhport" "${cron}" && grep -q "wget" "${cron}"
-    then
-        echo "Note: ${cron} uses wget: compare it with ${CODE}/tools/crons/ (wget is no longer needed)."
-    fi
-done
-
-# Settings of the new version absent from the local configuration: their
-# default value applies (nothing to do unless you want another value)
-for ini in passhportd passhport passhweb passhport-admin
-do
-    case "${ini}" in
-        passhportd) REF_INI="${CODE}/passhportd/passhportd.ini" ;;
-        passhport) REF_INI="${CODE}/passhport/passhport.ini" ;;
-        passhweb) REF_INI="${CODE}/passhweb/passhweb.ini" ;;
-        passhport-admin) REF_INI="${CODE}/passhport-admin/passhport-admin.ini" ;;
-    esac
-    [ -f "${CONF_DIR}/${ini}.ini" ] && [ -f "${REF_INI}" ] || continue
-    MISSING="$(sed -n 's/^\([A-Z_][A-Z0-9_]*\)[[:space:]]*=.*/\1/p' "${REF_INI}" | sort -u | \
-               while read -r key; do grep -Eq "^[[:space:]]*#?[[:space:]]*${key}[[:space:]]*=" "${CONF_DIR}/${ini}.ini" || echo "${key}"; done | tr '\n' ' ')"
-    if [ -n "${MISSING}" ]
-    then
-        echo "New settings for ${CONF_DIR}/${ini}.ini (defaults apply, see ${REF_INI}): ${MISSING}"
-    fi
-done
-
-###############################################################################
-step "Restart"
-if systemctl is-active --quiet apache2 2>/dev/null
-then
-    systemctl restart apache2
-    sleep 2
-else
-    echo "apache2 is not running: restart passhportd and passhweb yourself."
-fi
-
-step "Smoke test"
-if as_passhport "'${PYTHON}' '${CODE}/tools/bin/passhportd-call' user/list" >/dev/null
-then
-    echo "passhportd answers."
-else
-    die "passhportd does not answer (see /var/log/apache2/error.log)"
-fi
-
+# The rest is done by the script of the new code (this file may have changed
+# with the checkout: bash must not read further in it)
+LATEST="${CODE}/tools/updates_scripts/update-latest.sh"
+[ -f "${LATEST}" ] || die "${NEW_VERSION} has no tools/updates_scripts/update-latest.sh: follow its own update procedure"
 trap - ERR
-echo -e "\033[0;32mPaSSHport updated: ${OLD_VERSION} -> ${NEW_VERSION}.\033[0m"
-[ -n "${ARCHIVE}" ] && echo "Backup kept in ${ARCHIVE}"
-exit 0
+exec env UPDATE_ARCHIVE="${ARCHIVE}" UPDATE_FROM="${OLD_VERSION}" \
+    UPDATE_YES="${YES}" UPDATE_CREATE_KEY="${CREATE_KEY}" UPDATE_VENV="${VENV}" \
+    bash "${LATEST}"

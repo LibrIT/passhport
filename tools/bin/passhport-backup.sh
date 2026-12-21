@@ -10,9 +10,11 @@
 # Saved:
 #   - the database: SQLite (consistent copy, sqlite3 backup API) or
 #     PostgreSQL (pg_dump), as configured in /etc/passhport/passhportd.ini
-#   - /etc/passhport (ini files, TOTP key file)
-#   - the generated SALT file, the TOTP key file and authorized_keys, wherever
-#     they are configured
+#   - /etc/passhport (ini files: a SALT set in passhportd.ini is saved with
+#     them; TOTP key file, htaccess file)
+#   - every file named by the configuration, wherever it is: generated SALT
+#     file, TOTP key file, authorized_keys, htaccess file, LDAP CA file,
+#     certificates and keys, passhweb session key
 #   - /home/passhport/.ssh (keys of the bastion towards the targets) and
 #     /home/passhport/certs
 #   - the Apache sites of PaSSHport
@@ -43,12 +45,15 @@ die() { echo "ERROR: $*" >&2; exit 1; }
 [ -f "${INI}" ] || die "${INI} not found"
 [ -x "${VENV}/bin/python3" ] || die "${VENV}/bin/python3 not found"
 
-# Last value of a key in passhportd.ini (comments ignored)
-ini_value() {
-    tr -d '\r' < "${INI}" | \
-        sed -n "s/^[[:space:]]*$1[[:space:]]*=[[:space:]]*//p" | tail -1 | \
+# Last value of a key in an ini file (comments ignored)
+ini_get() {
+    [ -f "$1" ] || return 0
+    tr -d '\r' < "$1" | \
+        sed -n "s/^[[:space:]]*$2[[:space:]]*=[[:space:]]*//p" | tail -1 | \
         sed 's/[[:space:]]*$//'
 }
+ini_value() { ini_get "${INI}" "$1"; }
+WEB_INI="${CONF_DIR}/passhweb.ini"
 
 DB_URI="$(ini_value SQLALCHEMY_DATABASE_URI)"
 DB_DIR="$(ini_value SQLALCHEMY_DATABASE_DIR)"
@@ -58,6 +63,16 @@ KEY_FILE="$(ini_value TOTP_KEY_FILE)"
 KEY_FILE="${KEY_FILE:-${CONF_DIR}/mfa.key}"
 SSH_KEY_FILE="$(ini_value SSH_KEY_FILE)"
 SSH_KEY_FILE="${SSH_KEY_FILE:-${HOME_DIR}/.ssh/authorized_keys}"
+WEB_SECRET="$(ini_get "${WEB_INI}" SECRET_FILE)"
+WEB_SECRET="${WEB_SECRET:-${HOME_DIR}/var/passhweb.secret}"
+# Other files named by the configuration (only absolute paths that exist:
+# "None", "system" or an empty value are skipped below)
+OTHER_FILES=( "$(ini_value HTACCESSFILE)" "$(ini_value LDAP_CA_FILE)"
+              "$(ini_value SSL_CERTIFICAT)" "$(ini_value SSL_KEY)"
+              "${WEB_SECRET}" "$(ini_get "${WEB_INI}" SSL_CERTIFICAT)"
+              "$(ini_get "${WEB_INI}" PRIVSSH)" "$(ini_get "${WEB_INI}" SSLCERT)"
+              "$(ini_get "${WEB_INI}" SSLKEY)"
+              "$(ini_get "${CONF_DIR}/passhport.ini" SSL_CERTIFICAT)" )
 
 STAMP="$(date +%Y%m%d-%H%M%S)"
 DB_FILE=""
@@ -67,13 +82,25 @@ mkdir -p "${STAGE}/files" "${STAGE}/db" "${OUTPUT}"
 chmod 700 "${OUTPUT}"
 
 # Files, kept with their absolute path, owner and mode
-for path in "${CONF_DIR}" "${SALT_FILE}" "${KEY_FILE}" "${SSH_KEY_FILE}" \
-            "${HOME_DIR}/.ssh" "${HOME_DIR}/certs" \
+SAVED=()
+saved() {
+    local s
+    for s in "${SAVED[@]+"${SAVED[@]}"}"
+    do
+        # Already saved, or inside a saved directory
+        case "$1" in "${s}"|"${s}"/*) return 0 ;; esac
+    done
+    return 1
+}
+for path in "${CONF_DIR}" "${HOME_DIR}/.ssh" "${HOME_DIR}/certs" \
+            "${SALT_FILE}" "${KEY_FILE}" "${SSH_KEY_FILE}" "${OTHER_FILES[@]}" \
             /etc/apache2/sites-available/passhport.conf \
             /etc/apache2/sites-available/passhweb.conf
 do
-    if [ -e "${path}" ]
+    case "${path}" in /*) ;; *) continue ;; esac
+    if [ -e "${path}" ] && [ "${path}" != /dev/null ] && ! saved "${path}"
     then
+        SAVED+=( "${path}" )
         cp -a --parents "${path}" "${STAGE}/files/"
         # Restored one by one: the parent directories are never touched
         echo "${path}" >> "${STAGE}/PATHS"
@@ -118,8 +145,10 @@ with engine.connect() as c:
         print("none")
 EOF
 )"
-COMMIT="$(su - passhport -c "git -C '${CODE}' rev-parse HEAD" 2>/dev/null || echo unknown)"
-DESCRIBE="$(su - passhport -c "git -C '${CODE}' describe --tags --always" 2>/dev/null || echo unknown)"
+# CODE_COMMIT: the code matching the database, when the new code is already
+# checked out (update-latest.sh run after a git pull)
+COMMIT="${CODE_COMMIT:-$(su - passhport -c "git -C '${CODE}' rev-parse HEAD" 2>/dev/null || echo unknown)}"
+DESCRIBE="$(su - passhport -c "git -C '${CODE}' describe --tags --always '${COMMIT}'" 2>/dev/null || echo unknown)"
 
 cat > "${STAGE}/MANIFEST" <<EOF
 date=${STAMP}
