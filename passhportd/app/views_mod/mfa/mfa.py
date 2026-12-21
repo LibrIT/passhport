@@ -491,8 +491,108 @@ def mfa_choice_fido2():
 
 
 ###############################################################################
-# Admin: reset, unlock
+# Admin: batch assignment, reset, unlock
 ###############################################################################
+def batch_users(form):
+    """Return (users, None) named by the form (usergroup with its
+       subgroups, and/or names), or (None, error response). Nothing is
+       applied if one name is unknown."""
+    names = []
+    groupname = form.get("usergroup", "").strip()
+    if groupname:
+        ug = utils.get_usergroup(groupname)
+        if not ug:
+            return None, utils.response('ERROR: No usergroup with the name "' +
+                                        groupname + '" in the database.', 417)
+        names = ug.all_username_list([])
+    for name in form.get("names", "").replace(",", " ").split():
+        if name not in names:
+            names.append(name)
+    if not names:
+        return None, utils.response("ERROR: give a usergroup and/or names " +
+                                    "(none found)", 417)
+
+    users = user.User.query.filter(user.User.name.in_(names)).all()
+    unknown = sorted(set(names) - set(u.name for u in users))
+    if unknown:
+        return None, utils.response("ERROR: unknown users: " +
+                                    ", ".join(unknown), 417)
+    return sorted(users, key=lambda u: u.name), None
+
+
+@app.route("/mfa/batch", methods=["POST"])
+def mfa_batch():
+    """Set the MFA method of several users: method, usergroup (members of
+       its subgroups included) and/or names (separated by spaces or commas),
+       dryrun=1 to only list what would change, author (notification).
+       A fido2 user needs security keys only: the others are skipped."""
+    if not utils.is_post(request):
+        return utils.response("ERROR: POST method is required ", 405)
+    method = request.form.get("method", "").strip().lower()
+    if method not in utils.MFA_METHODS:
+        return utils.response('ERROR: Unknown MFA method "' + method +
+                              '". Available: ' + ", ".join(utils.MFA_METHODS),
+                              417)
+    users, error = batch_users(request.form)
+    if error:
+        return error
+    dryrun = request.form.get("dryrun", "") in ("1", "true", "yes")
+
+    changed, unchanged, skipped = [], [], []
+    for u in users:
+        if u.show_mfa_method() == method:
+            unchanged.append(u)
+        elif method == "fido2" and              not all(utils.sshkey_is_sk(k) for k in u.all_sshkeys()):
+            skipped.append(u)
+        else:
+            changed.append((u, u.show_mfa_method()))
+
+    if not dryrun:
+        for u, old in changed:
+            for field, value in method_change(u.id, method).items():
+                setattr(u, field, value)
+            u.mfa_method = method
+        res = commit()
+        if res is not True:
+            return res
+
+    lines = []
+    errors = []
+    for u, old in changed:
+        lines.append(u.name + ": " + old + " -> " + method)
+        if dryrun:
+            continue
+        # authorized_keys options depend on the method (fido2)
+        for sshkey in u.all_sshkeys():
+            res = utils.replace_authorized_keys_line(
+                u.name, sshkey, utils.authorized_keys_line(u.name, sshkey,
+                                                           method))
+            if res != "OK":
+                errors.append(u.name + ": " + (res if isinstance(res, str)
+                                               else res[0]))
+        app.logger.warning("MFA method_change user=" + u.name + " " + old +
+                           "->" + method + " (batch)")
+
+    output = ("DRY RUN, nothing changed: " if dryrun else "OK: ") + \
+             str(len(changed)) + " user(s) " + \
+             ("would be " if dryrun else "") + "set to " + method
+    if lines:
+        output = output + "\n  " + "\n  ".join(lines)
+    if unchanged:
+        output = output + "\nAlready " + method + ": " + \
+                 ", ".join(u.name for u in unchanged)
+    if skipped:
+        output = output + "\nSkipped (fido2 needs security keys only): " + \
+                 ", ".join(u.name for u in skipped)
+    if errors:
+        output = output + "\nWARNING authorized_keys: " + "; ".join(errors)
+    if changed and not dryrun:
+        utils.notif("MFA batch: " + output, "PaSSHport MFA: method changed",
+                    request)
+    return utils.response(output, 200)
+
+
+
 @app.route("/mfa/totp/reset", methods=["POST"])
 def mfa_totp_reset():
     """Forget the TOTP secret and the sessions: a totp (or choice) user
