@@ -26,6 +26,9 @@ SQLALCHEMY_MIGRATE_REPO         = conf.get("Database", \
                                     "SQLALCHEMY_MIGRATE_REPO")
 """ SALT for password storage """
 SALT            = conf.get("Database", "SALT")
+# Generated SALT, used when SALT keeps its default value (see app/salt.py)
+SALT_FILE       = conf.get("Database", "SALT_FILE", fallback= \
+                    os.path.join(SQLALCHEMY_DATABASE_DIR, "passhportd.salt"))
 
 """ SSH Keyfile """
 SSH_KEY_FILE    = conf.get("Environment", "SSH_KEY_FILE")
@@ -45,6 +48,8 @@ LDAPBASE        = conf.get("LDAP", "LDAP_USER_BASEDN", fallback='undefined')
 LDAPFIELD       = conf.get("LDAP", "LDAP_LOGIN_SEARCH_FIELD", fallback='undefined')
 LDAPACC         = conf.get("LDAP", "LDAP_ACC", fallback='undefined')
 LDAPPASS        = conf.get("LDAP", "LDAP_PASS", fallback='undefined')
+# starttls (default), ldaps (TLS from the start) or none (passwords in clear)
+LDAPTLS         = conf.get("LDAP", "LDAP_TLS", fallback='starttls').strip().lower()
 
 """ SSL Configuration """
 SSL             = conf.get("SSL", "SSL")
@@ -71,3 +76,17 @@ DEFAULT_MFA_METHOD    = conf.get("MFA", "DEFAULT_MFA_METHOD",
 # fido2 users: require PIN + touch (True) or touch only (False)
 FIDO2_VERIFY_REQUIRED = conf.getboolean("MFA", "FIDO2_VERIFY_REQUIRED",
                                         fallback=True)
+
+""" API access """
+# none: no authentication (default, the API must stay on localhost)
+# token: requests from outside TRUSTED_NETWORKS need an API token given by
+#        "ssh passhport@bastion api-token" (superadmins only)
+API_AUTH              = conf.get("API", "AUTH", fallback='none').strip().lower()
+# Clients allowed without token (the passhport script, passhweb on the bastion)
+API_TRUSTED_NETWORKS  = [n.strip() for n in conf.get("API", "TRUSTED_NETWORKS",
+                         fallback='127.0.0.0/8, ::1/128').split(",") if n.strip()]
+# Default and maximum lifetime of an API token, in hours
+API_TOKEN_HOURS       = conf.getint("API", "TOKEN_HOURS", fallback=12)
+API_TOKEN_MAX_HOURS   = conf.getint("API", "TOKEN_MAX_HOURS", fallback=720)
+# Werkzeug debugger (standalone passhportd only, never on a public address)
+DEBUG                 = conf.getboolean("Network", "DEBUG", fallback=False)

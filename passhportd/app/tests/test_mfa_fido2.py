@@ -8,9 +8,10 @@ SK = "sk-ssh-ed25519@openssh.com"
 
 
 def legacy_line(name, sshkey):
-    """The line passhportd wrote before MFA existed"""
-    return 'command="' + config.PYTHON_PATH + " " + config.PASSHPORT_PATH + \
-           " " + name + '" ' + sshkey + "\n"
+    """The line of a user without MFA: the historical forced command, behind
+       restrict,pty (no ssh forwarding, see test_authorized_keys.py)"""
+    return 'restrict,pty,command="' + config.PYTHON_PATH + " " + \
+           config.PASSHPORT_PATH + " " + name + '" ' + sshkey + "\n"
 
 
 def create(client, name, sshkey, **extra):
@@ -28,7 +29,7 @@ def edit(client, name, new_name="", new_sshkey="", **extra):
 
 # Helpers ####################################################################
 
-def test_line_without_mfa_is_unchanged(app, key):
+def test_line_without_mfa(app, key):
     k = key()
     assert utils.authorized_keys_line("alice", k) == legacy_line("alice", k)
     assert utils.authorized_keys_line("alice", k, "none") == \

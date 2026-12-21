@@ -251,12 +251,20 @@ class Targetgroup(db.Model):
     def username_list_json(self):
         """Return users directly linked with the targetgroup"""
         usernames = ""
+        # Expiration of each relation ("" = unlimited)
+        expires = {}
+        for row in db.session.query(TGroup_User).filter(
+                   TGroup_User.targetgroup_id == self.id).all():
+            expires[row.user_id] = row.expires_at.strftime("%Y-%m-%dT%H:%M:%S") \
+                              if row.expires_at else ""
 
         for user in self.members:
             usernames = usernames + "{\"Name\" : \"" + \
                              user.show_name() + "\"," + \
                              "\"Comment\" : \"" + \
-                             user.show_comment() + "\"},"
+                             user.show_comment() + "\"," + \
+                             "\"Expires\" : \"" + \
+                             expires.get(user.id, "") + "\"},"
 
         return usernames[:-1]
 
@@ -277,12 +285,20 @@ class Targetgroup(db.Model):
     def usergroupname_list_json(self):
         """Return usergroups directly linked with the targetgroup"""
         usergroupnames = ""
+        # Expiration of each relation ("" = unlimited)
+        expires = {}
+        for row in db.session.query(Tgroup_Group).filter(
+                   Tgroup_Group.targetgroup_id == self.id).all():
+            expires[row.group_id] = row.expires_at.strftime("%Y-%m-%dT%H:%M:%S") \
+                              if row.expires_at else ""
 
         for usergroup in self.gmembers:
             usergroupnames = usergroupnames + "{\"Name\" : \"" + \
                              usergroup.show_name() + "\"," + \
                              "\"Comment\" : \"" + \
-                             usergroup.show_comment() + "\"},"
+                             usergroup.show_comment() + "\"," + \
+                             "\"Expires\" : \"" + \
+                             expires.get(usergroup.id, "") + "\"},"
 
         return usergroupnames[:-1]
 

@@ -9,12 +9,18 @@ from datetime import datetime
 from tabulate import tabulate
 
 import os, sys, locale, requests, random, re, configparser, signal
-import uuid, readline, glob
+import uuid, readline, glob, getpass, socket, json
 
 from connections_utils import ssh
 from connections_utils import scp
+from connections_utils import relay
 from ui_utils import completer
+from ui_utils import sshconfig
+from ui_utils import apitoken
 
+
+# Session logs and files created here are not readable by other local users
+os.umask(0o027)
 
 # Reading configuration from /etc if possible else form the script directory
 conf = configparser.ConfigParser()
@@ -34,6 +40,15 @@ SCP_THROUGH_TARGET = conf.getboolean("MISC", "SCP_THROUGH_TARGET")
 UNIQ_TARGETS_ID    = conf.getboolean("MISC", "UNIQ_TARGETS_ID")
 NODE_NAME          = conf.get("MISC", "NODE_NAME")
 SSH_SCRIPT         = conf.get("Environment", "SSH_SCRIPT")
+# Bastion name and port written by "ssh bastion ssh-config" (the name the
+# users reach, e.g. the virtual IP name in HA)
+SSH_CONFIG_HOSTNAME = conf.get("MISC", "SSH_CONFIG_HOSTNAME",
+                               fallback="").strip() or socket.getfqdn()
+SSH_CONFIG_PORT     = conf.get("MISC", "SSH_CONFIG_PORT", fallback="22")
+
+# Exit status of the last non interactive connection (direct command, scp,
+# sftp, rsync), given back to the client
+exit_status = 0
 
 def signal_handler(signal, frame):
     """Handle 'ctrl-c' from the users"""
@@ -79,9 +94,11 @@ def post(url, data):
 
 
 def checkandconnect(indexed_target_list, choice, username, originalcmd,
-                    scpcmd = False):
+                    scpcmd = False, relaymode = None):
     """Check if the user have entered an accessible target
-       then check target type and launch the action"""
+       then check target type and launch the action.
+       relaymode: "sftp" or "rsync" (originalcmd: rsync remote command)"""
+    global exit_status
 
     # Check the target access and access type
     potential_target = False
@@ -99,7 +116,9 @@ def checkandconnect(indexed_target_list, choice, username, originalcmd,
 
     if not target_found:
         if not potential_target:
-            print("Error on target definition")
+            # stdout belongs to scp/sftp/rsync in non interactive mode
+            print("Error on target definition",
+                  file=sys.stderr if originalcmd else sys.stdout)
             return False
         else:
             target_found = potential_target
@@ -141,7 +160,11 @@ def checkandconnect(indexed_target_list, choice, username, originalcmd,
                   "/sshoptions/" + targetname)
 
     # Log the entry in database
-    if scpcmd == False: 
+    if relaymode:
+        cmd = relaymode + " " + login + '@' + target
+        if relaymode == "rsync":
+            cmd = cmd + " " + originalcmd
+    elif scpcmd == False:
         cmd = "ssh -t -p " + str(port) + \
               " " + login + '@' + target + \
               ' ' + sshoptions 
@@ -161,24 +184,29 @@ def checkandconnect(indexed_target_list, choice, username, originalcmd,
     # We log with this PID (will be the same than the ssh connection)
     r = post("logentry/create", data)
 
-    # It's SCP if scpcmd is set, else ssh.
-    if scpcmd == True: 
+    # sftp/rsync relay, SCP if scpcmd is set, else ssh.
+    if relaymode:
+        exit_status = relay.run(target, filelog, login, port, sshoptions,
+                                relaymode, originalcmd)
+        get(url_passhport + "connection/ssh/endsession/" + str(pid))
+    elif scpcmd == True:
         if isinstance(originalcmd, str):
-            scp.connect(target, filelog, login, sshoptions,
-                        port, originalcmd)
+            exit_status = scp.connect(target, filelog, login, sshoptions,
+                                      port, originalcmd)
         else:
             #originalcmd is not a string, it's a list of commands
-            scp.specialconnect(target, filelog, login, sshoptions,
-                               originalcmd)
+            exit_status = scp.specialconnect(target, filelog, login,
+                                             sshoptions, originalcmd)
+        get(url_passhport + "connection/ssh/endsession/" + str(pid))
     else:
         if not SSL:
             cert = "/dev/null"
         else:
             cert = SSL_CERTIFICAT
         # Standard SSH connection
-        ssh.connect(target, filelog, login, port, sshoptions, pid,
-                    url_passhport, cert, SSH_SCRIPT, username, targetname,
-                    originalcmd, expires_at)
+        exit_status = ssh.connect(target, filelog, login, port, sshoptions,
+                    pid, url_passhport, cert, SSH_SCRIPT, username,
+                    targetname, originalcmd, expires_at)
 
     return True
 
@@ -268,8 +296,103 @@ def ssh_direct_command(username, url_passhport, target_list, originalcmd):
                         "")
     else:
         # else we remove the target name
-        checkandconnect(build_targets_list(target_list), server, username, 
+        checkandconnect(build_targets_list(target_list), server, username,
                         re.sub("^" + server + " ", "", originalcmd))
+        # Give the target's exit status back to the client
+        sys.exit(exit_status)
+
+
+def relay_target(target_list, passhport_target, needed_for):
+    """Return the target of a sftp/rsync relay, checked against the access
+       list: PASSHPORT_TARGET (client-controlled, it only selects a target
+       among the authorized ones) or the only accessible target"""
+    targetnames = build_targetnames_list(target_list)
+    target = passhport_target
+    if not target:
+        if len(targetnames) != 1:
+            sys.exit("PaSSHport: " + needed_for + " needs a target, e.g.: " + \
+                     "scp -o SetEnv=PASSHPORT_TARGET=<target> ... " + \
+                     "(or scp -O file bastion:<target>//path). " + \
+                     "Get a ready-made ~/.ssh configuration with: " + \
+                     "ssh bastion " + sshconfig.COMMAND)
+        target = targetnames[0]
+    if target not in targetnames:
+        sys.exit("PaSSHport: This server is not in your access list")
+    return target
+
+
+def ssh_config(username, target_list):
+    """Print the ssh client configuration of the user (one Host per target)"""
+    print(sshconfig.build(build_targetnames_list(target_list), username,
+                          SSH_CONFIG_HOSTNAME, SSH_CONFIG_PORT,
+                          getpass.getuser(),
+                          datetime.now().strftime("%Y-%m-%d %H:%M")))
+
+
+def api_call(method, path, data=None):
+    """Return (status code, text) of a passhportd call, (None, error)"""
+    try:
+        r = requests.request(method, url_passhport + path, data=data,
+                             verify=SSL_CERTIFICAT if SSL else None,
+                             timeout=30)
+    except requests.RequestException as e:
+        return None, "ERROR: " + str(e)
+    return r.status_code, r.text
+
+
+def api_token(username, action, argument):
+    """api-token command: the token alone on stdout (for scripts and
+       passhport-admin), everything else on stderr"""
+    global exit_status
+    if action == "error":
+        print("PaSSHport: " + argument, file=sys.stderr)
+        exit_status = 2
+        return
+    if action == "create":
+        status, text = api_call("POST", "apitoken/create",
+                                {"name": username, "hours": argument})
+        if status == 200:
+            answer = json.loads(text)
+            print(answer["token"])
+            print("PaSSHport: API token " + answer["id"] + " valid until " +
+                  answer["expires"] + ". Revoke it with: ssh <bastion> " +
+                  apitoken.COMMAND + " revoke " + answer["id"],
+                  file=sys.stderr)
+            return
+    elif action == "list":
+        status, text = api_call("GET", "apitoken/list/" + username)
+        if status == 200:
+            print(text)
+            return
+    else:
+        status, text = api_call("POST", "apitoken/revoke",
+                                {"name": username, "id": argument})
+        if status == 200:
+            print(text, file=sys.stderr)
+            return
+    print("PaSSHport: " + text, file=sys.stderr)
+    exit_status = 1
+
+
+def sftp_connection(username, target_list, passhport_target):
+    """ scp (OpenSSH >= 9 default protocol), sftp, sshfs: relay the sftp
+        subsystem to the target """
+    target = relay_target(target_list, passhport_target, "scp/sftp")
+    # A non empty command keeps checkandconnect quiet on stdout
+    checkandconnect(build_targets_list(target_list), target, username,
+                    "sftp", relaymode="sftp")
+    sys.exit(exit_status)
+
+
+def rsync_connection(username, target_list, passhport_target, originalcmd):
+    """ rsync over ssh: bastion:target//path or PASSHPORT_TARGET """
+    parsed = relay.parse_rsync(originalcmd, passhport_target)
+    if not parsed:
+        sys.exit(1)
+    target = relay_target(target_list, parsed[0], "rsync")
+    checkandconnect(build_targets_list(target_list), target, username,
+                    parsed[1], relaymode="rsync")
+    sys.exit(exit_status)
 
 
 def scp_command(username, url_passhport, target_list, originalcmd):
@@ -288,8 +411,9 @@ def scp_command(username, url_passhport, target_list, originalcmd):
 
             if not (next_user and next_target):
                 # Simple scp, setting scpcmd flag at true
-                checkandconnect(indexed_target_list, choice, 
+                checkandconnect(indexed_target_list, choice,
                                 username, command, True)
+                sys.exit(exit_status)
 
             elif SCP_THROUGH_TARGET:
                 # There is a scp through a target (ie: player)
@@ -343,12 +467,14 @@ def scp_command(username, url_passhport, target_list, originalcmd):
                 else:
                     # This should never happen
                     print("WARNING: PaSSHport didn't remove the " + \
-                          "temporary file on the target.")
+                          "temporary file on the target.", file=sys.stderr)
             else:
-                print(" This type of copy is disabled by configuration.")
+                # stdout belongs to the scp protocol
+                sys.exit("This type of copy is disabled by configuration.")
 
     else:
-        sys.exit()
+        # The error has been printed on stderr by scp.parse()
+        sys.exit(1)
 
 
 ### MAIN ###
@@ -381,16 +507,35 @@ if __name__ == '__main__':
     indexed_target_list = build_targets_list(target_list)
 
     # Notify the user if the previous session ended by expiration.
-    expired_notice = "/tmp/passhport-expired-" + username
+    expired_notice = os.path.join(os.path.expanduser("~"), "var",
+                     "passhport-expired-" + username.replace("/", "_"))
     if os.path.isfile(expired_notice):
         with open(expired_notice, "r") as f:
             message = f.read().strip()
             if message:
-                print(message)
+                # stdout belongs to scp/sftp/rsync in non interactive mode
+                print(message, file=sys.stderr if originalcmd else sys.stdout)
         os.remove(expired_notice)
 
     # Check if it's interactive ssh or another type of connection:
-    if originalcmd or passhport_target:
+    if sshconfig.is_request(originalcmd, build_targetnames_list(target_list)):
+        # ssh bastion ssh-config > ~/.ssh/passhport_config
+        ssh_config(username, target_list)
+
+    elif apitoken.parse(originalcmd, build_targetnames_list(target_list)):
+        # ssh bastion api-token: token for passhport-admin elsewhere
+        api_token(username, *apitoken.parse(originalcmd,
+                  build_targetnames_list(target_list)))
+        sys.exit(exit_status)
+
+    elif relay.is_sftp(originalcmd):
+        # scp without -O (OpenSSH >= 9), sftp, sshfs
+        sftp_connection(username, target_list, passhport_target)
+
+    elif relay.is_rsync(originalcmd):
+        rsync_connection(username, target_list, passhport_target, originalcmd)
+
+    elif originalcmd or passhport_target:
         # Check if the target if given through the PASSHPORT_TARGET
         # environment variable
 

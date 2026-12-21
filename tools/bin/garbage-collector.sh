@@ -1,3 +1,6 @@
 #!/bin/bash
-# Remove crashed sessions
-wget --no-check-certificate -qO - https://localhost:5000/connection/ssh/checkandterminate
+# Remove crashed sessions (passhportd also does it when the live sessions
+# are listed in passhweb). No wget needed: python of PaSSHport.
+/home/passhport/passhport-run-env/bin/python3 \
+    /home/passhport/passhport/tools/bin/passhportd-call \
+    connection/ssh/checkandterminate

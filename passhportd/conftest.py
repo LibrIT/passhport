@@ -26,6 +26,7 @@ def _write_test_config():
     conf.read(os.path.join(PASSHPORTD_DIR, "passhportd.ini"))
     conf.set("Database", "SQLALCHEMY_DATABASE_URI", "sqlite:///:memory:")
     conf.set("Database", "SQLALCHEMY_DATABASE_DIR", TEST_DIR)
+    conf.set("Database", "SALT_FILE", os.path.join(TEST_DIR, "salt"))
     conf.set("Environment", "SSH_KEY_FILE",
              os.path.join(TEST_DIR, "authorized_keys"))
     conf.set("NOTIFICATIONS", "NOTIF_LOG_TYPE", "None")

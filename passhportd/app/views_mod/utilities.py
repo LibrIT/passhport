@@ -209,16 +209,24 @@ def check_mfa_method(mfa_method, sshkey):
     return True
 
 
+# Options in front of every PaSSHport line (OpenSSH >= 7.2): "restrict"
+# forbids port, agent and X11 forwarding and ~/.ssh/rc, "pty" gives back the
+# terminal of the interactive menu. command= alone doesn't stop
+# "ssh -N -L/-D": a user could reach any host the bastion sees, the local
+# API included.
+AUTHORIZED_KEYS_OPTIONS = "restrict,pty,"
+
+
 def authorized_keys_prefix(name):
-    """Return the beginning of the authorized_keys line of this user"""
+    """Return the forced command of the authorized_keys line of this user"""
     return 'command="' + config.PYTHON_PATH + " " + \
            config.PASSHPORT_PATH + " " + name + '"'
 
 
 def authorized_keys_line(name, sshkey, mfa_method="none"):
-    """Return the authorized_keys line (with \\n) of this user and key.
-       Without MFA (or with totp) the line is the historical one."""
-    line = authorized_keys_prefix(name)
+    """Return the authorized_keys line (with \\n) of this user and key:
+       restrict,pty,command="..."[,verify-required] <key>"""
+    line = AUTHORIZED_KEYS_OPTIONS + authorized_keys_prefix(name)
     if mfa_method == "fido2" and config.FIDO2_VERIFY_REQUIRED:
         # sshd asks the security key for the PIN in addition to the touch
         line = line + ",verify-required"
@@ -228,7 +236,11 @@ def authorized_keys_line(name, sshkey, mfa_method="none"):
 
 def is_authorized_keys_line(line, name, sshkey):
     """Return True if this line is the passhport line of this user and key,
-       whatever the options added after the command"""
+       with or without the leading options (lines written before them, see
+       tools/updates_scripts/update202612.sh) and whatever the options added
+       after the command (verify-required)"""
+    if line.startswith(AUTHORIZED_KEYS_OPTIONS):
+        line = line[len(AUTHORIZED_KEYS_OPTIONS):]
     prefix = authorized_keys_prefix(name)
     suffix = " " + sshkey
     if not line.startswith(prefix) or not line.endswith(suffix):
@@ -355,6 +367,21 @@ def parse_expiration(value):
         return datetime(year, month, day, hour, minute, second)
     except ValueError:
         return False
+
+def expiration_text(expires_at):
+    """Return the end of an access for the notifications"""
+    if expires_at is None:
+        return "no expiration"
+    return "until " + expires_at.strftime("%Y-%m-%dT%H:%M:%S")
+
+
+def notif_access_changed(who, what, expires_at, request):
+    """Notify a new expiration of an existing access (not a new access)"""
+    notif("Access of " + who + " to " + what + ": " +
+          expiration_text(expires_at) + ".",
+          "[PaSSHport] access of " + who + " to " + what + " changed",
+          request)
+
 
 # Notifications
 def send_email(msg, subject, recipient):

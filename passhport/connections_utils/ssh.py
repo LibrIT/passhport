@@ -42,7 +42,7 @@ def connect(target, filelog, login, port, sshoptions, pid, url_passhport,
             f.close()
 
             # Wait the end of the child process execution
-            os.waitpid(newpid, 0)
+            status = os.waitpid(newpid, 0)[1]
 
             # Log stuff
             url = url_passhport + "connection/ssh/endsession/" + str(pid)
@@ -54,3 +54,8 @@ def connect(target, filelog, login, port, sshoptions, pid, url_passhport,
 
             except requests.RequestException as e:
                 print("ERROR: " + str(e), file=sys.stderr)
+
+            # Exit status of the command on the target
+            if os.WIFEXITED(status):
+                return os.WEXITSTATUS(status)
+            return 1

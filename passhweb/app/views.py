@@ -6,7 +6,9 @@ from urllib.parse import urlparse, urljoin
 from flask import request, url_for, stream_with_context, Response
 import requests
 import re
+import ast
 import config
+from datetime import datetime
 
 ### Utils ###
 def is_safe_url(target):
@@ -93,7 +95,7 @@ def player():
     """ Return true if the user has access to a "jcd" player"""
     targetlist = rf.get("user/access/" + current_user.id)
     if targetlist:
-        playerlist = [p for p in eval(targetlist) if p[:3] == "jcd"]
+        playerlist = [p for p in rf.safe_list(targetlist) if p[:3] == "jcd"]
         if len(playerlist) > 0:
             return playerlist
     return False
@@ -149,6 +151,14 @@ def logout():
 def login():
     """Login page"""
     form = f.LoginForm()
+    if config.LDAP == False and config.ANONYMOUS_ADMIN == False:
+        # No authentication configured: refuse instead of giving superadmin
+        # rights to every visitor
+        flash("No authentication configured: set LDAP = True in " +
+              "passhweb.ini (LDAP or HTACCESSFILE in passhportd.ini).",
+              "danger")
+        return render_template('pages/login.html', pagename = "Login",
+                               form=form)
     # POST :
     if form.validate_on_submit():
         if config.LOGINNOPWD == form.email.data:
@@ -219,13 +229,18 @@ def genconfig():
     # Cofiguration generation,
     form = f.ConfigForm()
 
+    # Same rule as the GET: first configuration only, by a superadmin
+    if config.LDAP == True or not is_superadmin():
+        return redirect(url_for('index'))
+
     if request.method == "POST":
-        #Prepare different files
+        #Prepare different files (never logged: they contain private keys)
         writeonfile(request.form["pubsshkey"], config.PUBSSH)
         writeonfile(request.form["privsshkey"], config.PRIVSSH)
         writeonfile(request.form["sslkey"], config.SSLKEY)
         writeonfile(request.form["sslcert"], config.SSLCERT)
-        app.logger.error(request.form)
+        app.logger.warning("Configuration files written by " +
+                           current_user.id)
         return redirect(url_for('index'))
 
     # GET
@@ -272,13 +287,30 @@ def adminindex():
 def edit_element(element, name):
     """Return a page with element to create or edit an element"""
     # Form for the called element
+    if element not in ("user", "target", "usergroup", "targetgroup"):
+        return redirect('/')
     form = getattr(f, element.capitalize() + "Form")()
     # POST
     if request.method == "POST":
+        # Only superadmins create/edit, managers edit their usergroups,
+        # users edit their own user (key, comment)
+        me = element == "user" and name == current_user.id
+        if not is_superadmin() and not me and \
+           not (name and element == "usergroup" and \
+                is_manager(element, name)):
+            app.logger.warning("Edition refused: " + current_user.id +
+                               " on " + element + " " + str(name))
+            return "Not allowed", 403, \
+                   {"content-type": "text/plain; charset=utf-8"}
         # If we are on a specific name, it's an edition
         if name:
             print("Edition of " + element + ": " + name)
-            r = rf.post(element + "/edit", edit_form(element, form, name))
+            data = edit_form(element, form, name)
+            if not is_superadmin():
+                # Neither rename (identity) nor log size limit
+                data["new_name"] = name
+                data.pop("new_logfilesize", None)
+            r = rf.post(element + "/edit", data)
         else:
             print("Creation of " + element +": " + form.name.data)
             r = rf.post(element + "/create", edit_form(element, form))
@@ -314,7 +346,9 @@ def edit_element(element, name):
                                managesomething = is_manager(),
                                is_allowed = is_allowed(name),
                                player = player(),
-                               DBP = config.DBP)
+                               DBP = config.DBP,
+                               servernow = datetime.now().strftime(
+                                           "%Y-%m-%dT%H:%M:%S"))
     # Else print an empty form
     return render_template('pages/' + element + '.html',
                             pagename = element,
@@ -350,13 +384,13 @@ def indirectdownload():
     data = {"filename" : filename,
              "target" : target}
     if 'player' in request.form:
-        player = request.form["player"]
         data = {"filename" : filename,
                 "target" : target,
                 "player" : request.form["player"]}
 
-    #First check user rights on this target
-    if not is_allowed(target) or not filename:
+    #First check user rights on this target (and on the player)
+    if not is_allowed(target) or not filename or \
+       ("player" in data and data["player"] not in (player() or [])):
         return render_template('pages/404.html',
                            pagename = "403",
                           userid = current_user.id)
@@ -366,8 +400,8 @@ def indirectdownload():
     resp = Response(stream_with_context(req.iter_content(chunk_size=1024)), 
                     content_type = "application/octet-stream") 
     # Renaming the filename to be the same than the real
-    resp.headers['Content-Disposition'] = "attachment; filename=" + \
-                                          filename.split("/")[-1]
+    resp.headers['Content-Disposition'] = 'attachment; filename="' + \
+        re.sub(r'[^A-Za-z0-9._-]', '_', filename.split("/")[-1]) + '"'
     return resp
     
 
@@ -381,13 +415,13 @@ def aprepdownload():
     data = {"filename" : filename,
              "target" : target}
     if 'player' in request.form:
-        player = request.form["player"]
         data = {"filename" : filename,
                 "target" : target,
                 "player" : request.form["player"]}
 
-    #First check user rights on this target
-    if not is_allowed(target) or not filename:
+    #First check user rights on this target (and on the player)
+    if not is_allowed(target) or not filename or \
+       ("player" in data and data["player"] not in (player() or [])):
         return render_template('pages/404.html',
                                pagename = "403",
                                userid = current_user.id)
@@ -436,7 +470,9 @@ def adelelement(element, name):
 @login_required
 def aattachedelements(element, attached, eltname):
     """Return list of attached things(attached) from element (eltname)"""
-    attachedelts = rf.get_attached_datatable(element, attached, eltname)
+    # Expirations are changed by superadmins only (like adding access)
+    attachedelts = rf.get_attached_datatable(element, attached, eltname,
+                                             editable=is_superadmin())
     return str(attachedelts)
 
 
@@ -468,6 +504,17 @@ def aaccesselement(element, name):
     """Return a list of all the targets accessible by this element"""
     targets = rf.get(element + "/access/" + name)
     return rf.listeltlink("target", targets)
+
+
+@app.route('/ajax/user/effectiveaccess/<name>')
+@login_required
+def aeffectiveaccess(name):
+    """Return the targets a user can access now, with their expiration"""
+    if not is_superadmin() and not is_manager() and \
+       name != current_user.id:
+        return "Not allowed", 403, \
+               {"content-type": "text/plain; charset=utf-8"}
+    return rf.get_effective_access(name)
 
 
 @app.route('/ajax/memberof/<element>/<obj>/<name>')
@@ -571,7 +618,7 @@ def anamelist(element):
     names = rf.get_names_dict(element)
     if not names:
         return "[]"
-    names = eval(names)
+    names = rf.safe_list(names)
     # Format in json
     ret ="["
     for name in names:

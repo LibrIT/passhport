@@ -59,6 +59,7 @@
 
 {% block script %}
     {% include "scripts/lists_common.html" %}
+    {% include "scripts/access_expiration.html" %}
     {% if elt and superadmin %}
         {% include "scripts/element_delete.html" %}
         {% include "scripts/targetgroup_attach_target.html" %}
