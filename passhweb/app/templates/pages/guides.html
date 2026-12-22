@@ -55,9 +55,12 @@
     <p><strong>1.</strong> Get the file:</p>
     {{ cmd("ssh " ~ p ~ bastion ~ " ssh-config | Out-File -Encoding ascii ~/.ssh/passhport_config", "windows") }}
     {{ cmd("ssh " ~ p ~ bastion ~ " ssh-config > ~/.ssh/passhport_config", "unix") }}
-    <p><strong>2.</strong> Tell SSH to read it (once; your own configuration is kept):</p>
-    {{ cmd('$c = "$HOME\\.ssh\\config"; $l = "Include ~/.ssh/passhport_config"; $old = @(); if (Test-Path $c) { $old = @(Get-Content $c -Encoding UTF8) }; if ($old -notcontains $l) { [IO.File]::WriteAllLines($c, [string[]](@($l, "") + $old)) }', "windows") }}
-    {{ cmd("f=~/.ssh/config; l='Include ~/.ssh/passhport_config'; touch $f; grep -qxF \"$l\" $f || { { printf '%s\\n\\n' \"$l\"; cat $f; } > $f.new && cat $f.new > $f && rm $f.new; }", "unix") }}
+    <p><strong>2.</strong> Tell SSH to use this file (only once):</p>
+    {{ cmd('Add-Content ~/.ssh/config "", "Host *", "    Include passhport_config"', "windows") }}
+    {{ cmd("printf '\\nHost *\\n    Include passhport_config\\n' >> ~/.ssh/config", "unix") }}
+    <p>This only adds two lines at the end of your SSH configuration, <code>~/.ssh/config</code>, or creates it. To undo it, delete them:</p>
+    <pre>Host *
+    Include passhport_config</pre>
     <p><strong>3.</strong> It's ready:</p>
     {{ cmd("ssh " ~ alias) }}
     <p class="text-muted">Do step 1 again when your accesses change. If PaSSHport answers with its menu or asks for a target, your admin must allow <code>PASSHPORT_TARGET</code> on the bastion.</p>
