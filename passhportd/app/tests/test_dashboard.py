@@ -120,3 +120,18 @@ def test_empty_database(client, monkeypatch):
     monkeypatch.setattr(views, "close_orphan_sessions", lambda: None)
     d = admin(client)
     assert d["connections"] == 0 and d["top_users"] == []
+
+
+def test_additional_keys_of_a_user(client, key):
+    """/api/user/show gives what passhweb displays"""
+    client.post("/user/create", data={"name": "bob", "sshkey": key(),
+                                      "comment": ""})
+    for i in range(5): # no limit
+        assert client.post("/user/sshkey/add", data={
+            "name": "bob", "sshkey": key(),
+            "comment": "pc%d" % i}).status_code == 200
+    keys = json.loads(client.get("/api/user/show/bob").data
+                      )[0]["extra_sshkeys"]
+    assert [k["comment"] for k in keys] == ["pc%d" % i for i in range(5)]
+    assert all(k["type"].startswith(("ssh-", "ecdsa-")) and k["sshkeyhash"]
+               and k["created"] for k in keys)

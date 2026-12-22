@@ -618,6 +618,25 @@ def amfa(action, name):
     return result, 200, {"content-type": "text/plain; charset=utf-8"}
 
 
+@app.route('/ajax/user/sshkey/<action>/<name>', methods=["POST"])
+@login_required
+def asshkey(action, name):
+    """Add or remove an additional SSH key of a user"""
+    fields = {"add": ("sshkey", "comment"), "remove": ("sshkeyhash",)}
+    if request.method != "POST" or action not in fields or \
+       not is_superadmin():
+        return "Not allowed", 403, \
+               {"content-type": "text/plain; charset=utf-8"}
+    data = {field: request.form.get(field, "").strip()
+            for field in fields[action]}
+    data["name"] = name
+    result = rf.post("user/sshkey/" + action, data, current_user.id,
+                     errors=True)
+    ok = str(result).startswith("OK")
+    return result or "ERROR: see the passhportd logs", 200 if ok else 400, \
+           {"content-type": "text/plain; charset=utf-8"}
+
+
 @app.route('/ajax/usergroup/mfa/<name>', methods=["POST"])
 @login_required
 def ausergroupmfa(name):

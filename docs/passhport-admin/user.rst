@@ -278,7 +278,8 @@ addkey, rmkey, listkeys
 -----------------------
 
 A user can have additional SSH keys (second computer, spare security key): each one opens
-PaSSHport with the same access and MFA method. A ``fido2`` user can only get sk-* keys.
+PaSSHport with the same access and MFA method. A ``fido2`` user can only get sk-* keys. There
+is no limit on their number. In passhweb: "SSH keys" box of the user page.
 
 .. code-block:: none
 

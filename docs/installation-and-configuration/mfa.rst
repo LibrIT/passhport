@@ -108,7 +108,8 @@ the members" box (Preview, Apply). Users with classic SSH keys are skipped by ``
 ``choice``, they will register their security key themselves.
 
 A spare security key (or a second computer) is an additional key of the user, with the same
-method and rules (a fido2 user can only get sk-* keys):
+method and rules (a fido2 user can only get sk-* keys). There is no limit on their number. In
+passhweb, use the "SSH keys" box of the user page, or:
 
 .. code-block:: none
 

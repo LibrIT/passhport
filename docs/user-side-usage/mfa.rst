@@ -69,7 +69,7 @@ create another one.
 
 The file ``id_ed25519_sk`` is not a secret key: it only points to the security key, which keeps
 the secret. Registering a second security key as a spare is a good idea: give its public key to
-your admin (``passhport-admin user addkey``).
+your admin, who adds it to your account. Then connect with ``ssh -i <file of this key>``.
 
 Your choice
 -----------

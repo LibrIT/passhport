@@ -101,7 +101,26 @@
     <p><strong>3.</strong> Send this line to your PaSSHport admin. <strong>Never</strong> send the file without <code>.pub</code>.</p>
     <p><strong>4.</strong> When it's done, try the new key:</p>
     {{ cmd('ssh -o IdentitiesOnly=yes -i "$HOME/.ssh/id_passhport" ' ~ p ~ bastion) }}
-    <p>Ask your admin to <em>add</em> the key first, then to remove the old one when the new one works: you are never locked out. Do the same for a second computer.</p>
+    <p>Ask your admin to <em>add</em> the key first, then to remove the old one when the new one works: you are never locked out.</p>
+</div></div>
+
+<div class="card" id="second"><div class="card-header"><h3 class="card-title">Connect with a second key</h3></div><div class="card-body">
+    <p>For another computer, or a spare security key. You can have as many keys as you want: they all open the same account, with the same servers.</p>
+    <p><strong>1.</strong> Create the key, on the computer which will use it.
+    {% if data.mfa_method == "fido2" %}Your account needs a security key (YubiKey): insert the second one.</p>
+    {{ cmd('ssh-keygen -t ed25519-sk -O verify-required -f "$HOME/.ssh/id_second"') }}
+    {% else %}</p>
+    {{ cmd('ssh-keygen -t ed25519 -f "$HOME/.ssh/id_second"') }}
+    <p>Or, if the second key is a security key (YubiKey), insert it and use this instead:</p>
+    {{ cmd('ssh-keygen -t ed25519-sk -O verify-required -f "$HOME/.ssh/id_second"') }}
+    {% endif %}
+    <p><strong>2.</strong> Show its public part, and ask your admin to <em>add</em> this line to your account:</p>
+    {{ cmd("cat ~/.ssh/id_second.pub") }}
+    <p><strong>3.</strong> Connect with this key: <code>-i</code> tells which one to use.</p>
+    {{ cmd('ssh -i "$HOME/.ssh/id_second" ' ~ p ~ bastion) }}
+    <p>It's the same for files:</p>
+    {{ cmd('scp -O -i "$HOME/.ssh/id_second" ' ~ P ~ '"' ~ bastion ~ ":" ~ target ~ '//tmp/file.txt" .') }}
+    <p class="text-muted">A third key? Same steps, with another name than <code>id_second</code>.</p>
 </div></div>
 
 <div class="card" id="fido2"><div class="card-header"><h3 class="card-title">Use a security key (YubiKey)</h3></div><div class="card-body">
@@ -110,8 +129,7 @@
     {% elif data.mfa_method == "choice" %}Connect once and answer <code>2</code>: PaSSHport gives you one line to paste.
     {% else %}Ask your admin to set your account to "choice". Then connect once and answer <code>2</code>: PaSSHport gives you one line to paste.{% endif %}</p>
     {{ cmd("ssh " ~ p ~ bastion) }}
-    <p><strong>A spare key</strong> (recommended): insert the second key, create its file, and send the line displayed at the end to your admin.</p>
-    {{ cmd('ssh-keygen -t ed25519-sk -O verify-required -f "$HOME/.ssh/id_spare_sk"; cat ~/.ssh/id_spare_sk.pub') }}
+    <p><strong>A spare key</strong> (recommended): if you lose the first one, you can still connect. See <a href="#second">Connect with a second key</a>.</p>
 </div></div>
 
 <div class="card" id="lost"><div class="card-header"><h3 class="card-title">Lost or stolen key, computer or phone</h3></div><div class="card-body">

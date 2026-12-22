@@ -105,6 +105,14 @@ class User(db.Model):
                         "mfa_state": self.show_mfa_state(),
                         "extra_sshkeyhashes": [k.sshkeyhash
                                        for k in self.extrakeys],
+                        "extra_sshkeys": [{
+                            "type": k.sshkey.split(" ")[0],
+                            "sshkeyhash": k.sshkeyhash,
+                            "comment": k.comment or
+                                       " ".join(k.sshkey.split()[2:]),
+                            "created": k.created_at.strftime("%Y-%m-%d")
+                                       if k.created_at else ""}
+                                       for k in self.extrakeys],
                         "comment": self.comment})
 
 

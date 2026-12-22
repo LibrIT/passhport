@@ -1,0 +1,39 @@
+{% macro row(type, comment, hash, created, removable) %}
+<tr>
+    <td>{% if type.startswith("sk-") %}<i class="fa fa-shield-alt"></i> Security key{% else %}<i class="fa fa-key"></i> SSH key{% if elt[0]['mfa_method'] == 'fido2' %}<br><small class="text-muted">only during the grace time</small>{% endif %}{% endif %}</td>
+    <td style="overflow-wrap: anywhere">{{ comment }}<br><small class="text-muted">SHA256:{{ hash }}</small></td>
+    <td class="text-nowrap">{{ created }}</td>
+    {% if superadmin %}<td class="text-right">{% if removable %}<button type="button" class="btn btn-default btn-sm sshkeyremove" data-hash="{{ hash }}" data-comment="{{ comment }}">Remove</button>{% endif %}</td>{% endif %}
+</tr>
+{% endmacro %}
+<div class="card" id="sshkeys">
+    <div class="card-header with-border">
+        <h3 class="card-title">SSH keys</h3>
+    </div>
+    <div class="card-body">
+        <p>{% if superadmin %}Second computer, spare security key... The user can have any number of keys, with the same accesses.{% else %}To add or remove a key, ask your PaSSHport admin. See <a href="/guides#second">Connect with a second key</a>.{% endif %}</p>
+        <div class="table-responsive">
+        <table class="table table-sm">
+            <thead><tr><th>Type</th><th>Key</th><th>Added</th>{% if superadmin %}<th></th>{% endif %}</tr></thead>
+            <tbody>
+                {% set primary = elt[0]['sshkey'].split() %}
+                {{ row(primary[0] if primary else "", primary[2:] | join(" "), elt[0]['sshkeyhash'], "primary", False) }}
+                {% for k in elt[0]['extra_sshkeys'] %}
+                {{ row(k.type, k.comment, k.sshkeyhash, k.created, True) }}
+                {% endfor %}
+            </tbody>
+        </table>
+        </div>
+        {% if superadmin %}
+        <div class="form-group">
+            <label for="newsshkey">Add a key</label>
+            <textarea id="newsshkey" class="form-control" rows="3" placeholder="Public key: the line of the .pub file"></textarea>
+        </div>
+        <div class="form-group">
+            <input id="newsshkeycomment" type="text" class="form-control" maxlength="500" aria-label="Comment" placeholder="Comment (spare YubiKey, laptop...)">
+        </div>
+        <button id="sshkeyadd" type="button" class="btn btn-primary float-right">Add this key</button>
+        <p class="text-muted small">The primary key is replaced in the box above, not removed.</p>
+        {% endif %}
+    </div>
+</div>

@@ -33,7 +33,7 @@
         <div class="card">
             <div class="card-header"><h3 class="card-title">Your account</h3></div>
             <div class="card-body">
-                <p><strong>{{ userid }}</strong>, {{ data["keys"] }} SSH key{{ "s" if data["keys"] > 1 }}</p>
+                <p><strong>{{ userid }}</strong>, <a href="/edit/user/{{ userid | urlencode }}#sshkeys">{{ data["keys"] }} SSH key{{ "s" if data["keys"] > 1 }}</a></p>
                 <p>Second factor:
                 {% if data.mfa_method == "totp" %}code from your phone ({{ data.mfa_state }})
                 {% elif data.mfa_method == "fido2" %}security key
@@ -50,6 +50,7 @@
                     <li><a href="/guides#scp">Copy files with scp</a></li>
                     <li><a href="/guides#rsync">Synchronise a folder with rsync</a></li>
                     <li><a href="/guides#key">Change your SSH key</a></li>
+                    <li><a href="/guides#second">Connect with a second key</a></li>
                     <li><a href="/guides#fido2">Use a security key (YubiKey)</a></li>
                     <li><a href="/guides#help">It doesn't work</a></li>
                 </ul>
