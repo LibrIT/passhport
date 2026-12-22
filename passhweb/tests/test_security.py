@@ -1,6 +1,7 @@
 # -*-coding:Utf-8 -*-
 """Security fixes of docs/dev/security-audit.md (passhweb side). passhportd
 is never called: the requests_functions are replaced by fakes."""
+import json
 import os
 
 import pytest
@@ -164,6 +165,15 @@ def test_safe_list_never_evaluates():
     with pytest.raises((ValueError, SyntaxError)):
         rf.safe_list("__import__('os').system('id')")
     assert rf.safe_list('[{"a": "b"}]') == [{"a": "b"}]
+
+
+def test_check_list_reads_escaped_values():
+    value = 'say "hi" \\ C:\\new\nline'
+    text = json.dumps([{"Comment": value}])
+    assert rf.check_list(text, escaped=False) == [{"Comment": value}]
+    # in pages: neither a quote nor a backslash nor a line break left
+    shown = rf.check_list(text)[0]["Comment"]
+    assert not any(c in shown for c in '"\\\n')
     assert rf.safe_list("['a', 'b']") == ["a", "b"]
 
 

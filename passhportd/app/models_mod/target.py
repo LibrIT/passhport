@@ -3,6 +3,7 @@ import secrets, os, shlex, subprocess, config
 from datetime import datetime, timedelta, date
 from app import app, db
 from app.models_mod import targetgroup, passentry, user, usergroup
+from app.models_mod.jsontext import to_json, to_json_list
 from app.models import Target_User, Target_Group
 from flask import jsonify
 from subprocess import Popen, PIPE
@@ -94,22 +95,15 @@ class Target(db.Model):
 
     def simplejson(self):
         """Return a simplified data of the target as json but not all the data"""
-        output = "{\n"
-
-        output = output + "\"Name\": \"" + format(self.name) + "\",\n"
-        output = output + "\"Hostname\": \"" + format(self.hostname) + "\",\n"
-        output = output + "\"Target type\": \"" + format(self.show_targettype()) + "\",\n"
-        output = output + "\"Login\": \"" + format(self.login) + "\",\n"
-        output = output + "\"Port\": \"" + format(self.port) + "\",\n"
-        output = output + "\"SSH options\": \"" + format(self.sshoptions) + "\",\n"
-        output = output + "\"Change password\": \"" + \
-                               format(str(self.show_changepwd())) + "\",\n"
-        output = output + "\"Session duration\": \"" + \
-                               format(str(self.show_sessionduration())) + "\",\n"
-        output = output + "\"Comment\": \"" + format(self.comment) + "\"\n"
-        output = output + "}"
-
-        return output
+        return to_json({"Name": self.name,
+                        "Hostname": self.hostname,
+                        "Target type": self.show_targettype(),
+                        "Login": self.login,
+                        "Port": self.port,
+                        "SSH options": self.sshoptions,
+                        "Change password": self.show_changepwd(),
+                        "Session duration": self.show_sessionduration(),
+                        "Comment": self.comment})
         
 
     def show_name(self):
@@ -295,7 +289,6 @@ class Target(db.Model):
 
     def username_list_json(self):
         """Return all the direct users names of the target"""
-        usernames = ""
         # Expiration of each relation ("" = unlimited)
         expires = {}
         for row in db.session.query(Target_User).filter(
@@ -303,13 +296,10 @@ class Target(db.Model):
             expires[row.user_id] = row.expires_at.strftime("%Y-%m-%dT%H:%M:%S") \
                               if row.expires_at else ""
 
-        for user in self.members:
-            usernames = usernames + \
-                        "{\"Name\" : \"" + user.show_name() + "\"," + \
-                        "\"Comment\" : \"" + user.show_comment() + "\"," + \
-                        "\"Expires\" : \"" + expires.get(user.id, "") + "\"},"
-
-        return usernames[:-1]
+        return to_json_list([{"Name": user.show_name(),
+                              "Comment": user.show_comment(),
+                              "Expires": expires.get(user.id, "")}
+                             for user in self.members])
 
 
     def user_list(self):
@@ -393,7 +383,6 @@ class Target(db.Model):
 
     def usergroupname_list_json(self):
         """Return all the direct usergroups' names of the target json way"""
-        usergroupnames = ""
         # Expiration of each relation ("" = unlimited)
         expires = {}
         for row in db.session.query(Target_Group).filter(
@@ -401,15 +390,10 @@ class Target(db.Model):
             expires[row.group_id] = row.expires_at.strftime("%Y-%m-%dT%H:%M:%S") \
                               if row.expires_at else ""
 
-        for usergroup in self.gmembers:
-            usergroupnames = usergroupnames + "{\"Name\" : \"" + \
-                             usergroup.show_name() + "\"," + \
-                             "\"Comment\" : \"" + \
-                             usergroup.show_comment() + "\"," + \
-                             "\"Expires\" : \"" + \
-                             expires.get(usergroup.id, "") + "\"},"
-
-        return usergroupnames[:-1]
+        return to_json_list([{"Name": usergroup.show_name(),
+                              "Comment": usergroup.show_comment(),
+                              "Expires": expires.get(usergroup.id, "")}
+                             for usergroup in self.gmembers])
 
 
     def usergroup_list(self):

@@ -1,6 +1,7 @@
 # -*-coding:Utf-8 -*-
 from app import app, db
 from app.models_mod import target,user
+from app.models_mod.jsontext import to_json
    
 class Exttargetaccess(db.Model):
     """Exttargetaccess store special targets access demands"""
@@ -38,17 +39,11 @@ class Exttargetaccess(db.Model):
 
     def simplejson(self):
         """Return a json of exttargetaccess infos"""
-        output = "{"
-        output = output + "\"Start date\": \"" + \
-                          format(self.startdate) + "\",\n"
-        output = output + "\"Stop date\": \"" + \
-                          format(self.stopdate) + "\",\n"
-        output = output + "\"User ip\": \"" + format(self.userip) + "\",\n"
-        output = output + "\"User\": \"" + format(self.user[0].show_name()) + "\",\n"
-        output = output + "\"Target\": \"" + format(self.target[0].show_name()) + "\""
-        output = output + "}"
-
-        return output
+        return to_json({"Start date": self.startdate,
+                        "Stop date": self.stopdate,
+                        "User ip": self.userip,
+                        "User": self.user[0].show_name(),
+                        "Target": self.target[0].show_name()})
 
 
     def addtarget(self, target):

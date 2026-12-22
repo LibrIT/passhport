@@ -88,7 +88,7 @@ def check_list(api_resp, escaped=True):
        escaped=False (forms: Jinja escapes them)"""
     if api_resp:
         # passhportd return a json: parsed, never evaluated as code
-        data = safe_list(str(api_resp).replace("\r","").replace("\\","\\\\"))
+        data = safe_list(str(api_resp))
         return escape(data) if escaped else data
     else:
         return None

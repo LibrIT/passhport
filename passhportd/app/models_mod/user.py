@@ -12,6 +12,7 @@ from app import db
 from app.models_mod import target
 from app.models_mod import usergroup
 from app.models_mod import targetgroup
+from app.models_mod.jsontext import to_json
 from app.models import Target_User, Target_Group, TGroup_User, Tgroup_Group
    
 class User(db.Model):
@@ -96,25 +97,15 @@ class User(db.Model):
 
     def simplejson(self):
         """Return a simplified data of the user as json but not all the data"""
-        output = "{\n"
-
-        output = output + "\"email\": \"" + format(self.name) + "\",\n"
-        output = output + "\"sshkey\": \"" + format(self.sshkey) + "\",\n"
-        output = output + "\"sshkeyhash\": \"" + \
-                          format(self.show_sshkeyhash()) + "\",\n"
-        output = output + "\"logfilesize\": \"" + \
-                          format(self.show_logfilesize()) + "\",\n"
-        output = output + "\"mfa_method\": \"" + \
-                          format(self.show_mfa_method()) + "\",\n"
-        output = output + "\"mfa_state\": \"" + \
-                          format(self.show_mfa_state()) + "\",\n"
-        output = output + "\"extra_sshkeyhashes\": [" + \
-                          ", ".join(["\"" + k.sshkeyhash + "\""
-                                     for k in self.extrakeys]) + "],\n"
-        output = output + "\"comment\": \"" + format(self.comment) + "\"\n"
-        output = output + "}"
-
-        return output
+        return to_json({"email": self.name,
+                        "sshkey": self.sshkey,
+                        "sshkeyhash": self.show_sshkeyhash(),
+                        "logfilesize": self.show_logfilesize(),
+                        "mfa_method": self.show_mfa_method(),
+                        "mfa_state": self.show_mfa_state(),
+                        "extra_sshkeyhashes": [k.sshkeyhash
+                                       for k in self.extrakeys],
+                        "comment": self.comment})
 
 
     def show_name(self):

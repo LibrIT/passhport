@@ -1,6 +1,7 @@
 # -*-coding:Utf-8 -*-
 from app import app, db
 from app.models_mod import target,usergroup,targetgroup,user
+from app.models_mod.jsontext import to_json
    
 class Logentry(db.Model):
     """Logentry store connection history for furture reference"""
@@ -39,35 +40,21 @@ class Logentry(db.Model):
 
     def simplejson(self):
         """Return a json of logentry infos"""
-        output = "{"
-        output = output + "\"Start date\": \"" + format(self.connectiondate) + "\",\n"
-        output = output + "\"End date\": \"" + \
-                          format(self.show_endsessiondate()) + "\",\n"
-        output = output + "\"Command\": \"" + \
-                          format(self.connectioncmd) + "\",\n"
-        output = output + "\"PID\": \"" + format(str(self.pid)) + "\",\n"
-        output = output + "\"Logfile\": \"" + self.logfilepath + \
-                          self.logfilename + "\",\n"
-        output = output + "\"User\": \"" + format(self.show_username()) + "\",\n"
-        output = output + "\"Target\": \"" + format(self.show_targetname()) + "\""
-        output = output + "}"
-
-        return output
+        return to_json({"Start date": self.connectiondate,
+                        "End date": self.show_endsessiondate(),
+                        "Command": self.connectioncmd,
+                        "PID": self.pid,
+                        "Logfile": self.logfilepath + self.logfilename,
+                        "User": self.show_username(),
+                        "Target": self.show_targetname()})
 
 
     def lightjson(self):
         """Return a json of logentry infos"""
-        output = "{"
-        output = output + "\"Start date\": \"" + format(self.connectiondate) + "\",\n"
-        output = output + "\"End date\": \"" + \
-                          format(self.show_endsessiondate()) + "\",\n"
-        output = output + "\"Command\": \"" + \
-                          format(self.connectioncmd) + "\",\n"
-        output = output + "\"Logfile\": \"" + self.logfilepath + \
-                          self.logfilename + "\""
-        output = output + "}"
-
-        return output
+        return to_json({"Start date": self.connectiondate,
+                        "End date": self.show_endsessiondate(),
+                        "Command": self.connectioncmd,
+                        "Logfile": self.logfilepath + self.logfilename})
 
 
     def setenddate(self, enddate):

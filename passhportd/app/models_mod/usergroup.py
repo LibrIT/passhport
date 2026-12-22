@@ -1,6 +1,7 @@
 # -*-coding:Utf-8 -*-
 from app import db, models_mod
 from app.models_mod import target,targetgroup
+from app.models_mod.jsontext import to_json, to_json_list
 
 
 # Table to handle the self-referencing many-to-many relationship
@@ -72,16 +73,10 @@ class Usergroup(db.Model):
 
     def simplejson(self):
         """Return a simplified data of the usergroup as json but not all the data"""
-        directsize = len(self.members)
-        totalsize = len(self.all_username_list())
-        output = "{\n"
-        output = output + "\"Name\": \"" + format(self.name) + "\",\n"
-        output = output + "\"Comment\": \"" + format(self.comment) + "\",\n"
-        output = output + "\"Directsize\": \"" + format(str(directsize)) + "\",\n"
-        output = output + "\"Totalsize\": \"" + format(str(totalsize)) + "\"\n"
-        output = output + "}"
-
-        return output
+        return to_json({"Name": self.name,
+                        "Comment": self.comment,
+                        "Directsize": len(self.members),
+                        "Totalsize": len(self.all_username_list())})
 
 
     def show_name(self):
@@ -443,35 +438,20 @@ class Usergroup(db.Model):
 ### JSON ###
     def username_list_json(self):
         """Return all the direct users names"""
-        usernames = ""
-
-        for user in self.members:
-            usernames = usernames + \
-                        "{\"Name\" : \"" + user.show_name() + "\"," + \
-                        "\"Comment\" : \"" + user.show_comment() + "\"},"
-
-        return usernames[:-1]
+        return to_json_list([{"Name": user.show_name(),
+                              "Comment": user.show_comment()}
+                             for user in self.members])
 
 
     def managername_list_json(self):
         """Return all the direct managers names"""
-        names = ""
-
-        for user in self.ugadmins:
-            names = names + "{\"Name\" : \"" + user.show_name() + "\"," + \
-                    "\"Comment\" : \"" + user.show_comment() + "\"},"
-
-        return names[:-1]
+        return to_json_list([{"Name": user.show_name(),
+                              "Comment": user.show_comment()}
+                             for user in self.ugadmins])
 
 
     def usergroupname_list_json(self):
         """Return all the direct usergoups names"""
-        usergroupnames = ""
-
-        for usergroup in self.gmembers:
-            usergroupnames = usergroupnames + "{\"Name\" : \"" + \
-                             usergroup.show_name() + "\"," + \
-                             "\"Comment\" : \"" + \
-                             usergroup.show_comment() + "\"},"
-
-        return usergroupnames[:-1]
+        return to_json_list([{"Name": usergroup.show_name(),
+                              "Comment": usergroup.show_comment()}
+                             for usergroup in self.gmembers])
