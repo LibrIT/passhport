@@ -339,13 +339,11 @@ class User(db.Model):
         if len(self.logentries) < 1:
             return "{}"
 
-        for i in range(1, 500):
-            if i >= len(self.logentries):
-                i = 500
-            else:
-                output = output + '"' + str(i) + '": ' + \
-                         self.logentries[len(self.logentries) - i].lightjson() + ",\n"
-        
+        for i in range(1, min(500, len(self.logentries)) + 1):
+            output = output + '"' + str(i) + '": ' + \
+                     self.logentries[len(self.logentries) - i].lightjson() + \
+                     ",\n"
+
         return output[:-2] + "\n}"
 
 

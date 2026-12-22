@@ -175,3 +175,43 @@ def test_failure_is_rolled_back(web, monkeypatch):
     assert r.status_code == 409 and b"not deleted" in r.data
     monkeypatch.undo()
     assert len(get("target", "target1").members) == 2
+
+
+def test_names_kept_in_the_log(web):
+    """Who connected where is still known after the deletions"""
+    def log():
+        db.session.expire_all()
+        return sorted((e.show_username(), e.show_targetname())
+                      for e in logentry.Logentry.query.all())
+    web.get("/user/delete/user1")
+    assert log() == [("user1 (deleted)", "target1"),
+                     ("user1 (deleted)", "target2"),
+                     ("user2", "target1"), ("user2", "target2")]
+    assert b"user1 (deleted)" in web.get("/target/lastlog/target1").data
+    web.get("/target/delete/target1")
+    assert log()[0] == ("user1 (deleted)", "target1 (deleted)")
+    assert log()[2:] == [("user2", "target1 (deleted)"),
+                         ("user2", "target2")]
+
+
+def test_names_found_by_the_migration():
+    import importlib.util
+    import os
+    path = os.path.join(os.path.dirname(__file__), "..", "..", "migrations",
+                        "versions",
+                        "b8d3f6a1c5e9_keep_deleted_names_in_log.py")
+    spec = importlib.util.spec_from_file_location("names", path)
+    migration = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(migration)
+    start = "node-1-20261222T100000-PID42-"
+    ssh = "ssh -t -p 22 root@web-01 "
+    names = migration.names
+    assert names(start + "my-web-root@web-01-jean-luc@x.org", ssh) == \
+        ("my-web", "jean-luc@x.org")
+    assert names(start + "root@web-01-root@web-01-bob", "sftp root@web-01") \
+        == ("root@web-01", "bob")
+    # two ways to read it, scp (no host in the command), other names
+    assert names(start + "a-root@web-01-b-root@web-01-bob", ssh) is None
+    assert names(start + "web-root@web-01-bob", "scp -t /tmp") is None
+    assert names("something", ssh) is None
+    assert names(None, None) is None

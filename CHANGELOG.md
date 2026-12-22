@@ -17,6 +17,8 @@ this repository (published on [docs.passhport.org](https://docs.passhport.org)).
 ### Fixed
 
 - **Deletion of a user, a target or a group attached to something:** it was refused with PostgreSQL (error 500 in passhweb, without any message). All its links are now removed with it, the attached objects are kept. passhweb first shows what is attached, and gives the reason of a refusal.
+- **Connection log after a deletion:** it keeps the name, "bob (deleted)", instead of "None". The names of the previous deletions are found again when the session file gives them without doubt. An open session of a deleted user stays in the live sessions, so that it can be closed.
+- **Last connections of a user or a target:** the list was empty or incomplete under 500 connections.
 - **Security key enrollment:** the `ssh-keygen` command shown by the menu failed in Windows PowerShell (`~` not expanded).
 - **Accesses with an expiration date:** the interactive session gave the date to the target as a command, and closed at once.
 - **Quotes, backslashes and line breaks in comments** no longer break the lists of passhweb and the JSON of the API.

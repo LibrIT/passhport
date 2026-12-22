@@ -364,6 +364,14 @@ def get_targets_datatable():
     return output
 
 
+def loglink(element, name):
+    """Link to a user or a target of the connection log, only the name once
+       it is deleted"""
+    if name == "None" or name.endswith(" (deleted)"):
+        return str(escape(name))
+    return htmllink("/edit/" + element + "/" + name, name)
+
+
 def get_target_lastconnections_datatable(name):
     """Return a list of logfile compatible with datatable"""
     output = '{"data":[ '
@@ -379,7 +387,7 @@ def get_target_lastconnections_datatable(name):
         else:
             output = output + "\"Still connected\","
         output = output + "\"" + \
-                htmllink("/edit/user/" + r[data]["User"],  r[data]["User"]) + "\","
+                loglink("user", r[data]["User"]) + "\","
         output = output + "\""+ r[data]["Logfile"] + "\""
         output = output + "],"
     output = output[:-1] + "]}"
@@ -550,11 +558,9 @@ def get_current_ssh_connections():
         for data in r:
             output = output + "\n["
             output = output + "\"" + data["Date"] + "\","
+            output = output + "\"" + loglink("user", data["Email"]) + "\","
             output = output + "\"" + \
-                     htmllink("/edit/user/" + data["Email"], data["Email"]) + "\","
-            output = output + "\"" + \
-                     htmllink("/edit/target/" + \
-                     data["Target"], data["Target"]) + "\","
+                     loglink("target", data["Target"]) + "\","
             output = output + "\"" + data["PID"] + "\","
             output = output + "\""+ htmldelbutton("user", "ssh connection") + "\""
             output = output + "],"

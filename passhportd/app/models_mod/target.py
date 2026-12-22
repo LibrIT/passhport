@@ -193,14 +193,11 @@ class Target(db.Model):
         if len(self.logentries) < 1:
             return "{}"
 
-        start = len(self.logentries) - 500
-        for i in range(start, start + 500):
-            if i > len(self.logentries):
-                i = start + 500
-            else:
-                output = output + '"' + str(i) + '": ' + \
-                         self.logentries[i].simplejson() + ",\n"
-        
+        for i in range(max(0, len(self.logentries) - 500),
+                       len(self.logentries)):
+            output = output + '"' + str(i) + '": ' + \
+                     self.logentries[i].simplejson() + ",\n"
+
         return output[:-2] + "\n}"
 
 
