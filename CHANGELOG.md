@@ -20,7 +20,6 @@ this repository (published on [docs.passhport.org](https://docs.passhport.org)).
 
 - **Superadmin rights:** each change is written in the log of passhportd and notified.
 - **passhweb: wrong passwords are limited:** 10 failures by login and address, then 15 minutes of wait.
-- **passhweb: a user can't replace their own SSH key any more.** The field was disabled, but the request was accepted: the password of passhweb was enough to open SSH.
 
 ### Changed
 

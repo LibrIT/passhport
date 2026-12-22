@@ -1,7 +1,7 @@
 """add web login codes and failures
 
 Revision ID: f1b5d8c2a7e4
-Revises: e7a1c4b9d2f6
+Revises: c4e8a1d6b9f2
 Create Date: 2026-12-22 00:00:00.000000
 """
 from alembic import op
@@ -10,7 +10,7 @@ import sqlalchemy as sa
 
 # revision identifiers, used by Alembic.
 revision = 'f1b5d8c2a7e4'
-down_revision = 'e7a1c4b9d2f6'
+down_revision = 'c4e8a1d6b9f2'
 branch_labels = None
 depends_on = None
 

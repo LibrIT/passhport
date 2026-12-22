@@ -412,20 +412,18 @@ def remove_user_lines(name):
        lines only give the name: one left without its user (old backup, line
        added by hand...) would open the next account with the same name.
        Return the number of removed lines or an error response."""
-    prefix = authorized_keys_prefix(name)
+    prefixes = (authorized_keys_prefix(name),
+                authorized_keys_prefix(name + " " + GRACE_KEY))
     try:
-        with open(config.SSH_KEY_FILE, "r+", encoding="utf8") as \
-                  authorized_keys_file:
-            lines = authorized_keys_file.read().splitlines()
+        with authorized_keys_lock():
+            with open(config.SSH_KEY_FILE, encoding="utf8") as f:
+                lines = f.read().splitlines()
             kept = [line for line in lines
                     if not line[len(AUTHORIZED_KEYS_OPTIONS)
                                 if line.startswith(AUTHORIZED_KEYS_OPTIONS)
-                                else 0:].startswith(prefix)]
+                                else 0:].startswith(prefixes)]
             if len(kept) < len(lines):
-                authorized_keys_file.seek(0)
-                authorized_keys_file.write("".join(line + "\n"
-                                                   for line in kept))
-                authorized_keys_file.truncate()
+                save_authorized_keys("".join(line + "\n" for line in kept))
     except FileNotFoundError:
         return 0
     except IOError:
