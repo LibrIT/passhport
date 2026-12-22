@@ -113,7 +113,7 @@ def targetgroup_create():
         db.session.commit()
     except exc.SQLAlchemyError as e:
         return utils.response('ERROR: "' + name + '" -> ' + \
-                              e.message, 409)
+                              str(e), 409)
 
     return utils.response('OK: "' + name + '" -> created', 200)
 
@@ -168,7 +168,7 @@ def targetgroup_edit():
         db.session.commit()
     except exc.SQLAlchemyError as e:
         return utils.response('ERROR: "' + name + '" -> ' + \
-                              e.message, 409)
+                              str(e), 409)
 
     return utils.response('OK: "' + name + '" -> edited', 200)
 
@@ -181,26 +181,22 @@ def targetgroup_delete(name):
 
     # Check if the name exists
     name = urllib.parse.unquote(name)
-    query = db.session.query(targetgroup.Targetgroup.name)\
-        .filter_by(name=name).first()
+    elt = utils.get_targetgroup(name)
+    if not elt:
+        return utils.response('ERROR: No targetgroup with the name "' + name + \
+                              '" in the database.', 417)
 
-    if query is None:
-        return utils.response('ERROR: No targetgroup with the name "' + \
-                              name + '" in the database.', 417)
-
-    tg = db.session.query(
-            targetgroup.Targetgroup).filter(
-            targetgroup.Targetgroup.name == name)
-    tg[0].prepare_delete()
-    tg.delete()
-
-    try:
-        db.session.commit()
-    except exc.SQLAlchemyError as e:
-        return utils.response('ERROR: "' + name + '" -> ' + \
-                              e.message, 409)
+    res = utils.delete_with_links(elt)
+    if res is not True:
+        return res
 
     return utils.response('OK: "' + name + '" -> deleted', 200)
+
+
+@app.route("/api/targetgroup/attached/<name>")
+def targetgroup_attached(name):
+    """What the deletion of this targetgroup detaches"""
+    return utils.attached_response(utils.get_targetgroup(name))
 
 
 @app.route("/targetgroup/adduser", methods=["POST"])
@@ -238,6 +234,7 @@ def targetgroup_adduser():
     # Add or update the relation with an optional expiration.
     assoc = db.session.query(TGroup_User).filter_by(
         user_id=u.id, targetgroup_id=tg.id).first()
+    existed = assoc is not None
     if assoc:
         if "expires_at" in request.form:
             assoc.expires_at = expires_at
@@ -249,10 +246,17 @@ def targetgroup_adduser():
         db.session.commit()
     except exc.SQLAlchemyError as e:
         return utils.response('ERROR: "' + targetgroupname + '" -> ' + \
-                              e.message, 409)
+                              str(e), 409)
 
-    utils.notif("User " + username + " is now in " + targetgroupname + ".",
-                "[PaSSHport] " + username + " joins " + targetgroupname, request) 
+    if existed:
+        if "expires_at" in request.form:
+            utils.notif_access_changed(username, targetgroupname,
+                                       assoc.expires_at, request)
+    else:
+        utils.notif("User " + username + " is now in " + targetgroupname +
+                    " (" + utils.expiration_text(expires_at) + ").",
+                    "[PaSSHport] " + username + " joins " + targetgroupname,
+                    request)
     return utils.response('OK: "' + username + '" added to "' + \
                           targetgroupname + '"', 200)
 
@@ -296,7 +300,7 @@ def targetgroup_rmuser():
         db.session.commit()
     except exc.SQLAlchemyError as e:
         return utils.response('ERROR: "' + targetgroupname + '" -> ' + \
-                              e.message, 409)
+                              str(e), 409)
 
     utils.notif("User " + username + " has been removed from " + \
                                                    targetgroupname + ".",
@@ -339,7 +343,7 @@ def targetgroup_addtarget():
         db.session.commit()
     except exc.SQLAlchemyError as e:
         return utils.response('ERROR: "' + targetgroupname + '" -> ' + \
-                              e.message, 409)
+                              str(e), 409)
 
     utils.notif("Users from " + targetgroupname+ " can now access to " + \
                                                               targetname + ".",
@@ -388,7 +392,7 @@ def targetgroup_rmtarget():
         db.session.commit()
     except exc.SQLAlchemyError as e:
         return utils.response('ERROR: "' + targetgroupname + '" -> ' + \
-                              e.message, 409)
+                              str(e), 409)
 
     utils.notif("Users from " + targetgroupname+ " can not access to " + \
                                  targetname + " via this targetgroup anymore.",
@@ -433,6 +437,7 @@ def targetgroup_addusergroup():
     # Add or update the relation with an optional expiration.
     assoc = db.session.query(Tgroup_Group).filter_by(
         group_id=ug.id, targetgroup_id=tg.id).first()
+    existed = assoc is not None
     if assoc:
         if "expires_at" in request.form:
             assoc.expires_at = expires_at
@@ -444,11 +449,19 @@ def targetgroup_addusergroup():
         db.session.commit()
     except exc.SQLAlchemyError as e:
         return utils.response('ERROR: "' + targetgroupname + '" -> ' + \
-                              e.message, 409)
+                              str(e), 409)
 
-    utils.notif("Users from " + usergroupname + \
-               " can now access to the targets from " + targetgroupname + ".",
-                "[PaSSHport] " + usergroupname + " added to " + targetgroupname, request)
+    if existed:
+        if "expires_at" in request.form:
+            utils.notif_access_changed("group " + usergroupname,
+                                       targetgroupname, assoc.expires_at,
+                                       request)
+    else:
+        utils.notif("Users from " + usergroupname + \
+                    " can now access to the targets from " + targetgroupname +
+                    " (" + utils.expiration_text(expires_at) + ").",
+                    "[PaSSHport] " + usergroupname + " added to " +
+                    targetgroupname, request)
     return utils.response('OK: "' + usergroupname + '" added to "' + \
                           targetgroupname + '"', 200)
 
@@ -492,7 +505,7 @@ def targetgroup_rmusergroup():
         db.session.commit()
     except exc.SQLAlchemyError as e:
         return utils.response('ERROR: "' + targetgroupname + '" -> ' + \
-                              e.message, 409)
+                              str(e), 409)
 
     utils.notif("Users from " + usergroupname + \
                " lost access to the targets from " + targetgroupname + ".",
@@ -541,7 +554,7 @@ def targetgroup_addtargetgroup():
         db.session.commit()
     except exc.SQLAlchemyError as e:
         return utils.response('ERROR: "' + targetgroupname + '" -> ' + \
-                              e.message, 409)
+                              str(e), 409)
 
     utils.notif("Users from " + subtargetgroupname + \
                " can access to the targets from " + targetgroupname + ".",
@@ -592,7 +605,7 @@ def targetgroup_rmtargetgroup():
         db.session.commit()
     except exc.SQLAlchemyError as e:
         return utils.response('ERROR: "' + targetgroupname + '" -> ' + \
-                              e.message, 409)
+                              str(e), 409)
 
     utils.notif("Users from " + subtargetgroupname + \
                " removed access to " + targetgroupname + ".",

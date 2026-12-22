@@ -6,7 +6,10 @@ import os, sys, configparser
 # Reading configuration from /etc if possible else form the script directory
 conf = configparser.ConfigParser()
 conffile = "passhportd.ini"
-if os.path.isfile("/etc/passhport/" + conffile):
+# PASSHPORTD_CONFIG allows to use another file (tests, containers)
+if os.environ.get("PASSHPORTD_CONFIG"):
+    conf.read(os.environ.get("PASSHPORTD_CONFIG"))
+elif os.path.isfile("/etc/passhport/" + conffile):
     conf.read("/etc/passhport/" + conffile)
 else:
     conf.read(sys.path[0] + "/" + conffile)
@@ -23,6 +26,9 @@ SQLALCHEMY_MIGRATE_REPO         = conf.get("Database", \
                                     "SQLALCHEMY_MIGRATE_REPO")
 """ SALT for password storage """
 SALT            = conf.get("Database", "SALT")
+# Generated SALT, used when SALT keeps its default value (see app/salt.py)
+SALT_FILE       = conf.get("Database", "SALT_FILE", fallback= \
+                    os.path.join(SQLALCHEMY_DATABASE_DIR, "passhportd.salt"))
 
 """ SSH Keyfile """
 SSH_KEY_FILE    = conf.get("Environment", "SSH_KEY_FILE")
@@ -42,6 +48,11 @@ LDAPBASE        = conf.get("LDAP", "LDAP_USER_BASEDN", fallback='undefined')
 LDAPFIELD       = conf.get("LDAP", "LDAP_LOGIN_SEARCH_FIELD", fallback='undefined')
 LDAPACC         = conf.get("LDAP", "LDAP_ACC", fallback='undefined')
 LDAPPASS        = conf.get("LDAP", "LDAP_PASS", fallback='undefined')
+# starttls (default), ldaps (TLS from the start) or none (passwords in clear)
+LDAPTLS         = conf.get("LDAP", "LDAP_TLS", fallback='starttls').strip().lower()
+# Check the certificate of the LDAP server: CA file, "system", or empty (any
+# certificate is accepted)
+LDAPCAFILE      = conf.get("LDAP", "LDAP_CA_FILE", fallback='').strip()
 
 """ SSL Configuration """
 SSL             = conf.get("SSL", "SSL")
@@ -53,10 +64,50 @@ SSL_KEY         = conf.get("SSL", "SSL_KEY")
 NOTIF_LOG_TYPE  = conf.get("NOTIFICATIONS", "NOTIF_LOG_TYPE", fallback='None')
 NOTIF_TO        = conf.get("NOTIFICATIONS", "NOTIF_TO", fallback='root')
 NOTIF_FROM      = conf.get("NOTIFICATIONS", "NOTIF_FROM", fallback='passhport@bastion')
-NOTIF_SMTP      = conf.get("NOTIFICATIONS", "SMTP", fallback='127.0.0.1')
+# NOTIF_SMTP is the key of passhportd.ini, SMTP the one read until 2026
+NOTIF_SMTP      = conf.get("NOTIFICATIONS", "NOTIF_SMTP",
+                           fallback=conf.get("NOTIFICATIONS", "SMTP",
+                                             fallback='127.0.0.1'))
 
 """ MISC """
 MAXLOGSIZE      = conf.get("MISC", "MAXLOGSIZE")
 NODE_NAME       = conf.get("MISC", "NODE_NAME")
 DB_SESSIONS_TO  = conf.get("MISC", "DB_SESSIONS_TO", fallback='4')
 HTACCESSFILE    = conf.get("MISC", "HTACCESSFILE", fallback='None')
+
+""" MFA """
+# Method given to users created without an explicit one
+# (none|choice|totp|fido2)
+DEFAULT_MFA_METHOD    = conf.get("MFA", "DEFAULT_MFA_METHOD",
+                                 fallback='none').strip().lower()
+# fido2 users: require PIN + touch (True) or touch only (False)
+FIDO2_VERIFY_REQUIRED = conf.getboolean("MFA", "FIDO2_VERIFY_REQUIRED",
+                                        fallback=True)
+
+# TOTP: Fernet key file (0600, one key per line, the first one encrypts, all
+# of them decrypt). Never generated automatically, never the [Database] SALT.
+TOTP_KEY_FILE         = conf.get("MFA", "TOTP_KEY_FILE",
+                                 fallback='/etc/passhport/mfa.key')
+TOTP_ISSUER           = conf.get("MFA", "TOTP_ISSUER", fallback='PaSSHport')
+TOTP_DIGITS           = conf.getint("MFA", "TOTP_DIGITS", fallback=6)
+TOTP_PERIOD           = conf.getint("MFA", "TOTP_PERIOD", fallback=30)
+TOTP_VALID_WINDOW     = conf.getint("MFA", "TOTP_VALID_WINDOW", fallback=1)
+TOTP_MAX_FAILURES     = conf.getint("MFA", "TOTP_MAX_FAILURES", fallback=5)
+TOTP_LOCKOUT_MINUTES  = conf.getint("MFA", "TOTP_LOCKOUT_MINUTES", fallback=15)
+TOTP_ENROLL_HOURS     = conf.getint("MFA", "TOTP_ENROLL_HOURS", fallback=72)
+MFA_SESSION_MAX_HOURS = conf.getint("MFA", "MFA_SESSION_MAX_HOURS", fallback=12)
+GRACE_MINUTES         = conf.getint("MFA", "GRACE_MINUTES", fallback=60)
+
+""" API access """
+# none: no authentication (default, the API must stay on localhost)
+# token: requests from outside TRUSTED_NETWORKS need an API token given by
+#        "ssh passhport@bastion api-token" (superadmins only)
+API_AUTH              = conf.get("API", "AUTH", fallback='none').strip().lower()
+# Clients allowed without token (the passhport script, passhweb on the bastion)
+API_TRUSTED_NETWORKS  = [n.strip() for n in conf.get("API", "TRUSTED_NETWORKS",
+                         fallback='127.0.0.0/8, ::1/128').split(",") if n.strip()]
+# Default and maximum lifetime of an API token, in hours
+API_TOKEN_HOURS       = conf.getint("API", "TOKEN_HOURS", fallback=12)
+API_TOKEN_MAX_HOURS   = conf.getint("API", "TOKEN_MAX_HOURS", fallback=720)
+# Werkzeug debugger (standalone passhportd only, never on a public address)
+DEBUG                 = conf.getboolean("Network", "DEBUG", fallback=False)

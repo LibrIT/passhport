@@ -3,6 +3,7 @@
 """Configuration file reader"""
 import os
 import sys
+import secrets
 import configparser
 
 # Reading configuration from /etc if possible else form the script directory
@@ -34,12 +35,51 @@ DEBUG = conf.getboolean("Misc", "DEBUG", fallback=False)
 LOGINNOPWD  = conf.get("Misc", "LOGINNOPWD", fallback=False)
 FIRSTLAUNCH = conf.getboolean("Misc", "FIRSTLAUNCH",
             fallback=os.path.exists("/home/passhport/passhport/.firstlaunch"))
-SECRET = conf.get("Misc", "SECRET")
+SECRET = conf.get("Misc", "SECRET", fallback="").strip()
+# Secret given in the sources: anybody could sign a session cookie with it
+PUBLIC_SECRETS = ("", "bsqdttyqiuceccmcmpgg")
+SECRET_FILE = conf.get("Misc", "SECRET_FILE",
+                       fallback="/home/passhport/var/passhweb.secret")
+
+
+# Session cookies sent over HTTPS only. False only for a plain HTTP test
+# setup (run.py): the session could be stolen on the network.
+COOKIE_SECURE = conf.getboolean("Misc", "COOKIE_SECURE", fallback=True)
+
+
+def persistent_secret(path):
+    """Return the secret stored in path, created (0600) if needed"""
+    try:
+        with open(path) as f:
+            secret = f.read().strip()
+        if len(secret) >= 32:
+            return secret
+    except OSError:
+        pass
+    secret = secrets.token_hex(32)
+    try:
+        # The directory doesn't exist on every installation
+        os.makedirs(os.path.dirname(path), mode=0o750, exist_ok=True)
+        fd = os.open(path, os.O_WRONLY | os.O_CREAT | os.O_TRUNC, 0o600)
+        os.fchmod(fd, 0o600) # an existing file keeps its mode otherwise
+        with os.fdopen(fd, "w") as f:
+            f.write(secret)
+    except OSError:
+        print("WARNING: cannot write " + path + ": sessions will not " +
+              "survive a restart.", file=sys.stderr)
+    return secret
+
+
+if SECRET in PUBLIC_SECRETS:
+    SECRET = persistent_secret(SECRET_FILE)
 CONFIGSCRIPT = conf.get("Misc", "CONFIGSCRIPT", fallback="/home/passhport/passhport/passhweb/passhconfig/deployconf.sh")
 
 """ Module configuration """
 # To enable LDAP you must configure passhportd
 LDAP           = conf.getboolean("Modules", "LDAP", fallback=False)
+# Without LDAP (passhportd authentication), passhweb has no login at all and
+# every visitor is superadmin: only allowed if explicitly set to True
+ANONYMOUS_ADMIN = conf.getboolean("Modules", "ANONYMOUS_ADMIN", fallback=False)
 # Databases protection module is reserved for enterprise version
 DBP            = conf.get("Modules", "DBP", 
                             fallback=os.path.exists("/home/passhport/passhdb"))

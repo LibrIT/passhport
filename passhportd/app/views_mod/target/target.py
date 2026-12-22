@@ -8,6 +8,7 @@ from app.models_mod import user, target, usergroup, exttargetaccess, passentry
 from app.models import Target_User, Target_Group
 from . import api
 from subprocess import Popen, PIPE
+import ast, shlex, subprocess
 from datetime import datetime, timedelta
 import os
 import config
@@ -90,17 +91,17 @@ def target_checkaccess(pattern):
                 sshoptions = ""
             # Need to trick ssh: we don't want to check fingerprints
             # neither to interfer with the local fingerprints file
-            sshcommand = "ssh -p" + str(port) + \
-                    " " + login + "@" + hostname + \
-                    " " + sshoptions + " " \
-                    "-o PasswordAuthentication=no " + \
-                    "-o UserKnownHostsFile=/dev/null " + \
-                    "-o StrictHostKeyChecking=no " + \
-                    "-o ConnectTimeout=10 " + \
-                    "echo OK"
+            # No shell: target fields are never interpreted on the bastion
+            sshargs = ["ssh", "-p" + str(port)] + shlex.split(sshoptions) + \
+                      ["-o", "PasswordAuthentication=no",
+                       "-o", "UserKnownHostsFile=/dev/null",
+                       "-o", "StrictHostKeyChecking=no",
+                       "-o", "ConnectTimeout=10",
+                       "--", login + "@" + hostname, "echo OK"]
+            sshcommand = " ".join(shlex.quote(a) for a in sshargs)
 
             # Try to connect and get the result
-            r = os.system(sshcommand)
+            r = subprocess.call(sshargs, stdout=subprocess.DEVNULL)
             if r == 0:
                 result.append("OK:   " + hostname + "\t" + \
                         targetobj.name)
@@ -276,7 +277,7 @@ def target_create():
     try:
         db.session.commit()
     except exc.SQLAlchemyError as e:
-        return utils.response('ERROR: "' + name + '" -> ' + e.message, 409)
+        return utils.response('ERROR: "' + name + '" -> ' + str(e), 409)
 
     return utils.response('OK: "' + name + '" -> created', 200)
 
@@ -363,7 +364,7 @@ def target_edit():
     try:
         db.session.commit()
     except exc.SQLAlchemyError as e:
-        return utils.response('ERROR: "' + name + '" -> ' + e.message, 409)
+        return utils.response('ERROR: "' + name + '" -> ' + str(e), 409)
 
     return utils.response('OK: "' + name + '" -> edited', 200)
 
@@ -376,33 +377,23 @@ def target_delete(name):
 
     # Check if the name exists
     name = urllib.parse.unquote(name)
-    query = db.session.query(target.Target.name)\
-        .filter_by(name=name).first()
-
-    if query is None:
+    elt = utils.get_target(name)
+    if not elt:
         return utils.response('ERROR: No target with the name "' + name + \
                               '" in the database.', 417)
 
-    target_data = target.Target.query.filter_by(name=name).first()
-    # Delete the target from the associated targetgroups
-    targetgroup_list = target_data.direct_targetgroups()
-    for each_targetgroup in targetgroup_list:
-        each_targetgroup.rmtarget(target_data)
-
-    # We can now delete the target from the db
     #TODO change the deletion and add deactivate field to True instead
-    t = db.session.query(
-                 target.Target).filter(
-                 target.Target.name == name)
-    t[0].prepare_delete()
-    t.delete()
-
-    try:
-        db.session.commit()
-    except exc.SQLAlchemyError as e:
-        return utils.response('ERROR: "' + name + '" -> ' + e.message, 409)
+    res = utils.delete_with_links(elt)
+    if res is not True:
+        return res
 
     return utils.response('OK: "' + name + '" -> deleted', 200)
+
+
+@app.route("/api/target/attached/<name>")
+def target_attached(name):
+    """What the deletion of this target detaches"""
+    return utils.attached_response(utils.get_target(name))
 
 
 @app.route("/target/adduser", methods=["POST"])
@@ -440,6 +431,7 @@ def target_adduser():
     # Add or update the relation with an optional expiration.
     assoc = db.session.query(Target_User).filter_by(
         user_id=u.id, target_id=t.id).first()
+    existed = assoc is not None
     if assoc:
         if "expires_at" in request.form:
             assoc.expires_at = expires_at
@@ -451,10 +443,17 @@ def target_adduser():
         db.session.commit()
     except exc.SQLAlchemyError as e:
         return utils.response('ERROR: "' + targetname + '" -> ' + \
-                               e.message, 409)
+                               str(e), 409)
 
-    utils.notif("User " + username + " has now access to " + targetname + ".", 
-               "[PaSSHport] " + username + " can access " + targetname, request)
+    if existed:
+        if "expires_at" in request.form:
+            utils.notif_access_changed(username, targetname,
+                                       assoc.expires_at, request)
+    else:
+        utils.notif("User " + username + " has now access to " + targetname +
+                    " (" + utils.expiration_text(expires_at) + ").",
+                    "[PaSSHport] " + username + " can access " + targetname,
+                    request)
     return utils.response('OK: "' + username + '" added to "' + \
                           targetname + '"', 200)
 
@@ -498,7 +497,7 @@ def target_rmuser():
         db.session.commit()
     except exc.SQLAlchemyError as e:
         return utils.response('ERROR: "' + targetname + '" -> ' + \
-                              e.message, 409)
+                              str(e), 409)
 
     utils.notif("User " + username + " lost access to " + targetname + ".", 
                 "[PaSSHport] " + username + " removed from " + targetname, request)
@@ -541,6 +540,7 @@ def target_addusergroup():
     # Add or update the relation with an optional expiration.
     assoc = db.session.query(Target_Group).filter_by(
         group_id=ug.id, target_id=t.id).first()
+    existed = assoc is not None
     if assoc:
         if "expires_at" in request.form:
             assoc.expires_at = expires_at
@@ -552,12 +552,18 @@ def target_addusergroup():
         db.session.commit()
     except exc.SQLAlchemyError as e:
         return utils.response('ERROR: "' + targetname + '" -> ' + \
-                              e.message, 409)
+                              str(e), 409)
 
-    utils.notif("Users from group" + usergroupname + " can now access " + \
-                targetname + ".\n\nAffected users:\n" + \
-                str(ug.all_username_list()), "[PaSSHport] " + usergroupname + \
-                " can now access " + targetname, request)
+    if existed:
+        if "expires_at" in request.form:
+            utils.notif_access_changed("group " + usergroupname, targetname,
+                                       assoc.expires_at, request)
+    else:
+        utils.notif("Users from group" + usergroupname + " can now access " + \
+                    targetname + " (" + utils.expiration_text(expires_at) + \
+                    ").\n\nAffected users:\n" + \
+                    str(ug.all_username_list()), "[PaSSHport] " + \
+                    usergroupname + " can now access " + targetname, request)
     return utils.response('OK: "' + usergroupname + '" added to "' + \
                           targetname + '"', 200)
 
@@ -601,7 +607,7 @@ def target_rmusergroup():
         db.session.commit()
     except exc.SQLAlchemyError as e:
         return utils.response('ERROR: "' + targetname + '" -> ' + \
-                              e.message, 409)
+                              str(e), 409)
 
     utils.notif("Users from group" + usergroupname + " lost access to " + \
                 targetname + ".\n\nAffected users:\n" + \
@@ -658,7 +664,8 @@ def extgetaccess(ip, targetname, username):
     if output:
         # Transform the ouput on Dict
         try:
-            output = eval(output)
+            # literal_eval: the output is data, never code
+            output = ast.literal_eval(output.decode())
         except:
             app.logger.error("Error on openaccess return: " + str(output))
             return utils.response('Openaccess script is broken', 400)
@@ -739,7 +746,8 @@ def extcloseaccess(pid, extaccess):
     if output:
         # Transform the ouput on Dict
         try:
-            output = eval(output)
+            # literal_eval: the output is data, never code
+            output = ast.literal_eval(output.decode())
         except:
             app.logger.error("Error on openaccess return: " + str(output))
             return utils.response('Openaccess script is broken', 400)
@@ -756,7 +764,7 @@ def extcloseaccess(pid, extaccess):
         db.session.commit()
     except exc.SQLAlchemyError as e:
         return utils.response('ERROR:  impossible to change the pid ' + \
-                    'on extarget with pid: "' + pid + '" -> ' + e.message, 409)
+                    'on extarget with pid: "' + pid + '" -> ' + str(e), 409)
 
     response = "Connection closed. Click to reopen."
     return utils.response(response, 200)

@@ -1,0 +1,516 @@
+# SOME DESCRIPTIVE TITLE.
+# Copyright (C) 2020, LibrIT
+# This file is distributed under the same license as the PaSSHport package.
+# FIRST AUTHOR <EMAIL@ADDRESS>, 2026.
+#
+#, fuzzy
+msgid ""
+msgstr ""
+"Project-Id-Version: PaSSHport\n"
+"Report-Msgid-Bugs-To: \n"
+"POT-Creation-Date: 2026-12-21 23:13+0100\n"
+"PO-Revision-Date: YEAR-MO-DA HO:MI+ZONE\n"
+"Last-Translator: FULL NAME <EMAIL@ADDRESS>\n"
+"Language-Team: fr <LL@li.org>\n"
+"Language: fr\n"
+"MIME-Version: 1.0\n"
+"Content-Type: text/plain; charset=utf-8\n"
+"Content-Transfer-Encoding: 8bit\n"
+"Plural-Forms: nplurals=3; plural=(n == 0 || n == 1) ? 0 : n != 0 && n % 1000000 == 0 ? 1 : 2;\n"
+"Generated-By: Babel 2.19.0\n"
+
+#: ../../installation-and-configuration/mfa.rst:2
+msgid "Multi-factor authentication (MFA)"
+msgstr "Authentification multifacteur (MFA)"
+
+#: ../../installation-and-configuration/mfa.rst:4
+msgid ""
+"Every PaSSHport user logs in to the same Unix account (``passhport``): "
+"their SSH key tells who they are. MFA is chosen **per user**, by an admin:"
+msgstr ""
+"Tous les utilisateurs de PaSSHport se connectent au même compte Unix "
+"(``passhport``) : c'est leur clé SSH qui indique qui ils sont. La MFA est "
+"choisie **par utilisateur**, par un administrateur :"
+
+#: ../../installation-and-configuration/mfa.rst:8
+msgid "Method"
+msgstr "Méthode"
+
+#: ../../installation-and-configuration/mfa.rst:8
+msgid "Effect"
+msgstr "Effet"
+
+#: ../../installation-and-configuration/mfa.rst:10
+msgid "``none``"
+msgstr "``none``"
+
+#: ../../installation-and-configuration/mfa.rst:10
+msgid "No second factor (default, nothing changes for existing users)"
+msgstr ""
+"Pas de second facteur (par défaut, rien ne change pour les utilisateurs "
+"existants)"
+
+#: ../../installation-and-configuration/mfa.rst:11
+msgid "``totp``"
+msgstr "``totp``"
+
+#: ../../installation-and-configuration/mfa.rst:11
+msgid ""
+"A 6-digit code from a phone application (Google Authenticator, FreeOTP...)"
+msgstr ""
+"Un code à 6 chiffres donné par une application de téléphone (Google "
+"Authenticator, FreeOTP...)"
+
+#: ../../installation-and-configuration/mfa.rst:12
+msgid "``fido2``"
+msgstr "``fido2``"
+
+#: ../../installation-and-configuration/mfa.rst:12
+msgid "A security key (YubiKey, Windows Hello...): sk-* SSH keys only"
+msgstr ""
+"Une clé de sécurité (YubiKey, Windows Hello...) : clés SSH sk-* uniquement"
+
+#: ../../installation-and-configuration/mfa.rst:13
+msgid "``choice``"
+msgstr "``choice``"
+
+#: ../../installation-and-configuration/mfa.rst:13
+msgid ""
+"MFA is mandatory, the user picks ``totp`` or ``fido2`` at their first "
+"login"
+msgstr ""
+"La MFA est obligatoire, l'utilisateur choisit ``totp`` ou ``fido2`` à sa "
+"première connexion"
+
+#: ../../installation-and-configuration/mfa.rst:16
+msgid ""
+"Without any change of configuration, every user stays ``none`` and "
+"PaSSHport behaves exactly as before."
+msgstr ""
+"Sans aucun changement de configuration, tous les utilisateurs restent en "
+"``none`` et PaSSHport se comporte exactement comme avant."
+
+#: ../../installation-and-configuration/mfa.rst:20
+msgid "1. Prepare the bastion"
+msgstr "1. Préparer le bastion"
+
+#: ../../installation-and-configuration/mfa.rst:22
+msgid ""
+"**TOTP key file** (``totp`` and ``choice``). The TOTP secrets are "
+"encrypted in the database with a key kept in a separate file. Create it "
+"once (``update-passhport.sh -k`` does it too):"
+msgstr ""
+"**Fichier de clé TOTP** (``totp`` et ``choice``). Les secrets TOTP sont "
+"chiffrés dans la base de données avec une clé conservée dans un fichier "
+"séparé. Créez-le une fois (``update-passhport.sh -k`` le fait aussi) :"
+
+#: ../../installation-and-configuration/mfa.rst:32
+msgid ""
+"Never reuse the ``[Database] SALT``. Back the file up: without it, every "
+"TOTP user must enroll again."
+msgstr ""
+"Ne réutilisez jamais le ``[Database] SALT``. Sauvegardez le fichier : sans"
+" lui, tous les utilisateurs TOTP doivent s'enrôler à nouveau."
+
+#: ../../installation-and-configuration/mfa.rst:34
+msgid ""
+"With several nodes sharing a database, copy **the same file** on every "
+"node (``tools/bin/passhport-sync-secrets.sh <node>...``, see "
+":doc:`upgrade`), and give every node a unique ``NODE_NAME`` "
+"(``passhport.ini``)."
+msgstr ""
+"Avec plusieurs nœuds partageant une base de données, copiez **le même "
+"fichier** sur chaque nœud (``tools/bin/passhport-sync-secrets.sh "
+"<node>...``, voir :doc:`upgrade`), et donnez à chaque nœud un "
+"``NODE_NAME`` unique (``passhport.ini``)."
+
+#: ../../installation-and-configuration/mfa.rst:37
+msgid ""
+"Rotation: put a new key on the first line, keep the old one below: new "
+"secrets use the first key, all of them decrypt."
+msgstr ""
+"Rotation : mettez une nouvelle clé sur la première ligne et gardez "
+"l'ancienne en dessous : les nouveaux secrets utilisent la première clé, "
+"toutes permettent de déchiffrer."
+
+#: ../../installation-and-configuration/mfa.rst:39
+msgid ""
+"A missing file, or a file with any group or other permission (only 0600 or"
+" 0400 are accepted), refuses every TOTP login (fail closed, logged)."
+msgstr ""
+"Un fichier absent, ou un fichier avec une permission quelconque pour le "
+"groupe ou les autres (seuls 0600 et 0400 sont acceptés), fait refuser "
+"toute connexion TOTP (refus par défaut, journalisé)."
+
+#: ../../installation-and-configuration/mfa.rst:42
+msgid ""
+"**Clocks**: TOTP needs NTP on every node (a ±30 s drift is accepted)."
+msgstr ""
+"**Horloges** : TOTP nécessite NTP sur chaque nœud (une dérive de ±30 s est"
+" acceptée)."
+
+#: ../../installation-and-configuration/mfa.rst:44
+msgid ""
+"**fido2**: OpenSSH ≥ 8.2 on the bastion for sk-* keys, ≥ 8.4 for the PIN "
+"(``verify-required``). Debian 11, 12 and 13 are fine, RHEL 8 is not."
+msgstr ""
+"**fido2** : OpenSSH ≥ 8.2 sur le bastion pour les clés sk-* et ≥ 8.4 pour "
+"le PIN (``verify-required``). Debian 11, 12 et 13 conviennent, RHEL 8 non."
+
+#: ../../installation-and-configuration/mfa.rst:47
+msgid ""
+"**sshd**: if you use ``AcceptEnv`` (see :doc:`make-passhport-more-"
+"transparent-for-user`), keep it limited to ``PASSHPORT_TARGET``. No MFA "
+"decision uses a client variable, but ``AcceptEnv *`` would give clients "
+"control over the environment of PaSSHport."
+msgstr ""
+"**sshd** : si vous utilisez ``AcceptEnv`` (voir :doc:`make-passhport-more-"
+"transparent-for-user`), limitez-le à ``PASSHPORT_TARGET``. Aucune décision"
+" de MFA n'utilise une variable du client, mais ``AcceptEnv *`` donnerait "
+"aux clients le contrôle de l'environnement de PaSSHport."
+
+#: ../../installation-and-configuration/mfa.rst:52
+msgid "2. Settings"
+msgstr "2. Paramètres"
+
+#: ../../installation-and-configuration/mfa.rst:54
+msgid ""
+"``[MFA]`` section of ``/etc/passhport/passhportd.ini`` (every key is "
+"optional):"
+msgstr ""
+"Section ``[MFA]`` de ``/etc/passhport/passhportd.ini`` (toutes les clés "
+"sont facultatives) :"
+
+#: ../../installation-and-configuration/mfa.rst:57
+msgid "Key"
+msgstr "Clé"
+
+#: ../../installation-and-configuration/mfa.rst:57
+msgid "Default"
+msgstr "Défaut"
+
+#: ../../installation-and-configuration/mfa.rst:57
+msgid "Role"
+msgstr "Rôle"
+
+#: ../../installation-and-configuration/mfa.rst:59
+msgid "DEFAULT_MFA_METHOD"
+msgstr "DEFAULT_MFA_METHOD"
+
+#: ../../installation-and-configuration/mfa.rst:59
+msgid "none"
+msgstr "none"
+
+#: ../../installation-and-configuration/mfa.rst:59
+msgid ""
+"Method of the users created without one (creation only): none, choice, "
+"totp, fido2"
+msgstr ""
+"Méthode des utilisateurs créés sans méthode (à la création uniquement) : "
+"none, choice, totp, fido2"
+
+#: ../../installation-and-configuration/mfa.rst:61
+msgid "FIDO2_VERIFY_REQUIRED"
+msgstr "FIDO2_VERIFY_REQUIRED"
+
+#: ../../installation-and-configuration/mfa.rst:61
+msgid "True"
+msgstr "True"
+
+#: ../../installation-and-configuration/mfa.rst:61
+msgid "fido2: PIN + touch (False: touch only)"
+msgstr "fido2 : PIN + toucher (False : toucher uniquement)"
+
+#: ../../installation-and-configuration/mfa.rst:62
+msgid "TOTP_KEY_FILE"
+msgstr "TOTP_KEY_FILE"
+
+#: ../../installation-and-configuration/mfa.rst:62
+msgid "/etc/passhport/mfa.key"
+msgstr "/etc/passhport/mfa.key"
+
+#: ../../installation-and-configuration/mfa.rst:62
+msgid "Fernet key file (see above)"
+msgstr "Fichier de clé Fernet (voir plus haut)"
+
+#: ../../installation-and-configuration/mfa.rst:63
+msgid "TOTP_ISSUER"
+msgstr "TOTP_ISSUER"
+
+#: ../../installation-and-configuration/mfa.rst:63
+msgid "PaSSHport"
+msgstr "PaSSHport"
+
+#: ../../installation-and-configuration/mfa.rst:63
+msgid "Name shown by the phone application"
+msgstr "Nom affiché par l'application du téléphone"
+
+#: ../../installation-and-configuration/mfa.rst:64
+msgid "TOTP_DIGITS"
+msgstr "TOTP_DIGITS"
+
+#: ../../installation-and-configuration/mfa.rst:64
+msgid "6"
+msgstr "6"
+
+#: ../../installation-and-configuration/mfa.rst:64
+msgid "Digits of a code"
+msgstr "Nombre de chiffres d'un code"
+
+#: ../../installation-and-configuration/mfa.rst:65
+msgid "TOTP_PERIOD"
+msgstr "TOTP_PERIOD"
+
+#: ../../installation-and-configuration/mfa.rst:65
+msgid "30"
+msgstr "30"
+
+#: ../../installation-and-configuration/mfa.rst:65
+msgid "Seconds per code"
+msgstr "Secondes par code"
+
+#: ../../installation-and-configuration/mfa.rst:66
+msgid "TOTP_VALID_WINDOW"
+msgstr "TOTP_VALID_WINDOW"
+
+#: ../../installation-and-configuration/mfa.rst:66
+msgid "1"
+msgstr "1"
+
+#: ../../installation-and-configuration/mfa.rst:66
+msgid "Accepted drift, in periods (±30 s)"
+msgstr "Dérive acceptée, en périodes (±30 s)"
+
+#: ../../installation-and-configuration/mfa.rst:67
+msgid "TOTP_MAX_FAILURES"
+msgstr "TOTP_MAX_FAILURES"
+
+#: ../../installation-and-configuration/mfa.rst:67
+msgid "5"
+msgstr "5"
+
+#: ../../installation-and-configuration/mfa.rst:67
+msgid "Wrong codes before lockout"
+msgstr "Codes erronés avant verrouillage"
+
+#: ../../installation-and-configuration/mfa.rst:68
+msgid "TOTP_LOCKOUT_MINUTES"
+msgstr "TOTP_LOCKOUT_MINUTES"
+
+#: ../../installation-and-configuration/mfa.rst:68
+msgid "15"
+msgstr "15"
+
+#: ../../installation-and-configuration/mfa.rst:68
+msgid "Lockout duration (0: until an admin unlocks)"
+msgstr ""
+"Durée du verrouillage (0 : jusqu'à déverrouillage par un administrateur)"
+
+#: ../../installation-and-configuration/mfa.rst:69
+msgid "TOTP_ENROLL_HOURS"
+msgstr "TOTP_ENROLL_HOURS"
+
+#: ../../installation-and-configuration/mfa.rst:69
+msgid "72"
+msgstr "72"
+
+#: ../../installation-and-configuration/mfa.rst:69
+msgid ""
+"Time given to enroll (totp, choice) after the method is set (0: no "
+"deadline)"
+msgstr ""
+"Délai laissé pour s'enrôler (totp, choice) une fois la méthode définie (0 "
+": pas de limite)"
+
+#: ../../installation-and-configuration/mfa.rst:71
+msgid "MFA_SESSION_MAX_HOURS"
+msgstr "MFA_SESSION_MAX_HOURS"
+
+#: ../../installation-and-configuration/mfa.rst:71
+msgid "12"
+msgstr "12"
+
+#: ../../installation-and-configuration/mfa.rst:71
+msgid "Back to the menu (KEEPCONNECT) without a new code"
+msgstr "Retour au menu (KEEPCONNECT) sans nouveau code"
+
+#: ../../installation-and-configuration/mfa.rst:72
+msgid "GRACE_MINUTES"
+msgstr "GRACE_MINUTES"
+
+#: ../../installation-and-configuration/mfa.rst:72
+msgid "60"
+msgstr "60"
+
+#: ../../installation-and-configuration/mfa.rst:72
+msgid "scp, rsync, direct commands: see below (0: refused)"
+msgstr "scp, rsync, commandes directes : voir plus bas (0 : refusés)"
+
+#: ../../installation-and-configuration/mfa.rst:76
+msgid ""
+"The new tables are created by the database migrations of the update "
+"(:doc:`upgrade`)."
+msgstr ""
+"Les nouvelles tables sont créées par les migrations de base de données de "
+"la mise à jour (:doc:`upgrade`)."
+
+#: ../../installation-and-configuration/mfa.rst:78
+msgid ""
+"Changing ``FIDO2_VERIFY_REQUIRED`` doesn't rewrite the existing "
+"authorized_keys lines: they change when a user is edited, or all at once "
+"with, on the bastion (as passhport):"
+msgstr ""
+"Modifier ``FIDO2_VERIFY_REQUIRED`` ne réécrit pas les lignes existantes "
+"d'authorized_keys : elles changent quand un utilisateur est modifié, ou "
+"toutes à la fois avec, sur le bastion (en tant que passhport) :"
+
+#: ../../installation-and-configuration/mfa.rst:87
+msgid "3. Set the method of the users"
+msgstr "3. Définir la méthode des utilisateurs"
+
+#: ../../installation-and-configuration/mfa.rst:89
+msgid ""
+"One user (``passhport-admin`` or the user page of passhweb, superadmins "
+"only):"
+msgstr ""
+"Un utilisateur (``passhport-admin`` ou la page de l'utilisateur dans "
+"passhweb, superadmins uniquement) :"
+
+#: ../../installation-and-configuration/mfa.rst:96
+msgid ""
+"Several users at once: every member of a usergroup (and of its subgroups),"
+" and/or names. The changes are shown first, then applied after "
+"confirmation:"
+msgstr ""
+"Plusieurs utilisateurs à la fois : tous les membres d'un groupe "
+"d'utilisateurs (et de ses sous-groupes), et/ou des noms. Les changements "
+"sont d'abord affichés, puis appliqués après confirmation :"
+
+#: ../../installation-and-configuration/mfa.rst:104
+msgid ""
+"Add ``-f`` to apply without confirmation (scripts). In passhweb, the "
+"usergroup page has a \"MFA of the members\" box (Preview, Apply). Users "
+"with classic SSH keys are skipped by ``fido2``: give them ``choice``, they"
+" will register their security key themselves."
+msgstr ""
+"Ajoutez ``-f`` pour appliquer sans confirmation (scripts). Dans passhweb, "
+"la page du groupe d'utilisateurs a un encadré \"MFA of the members\" "
+"(Preview, Apply). Les utilisateurs ayant des clés SSH classiques sont "
+"ignorés par ``fido2`` : donnez-leur ``choice``, ils enregistreront eux-"
+"mêmes leur clé de sécurité."
+
+#: ../../installation-and-configuration/mfa.rst:108
+msgid ""
+"A spare security key (or a second computer) is an additional key of the "
+"user, with the same method and rules (a fido2 user can only get sk-* "
+"keys):"
+msgstr ""
+"Une clé de sécurité de secours (ou un second ordinateur) est une clé "
+"supplémentaire de l'utilisateur, avec la même méthode et les mêmes règles "
+"(seules des clés sk-* sont acceptées pour un utilisateur fido2) :"
+
+#: ../../installation-and-configuration/mfa.rst:117
+msgid ""
+"A typical migration: ``totp`` or ``choice`` for the people, ``none`` for "
+"the service accounts that run unattended scp or rsync."
+msgstr ""
+"Une migration typique : ``totp`` ou ``choice`` pour les personnes, "
+"``none`` pour les comptes de service qui lancent des scp ou rsync sans "
+"surveillance."
+
+#: ../../installation-and-configuration/mfa.rst:121
+msgid "4. What the users see"
+msgstr "4. Ce que voient les utilisateurs"
+
+#: ../../installation-and-configuration/mfa.rst:123
+msgid "See :doc:`../user-side-usage/mfa`. In short:"
+msgstr "Voir :doc:`../user-side-usage/mfa`. En résumé :"
+
+#: ../../installation-and-configuration/mfa.rst:125
+msgid ""
+"**totp**: at their next interactive login (``ssh passhport@bastion``), a "
+"QR code to scan, then a code. Then a code at every interactive login."
+msgstr ""
+"**totp** : à leur prochaine connexion interactive (``ssh "
+"passhport@bastion``), un QR code à scanner, puis un code. Ensuite, un code"
+" à chaque connexion interactive."
+
+#: ../../installation-and-configuration/mfa.rst:127
+msgid ""
+"**choice**: a menu: TOTP (as above) or security key. For a security key "
+"PaSSHport shows one line to paste on their computer (``ssh-keygen ... | "
+"ssh passhport@bastion enroll-key``): the new key **replaces all their SSH "
+"keys** and they reconnect with it. Behind a NAT or in HA, set "
+"``SSH_CONFIG_HOSTNAME`` (``passhport.ini``) so that this line has the "
+"address the users type. They become ``totp`` or ``fido2``; set ``choice`` "
+"again to let them choose again."
+msgstr ""
+"**choice** : un menu : TOTP (comme ci-dessus) ou clé de sécurité. Pour une"
+" clé de sécurité, PaSSHport affiche une ligne à coller sur leur ordinateur"
+" (``ssh-keygen ... | ssh passhport@bastion enroll-key``) : la nouvelle clé"
+" **remplace toutes leurs clés SSH** et ils se reconnectent avec elle. "
+"Derrière un NAT ou en haute disponibilité, définissez "
+"``SSH_CONFIG_HOSTNAME`` (``passhport.ini``) pour que cette ligne contienne"
+" l'adresse que tapent les utilisateurs. Ils passent en ``totp`` ou "
+"``fido2`` ; remettez ``choice`` pour les laisser choisir à nouveau."
+
+#: ../../installation-and-configuration/mfa.rst:131
+msgid ""
+"**fido2**: nothing changes in PaSSHport; the SSH client asks for the PIN "
+"and a touch."
+msgstr ""
+"**fido2** : rien ne change dans PaSSHport ; le client SSH demande le PIN "
+"et un toucher de la clé."
+
+#: ../../installation-and-configuration/mfa.rst:133
+msgid ""
+"Only the interactive menu asks for a code. scp, sftp, rsync, ``ssh bastion"
+" target command``, ``ssh -t bastion target`` and ``PASSHPORT_TARGET`` are "
+"accepted for a ``totp`` user who typed a code in the menu **from the same "
+"address** less than ``GRACE_MINUTES`` ago; otherwise they are refused with"
+" a message on stderr. A ``choice`` or not yet enrolled user must use the "
+"menu first. This also applies to the aliases generated by ``ssh bastion "
+"ssh-config`` and to ``api-token``."
+msgstr ""
+"Seul le menu interactif demande un code. scp, sftp, rsync, ``ssh bastion "
+"target command``, ``ssh -t bastion target`` et ``PASSHPORT_TARGET`` sont "
+"acceptés pour un utilisateur ``totp`` qui a saisi un code dans le menu "
+"**depuis la même adresse** il y a moins de ``GRACE_MINUTES`` ; sinon ils "
+"sont refusés avec un message sur stderr. Un utilisateur ``choice`` ou pas "
+"encore enrôlé doit d'abord passer par le menu. Cela s'applique aussi aux "
+"alias générés par ``ssh bastion ssh-config`` et à ``api-token``."
+
+#: ../../installation-and-configuration/mfa.rst:140
+msgid "5. Lost phone, lockout, departure"
+msgstr "5. Téléphone perdu, verrouillage, départ"
+
+#: ../../installation-and-configuration/mfa.rst:147
+msgid ""
+"The same buttons are on the user page of passhweb. Leaving ``totp`` "
+"deletes the secret. Enrollment, lockout, reset and method changes are "
+"logged (``MFA <event> user=...``) and notified as configured in "
+"``[NOTIFICATIONS]``."
+msgstr ""
+"Les mêmes boutons se trouvent sur la page de l'utilisateur dans passhweb. "
+"Quitter ``totp`` supprime le secret. Les enrôlements, verrouillages, "
+"réinitialisations et changements de méthode sont journalisés (``MFA "
+"<event> user=...``) et notifiés selon la configuration de "
+"``[NOTIFICATIONS]``."
+
+#: ../../installation-and-configuration/mfa.rst:152
+msgid "6. Limits"
+msgstr "6. Limites"
+
+#: ../../installation-and-configuration/mfa.rst:154
+msgid ""
+"MFA protects against a stolen or copied SSH private key. It does not "
+"protect against someone who already has access to the bastion itself "
+"(root, the ``passhport`` account, or the local API, which can set a user "
+"back to ``none``), nor the passhweb login. Keep passhportd on localhost, "
+"or use API tokens (:doc:`api-remote-access`)."
+msgstr ""
+"La MFA protège contre une clé privée SSH volée ou copiée. Elle ne protège "
+"pas contre quelqu'un qui a déjà accès au bastion lui-même (root, le compte"
+" ``passhport``, ou l'API locale, qui peut remettre un utilisateur en "
+"``none``), ni la connexion à passhweb. Gardez passhportd sur localhost, ou"
+" utilisez les jetons d'API (:doc:`api-remote-access`)."

@@ -6,6 +6,7 @@ from config import SSL_CERTIFICAT
 from config import SSL_KEY
 from config import HOST
 from config import SSL
+from config import DEBUG
 
 
 """Server side using flask"""
@@ -19,9 +20,13 @@ else:
         if HOST != "127.0.0.1":
             print("WARNING: Run unsecure mode (no SSL), force use of" + \
                   " 127.0.0.1.")
-        app.run(debug=True)
+        app.run(debug=DEBUG)
     else:
         SSL_CONTEXT = ssl.SSLContext(ssl.PROTOCOL_TLS_SERVER)
         SSL_CONTEXT.minimum_version = ssl.TLSVersion.TLSv1_2
         SSL_CONTEXT.load_cert_chain(SSL_CERTIFICAT, SSL_KEY)
-        app.run(debug=True,host = HOST, ssl_context = SSL_CONTEXT)
+        # The Werkzeug debugger runs code: never on a public address
+        debug = DEBUG and HOST in ("localhost", "127.0.0.1", "::1")
+        if DEBUG and not debug:
+            print("WARNING: DEBUG ignored, LISTENING_IP is not localhost.")
+        app.run(debug=debug, host = HOST, ssl_context = SSL_CONTEXT)

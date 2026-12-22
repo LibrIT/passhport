@@ -1,13 +1,16 @@
 # -*-coding:Utf-8 -*-
 
 import config
+import json
 import os
 import stat
 import smtplib
+import unicodedata
 
 from io import open
 from datetime import datetime
 from sshpubkeys import SSHKey
+from sqlalchemy import exc
 
 from app import app, db
 from app.models_mod import user
@@ -68,10 +71,24 @@ def get_targetgroup(name):
 
 
 def get_key(keyhash):
-    """Return the user with this key or None if there is not"""
+    """Return the user with this key (primary or additional key)
+       or None if there is not"""
     # We are working with SHA256 hash for performances reason
-    return db.session.query(user.User).filter(
+    u = db.session.query(user.User).filter(
             user.User.sshkeyhash.contains(keyhash)).first()
+    if u:
+        return u
+
+    extrakey = get_extrakey(keyhash)
+    if extrakey:
+        return extrakey.user
+    return None
+
+
+def get_extrakey(keyhash):
+    """Return the additional key (UserSshkey) with this hash or None"""
+    return db.session.query(user.UserSshkey).filter(
+            user.UserSshkey.sshkeyhash == keyhash).first()
 
 
 def response(errormsg, errorcode):
@@ -128,6 +145,20 @@ def miss_mandatory(mandatory, form):
     return False
 
 
+# Characters that would break the authorized_keys line (command="... name")
+# or the API URLs (/user/show/<name>)
+NAME_CHARS = "._@+=,:-"
+NAME_FORMAT_ERROR = "ERROR: The name can only contain letters, digits and " + \
+                    NAME_CHARS + " (and can't start with -)."
+
+
+def name_good_format(name):
+    """Return True if the name can be used in authorized_keys (sshd gives
+       the command to a shell) and URLs"""
+    return not name.startswith("-") and \
+           all(c.isalnum() or c in NAME_CHARS for c in name)
+
+
 def name_already_taken(name):
     """Return True if the name exist in database"""
     if get_user(name):
@@ -135,8 +166,23 @@ def name_already_taken(name):
     return False
 
 
+def clean_sshkey(key):
+    """Return the first line of the key, without spaces around: one key is
+       one line of authorized_keys"""
+    lines = key.strip().splitlines()
+    return lines[0].strip() if lines else ""
+
+
 def sshkey_good_format(key):
     """Return False if the key hasn't a known format, else return a hash""" 
+    # sshpubkeys only checks the first line: anything after a line break
+    # would be another line of authorized_keys, without our command. Line
+    # breaks are the ones of splitlines() (U+2028, U+0085...), used to
+    # rewrite the file.
+    if any(unicodedata.category(c) in ("Cc", "Zl", "Zp") and c != "\t"
+           for c in key.strip()):
+        return False
+
     sshkey = SSHKey(key, strict = True)
 
     try:
@@ -154,15 +200,189 @@ def sshkey_already_taken(keyhash):
     return False
 
 
-def write_authorized_keys(name, sshkey):
+# MFA methods an admin can set on a user. choice: MFA is mandatory, the user
+# picks totp or fido2 at their first interactive login.
+MFA_METHODS = ["none", "choice", "totp", "fido2"]
+
+# Key types accepted for fido2 users (FIDO2/U2F security keys)
+SK_KEY_TYPES = ["sk-ssh-ed25519@openssh.com",
+                "sk-ecdsa-sha2-nistp256@openssh.com"]
+
+
+def default_mfa_method():
+    """Return the MFA method of a user created without explicit method"""
+    if config.DEFAULT_MFA_METHOD in MFA_METHODS:
+        return config.DEFAULT_MFA_METHOD
+
+    app.logger.warning("MFA: unknown DEFAULT_MFA_METHOD \"" + \
+                       config.DEFAULT_MFA_METHOD + "\", using \"none\"")
+    return "none"
+
+
+def sshkey_is_sk(key):
+    """Return True if the key is a FIDO2 security key (sk-*)"""
+    fields = key.strip().split()
+    return len(fields) > 1 and fields[0] in SK_KEY_TYPES
+
+
+def check_mfa_method(mfa_method, sshkey):
+    """Return True if this MFA method can be used with this key,
+       else an error response"""
+    if mfa_method not in MFA_METHODS:
+        return response("ERROR: Unknown MFA method \"" + mfa_method + \
+                        "\". Available: " + ", ".join(MFA_METHODS), 417)
+
+    if mfa_method == "fido2" and not sshkey_is_sk(sshkey):
+        return response("ERROR: fido2 MFA requires a " + \
+                        " or ".join(SK_KEY_TYPES) + " key", 417)
+
+    return True
+
+
+# Options in front of every PaSSHport line (OpenSSH >= 7.2): "restrict"
+# forbids port, agent and X11 forwarding and ~/.ssh/rc, "pty" gives back the
+# terminal of the interactive menu. command= alone doesn't stop
+# "ssh -N -L/-D": a user could reach any host the bastion sees, the local
+# API included.
+AUTHORIZED_KEYS_OPTIONS = "restrict,pty,"
+
+
+def authorized_keys_prefix(name):
+    """Return the forced command of the authorized_keys line of this user"""
+    return 'command="' + config.PYTHON_PATH + " " + \
+           config.PASSHPORT_PATH + " " + name + '"'
+
+
+def authorized_keys_line(name, sshkey, mfa_method="none"):
+    """Return the authorized_keys line (with \\n) of this user and key:
+       restrict,pty,command="..."[,verify-required] <key>"""
+    line = AUTHORIZED_KEYS_OPTIONS + authorized_keys_prefix(name)
+    if mfa_method == "fido2" and config.FIDO2_VERIFY_REQUIRED:
+        # sshd asks the security key for the PIN in addition to the touch
+        line = line + ",verify-required"
+
+    # First line only: keys stored before the check of sshkey_good_format
+    return line + " " + clean_sshkey(sshkey) + "\n"
+
+
+def is_authorized_keys_line(line, name, sshkey):
+    """Return True if this line is the passhport line of this user and key,
+       with or without the leading options (lines written before them, see
+       tools/updates_scripts/update202612.sh) and whatever the options added
+       after the command (verify-required)"""
+    if line.startswith(AUTHORIZED_KEYS_OPTIONS):
+        line = line[len(AUTHORIZED_KEYS_OPTIONS):]
+    prefix = authorized_keys_prefix(name)
+    suffix = " " + clean_sshkey(sshkey)
+    if not line.startswith(prefix) or not line.endswith(suffix):
+        return False
+    if len(line) < len(prefix) + len(suffix):
+        return False
+
+    # Between the command and the key there are only options: ",opt1,opt2"
+    options = line[len(prefix):len(line) - len(suffix)]
+    return options == "" or options.startswith(",")
+
+
+def replace_authorized_keys_line(orig_name, orig_sshkey, new_line):
+    """Replace the line of this user/key in authorized_keys by new_line,
+       or remove it if new_line is None.
+       Return "OK", a warning message or an error response"""
+    warning = "OK"
+
+    try:
+        with open(config.SSH_KEY_FILE, "r+", encoding="utf8") as \
+                  authorized_keys_file:
+            line_edited = False
+            content = authorized_keys_file.read()
+            authorized_keys_file.seek(0)
+
+            for line in content.splitlines():
+                if not is_authorized_keys_line(line, orig_name, orig_sshkey):
+                    authorized_keys_file.write(line + '\n')
+                elif not line_edited:
+                    if new_line is not None:
+                        authorized_keys_file.write(new_line)
+                    line_edited = True
+                else:
+                    warning = ("WARNING: There is more than one line " + \
+                               "with this name and sshkey " + \
+                               orig_name + " - " + orig_sshkey + \
+                               ", probably added manually. " + \
+                               "You should check it manually")
+                    authorized_keys_file.write(line + '\n')
+
+            authorized_keys_file.truncate()
+
+    except IOError:
+        return response('ERROR: cannot write in the file ' + \
+                        '"authorized_keys"', 500)
+
+    if not line_edited:
+        app.logger.warning("No authorized_keys line found for " + orig_name)
+
+    return warning
+
+
+def remove_sshkey_lines(sshkeys):
+    """Remove every authorized_keys line using one of these keys, whatever
+       its options and command (lines added by hand included). Return the
+       number of removed lines or an error response."""
+    blobs = set(" ".join(k.split()[:2]) for k in sshkeys if k.strip())
+    removed = 0
+    try:
+        with open(config.SSH_KEY_FILE, "r+", encoding="utf8") as f:
+            content = f.read()
+            f.seek(0)
+            for line in content.splitlines():
+                fields = line.split()
+                pairs = set(" ".join(fields[i:i + 2])
+                            for i in range(len(fields) - 1))
+                if blobs & pairs:
+                    removed = removed + 1
+                else:
+                    f.write(line + "\n")
+            f.truncate()
+    except IOError:
+        return response('ERROR: cannot write in the file ' + \
+                        '"authorized_keys"', 500)
+    return removed
+
+
+def remove_user_lines(name):
+    """Remove every PaSSHport line of this user name, whatever the key. The
+       lines only give the name: one left without its user (old backup, line
+       added by hand...) would open the next account with the same name.
+       Return the number of removed lines or an error response."""
+    prefix = authorized_keys_prefix(name)
+    try:
+        with open(config.SSH_KEY_FILE, "r+", encoding="utf8") as \
+                  authorized_keys_file:
+            lines = authorized_keys_file.read().splitlines()
+            kept = [line for line in lines
+                    if not line[len(AUTHORIZED_KEYS_OPTIONS)
+                                if line.startswith(AUTHORIZED_KEYS_OPTIONS)
+                                else 0:].startswith(prefix)]
+            if len(kept) < len(lines):
+                authorized_keys_file.seek(0)
+                authorized_keys_file.write("".join(line + "\n"
+                                                   for line in kept))
+                authorized_keys_file.truncate()
+    except FileNotFoundError:
+        return 0
+    except IOError:
+        return response('ERROR: cannot write in the file ' + \
+                        '"authorized_keys"', 500)
+    return len(lines) - len(kept)
+
+
+def write_authorized_keys(name, sshkey, mfa_method="none"):
     """Add the SSH key in authorize_keys with passhport call"""
     try:
         with open(config.SSH_KEY_FILE, "a", encoding="utf8") as \
                   authorized_keys_file:
-                  authorized_keys_file.write('command="' + \
-                                             config.PYTHON_PATH + \
-                                             " " + config.PASSHPORT_PATH + \
-                                             " " + name + '" ' + sshkey + "\n")
+                  authorized_keys_file.write(
+                          authorized_keys_line(name, sshkey, mfa_method))
     except IOError:
         return response('ERROR: cannot write in the file ' + \
                         '"authorized_keys". However, the user is ' + \
@@ -178,7 +398,7 @@ def db_commit():
     try:
         db.session.commit()
     except exc.SQLAlchemyError as e:
-        return response('ERROR during database writing: -> ' + e.message , 409)
+        return response('ERROR during database writing: -> ' + str(e) , 409)
     return True 
 
 
@@ -231,6 +451,21 @@ def parse_expiration(value):
     except ValueError:
         return False
 
+def expiration_text(expires_at):
+    """Return the end of an access for the notifications"""
+    if expires_at is None:
+        return "no expiration"
+    return "until " + expires_at.strftime("%Y-%m-%dT%H:%M:%S")
+
+
+def notif_access_changed(who, what, expires_at, request):
+    """Notify a new expiration of an existing access (not a new access)"""
+    notif("Access of " + who + " to " + what + ": " +
+          expiration_text(expires_at) + ".",
+          "[PaSSHport] access of " + who + " to " + what + " changed",
+          request)
+
+
 # Notifications
 def send_email(msg, subject, recipient):
     """Simply send the email to recipient"""
@@ -256,3 +491,68 @@ def notif(msg,subject="PaSSHport Notification", request=None, emergency="log"):
                         send_email(msg + author, subject, recipient)
                     except:
                         app.logger.error("Error sending email. Check config.")
+
+
+# Deletion
+def links_to(obj):
+    """Return [(table, column)] of every foreign key to the table of obj"""
+    return [(table, key.parent) for table in db.metadata.tables.values()
+            for key in table.foreign_keys
+            if key.column.table is obj.__table__]
+
+
+def delete_with_links(obj):
+    """Delete a user, a target, a usergroup or a targetgroup, with everything
+       attached to it: accesses, groups, managers, keys... The connection log
+       is kept, without its link. A link left behind blocks the deletion
+       (PostgreSQL) or goes to the next object created (SQLite gives the same
+       id again). Return True or an error response."""
+    name = obj.name
+    try:
+        db.session.flush()
+        for table, column in links_to(obj):
+            db.session.execute(table.delete().where(column == obj.id))
+        table = obj.__table__
+        db.session.execute(table.delete().where(table.c.id == obj.id))
+        db.session.commit()
+    except exc.SQLAlchemyError as e:
+        db.session.rollback()
+        app.logger.error('Deletion of "' + name + '": ' + str(e))
+        return response('ERROR: "' + name + '" is not deleted, see the ' +
+                        "passhportd logs", 409)
+    db.session.expire_all()
+    return True
+
+
+def attached_to(obj):
+    """Return ["2 targets", "1 usergroup"...]: what a deletion detaches"""
+    # relation -> what it is
+    names = {
+        "user": (("targets", "target"), ("usergroups", "usergroup"),
+                 ("targetgroups", "targetgroup"),
+                 ("adminofug", "managed usergroup"),
+                 ("adminoftg", "managed targetgroup")),
+        "target": (("members", "user"), ("gmembers", "usergroup"),
+                   ("memberoftg", "targetgroup")),
+        "usergroup": (("members", "user"), ("ugadmins", "manager"),
+                      ("gmembers", "subgroup"),
+                      ("containedin", "parent usergroup"),
+                      ("targets", "target"), ("tgmembers", "targetgroup")),
+        "targetgroup": (("members", "user"), ("gmembers", "usergroup"),
+                        ("tmembers", "target"), ("tgadmins", "manager"),
+                        ("tgmembers", "subgroup"),
+                        ("containedin", "parent targetgroup"))}
+    result = []
+    for relation, name in names[obj.__tablename__]:
+        count = len(getattr(obj, relation))
+        if count:
+            result.append(str(count) + " " + name + ("s" if count > 1 else ""))
+    return result
+
+
+def attached_response(obj):
+    """JSON answer of /api/<type>/attached/<name>, None: unknown object"""
+    if not obj:
+        return response("ERROR: No such name in the database.", 417)
+    return json.dumps(attached_to(obj)), 200, \
+           {"content-type": "application/json"}

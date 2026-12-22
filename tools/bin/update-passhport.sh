@@ -1,80 +1,182 @@
 #!/bin/bash
+# Update a PaSSHport bastion installed by tools/install/install_debian_*.sh
+# (code in /home/passhport/passhport, venv in /home/passhport/passhport-run-env).
+#
+#   update-passhport.sh [options] [<passhport dir> [<venv dir>]]
+#     -r <ref>   git branch or tag to install (default: the current branch,
+#                fast-forward only)
+#     -n         no backup before the update (not recommended)
+#     -k         create the TOTP key file if missing ([MFA] TOTP_KEY_FILE,
+#                needed by the totp and choice MFA methods)
+#     -y         don't ask for confirmation
+#
+# Steps: checks, backup (passhport-backup.sh), code, then the update
+# script of the new code (tools/updates_scripts/update-latest.sh: Python
+# requirements, database migrations, version scripts, restart, questions
+# about the new features, checks, summary). On failure, the backup can be
+# restored with passhport-restore.sh -c <archive>. Run as root. Supported:
+# updates from PaSSHport 3.0 or later (database managed by migrations).
+# -E: the ERR trap (restore hint) also fires inside functions
+set -Eeuo pipefail
 
+HOME_DIR=/home/passhport
+CODE="${HOME_DIR}/passhport"
+VENV="${HOME_DIR}/passhport-run-env"
+CONF_DIR=/etc/passhport
+REF=""
+BACKUP=1
+CREATE_KEY=0
+YES=0
 
-PASSHPORT_DIR=$1
-PASSHPORT_RUN_ENV=$2
+usage() { sed -n '2,19p' "$0" | sed 's/^# \{0,1\}//'; exit "${1:-0}"; }
+die() {
+    echo -e "\033[0;31mERROR: $*\033[0m" >&2
+    [ "$(type -t restore_hint)" = function ] && restore_hint
+    exit 1
+}
+step() { echo -e "\033[0;34m==> $*\033[0m"; }
+as_passhport() { su - passhport -c "$1"; }
 
-DEFAULT_PASSHPORT_DIR="/home/passhport/passhport"
-DEFAULT_PASSHPORT_RUN_ENV="/home/passhport/passhport-run-env"
+while getopts "r:nkyh" OPTION
+do
+    case "${OPTION}" in
+        r) REF="${OPTARG}" ;;
+        n) BACKUP=0 ;;
+        k) CREATE_KEY=1 ;;
+        y) YES=1 ;;
+        h) usage 0 ;;
+        *) usage 1 ;;
+    esac
+done
+shift $((OPTIND - 1))
+# Positional arguments of the previous versions of this script
+CODE="${1:-${CODE}}"
+VENV="${2:-${VENV}}"
+PYTHON="${VENV}/bin/python3"
+INI="${CONF_DIR}/passhportd.ini"
+ini_value() {
+    tr -d '\r' < "${INI}" | \
+        sed -n "s/^[[:space:]]*$1[[:space:]]*=[[:space:]]*//p" | tail -1 | \
+        sed 's/[[:space:]]*$//'
+}
 
-if [ -z "${PASSHPORT_DIR}" ]
+###############################################################################
+step "Checks"
+[ "$(id -u)" -eq 0 ] || die "run as root"
+[ -d "${CODE}/.git" ] || die "${CODE} is not a git clone of PaSSHport"
+[ -x "${PYTHON}" ] || die "${PYTHON} not found"
+[ -f "${INI}" ] || die "${INI} not found"
+
+if [ -n "$(as_passhport "git -C '${CODE}' status --porcelain --untracked-files=no")" ]
 then
-	if [ -w "${DEFAULT_PASSHPORT_DIR}" ]
-	then
-		PASSHPORT_DIR="${DEFAULT_PASSHPORT_DIR}"
-	else
-		echo "Error : couldn't find default password. Please pass passhport directory as first"
-		echo "argument to this script."
-		exit 1
-	fi
-elif [ ! -d "${DEFAULT_PASSHPORT_DIR}" ]
-then
-	echo "Error : couldn't find the passhport directory. Please verify."
-	exit 1
+    as_passhport "git -C '${CODE}' status --short --untracked-files=no" >&2
+    die "local changes in ${CODE}: commit or stash them first (git stash)"
 fi
-if [ -z "${PASSHPORT_RUN_ENV}" ]
+
+# The database must be managed by the migrations (PaSSHport >= 3.0)
+DB_URI="$(ini_value SQLALCHEMY_DATABASE_URI)"
+REVISION="$("${PYTHON}" - "${DB_URI}" <<'EOF'
+import sys
+from sqlalchemy import create_engine, inspect, text
+engine = create_engine(sys.argv[1])
+with engine.connect() as c:
+    tables = inspect(c).get_table_names()
+    if "alembic_version" in tables:
+        print(",".join(r[0] for r in c.execute(text("select version_num from alembic_version"))) or "empty")
+    elif "user" in tables:
+        print("unmanaged")
+    else:
+        print("nodatabase")
+EOF
+)" || die "cannot read the database (${INI}: SQLALCHEMY_DATABASE_URI)"
+case "${REVISION}" in
+    unmanaged|empty)
+        die "the database is not managed by the migrations (PaSSHport older than 3.0?).
+See docs/installation-and-configuration/upgrade.rst, 'Older versions'." ;;
+    nodatabase)
+        die "no PaSSHport database found: install it first" ;;
+esac
+OLD_COMMIT="$(as_passhport "git -C '${CODE}' rev-parse --short HEAD")"
+OLD_VERSION="$(as_passhport "git -C '${CODE}' describe --tags --always")"
+echo "Installed: ${OLD_VERSION} (${OLD_COMMIT}), database revision ${REVISION}"
+
+if [ "${YES}" -ne 1 ]
 then
-	if [ -w "${DEFAULT_PASSHPORT_RUN_ENV}" ]
-	then
-		PASSHPORT_RUN_ENV="${DEFAULT_PASSHPORT_RUN_ENV}"
-	else
-		echo "Error : couldn't find default password. Please pass passhport-run-env directory as second"
-		echo "argument to this script."
-		exit 1
-	fi
-elif [ ! -d "${DEFAULT_PASSHPORT_RUN_ENV}" ]
-then
-	echo "Error : couldn't find the passhport run-env directory. Please verify."
-	exit 1
+    read -r -p "Update PaSSHport${REF:+ to ${REF}}? [y/N] " ANSWER
+    case "${ANSWER}" in
+        y|Y|yes) ;;
+        *) echo "Aborted."; exit 1 ;;
+    esac
 fi
 
-PASSHPORT_RUN_ENV_PYTHON_BIN="${PASSHPORT_RUN_ENV}/bin/python3"
-PASSHPORT_RUN_ENV_FLASK_BIN="${PASSHPORT_RUN_ENV}/bin/flask"
-PASSHPORT_RUN_ENV_PIP_BIN="${PASSHPORT_RUN_ENV}/bin/pip"
+###############################################################################
+step "Fetching the new code"
+# A clone of one tag (install script with -b <tag>) doesn't follow the
+# branches: add the usual refspec so that "-r master" works
+if ! as_passhport "git -C '${CODE}' config --get-all remote.origin.fetch" | \
+     grep -qxF '+refs/heads/*:refs/remotes/origin/*'
+then
+    as_passhport "git -C '${CODE}' config --add remote.origin.fetch '+refs/heads/*:refs/remotes/origin/*'"
+fi
+as_passhport "git -C '${CODE}' fetch --tags --quiet origin"
+if [ -n "${REF}" ]
+then
+    if as_passhport "git -C '${CODE}' rev-parse -q --verify 'origin/${REF}^{commit}'" >/dev/null
+    then
+        TARGET="origin/${REF}"
+    else
+        TARGET="${REF}"
+    fi
+elif as_passhport "git -C '${CODE}' symbolic-ref -q HEAD" >/dev/null
+then
+    TARGET="@{upstream}"
+else
+    die "the code is not on a branch (installed from a tag?): give the version to install with -r <branch or tag>"
+fi
+as_passhport "git -C '${CODE}' rev-parse -q --verify '${TARGET}^{commit}'" >/dev/null || \
+    die "unknown version: ${REF:-${TARGET}}"
 
-ps auxf | grep -e "passhport[d]$" &>/dev/null
-if [ $? -eq 0 ]
+ARCHIVE=""
+if [ "${BACKUP}" -eq 1 ]
 then
-	echo "passhportd daemon seems to be running. Please stop it and launch this script again."
-	exit 1
+    step "Backup"
+    # The backup script of the new version (the installed one may not have it)
+    BACKUP_SCRIPT="$(mktemp)"
+    as_passhport "git -C '${CODE}' show '${TARGET}:tools/bin/passhport-backup.sh'" \
+        > "${BACKUP_SCRIPT}" || die "passhport-backup.sh not found in ${TARGET}"
+    ARCHIVE="$(PASSHPORT_DIR="${CODE}" PASSHPORT_RUN_ENV="${VENV}" \
+               bash "${BACKUP_SCRIPT}")" || die "backup failed"
+    rm -f "${BACKUP_SCRIPT}"
+    echo "Backup: ${ARCHIVE}"
 fi
+restore_hint() {
+    if [ -n "${ARCHIVE}" ]
+    then
+        echo "To go back: bash ${CODE}/tools/bin/passhport-restore.sh -c ${ARCHIVE}" >&2
+    fi
+}
+trap 'echo "Update failed." >&2; restore_hint' ERR
 
-if [ ! -x "${PASSHPORT_RUN_ENV_PYTHON_BIN}" ]
+###############################################################################
+step "Code"
+if [ -n "${REF}" ]
 then
-	echo "\"${PASSHPORT_RUN_ENV_PYTHON_BIN}\" does not exist, or is not executable."
-	exit 1
+    as_passhport "git -C '${CODE}' checkout --quiet '${REF}'"
 fi
-if [ ! -x "${PASSHPORT_RUN_ENV_FLASK_BIN}" ]
+if as_passhport "git -C '${CODE}' symbolic-ref -q HEAD" >/dev/null
 then
-	echo "\"${PASSHPORT_RUN_ENV_FLASK_BIN}\" does not exist, or is not executable."
-	exit 1
+    # On a branch: follow it (fast-forward only, never a merge)
+    as_passhport "git -C '${CODE}' merge --ff-only --quiet '@{upstream}'"
 fi
-if [ ! -x "${PASSHPORT_RUN_ENV_PIP_BIN}" ]
-then
-       echo "\"${PASSHPORT_RUN_ENV_PIP_BIN}\" does not exist, or is not executable."
-       exit 1
-fi
+NEW_VERSION="$(as_passhport "git -C '${CODE}' describe --tags --always")"
+echo "Code: ${OLD_VERSION} -> ${NEW_VERSION}"
 
-"${PASSHPORT_RUN_ENV_PIP_BIN}" install flask-migrate requests docopt configparser tabulate flask-login ldap3 psutil
-
-cd "${PASSHPORT_DIR}"
-git pull origin master || exit 1
-cd passhportd
-export FLASK_APP=/home/passhport/passhport/passhportd/upgrade-db.py
-"${PASSHPORT_RUN_ENV_FLASK_BIN}" db upgrade
-if [ $? -ne 0 ]
-then
-	echo "Upgrade failed."
-	exit 1
-fi
-echo "Upgrade finished."
+###############################################################################
+# The rest is done by the script of the new code (this file may have changed
+# with the checkout: bash must not read further in it)
+LATEST="${CODE}/tools/updates_scripts/update-latest.sh"
+[ -f "${LATEST}" ] || die "${NEW_VERSION} has no tools/updates_scripts/update-latest.sh: follow its own update procedure"
+trap - ERR
+exec env UPDATE_ARCHIVE="${ARCHIVE}" UPDATE_FROM="${OLD_VERSION}" \
+    UPDATE_YES="${YES}" UPDATE_CREATE_KEY="${CREATE_KEY}" UPDATE_VENV="${VENV}" \
+    bash "${LATEST}"

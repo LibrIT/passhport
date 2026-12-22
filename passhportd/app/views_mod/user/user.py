@@ -1,27 +1,30 @@
 # -*- coding:Utf-8 -*-
 
 
-import os, sys, stat, re, bcrypt
+import os, sys, stat, re, bcrypt, ssl
 import config
 import urllib
 
 from io import open
-from ldap3 import Server, Connection, ALL
+from ldap3 import Server, Connection, ALL, AUTO_BIND_TLS_BEFORE_BIND, \
+                  AUTO_BIND_NO_TLS, Tls
+from ldap3.core.exceptions import LDAPException
 from ldap3.utils.conv import escape_filter_chars
 from flask import request
 from sqlalchemy import exc
 from sqlalchemy.orm import sessionmaker
 from app import app, db
-from app.models_mod import user, target
+from app.models_mod import user, target, apitoken
 from . import api
 from .. import utilities as utils
+from ..mfa import mfa
 
 
 def useruid(s, login):
     """Connect to a LDAP and check the uid matching the given field data"""
     uid = False
     c = Connection(s, config.LDAPACC, 
-                   password=config.LDAPPASS, auto_bind=True)
+                   password=config.LDAPPASS, auto_bind=ldap_auto_bind())
 
     if c.result["description"] != "success":
         app.logger.error("Error connecting to the LDAP with the service account")
@@ -44,22 +47,44 @@ def useruid(s, login):
     return uid
 
 
+def ldap_auto_bind():
+    """Passwords never go in clear: STARTTLS before any bind, except with
+       ldaps:// (TLS from the start) or LDAP_TLS = none (not recommended)"""
+    if config.LDAPTLS == "starttls":
+        return AUTO_BIND_TLS_BEFORE_BIND
+    return AUTO_BIND_NO_TLS
+
+
+def ldap_tls():
+    """Check the certificate of the LDAP server when LDAP_CA_FILE is set
+       (system: the CAs of the system), else accept any certificate (the
+       behaviour of the previous versions)"""
+    if not config.LDAPCAFILE:
+        return None
+    if config.LDAPCAFILE == "system":
+        return Tls(validate=ssl.CERT_REQUIRED)
+    return Tls(validate=ssl.CERT_REQUIRED, ca_certs_file=config.LDAPCAFILE)
+
+
 def try_ldap_login(login, password):
     """ Connect to a LDAP directory to verify user login/passwords"""
     result = "Wrong login/password"
     s = Server(config.LDAPURI, port=config.LDAPPORT,
-               use_ssl=False, get_info=ALL)
-    # 1. connection with service account to find the user uid
-    uid = useruid(s, escape_filter_chars(login))
-   
-    if uid: 
-        # 2. Try to bind the user to the LDAP
-        c = Connection(s, user = uid , password = password, auto_bind = True)
-        c.open()
-        c.start_tls()
-        c.bind()
-        result =  c.result["description"] # "success" if bind is ok
-        c.unbind()
+               use_ssl=(config.LDAPTLS == "ldaps"), get_info=ALL,
+               tls=ldap_tls())
+    try:
+        # 1. connection with service account to find the user uid
+        uid = useruid(s, escape_filter_chars(login))
+
+        if uid:
+            # 2. Try to bind the user to the LDAP (raises if refused)
+            c = Connection(s, user = uid , password = password,
+                           auto_bind = ldap_auto_bind())
+            result =  c.result["description"] # "success" if bind is ok
+            c.unbind()
+    except LDAPException as e:
+        app.logger.warning("LDAP error: " + str(e))
+        result = "Wrong login/password"
 
     return result
 
@@ -312,6 +337,8 @@ def check_user_form(mandatory, request):
     # User name can't contain spaces
     if form["name"] != form["name"].replace(" ",""):
         return utils.response("ERROR: The name can't contain spaces.", 417)
+    if not utils.name_good_format(form["name"]):
+        return utils.response(utils.NAME_FORMAT_ERROR, 417)
     
     # Check SSHkey format
     hashkey = utils.sshkey_good_format(form["sshkey"])
@@ -322,7 +349,15 @@ def check_user_form(mandatory, request):
     if utils.sshkey_already_taken(hashkey):
         return utils.response("ERROR: Another user is using this SSHkey ", 417)
 
-    return True
+    # Check the MFA method (optional field) against the key
+    return utils.check_mfa_method(create_mfa_method(form), form["sshkey"])
+
+
+def create_mfa_method(form):
+    """Return the MFA method asked at user creation, or the default one"""
+    if form.get("mfa_method"):
+        return form["mfa_method"].strip().lower()
+    return utils.default_mfa_method()
 
 
 @app.route("/user/create", methods=["POST"])
@@ -336,28 +371,42 @@ def user_create():
         return res
 
     hashkey = utils.sshkey_good_format(request.form["sshkey"])
+    mfa_method = create_mfa_method(request.form)
 
     if request.form.get("logfilesize"):
         u = user.User(
             name=request.form["name"],
-            sshkey=request.form["sshkey"],
+            sshkey=utils.clean_sshkey(request.form["sshkey"]),
             sshkeyhash= utils.sshkey_good_format(request.form["sshkey"]),
             comment=request.form["comment"],
-            logfilesize=request.form.get("logfilesize"))
+            logfilesize=request.form.get("logfilesize"),
+            mfa_method=mfa_method)
     else:
         u = user.User(
             name=request.form["name"],
-            sshkey=request.form["sshkey"],
+            sshkey=utils.clean_sshkey(request.form["sshkey"]),
             sshkeyhash=hashkey,
-            comment=request.form["comment"])
+            comment=request.form["comment"],
+            mfa_method=mfa_method)
+    if mfa_method in mfa.ENROLL_METHODS:
+        u.mfa_enroll_before = mfa.enroll_deadline()
+
+    # Keys left by an old user with the same name
+    res = utils.remove_user_lines(u.name)
+    if not isinstance(res, int):
+        return res # error response
 
     res = utils.db_add_commit(u)
     if res is not True:
         return res
 
+    if mfa_method != "none":
+        app.logger.info("MFA method_set user=" + request.form["name"] + \
+                        " method=" + mfa_method)
+
     # Add the SSH key in the file authorized_keys
-    res = utils.write_authorized_keys(request.form["name"], 
-                                      request.form["sshkey"])
+    res = utils.write_authorized_keys(request.form["name"],
+                                      request.form["sshkey"], mfa_method)
     if res is not True:
         return res
 
@@ -401,63 +450,23 @@ def generate_authorized_keys():
     r = ""
     
     for userdata in query:
-        r = r + 'command="' + config.PYTHON_PATH + " " + \
-                config.PASSHPORT_PATH + " " + userdata.name + \
-                '" ' + userdata.sshkey + "\n"
+        for sshkey in userdata.all_sshkeys():
+            r = r + utils.authorized_keys_line(userdata.name, sshkey,
+                                               userdata.show_mfa_method())
     return r
 
 
-def update_authorized_keys(orig_name, orig_sshkey, new_name, new_sshkey):
+def update_authorized_keys(orig_name, orig_sshkey, new_name, new_sshkey,
+                           mfa_method="none"):
     """Edit the ssh autorized_keys file"""
-    
-    warning = "OK"
-    
     # Set empty fields
     if not new_name:
         new_name = orig_name
     if not new_sshkey:
         new_sshkey = orig_sshkey
 
-    # Line supposed to be in the authorized_file
-    authorized_keys_line = 'command="' + config.PYTHON_PATH + \
-                           " " + config.PASSHPORT_PATH + \
-                           " " + orig_name + '" ' + orig_sshkey + "\n"
-
-    # Edit the SSH key in the file authorized_keys
-    try:
-        with open(config.SSH_KEY_FILE, "r+", encoding="utf8") as \
-                  authorized_keys_file:
-            line_edited = False
-            content = authorized_keys_file.read()
-            authorized_keys_file.seek(0)
-
-            for line in content.split('\n')[:-1]:
-                if not line_edited:
-                    if line != authorized_keys_line[:-1]:
-                        authorized_keys_file.write(line + '\n')
-                    else:
-                        authorized_keys_file.write(
-                                'command="' + config.PYTHON_PATH + \
-                                " " + config.PASSHPORT_PATH + \
-                                " " + new_name + '" ' + new_sshkey + "\n")
-                        line_edited = True
-                else:
-                    if line == authorized_keys_line[:-1]:
-                        warning = ("WARNING: There is more " + \
-                                   "than one line with this name and sshkey " + \
-                                   orig_name + " - " + orig_sshkey + \
-                                   ", probably added manually. " + \
-                                   "You should edit it manually")
-
-                    authorized_keys_file.write(line + '\n')
-
-            authorized_keys_file.truncate()
-
-    except IOError:
-        warning = utils.response('ERROR: cannot write in the file "' + \
-                                 '"authorized_keys"', 500)
-
-    return warning
+    return utils.replace_authorized_keys_line(orig_name, orig_sshkey,
+               utils.authorized_keys_line(new_name, new_sshkey, mfa_method))
 
 
 def check_user_editform(mandatory, request):
@@ -479,6 +488,11 @@ def check_user_editform(mandatory, request):
         # User can't have same username
         if form["new_name"] != form["new_name"].replace(" ",""):
             return utils.response("ERROR: The name can't contain spaces.", 417)
+        # Not for an unchanged name: users created before this rule must
+        # still be editable
+        if form["new_name"] != form["name"] and \
+           not utils.name_good_format(form["new_name"]):
+            return utils.response(utils.NAME_FORMAT_ERROR, 417)
         if form["new_name"] != form["name"] and  utils.name_already_taken(form["new_name"]):
             return utils.response("ERROR: The name is already taken.", 417)
     
@@ -495,8 +509,28 @@ def check_user_editform(mandatory, request):
             if userwiththiskey.name != form["name"]:
                 return utils.response(
                               "ERROR: Another user is using this SSHkey.", 417)
+        if utils.get_extrakey(hashkey):
+            return utils.response("ERROR: This SSHkey is already an " + \
+                                  "additional key of the user.", 417)
 
+    # The final (MFA method, keys) must be valid: a fido2 user can't get a
+    # non-sk key and a user can't switch to fido2 with a non-sk key
+    current = utils.get_user(form["name"])
+    mfa_method = edit_mfa_method(form, current)
+    final_keys = [form["new_sshkey"] or current.sshkey] + \
+                 [k.sshkey for k in current.extrakeys]
+    for sshkey in final_keys:
+        res = utils.check_mfa_method(mfa_method, sshkey)
+        if res is not True:
+            return res
     return True
+
+
+def edit_mfa_method(form, current):
+    """Return the MFA method the user will have after this edition"""
+    if form.get("new_mfa_method"):
+        return form["new_mfa_method"].strip().lower()
+    return current.show_mfa_method()
 
 
 @app.route("/user/edit", methods=["POST"])
@@ -509,10 +543,15 @@ def user_edit():
 
     need_authorizedkey_update = False
     form = request.form
-    usertoupdate = db.session.query(user.User).filter_by(
-                                                     name=form["name"])
-    legacysshkey = db.session.query(user.User.sshkey).filter_by(
-                                            name=form["name"]).first()[0]
+    # Read before the name may change
+    current = utils.get_user(form["name"])
+    user_id = current.id
+    # By id: the updates after a rename must still find the user
+    usertoupdate = db.session.query(user.User).filter_by(id=user_id)
+    legacysshkey = current.sshkey
+    legacy_mfa_method = current.show_mfa_method()
+    mfa_method = edit_mfa_method(form, current)
+    extrakeys = [k.sshkey for k in current.extrakeys]
 
     # Comment
     if form["new_comment"]:
@@ -523,7 +562,8 @@ def user_edit():
 
     # SSHkey / Hash
     if form["new_sshkey"]:
-        usertoupdate.update({"sshkey": form["new_sshkey"]})
+        usertoupdate.update(
+                        {"sshkey": utils.clean_sshkey(form["new_sshkey"])})
         usertoupdate.update({"sshkeyhash": user.User.hash(form["new_sshkey"])})
         need_authorizedkey_update = True
 
@@ -536,17 +576,41 @@ def user_edit():
     if form.get("new_logfilesize"):
         usertoupdate.update({"logfilesize": form["new_logfilesize"]})
 
+    # MFA method (optional field, the authorized_keys options depend on it)
+    if mfa_method != legacy_mfa_method:
+        mfa_fields = mfa.method_change(user_id, mfa_method)
+        mfa_fields["mfa_method"] = mfa_method
+        usertoupdate.update(mfa_fields)
+        need_authorizedkey_update = True
 
-    # Edit authorized_keys to change username or sshkey or both
+
+    # Edit authorized_keys to change username, sshkey or MFA options
+    if form["new_name"] and form["new_name"] != form["name"]:
+        # Keys left by an old user with the new name
+        res = utils.remove_user_lines(form["new_name"])
+        if not isinstance(res, int):
+            return res # error response
     if need_authorizedkey_update:
         res = update_authorized_keys(form["name"], legacysshkey, \
-                              form["new_name"], form["new_sshkey"])
+                              form["new_name"], form["new_sshkey"], mfa_method)
         if res != "OK":
             return res
+        # Additional keys: same command (name) and options (MFA method)
+        for extrakey in extrakeys:
+            res = update_authorized_keys(form["name"], extrakey,
+                              form["new_name"], "", mfa_method)
+            if res != "OK":
+                return res
 
     res = utils.db_commit()
     if res is not True:
         return res
+
+    if mfa_method != legacy_mfa_method:
+        msg = "MFA method_change user=" + form["name"] + " " + \
+              legacy_mfa_method + "->" + mfa_method
+        app.logger.info(msg)
+        utils.notif(msg, "PaSSHport MFA: method changed", request)
 
     return utils.response('OK: "' + form["name"] + '" -> edited', 200)
 
@@ -564,74 +628,33 @@ def user_delete(name):
     name = urllib.parse.unquote(name)
     query = db.session.query(user.User).filter_by(name=name).first()
 
+    # Delete the SSH keys from the file authorized_keys, even if the user is
+    # not in the database any more
+    removed = utils.remove_user_lines(name)
+    if not isinstance(removed, int):
+        return removed # error response
+
+    if query is None and removed:
+        app.logger.warning("SSH keys without user removed: " + name)
+        return utils.response('OK: "' + name + '" was not in the database, ' +
+                              str(removed) + ' SSH key(s) removed from ' +
+                              'authorized_keys', 200)
     if query is None:
         return utils.response('ERROR: No user with the name "' + name + \
                               '" in the database.', 417)
-            
-    authorized_key_line = 'command="' + config.PYTHON_PATH + \
-                          " " + config.PASSHPORT_PATH + \
-                          " " + name + '" ' + query.sshkey + "\n"
 
-    # Delete the SSH key from the file authorized_keys
-    warning = ""
-    try:
-        with open(config.SSH_KEY_FILE, "r+", encoding="utf8") as \
-            authorized_keys_file:
-            line_deleted = False
-            content = authorized_keys_file.read()
-            authorized_keys_file.seek(0)
+    # Accesses, groups, additional keys, MFA, API tokens...
+    res = utils.delete_with_links(query)
+    if res is not True:
+        return res
 
-            for line in content.split('\n')[:-1]:
-                if not line_deleted:
-                    if line != authorized_key_line[:-1]:
-                        authorized_keys_file.write(line + '\n')
-                    else:
-                        line_deleted = True
-                else:
-                    if line == authorized_key_line[:-1]:
-                        warning = ("\nWARNING: There is more than one line "
-                            "with the sshkey " + query.sshkey + ", probably "
-                            "added manually. You should delete it manually")
+    return utils.response('OK: "' + name + '" -> deleted', 200)
 
-                    authorized_keys_file.write(line + '\n')
 
-            authorized_keys_file.truncate()
-    except IOError:
-        return utils.response('ERROR: cannot write in the file ' + \
-                              '"authorized_keys"', 500)
-
-    # Delete the user from the associated targets
-    user_data = user.User.query.filter_by(name=name).first()
- 
-    target_list = user_data.direct_targets()
-    for each_target in target_list:
-        each_target.rmuser(user_data)
-
-    # Delete the user form the associated usergroups
-    usergroup_list = user_data.direct_usergroups()
-    for each_usergroup in usergroup_list:
-        each_usergroup.rmuser(user_data)
-
-    # Delete the user form the associated targetgroups
-    targetgroup_list = user_data.direct_targetgroups()
-    for each_targetgroup in targetgroup_list:
-        each_targetgroup.rmuser(user_data)
-
-    # Delete the log entries
-    for lentry in user_data.logentries:
-        lentry.user.remove(lentry.user[0])
-	
-    # Finally delet the user from the db
-    db.session.query(
-        user.User).filter(
-        user.User.name == name).delete()
-
-    try:
-        db.session.commit()
-    except exc.SQLAlchemyError as e:
-        return utils.response('ERROR: "' + name + '" -> ' + e.message, 409)
-
-    return utils.response('OK: "' + name + '" -> deleted' + warning, 200)
+@app.route("/api/user/attached/<name>")
+def user_attached(name):
+    """What the deletion of this user detaches"""
+    return utils.attached_response(utils.get_user(name))
 
 
 @app.route("/user/lastlog/<name>")
@@ -664,7 +687,7 @@ def generate_sshkeyhash():
     try:
         db.session.commit()
     except exc.SQLAlchemyError as e:
-        return utils.response('ERROR: "' + name + '" -> ' + e.message, 409)
+        return utils.response('ERROR: sshkey hash generation -> ' + str(e), 409)
 
     return utils.response('OK: All sshkey hash generated', 200)
 
@@ -677,4 +700,103 @@ def user_attached_to_usergroup(name):
         return utils.response("ERROR: The request is not correct", 417)
 
     return utils.response(str(u.show_usergroup()), 200)
+
+
+# Additional SSH keys (the primary key is handled by /user/edit)
+@app.route("/user/sshkey/add", methods=["POST"])
+def user_sshkey_add():
+    """Add an additional SSH key to a user"""
+    if not utils.is_post(request):
+        return utils.response("ERROR: POST method is required ", 405)
+    form = request.form
+    if not form.get("name") or not form.get("sshkey"):
+        return utils.response("ERROR: The name and SSH key are required ", 417)
+
+    u = utils.get_user(form["name"])
+    if not u:
+        return utils.response("ERROR: User doesn't exist.", 417)
+
+    hashkey = utils.sshkey_good_format(form["sshkey"])
+    if not hashkey:
+        return utils.response("ERROR: The SSHkey format is not recognized", 417)
+    if utils.sshkey_already_taken(hashkey):
+        return utils.response("ERROR: This SSHkey is already used ", 417)
+
+    # A fido2 user only gets security keys
+    res = utils.check_mfa_method(u.show_mfa_method(), form["sshkey"])
+    if res is not True:
+        return res
+
+    u.extrakeys.append(user.UserSshkey(
+                                       sshkey=utils.clean_sshkey(form["sshkey"]),
+                                       sshkeyhash=hashkey,
+                                       comment=form.get("comment", "")))
+    res = utils.db_commit()
+    if res is not True:
+        return res
+
+    res = utils.write_authorized_keys(u.name, form["sshkey"],
+                                      u.show_mfa_method())
+    if res is not True:
+        return res
+
+    msg = "MFA key_added user=" + u.name + " key=" + hashkey
+    app.logger.info(msg)
+    utils.notif(msg, "PaSSHport: SSH key added", request)
+    return utils.response('OK: SSH key added to "' + u.name + '"', 200)
+
+
+@app.route("/user/sshkey/remove", methods=["POST"])
+def user_sshkey_remove():
+    """Remove an additional SSH key of a user, given its hash"""
+    if not utils.is_post(request):
+        return utils.response("ERROR: POST method is required ", 405)
+    form = request.form
+    if not form.get("name") or not form.get("sshkeyhash"):
+        return utils.response("ERROR: The name and SSH key hash are " + \
+                              "required ", 417)
+
+    u = utils.get_user(form["name"])
+    if not u:
+        return utils.response("ERROR: User doesn't exist.", 417)
+
+    extrakey = utils.get_extrakey(form["sshkeyhash"])
+    if not extrakey or extrakey.user_id != u.id:
+        if u.show_sshkeyhash() == form["sshkeyhash"]:
+            return utils.response("ERROR: The primary key can't be " + \
+                                  "removed, replace it with user edit.", 417)
+        return utils.response("ERROR: No such additional key for this user.",
+                              417)
+
+    res = utils.replace_authorized_keys_line(u.name, extrakey.sshkey, None)
+    if not isinstance(res, str):
+        return res # error response
+
+    db.session.delete(extrakey)
+    commit = utils.db_commit()
+    if commit is not True:
+        return commit
+
+    msg = "MFA key_removed user=" + u.name + " key=" + form["sshkeyhash"]
+    app.logger.info(msg)
+    utils.notif(msg, "PaSSHport: SSH key removed", request)
+    warning = ""
+    if res != "OK":
+        warning = "\n" + res
+    return utils.response('OK: SSH key removed from "' + u.name + '"' + \
+                          warning, 200)
+
+
+@app.route("/user/sshkey/list/<name>")
+def user_sshkey_list(name):
+    """Return the SSH keys of a user: "<primary|additional> <hash> <key>" """
+    u = utils.get_user(urllib.parse.unquote(name))
+    if not u:
+        return utils.response('ERROR: No user with the name "' + name + \
+                              '" in the database.', 417)
+
+    lines = ["primary " + u.show_sshkeyhash() + " " + u.sshkey]
+    for k in u.extrakeys:
+        lines.append("additional " + k.sshkeyhash + " " + k.sshkey)
+    return utils.response("\n".join(lines), 200)
     

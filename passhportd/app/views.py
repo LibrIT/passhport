@@ -1,12 +1,14 @@
 # -*-coding:Utf-8 -*-
 import psutil
 import re
+import shlex
 import subprocess
 import os
 import config
 from datetime import datetime
 from datetime import timedelta
 from datetime import date
+from sqlalchemy import exc
 from app import app
 from app import db
 from .views_mod import user
@@ -14,6 +16,8 @@ from .views_mod import target
 from .views_mod import usergroup
 from .views_mod import targetgroup
 from .views_mod import logentry
+from .views_mod import apitoken
+from .views_mod import mfa
 from .views_mod import utils
 from .models_mod import logentry
 from .models_mod import user
@@ -151,6 +155,9 @@ def hours_minutes(td):
 def currentsshconnections():
     """Return a json presenting the current ssh connections associated 
        to their PID"""
+    # Sessions whose end was never received (scp -O, lost connection,
+    # missing tool...) would stay "live" forever
+    close_orphan_sessions()
     lentries = logentry.Logentry.query.filter(db.and_(
                logentry.Logentry.endsessiondate == None,
 	       logentry.Logentry.target != None,
@@ -241,31 +248,59 @@ def currecntsshconnectionskillbiglog():
 
 
 def is_pid_running(pid):
-    """Check if the process is still running"""
+    """Check if the process is still a PaSSHport session: the passhport
+       script or the connection script (not a recycled PID of another
+       program)"""
     try:
-        os.kill(pid, 0)
-    except OSError:
+        cmdline = " ".join(psutil.Process(int(pid)).cmdline())
+    except psutil.AccessDenied:
+        # Exists but not readable (other user, hidepid): never close it
+        return True
+    except (psutil.Error, ValueError, TypeError):
         return False
-    return True
+    return config.PASSHPORT_PATH in cmdline or \
+           "passhport-connect.sh" in cmdline
+
+
+def session_end_date(entry):
+    """End date of a session whose end was not received: last write of its
+       log file, else now"""
+    try:
+        end = datetime.fromtimestamp(os.path.getmtime(
+              os.path.join(entry.logfilepath or "", entry.logfilename)))
+    except (OSError, TypeError, ValueError):
+        end = datetime.now()
+    return end.strftime("%Y%m%dT%H%M%S")
+
+
+def close_orphan_sessions():
+    """Close the open sessions of this node whose process is gone. Sessions
+       of the other nodes (HA) are never touched. Return the number closed."""
+    lentries = logentry.Logentry.query.filter(db.and_(
+               logentry.Logentry.endsessiondate == None,
+               logentry.Logentry.logfilename.like(
+                                   config.NODE_NAME + '-%'))).all()
+    closed = 0
+    for entry in lentries:
+        if entry.pid is not None and not is_pid_running(entry.pid):
+            entry.setenddate(session_end_date(entry))
+            closed = closed + 1
+            app.logger.warning("Orphan connection with PID:" + \
+                        str(entry.pid) + ". Now closed in the logentry.")
+    if closed:
+        try:
+            db.session.commit()
+        except exc.SQLAlchemyError as e:
+            db.session.rollback()
+            app.logger.error("Cannot close orphan connections: " + str(e))
+            return 0
+    return closed
 
 
 @app.route("/connection/ssh/checkandterminate")
 def checkandterminatesshsession():
     """Check all the connections and close those without a process runing"""
-    lentries = logentry.Logentry.query.filter(db.and_(
-               logentry.Logentry.endsessiondate == None,
-               logentry.Logentry.logfilename.like(
-                                   config.NODE_NAME + '-%'))).all()
-    
-    if not lentries:
-        return "No active connection."
-
-    for entry in lentries:
-        if not is_pid_running(entry.pid):
-            endsshsession(entry.pid)
-            app.logger.warning("Orphan connection with PID:" + \
-                        str(entry.pid) + ". Now closed in the logentry.")
-
+    close_orphan_sessions()
     return "Active connections: check done."
 
 
@@ -288,7 +323,7 @@ def oldentriesendsession():
     try:
         db.session.commit()
     except exc.SQLAlchemyError as e:
-        return utils.response('ERROR: "' + name + '" -> ' + e.message, 409)
+        return utils.response('ERROR: logentries update -> ' + str(e), 409)
 
     return "Done"
 
@@ -311,7 +346,8 @@ def endsshsession(pid):
     # taking the last connection with this PID (the most recent)
     lentry = logentry.Logentry.query.filter(db.and_(
              logentry.Logentry.pid == int(pid),
-             logentry.Logentry.endsessiondate == None)).first()
+             logentry.Logentry.endsessiondate == None)).order_by(
+             logentry.Logentry.id.desc()).first()
 
     if not lentry:
         return "Error: no logentry with this PID"
@@ -321,13 +357,26 @@ def endsshsession(pid):
     try:
         db.session.commit()
     except exc.SQLAlchemyError as e:
-        return utils.response('ERROR: "' + name + '" -> ' + e.message, 409)
+        return utils.response('ERROR: PID "' + str(pid) + '" -> ' + str(e), 409)
 
     return "Done"
 
 
 def sshdisconnection(pid):
-    """Kill the pid no matter what"""
+    """Kill the process of an open PaSSHport session (and its children)"""
+    # Only PIDs of open sessions of this node: never any process of the
+    # passhport user (Apache/WSGI, passhportd...)
+    try:
+        pid = int(pid)
+    except ValueError:
+        return "Error: invalid PID"
+    if not logentry.Logentry.query.filter(db.and_(
+           logentry.Logentry.pid == pid,
+           logentry.Logentry.endsessiondate == None,
+           logentry.Logentry.logfilename.like(config.NODE_NAME + '-%'))).first():
+        app.logger.warning("Refused to kill PID " + str(pid) + \
+                           ": no open session with this PID")
+        return "Error: no open session with this PID"
     try:
         parent = psutil.Process(int(pid))
         for child in parent.children(): 
@@ -343,45 +392,61 @@ def sshdisconnection(pid):
 
 ########################
 #### FILES DOWNLOAD ####
-@app.route("/prepdownload", methods=["POST"])
-def prepdownload():
-    """Check if the file is a regular avalaible file before any transfer"""
+# Players (targets not registered in passhport, reached with a dedicated key)
+# and file names come from passhweb users: they are checked and never given
+# to a shell on the bastion. The file name is quoted for the target's shell.
+SAFE_PLAYER = re.compile(r"^[A-Za-z0-9._-]+(@[A-Za-z0-9._-]+)?$")
+SAFE_KEYNAME = re.compile(r"^[A-Za-z0-9._-]+$")
+
+
+def download_ssh_command(t, targetname, player):
+    """Return the ssh argument list to reach the target (or the player),
+       or None if the player is invalid"""
+    if player:
+        keyname = targetname.split("@", 1)[0]
+        # No option (-oProxyCommand...) nor path traversal in the key path
+        if not SAFE_PLAYER.match(player) or not SAFE_KEYNAME.match(keyname) \
+           or keyname in (".", ".."):
+            return None
+        # You need the key in the right place as shown below
+        return ["ssh", "-oBatchMode=yes", "-i",
+                "/home/passhport/players_keys/" + keyname + "/.ssh/" + \
+                keyname, "--", player]
+    return ["ssh", "-p" + str(t.show_port())] + \
+           shlex.split(t.show_options()) + \
+           ["--", t.show_login() + "@" + t.show_hostname()]
+
+
+def download_request():
+    """Return [target, ssh command, quoted file name] or an error response"""
     targetname = request.form["target"]
     filename = request.form["filename"]
-    player = None
-    if "player" in request.form:
-        player = request.form["player"]
+    player = request.form.get("player")
 
     t = target.Target.query.filter_by(name=targetname).first()
     if t is None:
         return utils.response('ERROR: No target with this name', 417)
+    if not filename or "\n" in filename or "\0" in filename:
+        return utils.response('ERROR: invalid file name', 417)
+    command = download_ssh_command(t, targetname, player)
+    if command is None:
+        return utils.response('ERROR: invalid player', 417)
+    return [t, command, shlex.quote(filename)]
 
-    # Prepare commands for connexion
-    options = t.show_options().strip() + " "
-    # Empty options breaks the command so we add " " to it
-    if options != " ":
-        options = " " + options 
-    # midcmd = port option user@target
-    midcmd = str(t.show_port()) + options + \
-                 t.show_login() + "@" + t.show_hostname()
 
-    txtcommand = "ssh -p" + midcmd + \
-                 " ls " + filename +  " | wc -l"
-    if player:
-        #In case of player, we need to create a totally different command
-        # players are target not registred in passhport but accessible
-        # No specific port, no option .. limited.
-        # You need the key in the right place as shown below
-        txtcommand = "ssh -oBatchMode=yes -i /home/passhport/players_keys/" + \
-                     targetname.split("@",1)[0] + "/.ssh/" + \
-                     targetname.split("@",1)[0] + " " + \
-                     player + " ls " + filename +  " | wc -l"
+@app.route("/prepdownload", methods=["POST"])
+def prepdownload():
+    """Check if the file is a regular avalaible file before any transfer"""
+    req = download_request()
+    if not isinstance(req, list):
+        return req
+    t, command, filename = req
 
-    command    = [ elt for elt in txtcommand.split(" ")]
     try:
-        p = subprocess.check_output(command)
-    except:
-        return utils.response("ERROR: can't connect", 404)
+        p = subprocess.check_output(command + \
+                                    ["test -f " + filename + " && echo 1"])
+    except (subprocess.CalledProcessError, OSError):
+        return utils.response("ERROR: file cannot be found", 404)
 
     if str(p.decode()) != "1\n":
         return utils.response("ERROR: file cannot be found", 404)
@@ -391,39 +456,15 @@ def prepdownload():
 @app.route("/download", methods=["POST"])
 def directdownload():
     """Return a stream containing file from target"""
-    targetname = request.form["target"]
-    filename = request.form["filename"]
-    player = None
-    if "player" in request.form:
-        player = request.form["player"]
+    req = download_request()
+    if not isinstance(req, list):
+        return req
+    t, command, filename = req
 
-    t = target.Target.query.filter_by(name=targetname).first()
-    if t is None:
-        return utils.response('ERROR: No target with this name', 417)
-
-    # Prepare commands for connexion
-    options = t.show_options().strip() + " "
-    # Empty options breaks the command so we add " " to it
-    if options != " ":
-        options = " " + options 
-    # midcmd = port option user@target
-    midcmd = str(t.show_port()) + options + \
-                 t.show_login() + "@" + t.show_hostname()
-
-    txtcommand = "scp -P" + midcmd + \
-                 ":" + filename + " " + "/dev/stdout"
-    if player:
-        # Check previous comment about players
-        txtcommand = "scp -i /home/passhport/players_keys/" + \
-                     targetname.split("@",1)[0] + "/.ssh/" + \
-                     targetname.split("@",1)[0] + " " + \
-                     player + ":" + filename +  " " + \
-                      "/dev/stdout"
-
-    command    = [ elt for elt in txtcommand.split(" ")]
     try:
-        p = subprocess.Popen(command, stdout=subprocess.PIPE)
-    except:
+        p = subprocess.Popen(command + ["cat -- " + filename],
+                             stdout=subprocess.PIPE)
+    except OSError:
         return utils.response("ERROR: can't connect", 404)
 
     return Response(stream_with_context(p.stdout))

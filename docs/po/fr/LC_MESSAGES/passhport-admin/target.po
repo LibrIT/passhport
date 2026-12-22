@@ -5,9 +5,9 @@
 #
 msgid ""
 msgstr ""
-"Project-Id-Version: PaSSHport\n"
+"Project-Id-Version:  PaSSHport\n"
 "Report-Msgid-Bugs-To: \n"
-"POT-Creation-Date: 2020-04-12 15:01+0200\n"
+"POT-Creation-Date: 2026-12-21 12:58+0100\n"
 "PO-Revision-Date: 2020-04-12 15:10+0200\n"
 "Last-Translator: Raphaël Berlamont <raphael.berlamont@librit.fr>\n"
 "Language: fr_FR\n"
@@ -16,8 +16,7 @@ msgstr ""
 "MIME-Version: 1.0\n"
 "Content-Type: text/plain; charset=utf-8\n"
 "Content-Transfer-Encoding: 8bit\n"
-"Generated-By: Babel 2.8.0\n"
-"X-Generator: Poedit 2.2.1\n"
+"Generated-By: Babel 2.19.0\n"
 
 #: ../../passhport-admin/target.rst:2
 msgid "target"
@@ -40,12 +39,12 @@ msgstr "`passhport-admin target list` affiche l'ensemble des targets configurée
 #: ../../passhport-admin/target.rst:77 ../../passhport-admin/target.rst:92
 #: ../../passhport-admin/target.rst:113 ../../passhport-admin/target.rst:164
 #: ../../passhport-admin/target.rst:174 ../../passhport-admin/target.rst:224
-#: ../../passhport-admin/target.rst:234 ../../passhport-admin/target.rst:277
-#: ../../passhport-admin/target.rst:287 ../../passhport-admin/target.rst:310
-#: ../../passhport-admin/target.rst:320 ../../passhport-admin/target.rst:343
-#: ../../passhport-admin/target.rst:353 ../../passhport-admin/target.rst:376
-#: ../../passhport-admin/target.rst:386 ../../passhport-admin/target.rst:409
-#: ../../passhport-admin/target.rst:432
+#: ../../passhport-admin/target.rst:234 ../../passhport-admin/target.rst:283
+#: ../../passhport-admin/target.rst:293 ../../passhport-admin/target.rst:316
+#: ../../passhport-admin/target.rst:326 ../../passhport-admin/target.rst:349
+#: ../../passhport-admin/target.rst:359 ../../passhport-admin/target.rst:382
+#: ../../passhport-admin/target.rst:392 ../../passhport-admin/target.rst:415
+#: ../../passhport-admin/target.rst:438
 msgid "**Example :**"
 msgstr "**Exemple :**"
 
@@ -55,11 +54,11 @@ msgstr "search"
 
 #: ../../passhport-admin/target.rst:38
 msgid ""
-"`passhport-admin target search [<PATTERN>]` searches in the target list for all "
-"targets that correspond to the given pattern."
+"`passhport-admin target search [<PATTERN>]` searches in the target list "
+"for all targets that correspond to the given pattern."
 msgstr ""
-"`passhport-admin target search [<PATTERN>]` cherche dans la liste des targets "
-"celles qui correspondent au modèle (PATTERN) donné."
+"`passhport-admin target search [<PATTERN>]` cherche dans la liste des "
+"targets celles qui correspondent au modèle (PATTERN) donné."
 
 #: ../../passhport-admin/target.rst:49 ../../passhport-admin/target.rst:75
 #: ../../passhport-admin/target.rst:111
@@ -72,11 +71,12 @@ msgstr "checkaccess"
 
 #: ../../passhport-admin/target.rst:64
 msgid ""
-"`passhport-admin target checkaccess [<PATTERN>]` verifies that PaSSHport has "
-"access to the all targets that correspond to the given pattern."
+"`passhport-admin target checkaccess [<PATTERN>]` verifies that PaSSHport "
+"has access to the all targets that correspond to the given pattern."
 msgstr ""
-"`passhport-admin target checkaccess [<PATTERN>]` verifie que PaSSHport a bien "
-"accès à toutes les targets qui correspondent au modèle (<PATTERN>) donné."
+"`passhport-admin target checkaccess [<PATTERN>]` verifie que PaSSHport a "
+"bien accès à toutes les targets qui correspondent au modèle (<PATTERN>) "
+"donné."
 
 #: ../../passhport-admin/target.rst:88
 msgid "show"
@@ -84,10 +84,11 @@ msgstr "show"
 
 #: ../../passhport-admin/target.rst:90
 msgid ""
-"`passhport-admin target show <NAME>` shows informations about the target <NAME>."
+"`passhport-admin target show <NAME>` shows informations about the target "
+"<NAME>."
 msgstr ""
-"`passhport-admin target show <NAME>` affiche toutes les informations au sujet "
-"d'une target nommée <NAME>."
+"`passhport-admin target show <NAME>` affiche toutes les informations au "
+"sujet d'une target nommée <NAME>."
 
 #: ../../passhport-admin/target.rst:134
 msgid "create"
@@ -95,30 +96,30 @@ msgstr "create"
 
 #: ../../passhport-admin/target.rst:136
 msgid ""
-"`passhport-admin target create [((<name> <hostname>) [--login=<login>] [--"
-"type=<ssh>] [--comment=<comment>] [--sshoptions=<sshoptions>] [--port=<port>])]` "
-"creates a new target."
+"`passhport-admin target create [((<name> <hostname>) [--login=<login>] "
+"[--type=<ssh>] [--comment=<comment>] [--sshoptions=<sshoptions>] "
+"[--port=<port>])]` creates a new target."
 msgstr ""
-"`passhport-admin target create [((<name> <hostname>) [--login=<login>] [--"
-"type=<ssh>] [--comment=<comment>] [--sshoptions=<sshoptions>] [--port=<port>])]` "
-"crée une nouvelle target."
+"`passhport-admin target create [((<name> <hostname>) [--login=<login>] "
+"[--type=<ssh>] [--comment=<comment>] [--sshoptions=<sshoptions>] "
+"[--port=<port>])]` crée une nouvelle target."
 
 #: ../../passhport-admin/target.rst:139 ../../passhport-admin/target.rst:197
-#: ../../passhport-admin/target.rst:270 ../../passhport-admin/target.rst:303
-#: ../../passhport-admin/target.rst:336 ../../passhport-admin/target.rst:369
-#: ../../passhport-admin/target.rst:402
+#: ../../passhport-admin/target.rst:276 ../../passhport-admin/target.rst:309
+#: ../../passhport-admin/target.rst:342 ../../passhport-admin/target.rst:375
+#: ../../passhport-admin/target.rst:408
 msgid "Argument"
 msgstr "Argument"
 
 #: ../../passhport-admin/target.rst:139 ../../passhport-admin/target.rst:197
-#: ../../passhport-admin/target.rst:270 ../../passhport-admin/target.rst:303
-#: ../../passhport-admin/target.rst:336 ../../passhport-admin/target.rst:369
-#: ../../passhport-admin/target.rst:402
+#: ../../passhport-admin/target.rst:276 ../../passhport-admin/target.rst:309
+#: ../../passhport-admin/target.rst:342 ../../passhport-admin/target.rst:375
+#: ../../passhport-admin/target.rst:408
 msgid "Description"
 msgstr "Description"
 
 #: ../../passhport-admin/target.rst:141 ../../passhport-admin/target.rst:199
-#: ../../passhport-admin/target.rst:404
+#: ../../passhport-admin/target.rst:410
 msgid "<name>"
 msgstr "<name>"
 
@@ -148,25 +149,26 @@ msgstr "--type"
 
 #: ../../passhport-admin/target.rst:147
 msgid ""
-"The type of the target (for the commercial version only). It can be `ssh`, "
-"`postgresql`, `mysql`, `oracle`.<br/> This is used to know which hook to launch, "
-"depending on the server<br/> type. If type is something else than `ssh`, the "
-"server won't be <br/> accessible via SSH. If the target is a PostGreSQL server "
-"and you <br/> want to launch the corresponding hook (usually a proxy to log user "
-"<br/> actions, use `postgresql` type). Same explanations for `mysql` and <br/> "
-"`oracle`.<br/> Use the default `ssh`, unless you have the commercial version.<br/"
-">"
+"The type of the target (for the commercial version only). It can be "
+"`ssh`, `postgresql`, `mysql`, `oracle`.<br/> This is used to know which "
+"hook to launch, depending on the server<br/> type. If type is something "
+"else than `ssh`, the server won't be <br/> accessible via SSH. If the "
+"target is a PostGreSQL server and you <br/> want to launch the "
+"corresponding hook (usually a proxy to log user <br/> actions, use "
+"`postgresql` type). Same explanations for `mysql` and <br/> "
+"`oracle`.<br/> Use the default `ssh`, unless you have the commercial "
+"version.<br/>"
 msgstr ""
-"Le type de la target (pour la version entreprise seulement). Peut être `ssh`, "
-"`postgresql`, `mysql`, `oracle`.<br/> Cette option est utilisé pour savoir quel "
-"'hook' lancer, en fonction justement du <br/>type. Si le type est autre chose "
-"que `ssh`, le serveur ne sera pas <br/>accessible via SSH. Si lla target est un "
-"serveur PostGreSQL,<br/> et que vous souhaitez lancer le 'hook' correspondant "
-"<br/> (généralement un proxy pour qui permet d'enregistrer tout ce qu'un <br/"
-">utilisateur fait sur une base), utilisez le type `postgresql`. Même <br/"
-">explication pour le type `mysql` et `oracle`.<br/>Laissez le type par défaut "
-"`ssh`, sauf si vous utilisez la version entreprise et que vous savez ce que vous "
-"faites.<br/>"
+"Le type de la target (pour la version entreprise seulement). Peut être "
+"`ssh`, `postgresql`, `mysql`, `oracle`.<br/> Cette option est utilisé "
+"pour savoir quel 'hook' lancer, en fonction justement du <br/>type. Si le"
+" type est autre chose que `ssh`, le serveur ne sera pas <br/>accessible "
+"via SSH. Si lla target est un serveur PostGreSQL,<br/> et que vous "
+"souhaitez lancer le 'hook' correspondant <br/> (généralement un proxy "
+"pour qui permet d'enregistrer tout ce qu'un <br/>utilisateur fait sur une"
+" base), utilisez le type `postgresql`. Même <br/>explication pour le type"
+" `mysql` et `oracle`.<br/>Laissez le type par défaut `ssh`, sauf si vous "
+"utilisez la version entreprise et que vous savez ce que vous faites.<br/>"
 
 #: ../../passhport-admin/target.rst:157
 msgid "--comment"
@@ -192,19 +194,19 @@ msgstr "--port"
 msgid "SSH port to use when connecting to the target (optional)"
 msgstr "Port SSH à utiliser pour se connecter à la target (optionnel)"
 
-#: ../../passhport-admin/target.rst:172 ../../passhport-admin/target.rst:285
-#: ../../passhport-admin/target.rst:318 ../../passhport-admin/target.rst:351
-#: ../../passhport-admin/target.rst:384 ../../passhport-admin/target.rst:430
+#: ../../passhport-admin/target.rst:172 ../../passhport-admin/target.rst:291
+#: ../../passhport-admin/target.rst:324 ../../passhport-admin/target.rst:357
+#: ../../passhport-admin/target.rst:390 ../../passhport-admin/target.rst:436
 msgid "If no argument is given, user enters in interactive mode."
 msgstr "Si aucun argument n'est donné, l'utilisateur entre en mode interactif."
 
 #: ../../passhport-admin/target.rst:189
 msgid ""
-"Once the target is created, you should add a passhport ssh public key to the "
-"target and use \"checkaccess\" to verify everything is ok."
+"Once the target is created, you should add a passhport ssh public key to "
+"the target and use \"checkaccess\" to verify everything is ok."
 msgstr ""
-"Pensez à copier une clé public de passhport sur la target et à tester avec "
-"\"checkaccess\" les accès à votre nouvelle target."
+"Pensez à copier une clé public de passhport sur la target et à tester "
+"avec \"checkaccess\" les accès à votre nouvelle target."
 
 #: ../../passhport-admin/target.rst:192
 msgid "edit"
@@ -212,15 +214,15 @@ msgstr "edit"
 
 #: ../../passhport-admin/target.rst:194
 msgid ""
-"`passhport-admin target edit [(<name> [--newname=<name>] [--"
-"newhostname=<hostname>] [--newtype=<ssh>] [--newlogin=<login>] [--"
-"newcomment=<comment>] [--newsshoptions=<sshoptions>] [--newport=<port>])]` edits "
-"an existing target."
+"`passhport-admin target edit [(<name> [--newname=<name>] "
+"[--newhostname=<hostname>] [--newtype=<ssh>] [--newlogin=<login>] "
+"[--newcomment=<comment>] [--newsshoptions=<sshoptions>] "
+"[--newport=<port>])]` edits an existing target."
 msgstr ""
-"`passhport-admin target edit [(<name> [--newname=<name>] [--"
-"newhostname=<hostname>] [--newtype=<ssh>] [--newlogin=<login>] [--"
-"newcomment=<comment>] [--newsshoptions=<sshoptions>] [--newport=<port>])]` édite "
-"une target existante."
+"`passhport-admin target edit [(<name> [--newname=<name>] "
+"[--newhostname=<hostname>] [--newtype=<ssh>] [--newlogin=<login>] "
+"[--newcomment=<comment>] [--newsshoptions=<sshoptions>] "
+"[--newport=<port>])]` édite une target existante."
 
 #: ../../passhport-admin/target.rst:199
 msgid "Name of the target to edit"
@@ -248,25 +250,26 @@ msgstr "--newtype"
 
 #: ../../passhport-admin/target.rst:205
 msgid ""
-"The type of the target (for the commercial version only). It can be `ssh`, "
-"`postgresql`, `mysql`, `oracle`.<br/> This is used to know which hook to launch, "
-"depending on the server<br/> type. If type is something else than `ssh`, the "
-"server won't be <br/> accessible via SSH. If the target is a PostGreSQL server "
-"and you <br/> want to lauch the corresponding hook (usually a proxy to log user "
-"<br/> actions, use `postgresql` type). Same explanations for `mysql` and <br/> "
-"`oracle`.<br/> Use the default `ssh`, unless you have the commercial version.<br/"
-">"
+"The type of the target (for the commercial version only). It can be "
+"`ssh`, `postgresql`, `mysql`, `oracle`.<br/> This is used to know which "
+"hook to launch, depending on the server<br/> type. If type is something "
+"else than `ssh`, the server won't be <br/> accessible via SSH. If the "
+"target is a PostGreSQL server and you <br/> want to lauch the "
+"corresponding hook (usually a proxy to log user <br/> actions, use "
+"`postgresql` type). Same explanations for `mysql` and <br/> "
+"`oracle`.<br/> Use the default `ssh`, unless you have the commercial "
+"version.<br/>"
 msgstr ""
-"Le type de la target (pour la version entreprise seulement). Peut être `ssh`, "
-"`postgresql`, `mysql`, `oracle`.<br/> Cette option est utilisé pour savoir quel "
-"'hook' lancer, en fonction justement du <br/>type. Si le type est autre chose "
-"que `ssh`, le serveur ne sera pas <br/>accessible via SSH. Si lla target est un "
-"serveur PostGreSQL,<br/> et que vous souhaitez lancer le 'hook' correspondant "
-"<br/> (généralement un proxy pour qui permet d'enregistrer tout ce qu'un <br/"
-">utilisateur fait sur une base), utilisez le type `postgresql`. Même <br/"
-">explication pour le type `mysql` et `oracle`.<br/>Laissez le type par défaut "
-"`ssh`, sauf si vous utilisez la version entreprise et que vous savez ce que vous "
-"faites.<br/>"
+"Le type de la target (pour la version entreprise seulement). Peut être "
+"`ssh`, `postgresql`, `mysql`, `oracle`.<br/> Cette option est utilisé "
+"pour savoir quel 'hook' lancer, en fonction justement du <br/>type. Si le"
+" type est autre chose que `ssh`, le serveur ne sera pas <br/>accessible "
+"via SSH. Si lla target est un serveur PostGreSQL,<br/> et que vous "
+"souhaitez lancer le 'hook' correspondant <br/> (généralement un proxy "
+"pour qui permet d'enregistrer tout ce qu'un <br/>utilisateur fait sur une"
+" base), utilisez le type `postgresql`. Même <br/>explication pour le type"
+" `mysql` et `oracle`.<br/>Laissez le type par défaut `ssh`, sauf si vous "
+"utilisez la version entreprise et que vous savez ce que vous faites.<br/>"
 
 #: ../../passhport-admin/target.rst:215
 msgid "--newlogin"
@@ -302,28 +305,30 @@ msgstr "Nouveau port SSH à utiliser pour se connecter à la target (optionnel)"
 
 #: ../../passhport-admin/target.rst:232
 msgid ""
-"If no argument is given, user enters in interactive mode. It firsts shows all "
-"parameters of the target, then displays each parameters for a change. User can "
-"keep any previous configured parameter, just by typing \"Enter\". They only "
-"exception is the comment. If user wants to remove the comment, he just type "
-"\"Enter\", and will then be asked if the original comment should be removed or "
-"not."
+"If no argument is given, user enters in interactive mode. It firsts shows"
+" all parameters of the target, then displays each parameters for a "
+"change. User can keep any previous configured parameter, just by typing "
+"\"Enter\". They only exception is the comment. If user wants to remove "
+"the comment, he just type \"Enter\", and will then be asked if the "
+"original comment should be removed or not."
 msgstr ""
-"Si aucun argument n'est donné, l'utilisateur entre en mode interactif. Un "
-"tableau montrant l'ensemble des paramètre de configuration est d'abord affiché, "
-"puis, ligne par ligne, chaque argument modifiable est affiché. L'utilisateur "
-"peut conserver chaque paramètre présenté au dessus en appuyant sur \"Entrer\". "
-"La seule exception est pour le champs \"comment\" : si l'utilisateur souhaite "
-"enlever le commentaire, il tape alors \"Entrer\", puis il lui sera demandé s'il "
-"veut supprimer le commentaire, ou non."
+"Si aucun argument n'est donné, l'utilisateur entre en mode interactif. Un"
+" tableau montrant l'ensemble des paramètre de configuration est d'abord "
+"affiché, puis, ligne par ligne, chaque argument modifiable est affiché. "
+"L'utilisateur peut conserver chaque paramètre présenté au dessus en "
+"appuyant sur \"Entrer\". La seule exception est pour le champs "
+"\"comment\" : si l'utilisateur souhaite enlever le commentaire, il tape "
+"alors \"Entrer\", puis il lui sera demandé s'il veut supprimer le "
+"commentaire, ou non."
 
 #: ../../passhport-admin/target.rst:262
 msgid ""
-"As you can see above, we only changed the \"New Login\" entry. If an entry is "
-"simply replied with \"enter\", it keeps the previous value."
+"As you can see above, we only changed the \"New Login\" entry. If an "
+"entry is simply replied with \"enter\", it keeps the previous value."
 msgstr ""
-"Comme montré ci-dessus, seule l'entrée \"New Login\" a été modifié. Si une "
-"entrée est simplement rempli par \"Entrer\", la valeur précédent est conservée."
+"Comme montré ci-dessus, seule l'entrée \"New Login\" a été modifié. Si "
+"une entrée est simplement rempli par \"Entrer\", la valeur précédent est "
+"conservée."
 
 #: ../../passhport-admin/target.rst:265
 msgid "adduser"
@@ -331,110 +336,131 @@ msgstr "adduser"
 
 #: ../../passhport-admin/target.rst:267
 msgid ""
-"`passhport-admin target adduser [(<username> <targetname>)]` connects a target "
-"directly to a user."
+"`passhport-admin target adduser [(<username> <targetname>) [--expires-"
+"at=<expiresat>]]` connects a target directly to a user."
 msgstr ""
-"`passhport-admin target adduser [(<username> <targetname>)]` connecte "
-"directement une target avec un user."
+"`passhport-admin target adduser [(<username> <targetname>) [--expires-"
+"at=<expiresat>]]` connecte directement une target avec un user."
 
-#: ../../passhport-admin/target.rst:272 ../../passhport-admin/target.rst:305
+#: ../../passhport-admin/target.rst:269
+msgid ""
+"Access expiration (optional): ``--expires-at=<date>`` (local time of the "
+"bastion, ``YYYY-mm-ddTHH:MM:SS`` or a prefix of it, e.g. ``2027-01-31``)."
+" The access stops at that date and running sessions on the target are "
+"closed; the expiration is shown by ``user show`` and can be changed in "
+"passhweb. Adding the same access again without ``--expires-at`` keeps the"
+" current date. ``--expires-at=unlimited`` removes it."
+msgstr ""
+"Expiration de l'accès (facultative) : ``--expires-at=<date>`` (heure "
+"locale du bastion, ``YYYY-mm-ddTHH:MM:SS`` ou un préfixe de cette forme, "
+"par exemple ``2027-01-31``). L'accès s'arrête à cette date et les "
+"sessions en cours sur la cible sont fermées ; l'expiration est affichée "
+"par ``user show`` et peut être modifiée dans passhweb. Ajouter à nouveau "
+"le même accès sans ``--expires-at`` conserve la date actuelle. "
+"``--expires-at=unlimited`` la supprime."
+
+#: ../../passhport-admin/target.rst:278 ../../passhport-admin/target.rst:311
 msgid "<username>"
 msgstr "<username>"
 
-#: ../../passhport-admin/target.rst:272
+#: ../../passhport-admin/target.rst:278
 msgid "Name of the user to connect to the target"
 msgstr "Nom du user que l'on connecte directement à la target"
 
-#: ../../passhport-admin/target.rst:274 ../../passhport-admin/target.rst:307
-#: ../../passhport-admin/target.rst:340 ../../passhport-admin/target.rst:373
+#: ../../passhport-admin/target.rst:280 ../../passhport-admin/target.rst:313
+#: ../../passhport-admin/target.rst:346 ../../passhport-admin/target.rst:379
 msgid "<targetname>"
 msgstr "<targetname>"
 
-#: ../../passhport-admin/target.rst:274
+#: ../../passhport-admin/target.rst:280
 msgid "Name of the target on which to connect the user"
 msgstr "Nom de la target à laquelle on connecte directement au user"
 
-#: ../../passhport-admin/target.rst:298
+#: ../../passhport-admin/target.rst:304
 msgid "rmuser"
 msgstr "rmuser"
 
-#: ../../passhport-admin/target.rst:300
+#: ../../passhport-admin/target.rst:306
 msgid ""
-"`passhport-admin target rmuser [(<username> <targetname>)]` deletes the direct "
-"connection between a target and a user."
+"`passhport-admin target rmuser [(<username> <targetname>)]` deletes the "
+"direct connection between a target and a user."
 msgstr ""
-"`passhport-admin target adduser [(<username> <targetname>)]` supprime le lien "
-"direct entre une target et un user."
+"`passhport-admin target adduser [(<username> <targetname>)]` supprime le "
+"lien direct entre une target et un user."
 
-#: ../../passhport-admin/target.rst:305
+#: ../../passhport-admin/target.rst:311
 msgid "Name of the user to disconnect to the target"
 msgstr "Nom du user que l'on délie de la target"
 
-#: ../../passhport-admin/target.rst:307
+#: ../../passhport-admin/target.rst:313
 msgid "Name of the target on which to disconnect the user"
 msgstr "Nom de la target de laquelle on délie le user"
 
-#: ../../passhport-admin/target.rst:331
+#: ../../passhport-admin/target.rst:337
 msgid "addusergroup"
 msgstr "addusergroup"
 
-#: ../../passhport-admin/target.rst:333
+#: ../../passhport-admin/target.rst:339
 msgid ""
-"`passhport-admin target addusergroup [(<usergroupname> <targetname>)]` connects "
-"a target directly to a usergroup."
+"`passhport-admin target addusergroup [(<usergroupname> <targetname>) "
+"[--expires-at=<expiresat>]]` connects a target directly to a usergroup "
+"(same ``--expires-at`` option as adduser)."
 msgstr ""
-"`passhport-admin target addusergroup [(<usergroupname> <targetname>)]` connecte "
-"directement une target à un usergroup."
+"`passhport-admin target addusergroup [(<usergroupname> <targetname>) "
+"[--expires-at=<expiresat>]]` connecte directement une target à un "
+"usergroup (même option ``--expires-at`` que adduser)."
 
-#: ../../passhport-admin/target.rst:338 ../../passhport-admin/target.rst:371
+#: ../../passhport-admin/target.rst:344 ../../passhport-admin/target.rst:377
 msgid "<usergroupname>"
 msgstr "<usergroupname>"
 
-#: ../../passhport-admin/target.rst:338
+#: ../../passhport-admin/target.rst:344
 msgid "Name of the usergroup to connect to the target"
 msgstr "Nom du usergroup à connecter directement à la target"
 
-#: ../../passhport-admin/target.rst:340
+#: ../../passhport-admin/target.rst:346
 msgid "Name of the target on which to connect the usergroup"
 msgstr "Nom de la target à laquelle on connecte directement le usergroup"
 
-#: ../../passhport-admin/target.rst:364
+#: ../../passhport-admin/target.rst:370
 msgid "rmusergroup"
 msgstr "rmusergroup"
 
-#: ../../passhport-admin/target.rst:366
+#: ../../passhport-admin/target.rst:372
 msgid ""
-"`passhport-admin target delusergroup [(<usergroupname> <targetname>)]` delete "
-"the connection between a target and a usergroup."
+"`passhport-admin target delusergroup [(<usergroupname> <targetname>)]` "
+"delete the connection between a target and a usergroup."
 msgstr ""
-"`passhport-admin target delusergroup [(<usergroupname> <targetname>)]` supprime "
-"le lien direct entre une target et un usergroup."
+"`passhport-admin target delusergroup [(<usergroupname> <targetname>)]` "
+"supprime le lien direct entre une target et un usergroup."
 
-#: ../../passhport-admin/target.rst:371
+#: ../../passhport-admin/target.rst:377
 msgid "Name of the usergroup to disconnect to the target"
 msgstr "Nom du usergroup à delier de la target"
 
-#: ../../passhport-admin/target.rst:373
+#: ../../passhport-admin/target.rst:379
 msgid "Name of the target on which to disconnect the usergroup"
 msgstr "Nom de la target de laquelle on délie le usergroup"
 
-#: ../../passhport-admin/target.rst:397
+#: ../../passhport-admin/target.rst:403
 msgid "delete"
 msgstr "delete"
 
-#: ../../passhport-admin/target.rst:399
+#: ../../passhport-admin/target.rst:405
 msgid "`passhport-admin target delete [([-f | --force] <name>)]` delete a target."
 msgstr ""
-"`passhport-admin target delete [([-f | --force] <name>)]` supprime une target."
+"`passhport-admin target delete [([-f | --force] <name>)]` supprime une "
+"target."
 
-#: ../../passhport-admin/target.rst:404
+#: ../../passhport-admin/target.rst:410
 msgid "Name of the target to delete"
 msgstr "Nom de la target à supprimer"
 
-#: ../../passhport-admin/target.rst:406
+#: ../../passhport-admin/target.rst:412
 msgid "-f or --force"
 msgstr "-f ou --force"
 
-#: ../../passhport-admin/target.rst:406
+#: ../../passhport-admin/target.rst:412
 msgid "If used, user won't be prompt for confirmation"
 msgstr "Si utilisé, aucune confirmation ne sera demandé à l'utilisateur"
+

@@ -10,9 +10,9 @@ Usages :
   passhport-admin targetgroup show [<name>]
   passhport-admin targetgroup create [(<name> [--comment=<comment>])]
   passhport-admin targetgroup edit [(<name> [--newname=<name>] [--newcomment=<comment>])]
-  passhport-admin targetgroup (adduser | rmuser) [(<username> <targetgroupname>)]
+  passhport-admin targetgroup (adduser | rmuser) [(<username> <targetgroupname>) [--expires-at=<expiresat>]]
   passhport-admin targetgroup (addtarget | rmtarget) [(<targetname> <targetgroupname>)]
-  passhport-admin targetgroup (addusergroup | rmusergroup) [(<usergroupname> <targetgroupname>)]
+  passhport-admin targetgroup (addusergroup | rmusergroup) [(<usergroupname> <targetgroupname>) [--expires-at=<expiresat>]]
   passhport-admin targetgroup (addtargetgroup | rmtargetgroup) [(<subtargetgroupname> <targetgroupname>)]
   passhport-admin targetgroup delete [([-f | --force] <name>)]
 
@@ -182,7 +182,13 @@ As you can see above, we only changed the "New comment" entry. If an entry is si
 adduser
 -----------
 
-`passhport-admin targetgroup adduser [(<username> <targetgroupname>)]` connects a targetgroup directly to a user.
+`passhport-admin targetgroup adduser [(<username> <targetgroupname>) [--expires-at=<expiresat>]]` connects a targetgroup directly to a user.
+
+Access expiration (optional): ``--expires-at=<date>`` (local time of the bastion,
+``YYYY-mm-ddTHH:MM:SS`` or a prefix of it, e.g. ``2027-01-31``). The access stops at that date and
+running sessions on the target are closed; the expiration is shown by ``user show`` and can be
+changed in passhweb. Adding the same access again without ``--expires-at`` keeps the current date.
+``--expires-at=unlimited`` removes it.
 
 ================== ===================================================================
 Argument           Description
@@ -248,7 +254,7 @@ If no argument is given, user enters in interactive mode.
 addusergroup
 -------------
 
-`passhport-admin targetgroup addusergroup [(<usergroupname> <targetgroupname>)]` connects a targetgroup directly to a usergroup.
+`passhport-admin targetgroup addusergroup [(<usergroupname> <targetgroupname>) [--expires-at=<expiresat>]]` connects a targetgroup directly to a usergroup (same ``--expires-at`` option as adduser).
 
 ================== ===================================================================
 Argument           Description

@@ -1,0 +1,55 @@
+# SOME DESCRIPTIVE TITLE.
+# Copyright (C) 2020, LibrIT
+# This file is distributed under the same license as the PaSSHport package.
+# FIRST AUTHOR <EMAIL@ADDRESS>, 2026.
+#
+#, fuzzy
+msgid ""
+msgstr ""
+"Project-Id-Version:  PaSSHport\n"
+"Report-Msgid-Bugs-To: \n"
+"POT-Creation-Date: 2026-12-21 12:58+0100\n"
+"PO-Revision-Date: YEAR-MO-DA HO:MI+ZONE\n"
+"Last-Translator: FULL NAME <EMAIL@ADDRESS>\n"
+"Language: fr\n"
+"Language-Team: fr <LL@li.org>\n"
+"Plural-Forms: nplurals=3; plural=(n == 0 || n == 1) ? 0 : n != 0 && n % "
+"1000000 == 0 ? 1 : 2;\n"
+"MIME-Version: 1.0\n"
+"Content-Type: text/plain; charset=utf-8\n"
+"Content-Transfer-Encoding: 8bit\n"
+"Generated-By: Babel 2.19.0\n"
+
+#: ../../installation-and-configuration/toggle-group-administrator.rst:2
+msgid "Toogle group administrator (PaSSHweb)"
+msgstr "Basculer le rôle d'administrateur (PaSSHweb)"
+
+#: ../../installation-and-configuration/toggle-group-administrator.rst:5
+msgid "Explanation"
+msgstr "Explication"
+
+#: ../../installation-and-configuration/toggle-group-administrator.rst:7
+msgid ""
+"If you use passhweb, you might want to delegate the right of adding users"
+" to someone, like an admin role. To do so, toggle the admin role of a "
+"specific user with passhport-admin:"
+msgstr ""
+"Si vous utilisez passhweb, vous voudrez peut-être déléguer à quelqu'un le"
+" droit d'ajouter des utilisateurs, comme un rôle d'administrateur. Pour "
+"cela, basculez le rôle d'administrateur d'un utilisateur donné avec "
+"passhport-admin :"
+
+#: ../../installation-and-configuration/toggle-group-administrator.rst:17
+msgid ""
+"Replace \"username\" with the user you want to assign the admin role to. "
+"The same call through the API, on the bastion: ``passhportd-call "
+"user/togglesuperadmin/username`` (in "
+"``/home/passhport/passhport/tools/bin``, run with the python of the "
+"PaSSHport venv)."
+msgstr ""
+"Remplacez \"username\" par l'utilisateur à qui vous voulez attribuer le "
+"rôle d'administrateur. Le même appel via l'API, sur le bastion : "
+"``passhportd-call user/togglesuperadmin/username`` (dans "
+"``/home/passhport/passhport/tools/bin``, à lancer avec le python du venv "
+"de PaSSHport)."
+

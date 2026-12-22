@@ -5,14 +5,15 @@ Explanation
 -----------
 
 If you use passhweb, you might want to delegate the right of adding users to someone, like an admin role.
-To do so, just call the following API endpoint, in order to toggle the admin role to a specific user :
+To do so, toggle the admin role of a specific user with passhport-admin:
 
 .. code-block:: none
 
-  # wget --no-check-certificate -qO - https://localhost:5000/user/togglesuperadmin/username
+  $ passhport-admin user toggleadmin username
   This user is now: administrator
-  # wget --no-check-certificate -qO - https://localhost:5000/user/togglesuperadmin/username
+  $ passhport-admin user toggleadmin username
   This user is now: NOT administrator
-  #
 
-Of course, you have to replace "username" in the URL above with the username of the user you want to assign the admin role to.
+Replace "username" with the user you want to assign the admin role to. The same call through
+the API, on the bastion: ``passhportd-call user/togglesuperadmin/username`` (in
+``/home/passhport/passhport/tools/bin``, run with the python of the PaSSHport venv).

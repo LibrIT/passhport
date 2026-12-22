@@ -30,12 +30,22 @@ class TargetForm(FlaskForm):
     changepwd = BooleanField('changepwd', default=False)
     
 
+MFA_CHOICES = [("", "MFA: default of passhportd.ini"),
+               ("none", "MFA: none"),
+               ("choice", "MFA: user's choice (TOTP or security key)"),
+               ("totp", "MFA: TOTP (code on a phone)"),
+               ("fido2", "MFA: security key (FIDO2)")]
+
+
 class UserForm(FlaskForm):
     name = StringField('name', validators=[DataRequired()])
     sshkey = StringField('sshkey', widget=TextArea(), 
                          validators=[DataRequired()])
     comment = StringField('comment', validators=[])
     logfilesize = IntegerField('logfilesize', validators=[NumberRange(min=0, max=65535), Optional()])
+    # Second factor at SSH login, changed by superadmins only
+    mfa_method = SelectField('mfa_method', choices=MFA_CHOICES, default="",
+                             validators=[Optional()])
 
 
 class UsergroupForm(FlaskForm):

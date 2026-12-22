@@ -1,11 +1,13 @@
 # -*-coding:Utf-8 -*-
-import random, os, config
+import secrets, os, shlex, subprocess, config
 from datetime import datetime, timedelta, date
 from app import app, db
 from app.models_mod import targetgroup, passentry, user, usergroup
+from app.models_mod.jsontext import to_json, to_json_list
 from app.models import Target_User, Target_Group
 from flask import jsonify
 from subprocess import Popen, PIPE
+from sqlalchemy import exc
 
 
 class Target(db.Model):
@@ -93,22 +95,15 @@ class Target(db.Model):
 
     def simplejson(self):
         """Return a simplified data of the target as json but not all the data"""
-        output = "{\n"
-
-        output = output + "\"Name\": \"" + format(self.name) + "\",\n"
-        output = output + "\"Hostname\": \"" + format(self.hostname) + "\",\n"
-        output = output + "\"Target type\": \"" + format(self.show_targettype()) + "\",\n"
-        output = output + "\"Login\": \"" + format(self.login) + "\",\n"
-        output = output + "\"Port\": \"" + format(self.port) + "\",\n"
-        output = output + "\"SSH options\": \"" + format(self.sshoptions) + "\",\n"
-        output = output + "\"Change password\": \"" + \
-                               format(str(self.show_changepwd())) + "\",\n"
-        output = output + "\"Session duration\": \"" + \
-                               format(str(self.show_sessionduration())) + "\",\n"
-        output = output + "\"Comment\": \"" + format(self.comment) + "\"\n"
-        output = output + "}"
-
-        return output
+        return to_json({"Name": self.name,
+                        "Hostname": self.hostname,
+                        "Target type": self.show_targettype(),
+                        "Login": self.login,
+                        "Port": self.port,
+                        "SSH options": self.sshoptions,
+                        "Change password": self.show_changepwd(),
+                        "Session duration": self.show_sessionduration(),
+                        "Comment": self.comment})
         
 
     def show_name(self):
@@ -176,19 +171,6 @@ class Target(db.Model):
         for m in members:
             ret = ret + m.name + ","
         return ret[:-1] + "]"
-    
-
-    def prepare_delete(self):
-        """Remove relationships before deletion"""
-        while len(self.members) > 0:
-            self.members.pop()
-        while len(self.gmembers) > 0:
-            self.gmembers.pop()
-        # Remove the target from targetgroup is handled in the view
-        while len(self.logentries) > 0:
-            self.logentries.pop()
-        while len(self.passentries) > 0:
-            self.passentries.pop()
 
 
     # Pass management
@@ -294,14 +276,17 @@ class Target(db.Model):
 
     def username_list_json(self):
         """Return all the direct users names of the target"""
-        usernames = ""
+        # Expiration of each relation ("" = unlimited)
+        expires = {}
+        for row in db.session.query(Target_User).filter(
+                   Target_User.target_id == self.id).all():
+            expires[row.user_id] = row.expires_at.strftime("%Y-%m-%dT%H:%M:%S") \
+                              if row.expires_at else ""
 
-        for user in self.members:
-            usernames = usernames + \
-                        "{\"Name\" : \"" + user.show_name() + "\"," + \
-                        "\"Comment\" : \"" + user.show_comment() + "\"},"
-
-        return usernames[:-1]
+        return to_json_list([{"Name": user.show_name(),
+                              "Comment": user.show_comment(),
+                              "Expires": expires.get(user.id, "")}
+                             for user in self.members])
 
 
     def user_list(self):
@@ -385,15 +370,17 @@ class Target(db.Model):
 
     def usergroupname_list_json(self):
         """Return all the direct usergroups' names of the target json way"""
-        usergroupnames = ""
+        # Expiration of each relation ("" = unlimited)
+        expires = {}
+        for row in db.session.query(Target_Group).filter(
+                   Target_Group.target_id == self.id).all():
+            expires[row.group_id] = row.expires_at.strftime("%Y-%m-%dT%H:%M:%S") \
+                              if row.expires_at else ""
 
-        for usergroup in self.gmembers:
-            usergroupnames = usergroupnames + "{\"Name\" : \"" + \
-                             usergroup.show_name() + "\"," + \
-                             "\"Comment\" : \"" + \
-                             usergroup.show_comment() + "\"},"
-
-        return usergroupnames[:-1]
+        return to_json_list([{"Name": usergroup.show_name(),
+                              "Comment": usergroup.show_comment(),
+                              "Expires": expires.get(usergroup.id, "")}
+                             for usergroup in self.gmembers])
 
 
     def usergroup_list(self):
@@ -505,14 +492,15 @@ class Target(db.Model):
         pwlist = []
     
         for i in range(pw_len//3):
-            pwlist.append(alphabet[random.randrange(len(alphabet))])
-            pwlist.append(upperalphabet[random.randrange(len(upperalphabet))])
-            pwlist.append(str(random.randrange(10)))
+            # secrets: the random module is predictable
+            pwlist.append(secrets.choice(alphabet))
+            pwlist.append(secrets.choice(upperalphabet))
+            pwlist.append(str(secrets.randbelow(10)))
 
         for i in range(pw_len-len(pwlist)):
-            pwlist.append(alphabet[random.randrange(len(alphabet))])
+            pwlist.append(secrets.choice(alphabet))
 
-        random.shuffle(pwlist)
+        secrets.SystemRandom().shuffle(pwlist)
         pwstring = "".join(pwlist)
 
         return pwstring
@@ -528,11 +516,18 @@ class Target(db.Model):
         pwdstring = self.generatepass()
 
         # 3. Propage password (this command HAS to be launched as root)
-        r = os.popen("ssh -q -o BatchMode=yes root@" + self.hostname + \
-                     ' ' + self.sshoptions + \
-                     ' -p ' + str(self.show_port()) + ' -l root \'echo "' + \
-                     self.show_login() + ':' + pwdstring + '" | chpasswd\' ' +\
-                     '&& echo -n changed').read()
+        # No shell on the bastion, and the password goes through stdin:
+        # never on a command line (visible in ps by every local user)
+        try:
+            proc = subprocess.run(["ssh", "-q", "-o", "BatchMode=yes"] + \
+                       shlex.split(self.sshoptions or "") + \
+                       ["-p", str(self.show_port()), "-l", "root", "--",
+                        self.hostname, "chpasswd && echo -n changed"],
+                       input=self.show_login() + ":" + pwdstring + "\n",
+                       capture_output=True, text=True, timeout=60)
+            r = proc.stdout
+        except (OSError, subprocess.TimeoutExpired):
+            r = ""
 
         # 4. Sore it if it has been changed
         if r == "changed":
@@ -544,6 +539,6 @@ class Target(db.Model):
                 db.session.commit()
                 return "Password changed"
             except exc.SQLAlchemyError as e:
-                app.logger.error('ERROR: -> ' + e.message)
+                app.logger.error('ERROR: -> ' + str(e))
         app.logger.error("Error changing password on " + self.show_name())
         return "Password unchanged"

@@ -29,7 +29,7 @@ $(document).ready(function () {
         name = namecell.innerText.replace(/\n/g, '')
         button = this
 
-	    $.get("/ajax/connection/ssh/disconnect/" + name, function(data, s) {
+	    $.post("/ajax/connection/ssh/disconnect/" + name, function(data, s) {
             $('#sshsessions').DataTable().ajax.reload();
 	    });
     } )
@@ -64,7 +64,7 @@ $(document).ready(function () {
         username = namecell.innerText.replace(/\n/g, '')
         button = this
 
-	    $.get("/ajax/user/database/access/close/" + targetname +  "/" + username, function(data, s) {
+	    $.post("/ajax/user/database/access/close/" + targetname +  "/" + username, function(data, s) {
             $('#dbsessions').DataTable().ajax.reload();
 	    });
     } )

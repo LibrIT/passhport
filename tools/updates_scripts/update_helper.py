@@ -1,0 +1,205 @@
+# -*- coding:Utf-8 -*-
+"""Helpers of update-latest.sh, run with the python of the PaSSHport venv.
+
+    update_helper.py ini-set <file> <section> <key> <value>
+    update_helper.py users-without-mfa
+    update_helper.py is-superadmin <name>
+    update_helper.py user-exists <name>
+    update_helper.py post <path> <field=value>...
+    update_helper.py cert-check
+    update_helper.py ldap-check
+
+passhportd is reached as the passhport script reaches it (passhport.ini:
+[Network] PASSHPORTD_HOSTNAME and PORT, [SSL] SSL and SSL_CERTIFICAT).
+Exit status 0 on success, else 1 with a message on stderr.
+"""
+import configparser
+import os
+import re
+import sys
+
+CONF_DIR = os.environ.get("PASSHPORT_CONF_DIR", "/etc/passhport")
+
+
+def ini_set(path, section, key, value):
+    """Set key = value in [section] of path, keeping the comments and the
+       layout: the active line of the key is replaced, else its commented
+       line (#KEY = ...), else the key is added at the end of the section
+       (created at the end of the file if missing). Section names are
+       case sensitive, as in configparser."""
+    with open(path, encoding="utf-8") as f:
+        lines = f.read().splitlines()
+    newline = key + " = " + value
+    header = re.compile(r"^\s*\[(.+?)\]\s*$")
+    active = re.compile(r"^\s*" + re.escape(key) + r"\s*[=:]", re.I)
+    commented = re.compile(r"^\s*[#;]\s*" + re.escape(key) + r"\s*[=:]", re.I)
+
+    start, end = None, len(lines)
+    for i, line in enumerate(lines):
+        m = header.match(line)
+        if m and start is None and m.group(1).strip() == section:
+            start = i
+        elif m and start is not None:
+            end = i
+            break
+
+    if start is None:
+        while lines and not lines[-1].strip():
+            lines.pop()
+        lines += ["", "[" + section + "]", newline]
+    else:
+        body = range(start + 1, end)
+        found = [i for i in body if active.match(lines[i])]
+        if not found:
+            found = [i for i in body if commented.match(lines[i])]
+        if found:
+            lines[found[-1]] = newline
+        else:
+            last = start
+            for i in body:
+                if lines[i].strip():
+                    last = i
+            lines.insert(last + 1, newline)
+
+    tmp = path + ".tmp"
+    st = os.stat(path)
+    with open(tmp, "w", encoding="utf-8") as f:
+        f.write("\n".join(lines) + "\n")
+    os.chmod(tmp, st.st_mode & 0o7777)
+    try:
+        os.chown(tmp, st.st_uid, st.st_gid)
+    except (AttributeError, PermissionError):
+        pass
+    os.replace(tmp, path)
+
+
+def passhportd():
+    """(base url, verify) of passhportd, from passhport.ini"""
+    conf = configparser.ConfigParser()
+    conf.read(os.path.join(CONF_DIR, "passhport.ini"))
+    ssl = conf.getboolean("SSL", "SSL", fallback=True)
+    host = conf.get("Network", "PASSHPORTD_HOSTNAME", fallback="localhost").strip()
+    port = conf.get("Network", "PORT", fallback="5000").strip()
+    cert = conf.get("SSL", "SSL_CERTIFICAT",
+                    fallback="/home/passhport/certs/cert.pem").strip()
+    verify = cert if cert and cert != "/dev/null" else True
+    return "http" + ("s" if ssl else "") + "://" + host + ":" + port + "/", verify
+
+
+def call(path, data=None):
+    import requests
+    base, verify = passhportd()
+    if data is None:
+        r = requests.get(base + path, verify=verify, timeout=30)
+    else:
+        r = requests.post(base + path, data=data, verify=verify, timeout=60)
+    return r.status_code, r.text
+
+
+def users(text):
+    """[(name, mfa_method)] from /api/user/list (built by hand by
+       passhportd: read field by field, a comment may break the JSON)"""
+    result = []
+    for block in re.split(r"\n\}", text):
+        name = re.search(r'"email": "([^"]*)"', block)
+        method = re.search(r'"mfa_method": "([^"]*)"', block)
+        if name:
+            result.append((name.group(1), method.group(1) if method else "none"))
+    return result
+
+
+def cert_check():
+    """passhweb and the passhport script check the certificate of passhportd:
+       it must be valid for PASSHPORTD_HOSTNAME"""
+    import requests
+    base, verify = passhportd()
+    if not base.startswith("https"):
+        print("passhportd is reached without TLS (SSL = False)")
+        return 0
+    try:
+        requests.get(base + "user/list", verify=verify, timeout=30)
+    except requests.exceptions.SSLError as e:
+        sys.stderr.write("certificate of passhportd refused for " + base +
+                         ": " + str(e).split("(Caused")[0] + "\n")
+        return 1
+    except requests.exceptions.RequestException as e:
+        sys.stderr.write("passhportd unreachable: " + str(e) + "\n")
+        return 1
+    print("certificate of passhportd valid for " + base)
+    return 0
+
+
+def ldap_check():
+    """Can passhportd open the configured LDAP connection (LDAP_TLS)?
+       Prints "disabled" when the passhweb login doesn't use LDAP."""
+    conf = configparser.ConfigParser()
+    conf.read(os.path.join(CONF_DIR, "passhportd.ini"))
+    url = conf.get("LDAP", "LDAP_PROVIDER_URL", fallback="undefined").strip()
+    # passhportd checks the htaccess file instead of LDAP when it is set
+    htaccess = conf.get("MISC", "HTACCESSFILE", fallback="None").strip()
+    if htaccess not in ("", "None") or url in ("", "undefined"):
+        print("disabled")
+        return 0
+    port = conf.getint("LDAP", "LDAP_PORT", fallback=389)
+    mode = conf.get("LDAP", "LDAP_TLS", fallback="starttls").strip().lower()
+    cafile = conf.get("LDAP", "LDAP_CA_FILE", fallback="").strip()
+    import ssl
+    from ldap3 import Server, Connection, Tls
+    tls = None
+    if cafile:
+        tls = Tls(validate=ssl.CERT_REQUIRED,
+                  ca_certs_file=None if cafile == "system" else cafile)
+    host = re.sub(r"^ldaps?://", "", url).split("/")[0].split(":")[0]
+    try:
+        server = Server(host, port=port, use_ssl=(mode == "ldaps"), tls=tls,
+                        connect_timeout=10)
+        conn = Connection(server)
+        conn.open()
+        if mode == "starttls" and not conn.start_tls():
+            raise RuntimeError("STARTTLS refused")
+        conn.unbind()
+    except Exception as e:
+        sys.stderr.write("LDAP " + host + ":" + str(port) + " (LDAP_TLS = " +
+                         mode + "): " + str(e) + "\n")
+        return 1
+    print("LDAP " + host + ":" + str(port) + " OK (LDAP_TLS = " + mode + ")")
+    return 0
+
+
+def main(argv):
+    if not argv:
+        sys.stderr.write(__doc__)
+        return 1
+    cmd, args = argv[0], argv[1:]
+    if cmd == "ini-set" and len(args) == 4:
+        ini_set(*args)
+        return 0
+    if cmd == "users-without-mfa":
+        status, text = call("api/user/list")
+        if status != 200:
+            sys.stderr.write(text + "\n")
+            return 1
+        print(" ".join(n for n, m in users(text) if m == "none"))
+        return 0
+    if cmd == "user-exists" and len(args) == 1:
+        status, text = call("user/show/" + args[0])
+        return 0 if status == 200 else 1
+    if cmd == "is-superadmin" and len(args) == 1:
+        status, text = call("user/show/" + args[0])
+        return 0 if status == 200 and \
+            "web interface superadmin" in text else 1
+    if cmd == "post" and args:
+        data = dict(a.split("=", 1) for a in args[1:])
+        status, text = call(args[0], data)
+        print(text)
+        return 0 if status == 200 else 1
+    if cmd == "cert-check":
+        return cert_check()
+    if cmd == "ldap-check":
+        return ldap_check()
+    sys.stderr.write(__doc__)
+    return 1
+
+
+if __name__ == "__main__":
+    sys.exit(main(sys.argv[1:]))

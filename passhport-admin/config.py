@@ -27,3 +27,14 @@ SSL_CERTIFICAT = conf.get("SSL", "SSL_CERTIFICAT")
 
 url_passhport = "http" + SSL*"s" + "://" + HOST + ":" + PORT +"/"
 certificate_path = conf.get("SSL", "SSL_CERTIFICAT")
+# "system": check the certificate with the system/certifi CA bundle
+if certificate_path.strip().lower() == "system":
+    certificate_path = True
+
+""" API token (passhportd [API] AUTH = token), empty: no token sent """
+API = {
+    # e.g. ssh passhport@bastion.example.org api-token
+    "token_command": conf.get("API", "TOKEN_COMMAND", fallback="").strip(),
+    "token_cache":   os.path.expanduser(conf.get("API", "TOKEN_CACHE",
+                     fallback="~/.cache/passhport-admin/token")),
+}

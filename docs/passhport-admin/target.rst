@@ -11,8 +11,8 @@ Usages :
   passhport-admin target show [<name>]
   passhport-admin target create [((<name> <hostname>) [--login=<login>] [--type=<ssh>] [--comment=<comment>] [--sshoptions=<sshoptions>] [--port=<port>])]
   passhport-admin target edit [(<name> [--newname=<name>] [--newhostname=<hostname>] [--newlogin=<login>] [--newcomment=<comment>] [--newsshoptions=<sshoptions>] [--newport=<port>])]
-  passhport-admin target (adduser | rmuser) [(<username> <targetname>)]
-  passhport-admin target (addusergroup | rmusergroup) [(<usergroupname> <targetname>)]
+  passhport-admin target (adduser | rmuser) [(<username> <targetname>) [--expires-at=<expiresat>]]
+  passhport-admin target (addusergroup | rmusergroup) [(<usergroupname> <targetname>) [--expires-at=<expiresat>]]
   passhport-admin target delete [([-f | --force] <name>)]
 
 list
@@ -264,7 +264,13 @@ As you can see above, we only changed the "New Login" entry. If an entry is simp
 adduser
 -----------
 
-`passhport-admin target adduser [(<username> <targetname>)]` connects a target directly to a user.
+`passhport-admin target adduser [(<username> <targetname>) [--expires-at=<expiresat>]]` connects a target directly to a user.
+
+Access expiration (optional): ``--expires-at=<date>`` (local time of the bastion,
+``YYYY-mm-ddTHH:MM:SS`` or a prefix of it, e.g. ``2027-01-31``). The access stops at that date and
+running sessions on the target are closed; the expiration is shown by ``user show`` and can be
+changed in passhweb. Adding the same access again without ``--expires-at`` keeps the current date.
+``--expires-at=unlimited`` removes it.
 
 ================== ===================================================================
 Argument           Description
@@ -330,7 +336,7 @@ If no argument is given, user enters in interactive mode.
 addusergroup
 -------------
 
-`passhport-admin target addusergroup [(<usergroupname> <targetname>)]` connects a target directly to a usergroup.
+`passhport-admin target addusergroup [(<usergroupname> <targetname>) [--expires-at=<expiresat>]]` connects a target directly to a usergroup (same ``--expires-at`` option as adduser).
 
 ================== ===================================================================
 Argument           Description

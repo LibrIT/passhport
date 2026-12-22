@@ -126,7 +126,7 @@ def usergroup_create():
         db.session.commit()
     except exc.SQLAlchemyError as e:
         return utils.response('ERROR: "' + name + '" -> ' + \
-                              e.message, 409)
+                              str(e), 409)
 
     return utils.response('OK: "' + name + '" -> created', 200)
 
@@ -182,7 +182,7 @@ def usergroup_edit():
         db.session.commit()
     except exc.SQLAlchemyError as e:
         return utils.response('ERROR: "' + name + '" -> ' + \
-                              e.message, 409)
+                              str(e), 409)
 
     return utils.response('OK: "' + name + '" -> edited', 200)
 
@@ -195,27 +195,22 @@ def usergroup_delete(name):
 
     # Check if the name exists
     name = urllib.parse.unquote(name)
-    query = db.session.query(usergroup.Usergroup.name)\
-        .filter_by(name=name).first()
-
-    if query is None:
+    elt = utils.get_usergroup(name)
+    if not elt:
         return utils.response('ERROR: No usergroup with the name "' + name + \
                               '" in the database.', 417)
 
-    #Normaly there will be only one element with that name
-    ug = db.session.query(
-                usergroup.Usergroup).filter(
-                usergroup.Usergroup.name == name)
-    ug[0].prepare_delete()
-    ug.delete()
-
-    try:
-        db.session.commit()
-    except exc.SQLAlchemyError as e:
-        return utils.response('ERROR: "' + name + '" -> ' + \
-                              e.message, 409)
+    res = utils.delete_with_links(elt)
+    if res is not True:
+        return res
 
     return utils.response('OK: "' + name + '" -> deleted', 200)
+
+
+@app.route("/api/usergroup/attached/<name>")
+def usergroup_attached(name):
+    """What the deletion of this usergroup detaches"""
+    return utils.attached_response(utils.get_usergroup(name))
 
 
 @app.route("/usergroup/adduser", methods=["POST"])
@@ -251,7 +246,7 @@ def usergroup_adduser():
         db.session.commit()
     except exc.SQLAlchemyError as e:
         return utils.response('ERROR: "' + usergroupname + '" -> ' + \
-                              e.message, 409)
+                              str(e), 409)
 
     utils.notif(username + " added to usergroup " + usergroupname + ".\n" ,
             "[PaSSHport] " + username + " added to usergroup " + usergroupname, request)
@@ -298,7 +293,7 @@ def usergroup_rmuser():
         db.session.commit()
     except exc.SQLAlchemyError as e:
         return utils.response('ERROR: "' + usergroupname + '" -> ' + \
-                              e.message, 409)
+                              str(e), 409)
 
     utils.notif(username + " removed from usergroup " + usergroupname + ".",
             "[PaSSHport] " + username + " removed from usergroup " + usergroupname, request)
@@ -339,7 +334,7 @@ def usergroup_addmanager():
         db.session.commit()
     except exc.SQLAlchemyError as e:
         return utils.response('ERROR: "' + usergroupname + '" -> ' + \
-                              e.message, 409)
+                              str(e), 409)
 
     utils.notif(username + " is now manager of " + usergroupname + ".",
             "[PaSSHport] " + username + " promoted manager of " + usergroupname, request)
@@ -386,7 +381,7 @@ def usergroup_rmmanager():
         db.session.commit()
     except exc.SQLAlchemyError as e:
         return utils.response('ERROR: "' + usergroupname + '" -> ' + \
-                              e.message, 409)
+                              str(e), 409)
 
     utils.notif(username + " is no more manager of " + usergroupname + ".",
             "[PaSSHport] " + username + " manager rights removed of " + usergroupname, request)
@@ -442,7 +437,7 @@ def usergroup_addusergroup():
         db.session.commit()
     except exc.SQLAlchemyError as e:
         return utils.response('ERROR: "' + usergroupname + '" -> ' + \
-                              e.message, 409)
+                              str(e), 409)
 
     utils.notif(subusergroupname + " added to usergroup " + \
                                                       usergroupname + ".",
@@ -491,7 +486,7 @@ def usergroup_rmusergroup():
         db.session.commit()
     except exc.SQLAlchemyError as e:
         return utils.response('ERROR: "' + usergroupname + '" -> ' + \
-                              e.message, 409)
+                              str(e), 409)
 
     utils.notif(subusergroupname + " removed from usergroup " + \
                                                       usergroupname + ".",

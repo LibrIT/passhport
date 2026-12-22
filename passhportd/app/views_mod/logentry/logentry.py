@@ -60,7 +60,7 @@ def logentry_create():
     try:
         db.session.commit()
     except exc.SQLAlchemyError as e:
-        return utils.response('ERROR: "' + name + '" -> ' + e.message , 409)
+        return utils.response('ERROR: logentry creation -> ' + str(e), 409)
 
     return utils.response('OK: Log entry -> created', 200)
 

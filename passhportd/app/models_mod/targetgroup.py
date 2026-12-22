@@ -2,6 +2,7 @@
 from app import db, models_mod
 from app.models import TGroup_User, Tgroup_Group
 from app.models_mod import user, usergroup
+from app.models_mod.jsontext import to_json, to_json_list
 
 # Table to handle the self-referencing many-to-many relationship
 # for the Targetgroup class:
@@ -85,13 +86,8 @@ class Targetgroup(db.Model):
     def simplejson(self):
         """Return a simplified data of the targetgroup as json but not
         all the data"""
-        output = "{\n"
-
-        output = output + "\"Name\": \"" + format(self.name) + "\",\n"
-        output = output + "\"Comment\": \"" + format(self.comment) + "\"\n"
-        output = output + "}"
-
-        return output
+        return to_json({"Name": self.name,
+                        "Comment": self.comment})
 
 
     def show_name(self):
@@ -102,22 +98,6 @@ class Targetgroup(db.Model):
     def show_comment(self):
         """Return a string containing the targetgroup’s comment"""
         return self.comment
-
-
-    def prepare_delete(self):
-        """Remove all references in foreign tables before a delete"""
-        while len(self.members) > 0:
-            self.members.pop()
-        while len(self.tmembers) > 0:
-            self.tmembers.pop()
-        while len(self.gmembers) > 0:
-            self.gmembers.pop()
-        while len(self.tgmembers) > 0:
-            self.tgmembers.pop()
-        while len(self.tgadmins) > 0:
-            self.tgadmins.pop()
-
-        return self
 
 
     # User management
@@ -250,54 +230,46 @@ class Targetgroup(db.Model):
 
     def username_list_json(self):
         """Return users directly linked with the targetgroup"""
-        usernames = ""
+        # Expiration of each relation ("" = unlimited)
+        expires = {}
+        for row in db.session.query(TGroup_User).filter(
+                   TGroup_User.targetgroup_id == self.id).all():
+            expires[row.user_id] = row.expires_at.strftime("%Y-%m-%dT%H:%M:%S") \
+                              if row.expires_at else ""
 
-        for user in self.members:
-            usernames = usernames + "{\"Name\" : \"" + \
-                             user.show_name() + "\"," + \
-                             "\"Comment\" : \"" + \
-                             user.show_comment() + "\"},"
-
-        return usernames[:-1]
+        return to_json_list([{"Name": user.show_name(),
+                              "Comment": user.show_comment(),
+                              "Expires": expires.get(user.id, "")}
+                             for user in self.members])
 
 
     def targetname_list_json(self):
         """Return targets directly linked with the targetgroup"""
-        targetnames = ""
-
-        for target in self.tmembers:
-            targetnames = targetnames + "{\"Name\" : \"" + \
-                             target.show_name() + "\"," + \
-                             "\"Comment\" : \"" + \
-                             target.show_comment() + "\"},"
-
-        return targetnames[:-1]
+        return to_json_list([{"Name": target.show_name(),
+                              "Comment": target.show_comment()}
+                             for target in self.tmembers])
 
 
     def usergroupname_list_json(self):
         """Return usergroups directly linked with the targetgroup"""
-        usergroupnames = ""
+        # Expiration of each relation ("" = unlimited)
+        expires = {}
+        for row in db.session.query(Tgroup_Group).filter(
+                   Tgroup_Group.targetgroup_id == self.id).all():
+            expires[row.group_id] = row.expires_at.strftime("%Y-%m-%dT%H:%M:%S") \
+                              if row.expires_at else ""
 
-        for usergroup in self.gmembers:
-            usergroupnames = usergroupnames + "{\"Name\" : \"" + \
-                             usergroup.show_name() + "\"," + \
-                             "\"Comment\" : \"" + \
-                             usergroup.show_comment() + "\"},"
-
-        return usergroupnames[:-1]
+        return to_json_list([{"Name": usergroup.show_name(),
+                              "Comment": usergroup.show_comment(),
+                              "Expires": expires.get(usergroup.id, "")}
+                             for usergroup in self.gmembers])
 
 
     def targetgroupname_list_json(self):
         """Return targetgroups directly linked with the targetgroup"""
-        targetgroupnames = ""
-
-        for targetgroup in self.tgmembers:
-            targetgroupnames = targetgroupnames + "{\"Name\" : \"" + \
-                             targetgroup.show_name() + "\"," + \
-                             "\"Comment\" : \"" + \
-                             targetgroup.show_comment() + "\"},"
-
-        return targetgroupnames[:-1]
+        return to_json_list([{"Name": targetgroup.show_name(),
+                              "Comment": targetgroup.show_comment()}
+                             for targetgroup in self.tgmembers])
 
 
     def accessible_target_list(self, parsed_targetgroups = None, style="object"):

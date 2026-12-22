@@ -1,5 +1,6 @@
 # -*-coding:Utf-8 -*-
 from app import app, db
+from app.models_mod.jsontext import to_json
 from cryptography.fernet import Fernet
 from cryptography.hazmat.backends import default_backend
 from cryptography.hazmat.primitives import hashes
@@ -40,13 +41,8 @@ class Passentry(db.Model):
 
     def notargetjson(self):
         """Return a json of passentry infos except target name"""
-        output = "{"
-        output = output + "\"date\": \"" + format(self.connectiondate) + "\",\n"
-        output = output + "\"password\": \"" + \
-                          format(self.decryptpassword()) + "\""
-        output = output + "}"
-
-        return output
+        return to_json({"date": self.connectiondate,
+                        "password": self.decryptpassword()})
 
 
     def encryptpassword(self, password):

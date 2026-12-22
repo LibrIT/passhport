@@ -7,14 +7,39 @@ from __future__ import absolute_import
 from __future__ import unicode_literals
 from builtins import input
 
-import sys, locale
+import os, sys, locale, ast
 import requests, re
 
 from . import user as user
 from . import target as target
 from . import usergroup as usergroup
 from . import targetgroup as targetgroup
+from . import apitoken
 import config
+
+
+def auth_headers():
+    """Authorization header for a passhportd with [API] AUTH = token"""
+    if not config.API["token_command"] and not os.environ.get(apitoken.ENV):
+        return {}
+    try:
+        return {"Authorization": "Bearer " + apitoken.get_token(
+                config.API["token_command"], config.API["token_cache"])}
+    except RuntimeError as e:
+        print("ERROR: API authentication failed: " + str(e),
+              file=sys.stderr)
+        sys.exit(1)
+
+
+def send(method, url, **kwargs):
+    """Send a request with the API token. A refused token (expired,
+       revoked) is forgotten and a new one is asked once."""
+    r = requests.request(method, url, headers=auth_headers(), **kwargs)
+    if r.status_code == 401 and config.API["token_command"] and \
+       not os.environ.get(apitoken.ENV):
+        apitoken.clear_cache(config.API["token_cache"])
+        r = requests.request(method, url, headers=auth_headers(), **kwargs)
+    return r
 
 def ask_confirmation(prompt_confirmation):
     """Same as input() but check if user key in a correct input,
@@ -22,13 +47,18 @@ def ask_confirmation(prompt_confirmation):
     """
     # Hack for the sake of compatibility between 2.7 and 3.4
     sys.stdout.write(prompt_confirmation)
-    confirmation = str.upper(input(""))
-
-    # Loop until user types [y/N]
-    while confirmation != "Y" and confirmation != "N" and confirmation:
-        print("You didn't type 'Y' or 'N', please try again.")
-        sys.stdout.write(prompt_confirmation)
+    try:
         confirmation = str.upper(input(""))
+
+        # Loop until user types [y/N]
+        while confirmation != "Y" and confirmation != "N" and confirmation:
+            print("You didn't type 'Y' or 'N', please try again.")
+            sys.stdout.write(prompt_confirmation)
+            confirmation = str.upper(input(""))
+    except EOFError:
+        # No terminal (script, cron): no
+        print("")
+        return False
 
     if confirmation == "Y":
         return True
@@ -39,7 +69,7 @@ def ask_confirmation(prompt_confirmation):
 def get(url):
     """Send the GET request to the server and print a result"""
     try:
-        r = requests.get(url, verify=config.certificate_path, timeout=10)
+        r = send("GET", url, verify=config.certificate_path, timeout=10)
     except requests.exceptions.Timeout:
         print("ERROR: Connection timed out. Check your configuration.")
     except requests.exceptions.ConnectionError as e:
@@ -60,7 +90,7 @@ def get(url):
 def silentget(url):
     """Send the GET request to the server and return a result"""
     try:
-        r = requests.get(url, verify=config.certificate_path, timeout=10)
+        r = send("GET", url, verify=config.certificate_path, timeout=10)
     except requests.exceptions.Timeout:
         return "ERROR: Connection timed out. Check your configuration."
     except requests.exceptions.ConnectionError as e:
@@ -109,7 +139,8 @@ def show(obj, param):
     ret = get(config.url_passhport + obj + "/show/" + param["<name>"])
 
     if ret == 0 and obj == "target":
-        passwords = eval(silentget(config.url_passhport + obj + \
+        # literal_eval: the answer of a remote server is never executed
+        passwords = ast.literal_eval(silentget(config.url_passhport + obj + \
                          "/getpassword/" + param["<name>"]))
         if len(passwords) >= 1:
             passout = "Last root passwords for this targets by date:"
@@ -147,7 +178,7 @@ def delete(obj, param):
 def post(url, data):
     """Send the POST request to the server and print a result"""
     try:
-        r = requests.post(url, data = data, verify=config.certificate_path)
+        r = send("POST", url, data = data, verify=config.certificate_path)
     except requests.exceptions.Timeout:
         print("ERROR: Connection timed out. Check your configuration.")
     except requests.exceptions.ConnectionError as e:
@@ -268,3 +299,65 @@ def rmtargetgroup(obj, param):
     url = config.url_passhport + obj + "/rmtargetgroup"
 
     return post(url, data)
+
+
+def mfareset(obj, param):
+    """Forget the TOTP secret of a user: they enroll again at their next
+       interactive login (new enrollment window)"""
+    if isinstance(param["<name>"], bytes):
+        param["<name>"] = param["<name>"].decode("utf8")
+
+    if "-f" not in param and "--force" not in param and \
+       not ask_confirmation("Reset the MFA of " + param["<name>"] +
+                            "? They will enroll again. [y/N] "):
+        print("Operation aborted.")
+        return None
+
+    return post(config.url_passhport + "mfa/totp/reset",
+                {"name": param["<name>"]})
+
+
+def mfaunlock(obj, param):
+    """Unlock a user locked by too many wrong MFA codes"""
+    if isinstance(param["<name>"], bytes):
+        param["<name>"] = param["<name>"].decode("utf8")
+
+    return post(config.url_passhport + "mfa/totp/unlock",
+                {"name": param["<name>"]})
+
+
+def setmfa(obj, param):
+    """MFA method of several users: shows what would change, then applies
+       after confirmation (nothing applied with --dry-run)"""
+    data = user.setmfa(param)
+    url = config.url_passhport + "mfa/batch"
+    preview = dict(data, dryrun="1")
+    if post(url, preview) != 0 or "--dry-run" in param:
+        return None
+
+    if "-f" not in param and "--force" not in param and \
+       not ask_confirmation("Apply? [y/N] "):
+        print("Operation aborted.")
+        return None
+
+    return post(url, data)
+
+
+def addkey(obj, param):
+    """Add an SSH key to a user (backup security key, second computer...)"""
+    return post(config.url_passhport + "user/sshkey/add",
+                user.addkey(param))
+
+
+def rmkey(obj, param):
+    """Remove an additional SSH key of a user"""
+    return post(config.url_passhport + "user/sshkey/remove",
+                {"name": param["<name>"], "sshkeyhash": param["<sshkeyhash>"]})
+
+
+def listkeys(obj, param):
+    """List the SSH keys of a user, with their hash"""
+    if isinstance(param["<name>"], bytes):
+        param["<name>"] = param["<name>"].decode("utf8")
+
+    return get(config.url_passhport + "user/sshkey/list/" + param["<name>"])

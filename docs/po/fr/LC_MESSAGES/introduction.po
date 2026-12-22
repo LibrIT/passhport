@@ -6,14 +6,14 @@ msgid ""
 msgstr ""
 "Project-Id-Version: PaSSHport\n"
 "Report-Msgid-Bugs-To: \n"
-"POT-Creation-Date: 2017-10-26 15:05+0200\n"
+"POT-Creation-Date: 2026-12-22 12:13+0100\n"
 "PO-Revision-Date: 2017-10-25 00:10+0200\n"
 "Last-Translator: Raphaël Berlamont <raphael.berlamont@librit.fr>\n"
 "Language-Team: Raphaël Berlamont <raphael.berlamont@librit.fr>\n"
 "MIME-Version: 1.0\n"
 "Content-Type: text/plain; charset=utf-8\n"
 "Content-Transfer-Encoding: 8bit\n"
-"Generated-By: Babel 2.5.1\n"
+"Generated-By: Babel 2.19.0\n"
 
 #: ../../introduction.rst:2
 msgid "Introduction to PaSSHport"
@@ -25,10 +25,10 @@ msgstr "Qu'est-ce que PaSSHport ?"
 
 #: ../../introduction.rst:7
 msgid ""
-"PaSSHport is a software that allows you to control the SSH access of your"
-" IT components : Linux/Unix servers, network switchs, routers, WiFi "
-"access points, and any appliances that is accessed by SSH. In three words"
-" : who accesses what ?"
+"PaSSHport is a software that allows you to control the SSH access of your "
+"IT components : Linux/Unix servers, network switchs, routers, WiFi access "
+"points, and any appliances that is accessed by SSH. In three words : who "
+"accesses what ?"
 msgstr ""
 "PaSSHport est un logiciel qui vous permet de contrôler les accès SSH des "
 "briques de votre IT : serveurs Linux/Unix, switchs réseaux, routeurs, "
@@ -44,8 +44,10 @@ msgid "Similar to `SSHgate <https://github.com/Tauop/sshGate>`_"
 msgstr "Même principes que `SSHgate <https://github.com/Tauop/sshGate>`_"
 
 #: ../../introduction.rst:13
-msgid "Two main objects : targets and users (we'll see below what are those)"
-msgstr "Deux types d'objets : targets et users (Nous verrons ça un peu plus bas)"
+msgid ""
+"Two main objects : targets and users (we'll see below what are those)"
+msgstr ""
+"Deux types d'objets : targets et users (Nous verrons ça un peu plus bas)"
 
 #: ../../introduction.rst:14
 msgid "Objects can be grouped : targetgroups and usergroups"
@@ -57,7 +59,8 @@ msgstr "Enregistrer toutes les sessions des utilisateurs"
 
 #: ../../introduction.rst:16
 msgid "Can be fully configure and used from the command line interface"
-msgstr "Être entièrement configurable et utilisable depuis la ligne de commandes"
+msgstr ""
+"Être entièrement configurable et utilisable depuis la ligne de commandes"
 
 #: ../../introduction.rst:17
 msgid "Can do Secured Copy (scp)"
@@ -68,14 +71,57 @@ msgid ""
 "REST API based communication between components so that it can be easily "
 "integrated in an automated IT environment"
 msgstr ""
-"Des communications entre les composants basées sur une API REST, pour une"
-" intégration plus aisée dans un IT automatisé"
+"Des communications entre les composants basées sur une API REST, pour une "
+"intégration plus aisée dans un IT automatisé"
 
 #: ../../introduction.rst:19
 msgid "Use only OpenSource technologies"
 msgstr "Utiliser des technologies OpenSource"
 
 #: ../../introduction.rst:21
+msgid "Since 2026, PaSSHport also offers:"
+msgstr "Depuis 2026, PaSSHport propose aussi :"
+
+#: ../../introduction.rst:23
+msgid ""
+"Per-user multi-factor authentication: a TOTP code or a FIDO2 security key "
+"(YubiKey...), or the user's choice (:doc:`installation-and-"
+"configuration/mfa`)"
+msgstr ""
+"Une authentification multifacteur par utilisateur : un code TOTP ou une "
+"clé de sécurité FIDO2 (YubiKey...), ou au choix de l'utilisateur "
+"(:doc:`installation-and-configuration/mfa`)"
+
+#: ../../introduction.rst:25
+msgid "Access expiration dates, also in the web interface passhweb"
+msgstr ""
+"Des dates d'expiration des accès, également dans l'interface web passhweb"
+
+#: ../../introduction.rst:26
+msgid ""
+"scp without ``-O``, sftp and rsync through the bastion, and a ready-made "
+"ssh client configuration (``ssh bastion ssh-config``)"
+msgstr ""
+"scp sans ``-O``, sftp et rsync à travers le bastion, et une configuration "
+"de client ssh prête à l'emploi (``ssh bastion ssh-config``)"
+
+#: ../../introduction.rst:28
+msgid ""
+"API tokens for a remote passhport-admin (:doc:`installation-and-"
+"configuration/api-remote-access`)"
+msgstr ""
+"Des jetons d'API pour un passhport-admin distant (:doc:`installation-and-"
+"configuration/api-remote-access`)"
+
+#: ../../introduction.rst:29
+msgid ""
+"Backup, restore and update scripts (:doc:`installation-and-"
+"configuration/upgrade`)"
+msgstr ""
+"Des scripts de sauvegarde, de restauration et de mise à jour "
+"(:doc:`installation-and-configuration/upgrade`)"
+
+#: ../../introduction.rst:31
 msgid ""
 "Please read below to understand the main components, and how they work "
 "together."
@@ -83,19 +129,20 @@ msgstr ""
 "Pour comprendre les composants principaux, et comment ils interagissent "
 "entre eux, veuillez lire ce qui suit."
 
-#: ../../introduction.rst:24
+#: ../../introduction.rst:34
 msgid "Components"
 msgstr "Composants"
 
-#: ../../introduction.rst:25
+#: ../../introduction.rst:35
 msgid "PaSSHport project is composed with 3 main programs :"
 msgstr "PaSSHport est composé de 3 programmes :"
 
-#: ../../introduction.rst:27
-msgid "passhportd : the daemon that verify access rights, and store configuration"
+#: ../../introduction.rst:37
+msgid ""
+"passhportd : the daemon that verify access rights, and store configuration"
 msgstr "passhportd : le démon qui enregistre, et vérifie la configuration"
 
-#: ../../introduction.rst:28
+#: ../../introduction.rst:38
 msgid ""
 "passhport : the script that receive the connection (it does NOT replace "
 "the SSH server). Think of it has the shell a user falls into when "
@@ -105,7 +152,7 @@ msgstr ""
 "serveur SSH). Il faut le voir comme le shell sur lequel les utilisateurs "
 "arrivent quand ils se connectent à PaSSHport."
 
-#: ../../introduction.rst:29
+#: ../../introduction.rst:39
 msgid ""
 "passhport-admin : the script that is used to configure passhportd. "
 "SysAdmins will use it to add a *user*, a *target*, a *usergroup*, a "
@@ -113,10 +160,25 @@ msgid ""
 msgstr ""
 "passhport-admin : le script qui permet de configurer passhportd. Les "
 "adminSys l'utilisent pour, par exemple, ajouter un *user*, une *target*, "
-"un *usergroup*, un *targetgroup*, et combiner ces derniers pour "
-"configurer les accès"
+"un *usergroup*, un *targetgroup*, et combiner ces derniers pour configurer"
+" les accès"
 
-#: ../../introduction.rst:33
+#: ../../introduction.rst:43
+msgid ""
+"A web interface, passhweb, gives the same administration (and, for the "
+"users, their accesses) in a browser."
+msgstr ""
+"Une interface web, passhweb, offre la même administration (et, pour les "
+"utilisateurs, leurs accès) dans un navigateur."
+
+#: ../../introduction.rst:47
+msgid "How PaSSHport is developed"
+msgstr "Comment PaSSHport est développé"
+
+#: ../../introduction.rst:49
+msgid "Since 2026, PaSSHport is co-developed with AI."
+msgstr "Depuis 2026, PaSSHport est codéveloppé avec l'IA."
+
+#: ../../introduction.rst:51
 msgid "Now let's go to the installation process…"
 msgstr "Et maintenant, passons à l'installation…"
-

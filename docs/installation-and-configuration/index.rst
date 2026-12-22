@@ -7,9 +7,12 @@ This chapter describes the installation on different distro, and the main config
    :maxdepth: 2
 
    installation-on-debian
+   upgrade
    use-postgresql-as-backend
    add-bash_completion-to-passhport-admin
    apache-wsgi-for-production
    renew-certificate
    make-passhport-more-transparent-for-user
+   api-remote-access
+   mfa
    toggle-group-administrator

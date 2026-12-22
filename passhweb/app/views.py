@@ -2,11 +2,14 @@ from flask import render_template, flash, redirect, session, url_for
 from flask_login import LoginManager, login_user, logout_user, current_user, login_required, mixins
 from app import app, models, forms as f, requests_functions as rf, login_manager
 from .models import User
-from urllib.parse import urlparse, urljoin
+from urllib.parse import urlparse, urljoin, quote
 from flask import request, url_for, stream_with_context, Response
 import requests
+import json
 import re
+import ast
 import config
+from datetime import datetime
 
 ### Utils ###
 def is_safe_url(target):
@@ -46,6 +49,8 @@ def edit_form(element, form, name=None):
     elif element == "user":
         if name:
             formated["new_sshkey"] = form.sshkey.data
+            if form.mfa_method.data:
+                formated["new_mfa_method"] = form.mfa_method.data
             # For log file size 3 possibilities : 0=unlimited,
             # any number=size in MB, Empty = Default
             if not form.logfilesize.data and  form.logfilesize.data != 0 :
@@ -54,6 +59,8 @@ def edit_form(element, form, name=None):
                 formated["new_logfilesize"] = form.logfilesize.data
         else:
             formated["sshkey"] = form.sshkey.data
+            if form.mfa_method.data:
+                formated["mfa_method"] = form.mfa_method.data
             if not form.logfilesize.data and form.logfilesize.data != 0 :
                 formated["logfilesize"] = "Default"
             else:
@@ -93,7 +100,7 @@ def player():
     """ Return true if the user has access to a "jcd" player"""
     targetlist = rf.get("user/access/" + current_user.id)
     if targetlist:
-        playerlist = [p for p in eval(targetlist) if p[:3] == "jcd"]
+        playerlist = [p for p in rf.safe_list(targetlist) if p[:3] == "jcd"]
         if len(playerlist) > 0:
             return playerlist
     return False
@@ -112,6 +119,10 @@ def is_allowed(target):
 ### Routes ###
 @login_manager.user_loader
 def load_user(user_id):
+    # No authentication configured: the sessions opened before are refused
+    # too (see /login)
+    if config.LDAP == False and config.ANONYMOUS_ADMIN == False:
+        return None
     return User.get(user_id)
 
 
@@ -149,6 +160,14 @@ def logout():
 def login():
     """Login page"""
     form = f.LoginForm()
+    if config.LDAP == False and config.ANONYMOUS_ADMIN == False:
+        # No authentication configured: refuse instead of giving superadmin
+        # rights to every visitor
+        flash("No authentication configured: set LDAP = True in " +
+              "passhweb.ini (LDAP or HTACCESSFILE in passhportd.ini).",
+              "danger")
+        return render_template('pages/login.html', pagename = "Login",
+                               form=form)
     # POST :
     if form.validate_on_submit():
         if config.LOGINNOPWD == form.email.data:
@@ -219,13 +238,18 @@ def genconfig():
     # Cofiguration generation,
     form = f.ConfigForm()
 
+    # Same rule as the GET: first configuration only, by a superadmin
+    if config.LDAP == True or not is_superadmin():
+        return redirect(url_for('index'))
+
     if request.method == "POST":
-        #Prepare different files
+        #Prepare different files (never logged: they contain private keys)
         writeonfile(request.form["pubsshkey"], config.PUBSSH)
         writeonfile(request.form["privsshkey"], config.PRIVSSH)
         writeonfile(request.form["sslkey"], config.SSLKEY)
         writeonfile(request.form["sslcert"], config.SSLCERT)
-        app.logger.error(request.form)
+        app.logger.warning("Configuration files written by " +
+                           current_user.id)
         return redirect(url_for('index'))
 
     # GET
@@ -272,13 +296,31 @@ def adminindex():
 def edit_element(element, name):
     """Return a page with element to create or edit an element"""
     # Form for the called element
+    if element not in ("user", "target", "usergroup", "targetgroup"):
+        return redirect('/')
     form = getattr(f, element.capitalize() + "Form")()
     # POST
     if request.method == "POST":
+        # Only superadmins create/edit, managers edit their usergroups,
+        # users edit their own user (key, comment)
+        me = element == "user" and name == current_user.id
+        if not is_superadmin() and not me and \
+           not (name and element == "usergroup" and \
+                is_manager(element, name)):
+            app.logger.warning("Edition refused: " + current_user.id +
+                               " on " + element + " " + str(name))
+            return "Not allowed", 403, \
+                   {"content-type": "text/plain; charset=utf-8"}
         # If we are on a specific name, it's an edition
         if name:
             print("Edition of " + element + ": " + name)
-            r = rf.post(element + "/edit", edit_form(element, form, name))
+            data = edit_form(element, form, name)
+            if not is_superadmin():
+                # Neither rename (identity), log size limit nor MFA method
+                data["new_name"] = name
+                data.pop("new_logfilesize", None)
+                data.pop("new_mfa_method", None)
+            r = rf.post(element + "/edit", data)
         else:
             print("Creation of " + element +": " + form.name.data)
             r = rf.post(element + "/create", edit_form(element, form))
@@ -314,7 +356,9 @@ def edit_element(element, name):
                                managesomething = is_manager(),
                                is_allowed = is_allowed(name),
                                player = player(),
-                               DBP = config.DBP)
+                               DBP = config.DBP,
+                               servernow = datetime.now().strftime(
+                                           "%Y-%m-%dT%H:%M:%S"))
     # Else print an empty form
     return render_template('pages/' + element + '.html',
                             pagename = element,
@@ -350,13 +394,13 @@ def indirectdownload():
     data = {"filename" : filename,
              "target" : target}
     if 'player' in request.form:
-        player = request.form["player"]
         data = {"filename" : filename,
                 "target" : target,
                 "player" : request.form["player"]}
 
-    #First check user rights on this target
-    if not is_allowed(target) or not filename:
+    #First check user rights on this target (and on the player)
+    if not is_allowed(target) or not filename or \
+       ("player" in data and data["player"] not in (player() or [])):
         return render_template('pages/404.html',
                            pagename = "403",
                           userid = current_user.id)
@@ -366,8 +410,8 @@ def indirectdownload():
     resp = Response(stream_with_context(req.iter_content(chunk_size=1024)), 
                     content_type = "application/octet-stream") 
     # Renaming the filename to be the same than the real
-    resp.headers['Content-Disposition'] = "attachment; filename=" + \
-                                          filename.split("/")[-1]
+    resp.headers['Content-Disposition'] = 'attachment; filename="' + \
+        re.sub(r'[^A-Za-z0-9._-]', '_', filename.split("/")[-1]) + '"'
     return resp
     
 
@@ -381,13 +425,13 @@ def aprepdownload():
     data = {"filename" : filename,
              "target" : target}
     if 'player' in request.form:
-        player = request.form["player"]
         data = {"filename" : filename,
                 "target" : target,
                 "player" : request.form["player"]}
 
-    #First check user rights on this target
-    if not is_allowed(target) or not filename:
+    #First check user rights on this target (and on the player)
+    if not is_allowed(target) or not filename or \
+       ("player" in data and data["player"] not in (player() or [])):
         return render_template('pages/404.html',
                                pagename = "403",
                                userid = current_user.id)
@@ -421,22 +465,45 @@ def alistselect2element(element):
     return getattr(rf, "get_" + element +"_select2")()
 
 
-@app.route('/ajax/delete/<element>/<name>')
+@app.route('/ajax/delete/<element>/<name>', methods=["POST"])
 @login_required
 def adelelement(element, name):
     """ Delete element from passhportd database... definitively"""
     if not is_superadmin():
         return "Not allowed", 403, \
                {"content-type": "text/plain; charset=utf-8"}
-    result = rf.get(element + "/delete/" + name)
-    return result
+    if element not in ("user", "target", "usergroup", "targetgroup"):
+        return "Not allowed", 403, \
+               {"content-type": "text/plain; charset=utf-8"}
+    result = rf.get(element + "/delete/" + quote(name, safe=""), errors=True)
+    ok = str(result).startswith("OK")
+    return result or "ERROR: passhportd doesn't answer", 200 if ok else 400, \
+           {"content-type": "text/plain; charset=utf-8"}
+
+
+@app.route('/ajax/deletable/<element>/<name>')
+@login_required
+def adeletable(element, name):
+    """What the deletion of this element detaches, for the confirmation"""
+    if not is_superadmin() or \
+       element not in ("user", "target", "usergroup", "targetgroup"):
+        return "Not allowed", 403, \
+               {"content-type": "text/plain; charset=utf-8"}
+    try:
+        attached = json.loads(rf.get("api/" + element + "/attached/" +
+                                     quote(name, safe="")))
+    except (TypeError, ValueError):
+        attached = []
+    return Response(json.dumps(attached), content_type="application/json")
 
 
 @app.route('/ajax/attached/<element>/<attached>/<eltname>')
 @login_required
 def aattachedelements(element, attached, eltname):
     """Return list of attached things(attached) from element (eltname)"""
-    attachedelts = rf.get_attached_datatable(element, attached, eltname)
+    # Expirations are changed by superadmins only (like adding access)
+    attachedelts = rf.get_attached_datatable(element, attached, eltname,
+                                             editable=is_superadmin())
     return str(attachedelts)
 
 
@@ -468,6 +535,49 @@ def aaccesselement(element, name):
     """Return a list of all the targets accessible by this element"""
     targets = rf.get(element + "/access/" + name)
     return rf.listeltlink("target", targets)
+
+
+@app.route('/ajax/user/effectiveaccess/<name>')
+@login_required
+def aeffectiveaccess(name):
+    """Return the targets a user can access now, with their expiration"""
+    if not is_superadmin() and not is_manager() and \
+       name != current_user.id:
+        return "Not allowed", 403, \
+               {"content-type": "text/plain; charset=utf-8"}
+    return rf.get_effective_access(name)
+
+
+@app.route('/ajax/user/mfa/<action>/<name>', methods=["POST"])
+@login_required
+def amfa(action, name):
+    """Reset (new enrollment) or unlock the MFA of a user"""
+    if request.method != "POST" or action not in ("reset", "unlock") or \
+       not is_superadmin():
+        return "Not allowed", 403, \
+               {"content-type": "text/plain; charset=utf-8"}
+    result = rf.post("mfa/totp/" + action, {"name": name}, current_user.id)
+    if result is None:
+        return "ERROR: see the passhportd logs", 500, \
+               {"content-type": "text/plain; charset=utf-8"}
+    return result, 200, {"content-type": "text/plain; charset=utf-8"}
+
+
+@app.route('/ajax/usergroup/mfa/<name>', methods=["POST"])
+@login_required
+def ausergroupmfa(name):
+    """MFA method of every member of a usergroup (subgroups included),
+       dryrun=1 only lists what would change"""
+    if request.method != "POST" or not is_superadmin():
+        return "Not allowed", 403, \
+               {"content-type": "text/plain; charset=utf-8"}
+    data = {"method": request.form.get("method", ""), "usergroup": name,
+            "dryrun": "1" if request.form.get("dryrun") else ""}
+    result = rf.post("mfa/batch", data, current_user.id)
+    if result is None:
+        return "ERROR: see the passhportd logs", 500, \
+               {"content-type": "text/plain; charset=utf-8"}
+    return result, 200, {"content-type": "text/plain; charset=utf-8"}
 
 
 @app.route('/ajax/memberof/<element>/<obj>/<name>')
@@ -509,7 +619,7 @@ def acurrentdbconnections():
     return str(rf.get_current_db_connections())
 
 
-@app.route('/ajax/connection/ssh/disconnect/<pid>')
+@app.route('/ajax/connection/ssh/disconnect/<pid>', methods=["POST"])
 @login_required
 def asshdiconnection(pid):
     """Kill the PID on passhportd"""
@@ -541,8 +651,10 @@ def aaskaccess(targetname):
                   "/" + current_user.id)
 
 
-@app.route('/ajax/user/database/access/close/<targetname>')
-@app.route('/ajax/user/database/access/close/<targetname>/<username>')
+@app.route('/ajax/user/database/access/close/<targetname>',
+           methods=["POST"])
+@app.route('/ajax/user/database/access/close/<targetname>/<username>',
+           methods=["POST"])
 @login_required
 def acloseaccess(targetname, username = None):
     """Ask passhportd to close a connection (between user/target)"""
@@ -571,7 +683,7 @@ def anamelist(element):
     names = rf.get_names_dict(element)
     if not names:
         return "[]"
-    names = eval(names)
+    names = rf.safe_list(names)
     # Format in json
     ret ="["
     for name in names:

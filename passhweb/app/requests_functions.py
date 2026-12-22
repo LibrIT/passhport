@@ -1,22 +1,44 @@
 #-*-coding:Utf-8 -*-
 
 """Contains functions which make requests to the passhportd server"""
-import sys, locale, requests
+import sys, locale, requests, ast, html, json, re
+from datetime import datetime, timedelta
 from flask import jsonify
 from app import app
 import config
 
-def get(path):
-    """Send the GET request to the passhport server and print a result"""
+
+def safe_list(text):
+    """Parse a passhportd answer (JSON or Python literal), never as code"""
+    try:
+        return json.loads(text, strict=False)
+    except ValueError:
+        return ast.literal_eval(text)
+
+
+def escape(value):
+    """Escape a value for HTML and for the hand made JSON of datatables"""
+    if isinstance(value, dict):
+        return {k: escape(v) for k, v in value.items()}
+    if isinstance(value, list):
+        return [escape(v) for v in value]
+    if isinstance(value, str):
+        value = html.escape(value, quote=True).replace("\\", "&#92;")
+        return re.sub(r"[\x00-\x1f]", " ", value)
+    return value
+
+def get(path, errors = False):
+    """Send the GET request to the passhport server and print a result. None
+       if it is refused, or the message of passhportd if errors is True."""
     url = config.url_passhportd + path
     app.logger.info("==> Connection to passhportd: " + url)
     try:
-        r = requests.get(url, verify=False)
+        r = requests.get(url, verify=config.certificate_path)
     except requests.RequestException as e:
         app.logger.error("ERROR connecting to PaSSHportd")
         app.logger.error(e)
     else:
-        if r.status_code == requests.codes.ok:
+        if r.status_code == requests.codes.ok or errors:
             return r.text
     
     return None
@@ -34,12 +56,12 @@ def post(path, data, author = None):
 
 
     try:
-        r = requests.post(url, data = data, verify=False)
+        r = requests.post(url, data = data, verify=config.certificate_path)
     except requests.exceptions.Timeout:
         app.logger.error("ERROR: Connection timed out." + \
                                             "Check your configuration.")
     except requests.exceptions.ConnectionError as e:
-        app.logger.errror("ERROR: Connection error. " + \
+        app.logger.error("ERROR: Connection error. " + \
                                   "Check your configuration.\n" + str(e))
     except requests.exceptions.TooManyRedirects:
         app.logger.error("ERROR: Too many redirects.")
@@ -58,14 +80,17 @@ def proxypost(path, data):
     """Return a streaming object"""
     url = config.url_passhportd + path
     print("==> Connection to passhportd via stream: " + url)
-    return requests.post(url, data = data, stream = True, verify=False)
+    return requests.post(url, data = data, stream = True, verify=config.certificate_path)
 
 
-def check_list(api_resp):
-    """Check if the list is really a list or None and do a proper json"""
+def check_list(api_resp, escaped=True):
+    """Check if the list is really a list or None and do a proper json.
+       Values are HTML escaped (they are put in pages as HTML), except with
+       escaped=False (forms: Jinja escapes them)"""
     if api_resp:
-        # passhportd return a json, that we eval in dict
-        return eval(str(api_resp).replace("\r","").replace("\\","\\\\"))
+        # passhportd return a json: parsed, never evaluated as code
+        data = safe_list(str(api_resp))
+        return escape(data) if escaped else data
     else:
         return None
 
@@ -94,7 +119,8 @@ def get_attached(element, attached, name):
 
 def get_element(element, name):
     """Return an element details"""
-    return check_list(get("api/" + element + "/show/" + name))
+    # Used to fill the forms: Jinja escapes the values
+    return check_list(get("api/" + element + "/show/" + name), escaped=False)
 
 
 def addrmelt(obj, elt, operation, data, author = None):
@@ -109,11 +135,30 @@ def listeltlink(element, data):
         return "None"
     
     for obj in data[1:-1].replace("', ",",").replace("'","").split(","):
+        # Names are user data: escaped before being put in HTML
+        obj = escape(obj)
         link = "/edit/" + element + "/" + obj
         output = output + htmllink(link, obj) + ", "
 
     output = output[:-2]
     return output
+
+
+def get_effective_access(username):
+    """Return the html list of the targets a user can access now, with the
+       effective expiration (merged over every access path)"""
+    try:
+        r = json.loads(get("api/user/access/" + username))
+    except (ValueError, TypeError):
+        return "None"
+    if not isinstance(r, type([])) or not r:
+        return "None"
+    lines = []
+    for entry in r:
+        name = escape(entry.get("Name", ""))
+        lines.append(htmllink("/edit/target/" + name, name) + " " +
+                     htmlexpires(entry.get("Expires"), False))
+    return "<br>".join(lines)
 
 
 ### Datatables formatting ###
@@ -181,10 +226,49 @@ def htmlclosebutton(targetname):
            "</button>"
 
 
-def get_attached_datatable(element, attached, name):
+def get_attached_datatable(element, attached, name, editable=False):
     """Return a list of attached user/target/targetgroup/usergroup"""
     tocall = "get_attached" + attached + "_datatable"
+    if attached in ("users", "usergroups"):
+        return getattr(sys.modules[__name__], tocall)(element, name,
+                                                      editable)
     return getattr(sys.modules[__name__], tocall)(element , name)
+
+
+# Access relations with an expiration date (target and targetgroup members)
+EXPIRABLE = ("target", "targetgroup")
+EXPIRES_FORMAT = re.compile(r"^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}$")
+# An access expiring within this delay is highlighted
+EXPIRES_SOON = timedelta(hours=24)
+
+
+def htmlexpires(expires, editable, now=None):
+    """Return the html of an expiration cell: date (red when expired,
+       orange when soon) or Unlimited, and the edit button"""
+    expires = (expires or "").strip()
+    if expires and not EXPIRES_FORMAT.match(expires):
+        expires = "" # never put an unexpected value in the page
+    if expires:
+        now = now or datetime.now()
+        date = datetime.strptime(expires, "%Y-%m-%dT%H:%M:%S")
+        text = date.strftime("%Y-%m-%d %H:%M")
+        if date <= now:
+            html = "<span class='badge badge-danger'>" + text + \
+                   " (expired)</span>"
+        elif date - now <= EXPIRES_SOON:
+            html = "<span class='badge badge-warning'>" + text + "</span>"
+        else:
+            html = "<span>" + text + "</span>"
+    else:
+        html = "<span class='text-muted'>Unlimited</span>"
+    # data-expires is also read by the remove/undo buttons
+    html = "<span class='expires' data-expires='" + expires + "'>" + \
+           html + "</span>"
+    if editable:
+        html = html + " <button type='button' class='editexpires btn " + \
+               "btn-sm btn-outline-secondary' data-toggle='tooltip' " + \
+               "title='Change the expiration'>&#9998;</button>"
+    return html
 
 
 def get_users_datatable():
@@ -235,7 +319,7 @@ def get_player_datatable(name=None):
     print(r)
     if not r or len(r) == 0:
         return output
-    players = [p for p in eval(r) if p[:3] == "jcd"]
+    players = [p for p in escape(safe_list(r)) if p[:3] == "jcd"]
 
     # List all the targets
     r = get_dict("target")
@@ -375,7 +459,7 @@ def get_attachedmanager_datatable(element, name):
     return output
 
 
-def get_attachedusers_datatable(element, name):
+def get_attachedusers_datatable(element, name, editable=False):
     """Return a attached list compatible with datatable"""
     output = "{\"data\":[]}"
     r = get_attached(element, "user", name)
@@ -386,6 +470,9 @@ def get_attachedusers_datatable(element, name):
             output = output + "\"" + \
                      htmllink("/edit/user/" + data["Name"], data["Name"]) + "\","
             output = output + "\""+ data["Comment"] + "\","
+            if element in EXPIRABLE:
+                output = output + "\"" + \
+                         htmlexpires(data.get("Expires"), editable) + "\","
             output = output + "\""+ htmldelbutton("user", "target") + "\""
             output = output + "],"
         output = output[:-1] + "]}"""
@@ -393,7 +480,7 @@ def get_attachedusers_datatable(element, name):
     return output
 
 
-def get_attachedusergroups_datatable(element, name):
+def get_attachedusergroups_datatable(element, name, editable=False):
     """Return a attached usergroup list compatible with datatable"""
     output = "{\"data\":[]}"
     r = get_attached(element , "usergroup", name)
@@ -405,6 +492,9 @@ def get_attachedusergroups_datatable(element, name):
                      htmllink("/edit/usergroup/" + \
                      data["Name"], data["Name"]) + "\","
             output = output + "\""+ data["Comment"] + "\","
+            if element in EXPIRABLE:
+                output = output + "\"" + \
+                         htmlexpires(data.get("Expires"), editable) + "\","
             output = output + "\""+ htmldelbutton("usergroup", "target") + "\""
             output = output + "],"
         output = output[:-1] + "]}"""
