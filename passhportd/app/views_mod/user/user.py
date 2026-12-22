@@ -513,14 +513,16 @@ def check_user_editform(mandatory, request):
             return utils.response("ERROR: This SSHkey is already an " + \
                                   "additional key of the user.", 417)
 
-    # The final (MFA method, primary key) must be valid: a fido2 user can't get a
-    # non-sk key and a user can't switch to fido2 with a non-sk key
+    # A fido2 user needs at least one security key, see use_security_key()
     current = utils.get_user(form["name"])
     mfa_method = edit_mfa_method(form, current)
     # The additional classic keys of a fido2 user are disabled, except during
     # the grace time: see utils.grace_key_line()
-    return utils.check_mfa_method(mfa_method,
-                                  form["new_sshkey"] or current.sshkey)
+    sshkey = form["new_sshkey"] or current.sshkey
+    if mfa_method == "fido2" and not form["new_sshkey"]:
+        sshkey = ([k for k in current.all_sshkeys() if utils.sshkey_is_sk(k)]
+                  or [sshkey])[0]
+    return utils.check_mfa_method(mfa_method, sshkey)
 
 
 def edit_mfa_method(form, current):
@@ -545,9 +547,11 @@ def user_edit():
     user_id = current.id
     # By id: the updates after a rename must still find the user
     usertoupdate = db.session.query(user.User).filter_by(id=user_id)
-    legacysshkey = current.sshkey
     legacy_mfa_method = current.show_mfa_method()
     mfa_method = edit_mfa_method(form, current)
+    if mfa_method == "fido2" and not form["new_sshkey"]:
+        current.use_security_key()
+    legacysshkey = current.sshkey
     extrakeys = [k.sshkey for k in current.extrakeys]
 
     # Comment
@@ -746,7 +750,8 @@ def user_sshkey_add():
 
 @app.route("/user/sshkey/remove", methods=["POST"])
 def user_sshkey_remove():
-    """Remove an additional SSH key of a user, given its hash"""
+    """Remove an SSH key of a user, given its hash. The last key they can log
+       in with is kept."""
     if not utils.is_post(request):
         return utils.response("ERROR: POST method is required ", 405)
     form = request.form
@@ -759,17 +764,28 @@ def user_sshkey_remove():
         return utils.response("ERROR: User doesn't exist.", 417)
 
     extrakey = utils.get_extrakey(form["sshkeyhash"])
-    if not extrakey or extrakey.user_id != u.id:
-        if u.show_sshkeyhash() == form["sshkeyhash"]:
-            return utils.response("ERROR: The primary key can't be " + \
-                                  "removed, replace it with user edit.", 417)
-        return utils.response("ERROR: No such additional key for this user.",
-                              417)
+    if extrakey and extrakey.user_id == u.id:
+        sshkey = extrakey.sshkey
+    elif u.show_sshkeyhash() == form["sshkeyhash"]:
+        # User.sshkey can't be empty: another key takes its place
+        sshkey = u.sshkey
+        fido2 = u.show_mfa_method() == "fido2"
+        others = [k for k in u.extrakeys
+                  if not fido2 or utils.sshkey_is_sk(k.sshkey)]
+        if not others:
+            return utils.response("ERROR: this is the last " + \
+                                  ("security key" if fido2 else "SSH key") + \
+                                  " of the user, add another one first.", 417)
+        extrakey = others[0]
+    else:
+        return utils.response("ERROR: No such key for this user.", 417)
 
-    res = utils.replace_authorized_keys_line(u.name, extrakey.sshkey, None)
+    res = utils.replace_authorized_keys_line(u.name, sshkey, None)
     if not isinstance(res, str):
         return res # error response
 
+    if sshkey == u.sshkey:
+        u.sshkey, u.sshkeyhash = extrakey.sshkey, extrakey.sshkeyhash
     db.session.delete(extrakey)
     commit = utils.db_commit()
     if commit is not True:

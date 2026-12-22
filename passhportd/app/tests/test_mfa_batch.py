@@ -84,7 +84,7 @@ def test_fido2_skips_classic_keys(client, key, authorized_keys):
     create(client, "haskey", sk)
     r = batch(client, method="fido2", names="classic haskey")
     assert b"OK: 1 user(s)" in r.data
-    assert b"Skipped (the primary key isn't a security key): classic" in r.data
+    assert b"Skipped (no security key): classic" in r.data
     assert method("haskey") == "fido2" and method("classic") == "none"
     assert "verify-required " + sk in authorized_keys()
 

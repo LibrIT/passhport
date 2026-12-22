@@ -1,5 +1,7 @@
 # -*-coding:Utf-8 -*-
 """Lot 2: several SSH keys per user"""
+import pytest
+
 from app.models_mod import user
 from app.views_mod import utilities as utils
 
@@ -121,11 +123,58 @@ def test_remove_key_checks(client, key):
     create(client, "bob", kb)
     add(client, "bob", k2)
     rv = remove(client, "alice", k1)
-    assert rv.status_code == 417 and b"primary" in rv.data
+    assert rv.status_code == 417 and b"last SSH key" in rv.data
     # another user's key
     assert remove(client, "alice", k2).status_code == 417
     assert remove(client, "alice", key()).status_code == 417
     assert user.UserSshkey.query.count() == 1
+
+
+def test_remove_the_first_key(client, key, authorized_keys):
+    k1, k2, k3 = key(), key(), key()
+    create(client, "alice", k1)
+    add(client, "alice", k2)
+    add(client, "alice", k3)
+    assert remove(client, "alice", k1).status_code == 200
+    assert authorized_keys() == legacy_line("alice", k2) + \
+                                legacy_line("alice", k3)
+    u = user.User.query.filter_by(name="alice").first()
+    assert u.all_sshkeys() == [k2, k3]
+    assert u.sshkeyhash == utils.sshkey_good_format(k2)
+    # the removed key can be used again
+    assert add(client, "alice", k1).status_code == 200
+
+
+def test_remove_the_last_security_key(client, key, authorized_keys):
+    sk1, sk2, classic = key(SK), key(SK), key()
+    create(client, "alice", sk1, mfa_method="fido2")
+    add(client, "alice", classic)
+    rv = remove(client, "alice", sk1)
+    assert rv.status_code == 417 and b"last security key" in rv.data
+    add(client, "alice", sk2)
+    assert remove(client, "alice", sk1).status_code == 200
+    assert authorized_keys() == \
+        utils.grace_key_line("alice", classic) + \
+        utils.authorized_keys_line("alice", sk2, "fido2")
+
+
+@pytest.mark.parametrize("batch", [False, True])
+def test_switch_to_fido2_with_any_security_key(client, key, authorized_keys,
+                                               batch):
+    classic, sk = key(), key(SK)
+    create(client, "alice", classic)
+    add(client, "alice", sk)
+    if batch:
+        rv = client.post("/mfa/batch", data={"method": "fido2",
+                                             "names": "alice"})
+    else:
+        rv = edit(client, "alice", new_mfa_method="fido2")
+    assert rv.status_code == 200, rv.data
+    assert authorized_keys() == \
+        utils.grace_key_line("alice", classic) + \
+        utils.authorized_keys_line("alice", sk, "fido2")
+    u = user.User.query.filter_by(name="alice").first()
+    assert u.all_sshkeys() == [sk, classic]
 
 
 def test_delete_user_removes_every_key(client, key, authorized_keys):

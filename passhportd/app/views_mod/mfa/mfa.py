@@ -493,7 +493,7 @@ def mfa_choice_fido2():
        becomes their primary key and they become a fido2 user. Their next
        connections need the security key. The old keys are kept as additional
        keys: the classic ones are disabled, except during the grace time
-       (FIDO2_GRACE_MINUTES). A primary security key is replaced (lost)."""
+       (FIDO2_GRACE_MINUTES)."""
     u, error = post_user()
     if error:
         return error
@@ -532,10 +532,9 @@ def mfa_choice_fido2():
         if extrakey.sshkeyhash == keyhash:
             u.extrakeys.remove(extrakey)
             db.session.delete(extrakey)
-    if not utils.sshkey_is_sk(u.sshkey):
+    if u.show_sshkeyhash() != keyhash:
         u.extrakeys.append(user.UserSshkey(
-            sshkey=u.sshkey, sshkeyhash=u.show_sshkeyhash(),
-            comment="Before the security key"))
+            sshkey=u.sshkey, sshkeyhash=u.show_sshkeyhash(), comment=""))
     for extrakey in u.extrakeys:
         res = utils.write_authorized_keys(u.name, extrakey.sshkey, "fido2")
         if res is not True:
@@ -609,7 +608,8 @@ def mfa_batch():
     for u in users:
         if u.show_mfa_method() == method:
             unchanged.append(u)
-        elif method == "fido2" and not utils.sshkey_is_sk(u.sshkey):
+        elif method == "fido2" and \
+             not any(utils.sshkey_is_sk(k) for k in u.all_sshkeys()):
             skipped.append(u)
         else:
             changed.append((u, u.show_mfa_method()))
@@ -619,6 +619,8 @@ def mfa_batch():
             for field, value in method_change(u.id, method).items():
                 setattr(u, field, value)
             u.mfa_method = method
+            if method == "fido2":
+                u.use_security_key()
         res = commit()
         if res is not True:
             return res
@@ -649,7 +651,7 @@ def mfa_batch():
         output = output + "\nAlready " + method + ": " + \
                  ", ".join(u.name for u in unchanged)
     if skipped:
-        output = output + "\nSkipped (the primary key isn't a security key): " + \
+        output = output + "\nSkipped (no security key): " + \
                  ", ".join(u.name for u in skipped)
     if errors:
         output = output + "\nWARNING authorized_keys: " + "; ".join(errors)

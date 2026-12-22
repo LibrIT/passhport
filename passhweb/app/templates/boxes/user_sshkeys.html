@@ -1,28 +1,25 @@
 <div class="card" id="sshkeys">
     <div class="card-header with-border">
-        <h3 class="card-title">Additional SSH keys</h3>
+        <h3 class="card-title">SSH keys</h3>
     </div>
     <div class="card-body">
-        <p>{% if superadmin %}For a second computer or a spare security key, as many as needed. They give the same accesses as the primary key above.{% else %}To add or remove a key, ask your PaSSHport admin. See <a href="/guides#second">Connect with a second key</a>.{% endif %}</p>
-        {% if elt[0]['extra_sshkeys'] %}
+        <p>{% if superadmin %}One per computer, plus a spare security key: as many as needed. They all give the same accesses. To replace a key, add the new one, then remove the old one.{% else %}To add or remove a key, ask your PaSSHport admin. See <a href="/guides#second">Connect with a second key</a>.{% endif %}</p>
+        {% set keys = elt[0]['sshkeys'] %}
         <div class="table-responsive">
         <table class="table table-sm">
             <thead><tr><th>Type</th><th>Key</th><th>Added</th>{% if superadmin %}<th></th>{% endif %}</tr></thead>
             <tbody>
-                {% for k in elt[0]['extra_sshkeys'] %}
+                {% for k in keys %}
                 <tr>
                     <td>{% if k.type.startswith("sk-") %}<i class="fa fa-shield-alt"></i> Security key{% else %}<i class="fa fa-key"></i> SSH key{% if elt[0]['mfa_method'] == 'fido2' %}<br><small class="text-muted">disabled, except during the grace time</small>{% endif %}{% endif %}</td>
                     <td style="overflow-wrap: anywhere">{{ k.comment }}<br><small class="text-muted">SHA256:{{ k.sshkeyhash }}</small></td>
                     <td class="text-nowrap">{{ k.created }}</td>
-                    {% if superadmin %}<td class="text-right"><button type="button" class="btn btn-default btn-sm sshkeyremove" data-hash="{{ k.sshkeyhash }}" data-comment="{{ k.comment }}">Remove</button></td>{% endif %}
+                    {% if superadmin %}<td class="text-right">{% if keys | length > 1 %}<button type="button" class="btn btn-default btn-sm sshkeyremove" data-hash="{{ k.sshkeyhash }}" data-comment="{{ k.comment }}">Remove</button>{% endif %}</td>{% endif %}
                 </tr>
                 {% endfor %}
             </tbody>
         </table>
         </div>
-        {% else %}
-        <p><strong>No additional key.</strong></p>
-        {% endif %}
         {% if superadmin %}
         <div class="form-group">
             <label for="newsshkey">Add a key</label>

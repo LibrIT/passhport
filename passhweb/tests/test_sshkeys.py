@@ -1,5 +1,5 @@
 # -*-coding:Utf-8 -*-
-"""Additional SSH keys of a user in passhweb"""
+"""SSH keys of a user in passhweb"""
 import json
 
 import pytest
@@ -10,9 +10,11 @@ from test_security import api, client, login  # noqa: F401 (fixtures)
 USER = {"email": "bob", "sshkeyhash": "HASH1=", "logfilesize": "Default",
         "sshkey": "sk-ssh-ed25519@openssh.com AAAA bob@pc", "comment": "",
         "mfa_method": "fido2", "mfa_state": "", "extra_sshkeyhashes": ["H2="],
-        "extra_sshkeys": [{"type": "ssh-ed25519", "sshkeyhash": "H2=",
-                           "comment": "<b>laptop</b>",
-                           "created": "2026-12-22"}]}
+        "sshkeys": [{"type": "sk-ssh-ed25519@openssh.com",
+                     "sshkeyhash": "HASH1=", "comment": "bob@pc",
+                     "created": ""},
+                    {"type": "ssh-ed25519", "sshkeyhash": "H2=",
+                     "comment": "<b>laptop</b>", "created": "2026-12-22"}]}
 
 
 @pytest.fixture
@@ -34,12 +36,12 @@ def calls(api, monkeypatch):
 def test_list_of_the_keys(client, calls):
     login(client, "admin")
     page = client.get("/edit/user/bob").data.decode()
-    # the primary key is only in the form
-    assert "SHA256:H2=" in page and "HASH1=" not in page
-    assert "No additional key" not in page
+    # every key is at the same place, the form has none
+    assert "SHA256:H2=" in page and "SHA256:HASH1=" in page
+    assert 'name="sshkey"' not in page
     assert "&lt;b&gt;laptop" in page and "<b>laptop" not in page
     assert page.count("disabled, except during the grace time") == 1
-    assert page.count('data-hash="') == 1
+    assert page.count('data-hash="') == 2
     assert 'id="sshkeyadd"' in page
 
     login(client, "bob") # own keys, read only
@@ -49,7 +51,7 @@ def test_list_of_the_keys(client, calls):
 
 
 def test_older_passhportd(client, calls, monkeypatch):
-    old = {k: v for k, v in USER.items() if k != "extra_sshkeys"}
+    old = {k: v for k, v in USER.items() if k != "sshkeys"}
     monkeypatch.setitem(globals(), "USER", old)
     login(client, "admin")
     assert client.get("/edit/user/bob").status_code == 200
@@ -90,7 +92,21 @@ def test_superadmin_only(client, calls, user):
 
 
 def test_one_key(client, calls, monkeypatch):
-    monkeypatch.setitem(USER, "extra_sshkeys", [])
+    monkeypatch.setitem(USER, "sshkeys", USER["sshkeys"][:1])
     login(client, "admin")
     page = client.get("/edit/user/bob").data.decode()
-    assert "No additional key" in page and page.count("AAAA bob@pc") == 1
+    # the last key can't be removed
+    assert page.count("SHA256:") == 1 and "data-hash" not in page
+
+
+def test_save_without_key(client, calls):
+    login(client, "admin")
+    client.post("/edit/user/bob", data={"name": "bob", "comment": "c",
+                                        "mfa_method": "fido2"})
+    path, data, _ = calls[0]
+    assert path == "user/edit" and data["new_sshkey"] == ""
+
+
+def test_creation_asks_a_key(client, calls):
+    login(client, "admin")
+    assert 'name="sshkey"' in client.get("/edit/user").data.decode()

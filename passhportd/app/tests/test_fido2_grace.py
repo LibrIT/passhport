@@ -176,10 +176,10 @@ def test_choice_keeps_the_old_keys(client, key, grace, authorized_keys,
     assert not check(client)
 
 
-def test_choice_replaces_a_lost_security_key(client, key, grace,
-                                             authorized_keys):
-    lost, spare, classic, new = key(SK), key(SK), key(), key(SK)
-    client.post("/user/create", data={"name": "bob", "sshkey": lost,
+def test_choice_keeps_the_security_keys(client, key, grace,
+                                        authorized_keys):
+    first, spare, classic, new = key(SK), key(SK), key(), key(SK)
+    client.post("/user/create", data={"name": "bob", "sshkey": first,
                                       "comment": "", "mfa_method": "fido2"})
     add_key(client, "bob", spare)
     add_key(client, "bob", classic)
@@ -189,11 +189,10 @@ def test_choice_replaces_a_lost_security_key(client, key, grace,
     assert client.post("/mfa/choice/fido2", data={
         "name": "bob", "sshkey": new,
         "ssh_connection": IP + " 1 192.0.2.1 22"}).status_code == 200
-    assert lost not in authorized_keys()
-    assert authorized_keys().count("verify-required") == 2
+    assert authorized_keys().count("verify-required") == 3
     assert DISABLED in line_of(authorized_keys, classic)
 
-    # the spare key can become the primary one
+    # a key which is already there isn't added twice
     client.post("/user/edit", data={"name": "bob", "new_name": "",
                                     "new_sshkey": "", "new_comment": "",
                                     "new_mfa_method": "choice"})
@@ -201,7 +200,9 @@ def test_choice_replaces_a_lost_security_key(client, key, grace,
         "name": "bob", "sshkey": spare + "-other-comment",
         "ssh_connection": IP + " 1 192.0.2.1 22"}).status_code == 200
     u = user.User.query.filter_by(name="bob").first()
-    assert u.sshkey == spare + "-other-comment" and [k.sshkey for k in u.extrakeys] == [classic]
+    assert u.sshkey == spare + "-other-comment" and \
+           sorted(k.sshkey for k in u.extrakeys) == \
+           sorted([classic, new, first])
     assert authorized_keys().count(spare) == 1
 
 
@@ -221,5 +222,5 @@ def test_batch(client, key, bob, grace, authorized_keys):
                                       "comment": ""})
     r = client.post("/mfa/batch", data={"method": "fido2",
                                         "names": "bob tom"}).data.decode()
-    assert "Skipped (the primary key isn't a security key): tom" in r
+    assert "Skipped (no security key): tom" in r
     assert DISABLED in line_of(authorized_keys, bob[1])

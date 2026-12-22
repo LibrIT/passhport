@@ -258,8 +258,8 @@ setmfa
 `passhport-admin user setmfa <METHOD> [--usergroup=<USERGROUP>] [--dry-run] [<NAMES>...]` sets the
 MFA method of every member of the usergroup (subgroups included) and/or of the given users. The
 changes are shown first, then applied after confirmation (``--dry-run``: shown only; ``-f``:
-applied without confirmation, for scripts). With ``fido2``, users whose primary key is a
-classic SSH key are skipped.
+applied without confirmation, for scripts). With ``fido2``, users without security
+key are skipped.
 
 **Example :**
 
@@ -279,7 +279,7 @@ addkey, rmkey, listkeys
 
 A user can have additional SSH keys (second computer, spare security key): each one opens
 PaSSHport with the same access and MFA method. The classic keys of a ``fido2`` user
-are disabled, except during the grace time. There is no limit on their number. In passhweb: "Additional SSH keys" box of the user page.
+are disabled, except during the grace time. There is no limit on their number. In passhweb: "SSH keys" box of the user page.
 
 .. code-block:: none
 
@@ -287,4 +287,5 @@ are disabled, except during the grace time. There is no limit on their number. I
   admin@bastion:~$ passhport-admin user listkeys bob@compagny.com
   admin@bastion:~$ passhport-admin user rmkey bob@compagny.com <hash shown by listkeys>
 
-The primary key (``--newsshkey``) can't be removed with ``rmkey``.
+Any key can be removed, except the last one (for a ``fido2`` user, the last security key).
+``--newsshkey`` replaces the key shown as ``primary``.

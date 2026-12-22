@@ -48,7 +48,8 @@ def edit_form(element, form, name=None):
             formated["sessiondur"] = form.sessiondur.data
     elif element == "user":
         if name:
-            formated["new_sshkey"] = form.sshkey.data
+            # The page changes the keys with /ajax/user/sshkey
+            formated["new_sshkey"] = form.sshkey.data or ""
             if form.mfa_method.data:
                 formated["new_mfa_method"] = form.mfa_method.data
             # For log file size 3 possibilities : 0=unlimited,
@@ -621,7 +622,7 @@ def amfa(action, name):
 @app.route('/ajax/user/sshkey/<action>/<name>', methods=["POST"])
 @login_required
 def asshkey(action, name):
-    """Add or remove an additional SSH key of a user"""
+    """Add or remove an SSH key of a user"""
     fields = {"add": ("sshkey", "comment"), "remove": ("sshkeyhash",)}
     if request.method != "POST" or action not in fields or \
        not is_superadmin():
