@@ -44,8 +44,9 @@ def get(path, errors = False):
     return None
 
 
-def post(path, data, author = None):
-    """Send the POST request to the server and print a result"""
+def post(path, data, author = None, errors = False):
+    """Send the POST request to the server and print a result. None if it is
+       refused, or the message of passhportd if errors is True."""
     url = config.url_passhportd + path
     app.logger.info("Connection to passhportd: " + url)
 
@@ -72,6 +73,8 @@ def post(path, data, author = None):
             return r.text
         else:
             app.logger.error(r.text)
+            if errors:
+                return r.text
 
     return None
 
@@ -125,7 +128,7 @@ def get_element(element, name):
 
 def addrmelt(obj, elt, operation, data, author = None):
     """Remove or add an element from an object on passhportd via API""" 
-    return post(obj + "/" + operation + elt, data, author)
+    return post(obj + "/" + operation + elt, data, author, errors=True)
 
 
 def listeltlink(element, data):

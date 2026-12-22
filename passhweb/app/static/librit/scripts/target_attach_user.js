@@ -18,9 +18,7 @@ $(document).ready(function () {
                 type: 'post',
                 data: Object.assign({"username" : item, "targetname": targetname}, passhportExpires.field('#expiresadduser')),
                 error: function(XMLHttpRequest, textStatus, errorThrown) {
-                    bootbox.alert({message: $('<div>').text(failed + item).html(),
-                                   className: "modal modal-danger fade in",
-                                  })
+                    attachFailed(failed + item, XMLHttpRequest);
                 }
             })
         })
