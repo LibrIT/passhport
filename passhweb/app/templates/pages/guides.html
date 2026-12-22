@@ -104,7 +104,9 @@
 </div></div>
 
 <div class="card" id="second"><div class="card-header"><h3 class="card-title">Connect with a second key</h3></div><div class="card-body">
-    <p>For another computer, or a spare security key. You can have as many keys as you want: they all open the same account, with the same servers.</p>
+    <p>You can have as many keys as you want: they all open the same account, with the same servers.</p>
+    <p><strong>Same security key (YubiKey), another computer?</strong> No new key to create: copy <code>id_ed25519_sk</code> and <code>id_ed25519_sk.pub</code> into the <code>.ssh</code> folder of the other computer. SSH needs these files next to the security key. They open nothing without it. Keep a copy of them: if they are lost, the security key alone is not enough.</p>
+    <p><strong>{% if data.mfa_method == "fido2" %}A spare security key?{% else %}A second key?{% endif %}</strong></p>
     <p><strong>1.</strong> Create the key, on the computer which will use it.
     {% if data.mfa_method == "fido2" %}Your account needs a security key (YubiKey): insert the second one.</p>
     {{ cmd('ssh-keygen -t ed25519-sk -O verify-required -f "$HOME/.ssh/id_second"') }}
