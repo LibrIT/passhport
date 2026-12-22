@@ -13,6 +13,7 @@ this repository (published on [docs.passhport.org](https://docs.passhport.org)).
 - **PostgreSQL is not affected by the first point**, but it refused these deletions: the SSH key was removed, the user stayed in the database with their accesses. Check the list of the users, and delete again the ones who should be gone.
 - **SSH keys on several lines are refused** (critical, 3.0.0 is affected): a user able to log in to passhweb could add a line to `authorized_keys` and get a shell on the bastion, without MFA nor access control. Check the lines you don't know in `~passhport/.ssh/authorized_keys` ([audit](docs/dev/security-audit.md), S18).
 - **Shell characters in new user names are refused** (`;`, `$`, `'`...), and the login and host of a target are quoted: they were read by a shell on the bastion (S19). Only superadmins can set them.
+- **passhweb: users can no longer change their own SSH key** (the field was read-only, the server accepted it): the password of the web interface must not be enough to open SSH. Superadmins still change the keys.
 
 ### Fixed
 

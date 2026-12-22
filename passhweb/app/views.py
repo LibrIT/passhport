@@ -302,7 +302,7 @@ def edit_element(element, name):
     # POST
     if request.method == "POST":
         # Only superadmins create/edit, managers edit their usergroups,
-        # users edit their own user (key, comment)
+        # users edit their own user (comment)
         me = element == "user" and name == current_user.id
         if not is_superadmin() and not me and \
            not (name and element == "usergroup" and \
@@ -316,8 +316,11 @@ def edit_element(element, name):
             print("Edition of " + element + ": " + name)
             data = edit_form(element, form, name)
             if not is_superadmin():
-                # Neither rename (identity), log size limit nor MFA method
+                # Neither rename (identity), log size limit, MFA method nor
+                # SSH key: the password of passhweb must not open SSH
                 data["new_name"] = name
+                if element == "user":
+                    data["new_sshkey"] = ""
                 data.pop("new_logfilesize", None)
                 data.pop("new_mfa_method", None)
             r = rf.post(element + "/edit", data)

@@ -112,7 +112,7 @@ def test_edit_target_by_superadmin(client, api):
     assert api[0][0] == "target/edit"
 
 
-def test_user_edits_own_key_only(client, api):
+def test_user_edits_own_comment_only(client, api):
     login(client, "bob")
     client.post("/edit/user/bob", data={"name": "admin", "sshkey": "k2",
                 "comment": "c", "logfilesize": "0"})
@@ -120,6 +120,8 @@ def test_user_edits_own_key_only(client, api):
     assert path == "user/edit"
     assert data["new_name"] == "bob"          # no rename
     assert "new_logfilesize" not in data      # no log size change
+    assert data["new_sshkey"] == ""           # no SSH key change
+    assert data["new_comment"].strip() == "c"
     assert client.post("/edit/user/admin", data={"name": "admin",
                        "sshkey": "k3", "comment": ""}).status_code == 403
 
