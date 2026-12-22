@@ -23,6 +23,8 @@ access:
   # once, at the top of ~/.ssh/config:
   Include ~/.ssh/passhport_config
 
+(Windows PowerShell: see :doc:`../user-side-usage/connect_to_passhport`.)
+
 The bastion name and port written in this configuration are the FQDN of the node and 22. Set
 the name users actually reach (e.g. the virtual IP name in HA) in ``/etc/passhport/passhport.ini``:
 

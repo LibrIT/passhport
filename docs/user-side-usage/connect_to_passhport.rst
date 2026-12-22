@@ -25,6 +25,12 @@ The bastion gives an ssh client configuration with one entry per target you can 
 
   ssh passhport@bastion.tld ssh-config > ~/.ssh/passhport_config
 
+In Windows PowerShell, don't use ``>``: it writes a file that ssh can't read. Use:
+
+.. code-block:: none
+
+  ssh passhport@bastion.tld ssh-config | Out-File -Encoding ascii ~/.ssh/passhport_config
+
 Add this line once, at the top of ``~/.ssh/config`` (before any ``Host`` line):
 
 .. code-block:: none

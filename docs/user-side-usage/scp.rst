@@ -88,18 +88,19 @@ of PaSSHport go to stderr: stdout only carries the transfer.
 
 **Windows**
 
-For Windows, you have to consider using "pscp" command. You can find it here: https://www.chiark.greenend.org.uk/~sgtatham/putty/latest.html
-Be aware that you will need a private key file in "ppk" format. You can use puttygen to generate one or convert your current private key.
-Pscp command tries to use SFTP protocol leading to this error: 
+The ``scp`` of Windows 10 and 11 works like the one of Linux, in PowerShell. Keep the quotes:
 
 .. code-block:: none
 
-   FATAL ERROR: Received unexpected end-of-file from server
+   scp -O "C:\path\to\file.txt" "passhport@my-passhport-server:TARGET_NAME//tmp/file.txt"
+   scp -O "passhport@my-passhport-server:TARGET_NAME//etc/fstab" "C:\path\to\fstab"
 
+The ready-made ssh configuration works too, see :doc:`connect_to_passhport` for the PowerShell
+command that saves it.
 
-In order to use pscp with PaSSHport, consider using this syntax including "-scp" flag:
+With ``pscp`` (PuTTY), use the ``-scp`` option and a private key in "ppk" format (puttygen converts
+your key). With a security key (:doc:`mfa`), use ``scp`` instead:
 
 .. code-block:: none
 
-   pscp -scp -i "C:\path\to\sshkeys\my_private_key.ppk"  "C:\path\to\file\totransfer.txt" passhport@my-passhport-server:TARGET_NAME//pah/to/copy
-
+   pscp -scp -i "C:\path\to\my_private_key.ppk" "C:\path\to\file.txt" passhport@my-passhport-server:TARGET_NAME//tmp/file.txt

@@ -9,6 +9,8 @@ this repository (published on [docs.passhport.org](https://docs.passhport.org)).
 ### Fixed
 
 - **Security key enrollment:** the `ssh-keygen` command shown by the menu failed in Windows PowerShell (`~` not expanded).
+- **Unknown target:** the message gives the name typed and the reason, instead of "Error on target definition".
+- **Documentation for Windows:** `scp` of Windows ([scp](docs/user-side-usage/scp.rst)), and how to save the `ssh-config` file from PowerShell ([connect](docs/user-side-usage/connect_to_passhport.rst)).
 
 ### Changed
 

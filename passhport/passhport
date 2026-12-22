@@ -127,7 +127,7 @@ def checkandconnect(indexed_target_list, choice, username, originalcmd,
     if not target_found:
         if not potential_target:
             # stdout belongs to scp/sftp/rsync in non interactive mode
-            print("Error on target definition",
+            print('Unknown target "' + choice + '", or not in your access list',
                   file=sys.stderr if originalcmd else sys.stdout)
             return False
         else:

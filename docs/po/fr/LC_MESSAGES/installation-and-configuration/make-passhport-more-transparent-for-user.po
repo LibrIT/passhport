@@ -6,18 +6,17 @@
 #, fuzzy
 msgid ""
 msgstr ""
-"Project-Id-Version:  PaSSHport\n"
+"Project-Id-Version: PaSSHport\n"
 "Report-Msgid-Bugs-To: \n"
-"POT-Creation-Date: 2026-12-21 12:58+0100\n"
+"POT-Creation-Date: 2026-12-22 01:34+0100\n"
 "PO-Revision-Date: YEAR-MO-DA HO:MI+ZONE\n"
 "Last-Translator: FULL NAME <EMAIL@ADDRESS>\n"
-"Language: fr\n"
 "Language-Team: fr <LL@li.org>\n"
-"Plural-Forms: nplurals=3; plural=(n == 0 || n == 1) ? 0 : n != 0 && n % "
-"1000000 == 0 ? 1 : 2;\n"
+"Language: fr\n"
 "MIME-Version: 1.0\n"
 "Content-Type: text/plain; charset=utf-8\n"
 "Content-Transfer-Encoding: 8bit\n"
+"Plural-Forms: nplurals=3; plural=(n == 0 || n == 1) ? 0 : n != 0 && n % 1000000 == 0 ? 1 : 2;\n"
 "Generated-By: Babel 2.19.0\n"
 
 #: ../../installation-and-configuration/make-passhport-more-transparent-for-user.rst:2
@@ -29,8 +28,8 @@ msgid ""
 "It is possible to configure passhport in a way that it is pretty "
 "transparent for users."
 msgstr ""
-"Il est possible de configurer passhport de façon à ce qu'il soit "
-"quasiment transparent pour les utilisateurs."
+"Il est possible de configurer passhport de façon à ce qu'il soit quasiment"
+" transparent pour les utilisateurs."
 
 #: ../../installation-and-configuration/make-passhport-more-transparent-for-user.rst:6
 msgid ""
@@ -42,49 +41,56 @@ msgstr ""
 
 #: ../../installation-and-configuration/make-passhport-more-transparent-for-user.rst:13
 msgid ""
-"Only accept this variable: never ``AcceptEnv *`` nor other variables, "
-"they would be given to PaSSHport by any client. PASSHPORT_TARGET only "
-"selects a target among the authorized ones: it never takes part in an "
-"access or MFA decision (see :doc:`mfa`)."
+"Only accept this variable: never ``AcceptEnv *`` nor other variables, they"
+" would be given to PaSSHport by any client. PASSHPORT_TARGET only selects "
+"a target among the authorized ones: it never takes part in an access or "
+"MFA decision (see :doc:`mfa`)."
 msgstr ""
 "N'acceptez que cette variable : jamais ``AcceptEnv *`` ni d'autres "
 "variables, elles seraient transmises à PaSSHport par n'importe quel "
 "client. PASSHPORT_TARGET ne fait que sélectionner une cible parmi celles "
-"autorisées : elle n'intervient jamais dans une décision d'accès ou de MFA"
-" (voir :doc:`mfa`)."
+"autorisées : elle n'intervient jamais dans une décision d'accès ou de MFA "
+"(voir :doc:`mfa`)."
 
 #: ../../installation-and-configuration/make-passhport-more-transparent-for-user.rst:17
 msgid ""
-"Users can then get their configuration from the bastion, one ``Host`` per"
-" target they can access:"
+"Users can then get their configuration from the bastion, one ``Host`` per "
+"target they can access:"
 msgstr ""
 "Les utilisateurs peuvent ensuite récupérer leur configuration depuis le "
 "bastion, avec un ``Host`` par cible à laquelle ils ont accès :"
 
 #: ../../installation-and-configuration/make-passhport-more-transparent-for-user.rst:26
 msgid ""
+"(Windows PowerShell: see :doc:`../user-side-usage/connect_to_passhport`.)"
+msgstr ""
+"(Windows PowerShell : voir :doc:`../user-side-"
+"usage/connect_to_passhport`.)"
+
+#: ../../installation-and-configuration/make-passhport-more-transparent-for-user.rst:28
+msgid ""
 "The bastion name and port written in this configuration are the FQDN of "
 "the node and 22. Set the name users actually reach (e.g. the virtual IP "
 "name in HA) in ``/etc/passhport/passhport.ini``:"
 msgstr ""
-"Le nom et le port du bastion écrits dans cette configuration sont le FQDN"
-" du nœud et 22. Indiquez le nom que les utilisateurs joignent réellement "
+"Le nom et le port du bastion écrits dans cette configuration sont le FQDN "
+"du nœud et 22. Indiquez le nom que les utilisateurs joignent réellement "
 "(par exemple le nom de l'IP virtuelle en haute disponibilité) dans "
 "``/etc/passhport/passhport.ini`` :"
 
-#: ../../installation-and-configuration/make-passhport-more-transparent-for-user.rst:36
+#: ../../installation-and-configuration/make-passhport-more-transparent-for-user.rst:38
 msgid "Or setup a ssh client by hand like this :"
 msgstr "Ou configurez un client ssh à la main de cette façon :"
 
-#: ../../installation-and-configuration/make-passhport-more-transparent-for-user.rst:46
+#: ../../installation-and-configuration/make-passhport-more-transparent-for-user.rst:48
 msgid "And then use ssh normally"
 msgstr "Puis utilisez ssh normalement"
 
-#: ../../installation-and-configuration/make-passhport-more-transparent-for-user.rst:48
+#: ../../installation-and-configuration/make-passhport-more-transparent-for-user.rst:50
 msgid "ssh myhost"
 msgstr "ssh myhost"
 
-#: ../../installation-and-configuration/make-passhport-more-transparent-for-user.rst:50
+#: ../../installation-and-configuration/make-passhport-more-transparent-for-user.rst:52
 msgid "or in a command line (e.g for automation tools)"
-msgstr "ou en ligne de commande (par exemple pour des outils d'automatisation)"
-
+msgstr ""
+"ou en ligne de commande (par exemple pour des outils d'automatisation)"
