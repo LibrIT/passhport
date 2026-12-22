@@ -4,7 +4,7 @@ All notable changes to PaSSHport are listed here. The format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/). Links point to the documentation in
 this repository (published on [docs.passhport.org](https://docs.passhport.org)).
 
-## [Unreleased]
+## [4.0.1] - 2026-12-22
 
 ### Fixed
 
