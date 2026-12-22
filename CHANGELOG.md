@@ -18,6 +18,7 @@ this repository (published on [docs.passhport.org](https://docs.passhport.org)).
 
 - **Deletion of a user, a target or a group attached to something:** it was refused with PostgreSQL (error 500 in passhweb, without any message). All its links are now removed with it, the attached objects are kept. passhweb first shows what is attached, and gives the reason of a refusal.
 - **Connection log after a deletion:** it keeps the name, "bob (deleted)", instead of "None". The names of the previous deletions are found again when the session file gives them without doubt. An open session of a deleted user stays in the live sessions, so that it can be closed.
+- **Connections refused when several start at the same time** (deadlock in the database, PostgreSQL and MySQL), for the users of a targetgroup which contains another one: listing the accesses locked it.
 - **Last connections of a user or a target:** the list was empty or incomplete under 500 connections.
 - **Security key enrollment:** the `ssh-keygen` command shown by the menu failed in Windows PowerShell (`~` not expanded).
 - **Accesses with an expiration date:** the interactive session gave the date to the target as a command, and closed at once.
