@@ -27,6 +27,11 @@ ENROLL_COMMAND = "enroll-key"
 FIDO2_KEYGEN = "ssh-keygen -t ed25519-sk -O verify-required"
 FIDO2_LINE = FIDO2_KEYGEN + "; cat ~/.ssh/id_ed25519_sk.pub | ssh "
 
+# Second argument of the script, given by authorized_keys (grace-key: classic
+# SSH key of a fido2 user) or by passhport-connect.sh (back to the menu)
+GRACE_KEY = "grace-key"
+KEEPCONNECT = "keepconnect"
+
 # Lines of stdin read by enroll-key, and their size
 MAX_LINES = 20
 MAX_LENGTH = 4096
@@ -69,10 +74,12 @@ class Mfa(object):
        ask(prompt) -> visible input, ask_secret(prompt) -> hidden input,
        out(text) -> print in the interactive menu
        address: ssh arguments to reach the bastion ("-p 2222 login@host")
-       color: the terminal of the user understands colors"""
+       color: the terminal of the user understands colors
+       origin: None (new connection), GRACE_KEY or KEEPCONNECT"""
 
     def __init__(self, username, api, node, environ, pid,
-                 ask, ask_secret, out, address="<bastion>", color=False):
+                 ask, ask_secret, out, address="<bastion>", color=False,
+                 origin=None):
         self.username = username
         self.api = api
         self.node = node
@@ -83,6 +90,8 @@ class Mfa(object):
         self.out = out
         self.address = address
         self.color = color
+        self.origin = origin
+        self.fido2_grace = 0
 
     def style(self, code, text):
         """text in color (ANSI code), as is if the terminal has no color"""
@@ -115,9 +124,11 @@ class Mfa(object):
             # Fail closed: we can't know if the user needs MFA
             return refused("MFA status unavailable, connection refused")
         method = status["method"]
-        if method in ("none", "fido2"):
-            # fido2: the security key was checked by sshd
+        self.fido2_grace = int(status.get("fido2_grace_minutes", 0) or 0)
+        if method == "none":
             return ACCEPTED
+        if method == "fido2":
+            return self.check_fido2()
         if method not in ("totp", "choice"):
             return refused("unknown MFA method, connection refused")
         if not self.environ.get("SSH_CONNECTION"):
@@ -145,6 +156,23 @@ class Mfa(object):
             return self.verify()
         except (EOFError, KeyboardInterrupt):
             return refused("MFA cancelled")
+
+    def check_fido2(self):
+        """The security key was checked by sshd, except for a classic SSH key
+           (GRACE_KEY): it needs a recent login with the security key, from
+           the same address"""
+        if self.origin == GRACE_KEY:
+            data = {"name": self.username,
+                    "ssh_connection": self.environ.get("SSH_CONNECTION", "")}
+            if self.api("POST", "mfa/grace/check", data)[0] == 200:
+                return ACCEPTED
+            return refused("use your security key (its grace time is over): " +
+                           "ssh -o IdentitiesOnly=yes " +
+                           "-i ~/.ssh/id_ed25519_sk " + self.address)
+        if self.origin is None and self.fido2_grace > 0:
+            # Not for KEEPCONNECT: the grace time starts at the touch
+            self.api("POST", "mfa/fido2/login", self.connection())
+        return ACCEPTED
 
     def grace(self, status):
         """scp, rsync, direct commands, ssh -t bastion target"""
@@ -248,7 +276,10 @@ class Mfa(object):
             "",
             rule,
             " Then only this key opens PaSSHport: your old SSH keys are " +
-            "removed.",
+            "removed." if self.fido2_grace <= 0 else
+            " Then PaSSHport asks for this key. Your old SSH keys only work " +
+            "for\n " + str(self.fido2_grace) + " minutes after it, from the " +
+            "same address.",
             " If you usually connect with -i <file>, add it after \"| ssh\".",
             ""]))
         return (False, "", 0)

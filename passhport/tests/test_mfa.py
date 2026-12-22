@@ -257,3 +257,47 @@ def test_enroll_request():
     assert not mfa.is_enroll_request("enroll-key", ["enroll-key"])
     assert not mfa.is_enroll_request("enroll-key x", [])
     assert not mfa.is_enroll_request(None, [])
+
+
+# fido2 grace time ###########################################################
+
+def fido2(origin, minutes=60, answers=None, interactive=True):
+    api = FakeApi(status("fido2", "none", fido2_grace_minutes=minutes),
+                  answers)
+    m = mfa.Mfa("alice", api, "node1", {"SSH_CONNECTION": SSHC}, 4242, None,
+                None, None, "passhport@bastion", False, origin)
+    return m.check(interactive), api
+
+
+def test_fido2_login_starts_the_grace_time():
+    result, api = fido2(None)
+    assert result == mfa.ACCEPTED
+    assert api.calls[-1] == ("POST", "mfa/fido2/login",
+                             {"name": "alice", "ssh_connection": SSHC,
+                              "pid": "4242", "node": "node1"})
+    # back to the menu: not extended. Option off: nothing is sent
+    for origin, minutes in ((mfa.KEEPCONNECT, 60), (None, 0)):
+        result, api = fido2(origin, minutes)
+        assert result == mfa.ACCEPTED
+        assert api.paths() == ["mfa/status/alice"]
+
+
+@pytest.mark.parametrize("interactive", [True, False])
+def test_classic_key_of_a_fido2_user(interactive):
+    ok = {"mfa/grace/check": (200, "OK")}
+    assert fido2(mfa.GRACE_KEY, answers=ok,
+                 interactive=interactive)[0] == mfa.ACCEPTED
+    # over, option switched off, passhportd not reachable: refused
+    for answer in ((403, "NO"), (500, ""), (None, "")):
+        result, api = fido2(mfa.GRACE_KEY, 0, {"mfa/grace/check": answer},
+                            interactive)
+        assert result[0] is False and "security key" in result[1]
+        assert "mfa/fido2/login" not in api.paths()
+
+
+def test_menu_says_what_happens_to_the_old_keys():
+    for minutes, text in ((0, "old SSH keys are removed"),
+                          (60, "60 minutes")):
+        api = FakeApi(status("choice", "pending",
+                             fido2_grace_minutes=minutes))
+        assert text in "\n".join(run(api, inputs=["2"])[1])

@@ -84,4 +84,6 @@ If your admin lets you choose, the first interactive login shows:
 
 * ``1``: TOTP enrollment, as above.
 * ``2``: PaSSHport shows the line above and closes the connection: paste the line in the same window.
-  **Your current SSH keys are removed**: reconnect with the security key.
+  **Your current SSH keys are removed**: reconnect with the security key. If your admin set a grace
+  time, they are kept, but only work for this delay after a login with the security key, from the
+  same address.

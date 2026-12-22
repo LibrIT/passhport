@@ -517,8 +517,12 @@ def check_user_editform(mandatory, request):
     # non-sk key and a user can't switch to fido2 with a non-sk key
     current = utils.get_user(form["name"])
     mfa_method = edit_mfa_method(form, current)
-    final_keys = [form["new_sshkey"] or current.sshkey] + \
-                 [k.sshkey for k in current.extrakeys]
+    final_keys = [form["new_sshkey"] or current.sshkey]
+    # Additional classic keys of a fido2 user: only for the grace time, else
+    # they are refused by sshd
+    if config.FIDO2_GRACE_MINUTES <= 0 and \
+       current.show_mfa_method() != "fido2":
+        final_keys = final_keys + [k.sshkey for k in current.extrakeys]
     for sshkey in final_keys:
         res = utils.check_mfa_method(mfa_method, sshkey)
         if res is not True:
@@ -722,10 +726,11 @@ def user_sshkey_add():
     if utils.sshkey_already_taken(hashkey):
         return utils.response("ERROR: This SSHkey is already used ", 417)
 
-    # A fido2 user only gets security keys
-    res = utils.check_mfa_method(u.show_mfa_method(), form["sshkey"])
-    if res is not True:
-        return res
+    # A fido2 user only gets security keys, or classic keys for the grace time
+    if config.FIDO2_GRACE_MINUTES <= 0:
+        res = utils.check_mfa_method(u.show_mfa_method(), form["sshkey"])
+        if res is not True:
+            return res
 
     u.extrakeys.append(user.UserSshkey(
                                        sshkey=utils.clean_sshkey(form["sshkey"]),

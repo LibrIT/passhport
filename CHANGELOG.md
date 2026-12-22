@@ -4,6 +4,12 @@ All notable changes to PaSSHport are listed here. The format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/). Links point to the documentation in
 this repository (published on [docs.passhport.org](https://docs.passhport.org)).
 
+## [Unreleased]
+
+### Added
+
+- **Grace time of the security keys** (`[MFA] FIDO2_GRACE_MINUTES`, off by default): after a login with their security key, the classic SSH keys of a `fido2` user are accepted from the same address for this delay ([guide](docs/installation-and-configuration/mfa.rst)).
+
 ## [4.0.1] - 2026-12-22
 
 ### Security

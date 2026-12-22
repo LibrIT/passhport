@@ -97,6 +97,7 @@ TOTP_LOCKOUT_MINUTES  = conf.getint("MFA", "TOTP_LOCKOUT_MINUTES", fallback=15)
 TOTP_ENROLL_HOURS     = conf.getint("MFA", "TOTP_ENROLL_HOURS", fallback=72)
 MFA_SESSION_MAX_HOURS = conf.getint("MFA", "MFA_SESSION_MAX_HOURS", fallback=12)
 GRACE_MINUTES         = conf.getint("MFA", "GRACE_MINUTES", fallback=60)
+FIDO2_GRACE_MINUTES   = conf.getint("MFA", "FIDO2_GRACE_MINUTES", fallback=0)
 
 """ API access """
 # none: no authentication (default, the API must stay on localhost)

@@ -121,7 +121,8 @@ def mfa_status(u):
     method = u.show_mfa_method()
     status = {"method": method, "state": "none", "locked": False,
               "locked_until": "", "enroll_before": "",
-              "grace_minutes": config.GRACE_MINUTES}
+              "grace_minutes": config.GRACE_MINUTES,
+              "fido2_grace_minutes": config.FIDO2_GRACE_MINUTES}
     if method not in ENROLL_METHODS:
         return status
 
@@ -404,28 +405,71 @@ def mfa_session_check():
     return utils.response("OK", 200)
 
 
+def grace_minutes(u):
+    """Grace time of this user, 0 if they have none"""
+    return {"totp": config.GRACE_MINUTES,
+            "fido2": config.FIDO2_GRACE_MINUTES}.get(u.show_mfa_method(), 0)
+
+
+def grace_sessions(u):
+    """Return the MFA sessions which still open a grace time"""
+    return MfaSession.query.filter(
+            MfaSession.user_id == u.id,
+            MfaSession.verified_at >= now() -
+                                      timedelta(minutes=grace_minutes(u)),
+            MfaSession.expires_at > now())
+
+
 @app.route("/mfa/grace/check", methods=["POST"])
 def mfa_grace_check():
-    """Non-interactive connection (scp, rsync, direct command): accepted if
-       the user typed a code in the menu from the same IP within
-       GRACE_MINUTES"""
+    """totp: non-interactive connection (scp, rsync, direct command) accepted
+       if the user typed a code in the menu from the same IP within
+       GRACE_MINUTES. fido2: any connection with a classic SSH key, if they
+       used their security key from the same IP within FIDO2_GRACE_MINUTES."""
     u, error = post_user()
     if error:
         return error
     ip = client_ip(request.form.get("ssh_connection", ""))
-    if ip is None or u.show_mfa_method() != "totp" or \
-       config.GRACE_MINUTES <= 0:
+    if ip is None or grace_minutes(u) <= 0:
         return utils.response("NO", 403)
-    s = MfaSession.query.filter(
-            MfaSession.user_id == u.id,
-            MfaSession.client_ip == ip,
-            MfaSession.verified_at >= now() -
-                                      timedelta(minutes=config.GRACE_MINUTES),
-            MfaSession.expires_at > now()).first()
+    s = grace_sessions(u).filter(MfaSession.client_ip == ip).first()
     if s is None:
         log("grace_denied", u.name, ip)
         return utils.response("NO", 403)
     log("grace_ok", u.name, ip)
+    return utils.response("OK", 200)
+
+
+@app.route("/mfa/fido2/login", methods=["POST"])
+def mfa_fido2_login():
+    """New connection with a security key (checked by sshd): the classic SSH
+       keys of this user are accepted from this IP for FIDO2_GRACE_MINUTES"""
+    u, error = post_user()
+    if error:
+        return error
+    fields = connection_fields()
+    if fields is None or u.show_mfa_method() != "fido2" or \
+       config.FIDO2_GRACE_MINUTES <= 0:
+        return utils.response("NO", 403)
+    purge_sessions()
+    new_session(u, fields)
+    res = commit()
+    if res is not True:
+        return res
+
+    # sshd applies the IPs and the end too, see grace_key_line()
+    sessions = grace_sessions(u).all()
+    grace = (sorted(set(s.client_ip for s in sessions)),
+             max(s.verified_at for s in sessions) +
+             timedelta(minutes=config.FIDO2_GRACE_MINUTES))
+    for sshkey in u.all_sshkeys():
+        if not utils.sshkey_is_sk(sshkey):
+            res = utils.replace_authorized_keys_line(
+                u.name, sshkey, utils.grace_key_line(u.name, sshkey, grace))
+            if not isinstance(res, str):
+                return res
+    log("fido2_login", u.name, fields[1], fields[3],
+        "grace_until=" + isoformat(grace[1]))
     return utils.response("OK", 200)
 
 
@@ -447,7 +491,8 @@ def mfa_session_purge():
 def mfa_choice_fido2():
     """A choice user gives the public key of their security key (sk-*): it
        replaces all their keys and they become a fido2 user. Their next
-       connections need the security key."""
+       connections need the security key. With FIDO2_GRACE_MINUTES the old
+       keys are kept as additional keys, for the grace time only."""
     u, error = post_user()
     if error:
         return error
@@ -482,8 +527,21 @@ def mfa_choice_fido2():
         log("key_error", u.name, detail="old keys not removed")
         return res
 
+    keep = config.FIDO2_GRACE_MINUTES > 0
     for extrakey in list(u.extrakeys):
-        db.session.delete(extrakey)
+        if not keep or extrakey.sshkeyhash == keyhash:
+            db.session.delete(extrakey)
+    if keep:
+        if u.show_sshkeyhash() != keyhash:
+            u.extrakeys.append(user.UserSshkey(
+                sshkey=u.sshkey, sshkeyhash=u.show_sshkeyhash(),
+                comment="Before the security key"))
+        for oldkey in old_keys:
+            if oldkey != sshkey:
+                res = utils.write_authorized_keys(u.name, oldkey, "fido2")
+                if res is not True:
+                    db.session.rollback()
+                    return res
     u.sshkey = sshkey
     u.sshkeyhash = keyhash
     u.mfa_method = "fido2"
@@ -552,7 +610,10 @@ def mfa_batch():
     for u in users:
         if u.show_mfa_method() == method:
             unchanged.append(u)
-        elif method == "fido2" and              not all(utils.sshkey_is_sk(k) for k in u.all_sshkeys()):
+        elif method == "fido2" and not (
+                 utils.sshkey_is_sk(u.sshkey)
+                 if config.FIDO2_GRACE_MINUTES > 0 else
+                 all(utils.sshkey_is_sk(k) for k in u.all_sshkeys())):
             skipped.append(u)
         else:
             changed.append((u, u.show_mfa_method()))

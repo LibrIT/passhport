@@ -8,7 +8,7 @@ msgid ""
 msgstr ""
 "Project-Id-Version: PaSSHport\n"
 "Report-Msgid-Bugs-To: \n"
-"POT-Creation-Date: 2026-12-22 18:58+0100\n"
+"POT-Creation-Date: 2026-12-22 03:10+0100\n"
 "PO-Revision-Date: YEAR-MO-DA HO:MI+ZONE\n"
 "Last-Translator: FULL NAME <EMAIL@ADDRESS>\n"
 "Language-Team: fr <LL@li.org>\n"
@@ -346,7 +346,24 @@ msgstr "60"
 msgid "scp, rsync, direct commands: see below (0: refused)"
 msgstr "scp, rsync, commandes directes : voir plus bas (0 : refusés)"
 
-#: ../../installation-and-configuration/mfa.rst:76
+#: ../../installation-and-configuration/mfa.rst:74
+msgid "FIDO2_GRACE_MINUTES"
+msgstr "FIDO2_GRACE_MINUTES"
+
+#: ../../installation-and-configuration/mfa.rst:74
+#, fuzzy
+msgid "0"
+msgstr "60"
+
+#: ../../installation-and-configuration/mfa.rst:74
+msgid ""
+"fido2: classic SSH keys accepted after a login with the security key, see "
+"below (0: never)"
+msgstr ""
+"fido2 : clés SSH classiques acceptées après une connexion avec la clé de "
+"sécurité, voir ci-dessous (0 : jamais)"
+
+#: ../../installation-and-configuration/mfa.rst:78
 msgid ""
 "The new tables are created by the database migrations of the update "
 "(:doc:`upgrade`)."
@@ -354,7 +371,7 @@ msgstr ""
 "Les nouvelles tables sont créées par les migrations de base de données de "
 "la mise à jour (:doc:`upgrade`)."
 
-#: ../../installation-and-configuration/mfa.rst:78
+#: ../../installation-and-configuration/mfa.rst:80
 msgid ""
 "Changing ``FIDO2_VERIFY_REQUIRED`` doesn't rewrite the existing "
 "authorized_keys lines: they change when a user is edited, or all at once "
@@ -364,11 +381,11 @@ msgstr ""
 "d'authorized_keys : elles changent quand un utilisateur est modifié, ou "
 "toutes à la fois avec, sur le bastion (en tant que passhport) :"
 
-#: ../../installation-and-configuration/mfa.rst:87
+#: ../../installation-and-configuration/mfa.rst:89
 msgid "3. Set the method of the users"
 msgstr "3. Définir la méthode des utilisateurs"
 
-#: ../../installation-and-configuration/mfa.rst:89
+#: ../../installation-and-configuration/mfa.rst:91
 msgid ""
 "One user (``passhport-admin`` or the user page of passhweb, superadmins "
 "only):"
@@ -376,7 +393,7 @@ msgstr ""
 "Un utilisateur (``passhport-admin`` ou la page de l'utilisateur dans "
 "passhweb, superadmins uniquement) :"
 
-#: ../../installation-and-configuration/mfa.rst:96
+#: ../../installation-and-configuration/mfa.rst:98
 msgid ""
 "Several users at once: every member of a usergroup (and of its subgroups),"
 " and/or names. The changes are shown first, then applied after "
@@ -386,7 +403,7 @@ msgstr ""
 "d'utilisateurs (et de ses sous-groupes), et/ou des noms. Les changements "
 "sont d'abord affichés, puis appliqués après confirmation :"
 
-#: ../../installation-and-configuration/mfa.rst:104
+#: ../../installation-and-configuration/mfa.rst:106
 msgid ""
 "Add ``-f`` to apply without confirmation (scripts). In passhweb, the "
 "usergroup page has a \"MFA of the members\" box (Preview, Apply). Users "
@@ -399,7 +416,7 @@ msgstr ""
 "ignorés par ``fido2`` : donnez-leur ``choice``, ils enregistreront eux-"
 "mêmes leur clé de sécurité."
 
-#: ../../installation-and-configuration/mfa.rst:108
+#: ../../installation-and-configuration/mfa.rst:110
 msgid ""
 "A spare security key (or a second computer) is an additional key of the "
 "user, with the same method and rules (a fido2 user can only get sk-* "
@@ -409,7 +426,7 @@ msgstr ""
 "supplémentaire de l'utilisateur, avec la même méthode et les mêmes règles "
 "(seules des clés sk-* sont acceptées pour un utilisateur fido2) :"
 
-#: ../../installation-and-configuration/mfa.rst:117
+#: ../../installation-and-configuration/mfa.rst:119
 msgid ""
 "A typical migration: ``totp`` or ``choice`` for the people, ``none`` for "
 "the service accounts that run unattended scp or rsync."
@@ -418,15 +435,15 @@ msgstr ""
 "``none`` pour les comptes de service qui lancent des scp ou rsync sans "
 "surveillance."
 
-#: ../../installation-and-configuration/mfa.rst:121
+#: ../../installation-and-configuration/mfa.rst:123
 msgid "4. What the users see"
 msgstr "4. Ce que voient les utilisateurs"
 
-#: ../../installation-and-configuration/mfa.rst:123
+#: ../../installation-and-configuration/mfa.rst:125
 msgid "See :doc:`../user-side-usage/mfa`. In short:"
 msgstr "Voir :doc:`../user-side-usage/mfa`. En résumé :"
 
-#: ../../installation-and-configuration/mfa.rst:125
+#: ../../installation-and-configuration/mfa.rst:127
 msgid ""
 "**totp**: at their next interactive login (``ssh passhport@bastion``), a "
 "QR code to scan, then a code. Then a code at every interactive login."
@@ -435,7 +452,7 @@ msgstr ""
 "passhport@bastion``), un QR code à scanner, puis un code. Ensuite, un code"
 " à chaque connexion interactive."
 
-#: ../../installation-and-configuration/mfa.rst:127
+#: ../../installation-and-configuration/mfa.rst:129
 msgid ""
 "**choice**: a menu: TOTP (as above) or security key. For a security key "
 "PaSSHport shows one line to paste on their computer (``ssh-keygen ... | "
@@ -454,7 +471,7 @@ msgstr ""
 " l'adresse que tapent les utilisateurs. Ils passent en ``totp`` ou "
 "``fido2`` ; remettez ``choice`` pour les laisser choisir à nouveau."
 
-#: ../../installation-and-configuration/mfa.rst:131
+#: ../../installation-and-configuration/mfa.rst:133
 msgid ""
 "**fido2**: nothing changes in PaSSHport; the SSH client asks for the PIN "
 "and a touch."
@@ -462,7 +479,7 @@ msgstr ""
 "**fido2** : rien ne change dans PaSSHport ; le client SSH demande le PIN "
 "et un toucher de la clé."
 
-#: ../../installation-and-configuration/mfa.rst:133
+#: ../../installation-and-configuration/mfa.rst:135
 msgid ""
 "Only the interactive menu asks for a code. scp, sftp, rsync, ``ssh bastion"
 " target command``, ``ssh -t bastion target`` and ``PASSHPORT_TARGET`` are "
@@ -480,11 +497,67 @@ msgstr ""
 "encore enrôlé doit d'abord passer par le menu. Cela s'applique aussi aux "
 "alias générés par ``ssh bastion ssh-config`` et à ``api-token``."
 
-#: ../../installation-and-configuration/mfa.rst:140
+#: ../../installation-and-configuration/mfa.rst:141
+msgid ""
+"**Grace time of the security keys** (optional, ``FIDO2_GRACE_MINUTES``, "
+"e.g. 60). A security key is asked at every connection. With this option, a"
+" ``fido2`` user also has classic SSH keys, as additional keys. They only "
+"work after a login with the security key, from the same address, until the"
+" end of the delay (menu, scp, rsync, direct commands). The rest of the "
+"time sshd refuses them, and the SSH client goes on with the security key "
+"by itself."
+msgstr ""
+"**Délai de grâce des clés de sécurité** (optionnel, "
+"``FIDO2_GRACE_MINUTES``, par exemple 60). Une clé de sécurité est demandée"
+" à chaque connexion. Avec cette option, un utilisateur ``fido2`` a aussi "
+"des clés SSH classiques, en clés supplémentaires. Elles ne fonctionnent "
+"qu'après une connexion avec la clé de sécurité, depuis la même adresse, "
+"jusqu'à la fin du délai (menu, scp, rsync, commandes directes). Le reste "
+"du temps sshd les refuse, et le client SSH passe de lui-même à la clé de "
+"sécurité."
+
+#: ../../installation-and-configuration/mfa.rst:147
+msgid ""
+"The delay starts when the security key is used; the classic key never "
+"extends it."
+msgstr ""
+"Le délai commence à l'utilisation de la clé de sécurité ; la clé classique"
+" ne le prolonge jamais."
+
+#: ../../installation-and-configuration/mfa.rst:148
+msgid ""
+"A user who picks a security key in the ``choice`` menu keeps their old "
+"keys for this use. For a user already in ``fido2``: ``passhport-admin user"
+" addkey bob@example.com \"ssh-ed25519 AAAA...\"``."
+msgstr ""
+"Un utilisateur qui choisit une clé de sécurité dans le menu ``choice`` "
+"garde ses anciennes clés pour cet usage. Pour un utilisateur déjà en "
+"``fido2`` : ``passhport-admin user addkey bob@example.com \"ssh-ed25519 "
+"AAAA...\"``."
+
+#: ../../installation-and-configuration/mfa.rst:150
+msgid ""
+"Behind a shared address (office, VPN), a stolen classic key works during "
+"the delay: ask the users to protect it with a passphrase. PaSSHport can't "
+"check it."
+msgstr ""
+"Derrière une adresse partagée (bureau, VPN), une clé classique volée "
+"fonctionne pendant le délai : demandez aux utilisateurs de la protéger par"
+" une phrase de passe. PaSSHport ne peut pas le vérifier."
+
+#: ../../installation-and-configuration/mfa.rst:152
+msgid ""
+"It needs OpenSSH ≥ 7.7 on the bastion. With several nodes, the delay is "
+"opened on the node where the security key was used."
+msgstr ""
+"OpenSSH ≥ 7.7 est nécessaire sur le bastion. Avec plusieurs nœuds, le "
+"délai est ouvert sur le nœud où la clé de sécurité a été utilisée."
+
+#: ../../installation-and-configuration/mfa.rst:156
 msgid "5. Lost phone, lockout, departure"
 msgstr "5. Téléphone perdu, verrouillage, départ"
 
-#: ../../installation-and-configuration/mfa.rst:147
+#: ../../installation-and-configuration/mfa.rst:163
 msgid ""
 "The same buttons are on the user page of passhweb. Leaving ``totp`` "
 "deletes the secret. Enrollment, lockout, reset and method changes are "
@@ -497,11 +570,11 @@ msgstr ""
 "<event> user=...``) et notifiés selon la configuration de "
 "``[NOTIFICATIONS]``."
 
-#: ../../installation-and-configuration/mfa.rst:152
+#: ../../installation-and-configuration/mfa.rst:168
 msgid "6. Limits"
 msgstr "6. Limites"
 
-#: ../../installation-and-configuration/mfa.rst:154
+#: ../../installation-and-configuration/mfa.rst:170
 msgid ""
 "MFA protects against a stolen or copied SSH private key. It does not "
 "protect against someone who already has access to the bastion itself "
