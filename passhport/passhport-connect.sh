@@ -9,7 +9,6 @@ TARGET=$4
 PID=$5
 URL=$6
 CERT=$7
-OPTION="$@"
 USERNAME="$8"
 TARGETNAME="$9"
 EXPIRES_AT="${10}"
@@ -34,16 +33,11 @@ call_passhportd() {
 trap "echo 'You are not allowed to stop disconnection. Consider Ctrl-D.'" SIGHUP SIGINT SIGKILL SIGTERM SIGSTOP
 
 #Remove 10 first arguments and put the others in the OPTIONS variable
-i=0
-for option in ${OPTION}
-do
-    if [ "$i" -lt "9" ]
-    then
-        i=$(($i +1))
-    else
-        OPTIONS="${OPTIONS} ${option}"
-    fi
-done
+shift 10
+OPTIONS="${OPTIONS} $*"
+
+# script gives its command to a shell: quote the values
+quote() { printf "'%s'" "${1//\'/\'\\\'\'}"; }
 
 # Not in /tmp: a local user could create it first (symlink to another file)
 EXPIRED_NOTICE="${PASSHHOMEDIR}/var/passhport-expired-${USERNAME//\//_}"
@@ -91,7 +85,7 @@ PY
 fi
 
 ###### SSH CONNECTION ########
-script -q --timing=${FILELOG}.timing ${FILELOG} -c "ssh -t -p ${PORT} ${LOGIN}@${TARGET} ${OPTIONS}"
+script -q --timing="${FILELOG}.timing" "${FILELOG}" -c "ssh -t -p $(quote "${PORT}") $(quote "${LOGIN}@${TARGET}") ${OPTIONS}"
 ###### CALL PASSHPORTD TO END SESSION ######
 call_passhportd "connection/ssh/endsession/${PID}"
 call_passhportd "target/changepassword/${TARGETNAME}"
@@ -100,5 +94,5 @@ call_passhportd "target/changepassword/${TARGETNAME}"
 # If it's a direct connection, we don't connect again
 if [ "${KEEPCONNECT}" -eq "1" ] && [ -z "${SSH_ORIGINAL_COMMAND}" ] && [ -z "${PASSHPORT_TARGET}" ]
 then
-    exec ${PYTHONBIN} ${PASSHPORTBIN} ${USERNAME} 
+    exec ${PYTHONBIN} ${PASSHPORTBIN} "${USERNAME}"
 fi
