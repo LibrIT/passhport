@@ -376,7 +376,7 @@ def user_create():
     if request.form.get("logfilesize"):
         u = user.User(
             name=request.form["name"],
-            sshkey=request.form["sshkey"],
+            sshkey=utils.clean_sshkey(request.form["sshkey"]),
             sshkeyhash= utils.sshkey_good_format(request.form["sshkey"]),
             comment=request.form["comment"],
             logfilesize=request.form.get("logfilesize"),
@@ -384,7 +384,7 @@ def user_create():
     else:
         u = user.User(
             name=request.form["name"],
-            sshkey=request.form["sshkey"],
+            sshkey=utils.clean_sshkey(request.form["sshkey"]),
             sshkeyhash=hashkey,
             comment=request.form["comment"],
             mfa_method=mfa_method)
@@ -554,7 +554,8 @@ def user_edit():
 
     # SSHkey / Hash
     if form["new_sshkey"]:
-        usertoupdate.update({"sshkey": form["new_sshkey"]})
+        usertoupdate.update(
+                        {"sshkey": utils.clean_sshkey(form["new_sshkey"])})
         usertoupdate.update({"sshkeyhash": user.User.hash(form["new_sshkey"])})
         need_authorizedkey_update = True
 
@@ -738,7 +739,8 @@ def user_sshkey_add():
     if res is not True:
         return res
 
-    u.extrakeys.append(user.UserSshkey(sshkey=form["sshkey"],
+    u.extrakeys.append(user.UserSshkey(
+                                       sshkey=utils.clean_sshkey(form["sshkey"]),
                                        sshkeyhash=hashkey,
                                        comment=form.get("comment", "")))
     res = utils.db_commit()

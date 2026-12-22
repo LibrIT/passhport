@@ -246,6 +246,20 @@ Check: `sshd -T -C user=passhport | grep -iE "forwarding|tunnel"`.
 
 Test: `app/tests/test_authorized_keys.py`.
 
+## S18 — several lines in an SSH key (Critical)
+
+The format check (`sshpubkeys`) only reads the first line of a key, but the whole text was written
+in `authorized_keys`. A second line was a key without PaSSHport's command: a shell as `passhport`,
+without MFA nor access control. Any user able to log in to passhweb could do it with their own key
+(before S2: with the key of anybody). Found by an external review of the 4.0.1 pull request.
+
+Fix: keys with a line break or a control character are refused everywhere (create, edit, additional
+key, security key enrollment), and only the first line of a key is ever written. Tests:
+`test_multi_line_key_*` in `app/tests/test_authorized_keys.py`.
+
+Check of an existing bastion: every line of `~passhport/.ssh/authorized_keys` must have the command
+of PaSSHport and a key known by `passhport-admin user show <name>`.
+
 ## Follow-ups
 
 - **SALT on several nodes**: a script synchronising `SALT_FILE` (and the other per-node secrets)

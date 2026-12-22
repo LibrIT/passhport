@@ -4,6 +4,7 @@ import config
 import os
 import stat
 import smtplib
+import unicodedata
 
 from io import open
 from datetime import datetime
@@ -162,8 +163,23 @@ def name_already_taken(name):
     return False
 
 
+def clean_sshkey(key):
+    """Return the first line of the key, without spaces around: one key is
+       one line of authorized_keys"""
+    lines = key.strip().splitlines()
+    return lines[0].strip() if lines else ""
+
+
 def sshkey_good_format(key):
     """Return False if the key hasn't a known format, else return a hash""" 
+    # sshpubkeys only checks the first line: anything after a line break
+    # would be another line of authorized_keys, without our command. Line
+    # breaks are the ones of splitlines() (U+2028, U+0085...), used to
+    # rewrite the file.
+    if any(unicodedata.category(c) in ("Cc", "Zl", "Zp") and c != "\t"
+           for c in key.strip()):
+        return False
+
     sshkey = SSHKey(key, strict = True)
 
     try:
@@ -242,7 +258,8 @@ def authorized_keys_line(name, sshkey, mfa_method="none"):
         # sshd asks the security key for the PIN in addition to the touch
         line = line + ",verify-required"
 
-    return line + " " + sshkey + "\n"
+    # First line only: keys stored before the check of sshkey_good_format
+    return line + " " + clean_sshkey(sshkey) + "\n"
 
 
 def is_authorized_keys_line(line, name, sshkey):
@@ -253,7 +270,7 @@ def is_authorized_keys_line(line, name, sshkey):
     if line.startswith(AUTHORIZED_KEYS_OPTIONS):
         line = line[len(AUTHORIZED_KEYS_OPTIONS):]
     prefix = authorized_keys_prefix(name)
-    suffix = " " + sshkey
+    suffix = " " + clean_sshkey(sshkey)
     if not line.startswith(prefix) or not line.endswith(suffix):
         return False
     if len(line) < len(prefix) + len(suffix):

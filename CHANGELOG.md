@@ -6,6 +6,10 @@ this repository (published on [docs.passhport.org](https://docs.passhport.org)).
 
 ## [4.0.1] - 2026-12-22
 
+### Security
+
+- **SSH keys on several lines are refused** (critical, 3.0.0 is affected): a user able to log in to passhweb could add a line to `authorized_keys` and get a shell on the bastion, without MFA nor access control. Check the lines you don't know in `~passhport/.ssh/authorized_keys` ([audit](docs/dev/security-audit.md), S18).
+
 ### Fixed
 
 - **Security key enrollment:** the `ssh-keygen` command shown by the menu failed in Windows PowerShell (`~` not expanded).
