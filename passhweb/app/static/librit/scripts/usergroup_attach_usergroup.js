@@ -20,7 +20,7 @@ $(document).ready(function () {
                 type: 'post',
                 data: {"subusergroupname" : item, "usergroupname": usergroupname},
                 error: function(XMLHttpRequest, textStatus, errorThrown) {
-                    bootbox.alert({message: failed + item,
+                    bootbox.alert({message: $('<div>').text(failed + item).html(),
                                    className: "modal modal-danger fade in",
                                   })
                 }

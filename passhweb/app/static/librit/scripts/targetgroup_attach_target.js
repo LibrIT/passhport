@@ -19,7 +19,7 @@ $(document).ready(function () {
                 type: 'post',
                 data: {"targetname" : item, "targetgroupname": targetgroupname},
                 error: function(XMLHttpRequest, textStatus, errorThrown) {
-                    bootbox.alert({message:failed + item,
+                    bootbox.alert({message: $('<div>').text(failed + item).html(),
                                    className: "modal modal-danger fade in",
                                   })
                 }
