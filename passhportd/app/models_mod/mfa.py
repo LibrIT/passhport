@@ -30,6 +30,36 @@ class MfaTotp(db.Model):
                                                          self.confirmed)
 
 
+class MfaTotpSpare(db.Model):
+    """Second phone of a totp user (spare), with its own secret. The lockout
+       is the one of MfaTotp: it is common to both."""
+    __tablename__ = "mfa_totp_spare"
+    user_id       = db.Column(db.Integer,
+                             db.ForeignKey("user.id", ondelete="CASCADE"),
+                             primary_key=True)
+    secret        = db.Column(db.String(255), nullable=False)
+    confirmed     = db.Column(db.Boolean, nullable=False, default=False)
+    created_at    = db.Column(db.DateTime, default=datetime.now)
+    last_counter  = db.Column(db.BigInteger, nullable=True)
+
+    def __repr__(self):
+        """Never show the secret"""
+        return "<MfaTotpSpare user_id={} confirmed={}>".format(self.user_id,
+                                                              self.confirmed)
+
+
+def user_phones(u):
+    """Return the enrolled phones of a totp user (never the secret)"""
+    if u.show_mfa_method() != "totp":
+        return []
+    return [{"id": phone, "created": t.created_at.strftime("%Y-%m-%d")
+                                     if t.created_at else ""}
+            for phone, t in (
+                ("main", MfaTotp.query.filter_by(user_id=u.id).first()),
+                ("spare", MfaTotpSpare.query.filter_by(user_id=u.id).first()))
+            if t is not None and t.confirmed]
+
+
 def user_state(u, now):
     """Return (state, locked_until) of a user: state is none (no TOTP to
        enroll), pending, expired (enrollment window) or enrolled"""

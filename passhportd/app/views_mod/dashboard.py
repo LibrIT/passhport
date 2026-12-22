@@ -119,17 +119,22 @@ def usable_keys(u):
                 if u.show_mfa_method() != "fido2" or utils.sshkey_is_sk(k)])
 
 
+def phones(u):
+    """Number of phones of a totp user, None if the user needs none"""
+    return len(u.show_phones()) or None
+
+
 @app.route("/api/dashboard/superadmins/<name>")
 def api_dashboard_superadmins(name):
-    """The superadmins, and the number of keys of this one: passhweb warns
-       when the loss of one key would lock everybody out"""
+    """The superadmins, and the number of keys and phones of this one:
+       passhweb warns when the loss of one of them would lock everybody out"""
     u = utils.get_user(name)
     if not u:
         return utils.response('ERROR: No user with the name "' + name +
                               '" in the database.', 417)
     return answer({"superadmins": [a.name for a in User.query.filter_by(
                                        superadmin=True).order_by(User.name)],
-                   "keys": usable_keys(u)})
+                   "keys": usable_keys(u), "phones": phones(u)})
 
 
 @app.route("/api/dashboard/admin")
@@ -155,7 +160,8 @@ def api_dashboard_admin():
     admins = User.query.filter_by(superadmin=True).order_by(User.name)
     return answer({
         "days": days,
-        "single_key_admins": [u.name for u in admins if usable_keys(u) < 2],
+        "single_key_admins": [u.name for u in admins
+                              if min(usable_keys(u), phones(u) or 2) < 2],
         "live": Logentry.query.filter(Logentry.endsessiondate == None,
                                       Logentry.target != None,
                                       Logentry.user != None).count(),

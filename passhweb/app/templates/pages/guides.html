@@ -126,8 +126,10 @@
     <p>An application on your phone gives a code to type at each login: Google Authenticator, Microsoft Authenticator, FreeOTP...</p>
     {% if data.mfa_method == "totp" %}
     <p>Your account already uses it{% if data.mfa_state and not data.mfa_state.startswith("enrolled") %} ({{ data.mfa_state }}): connect once and scan the QR code{% endif %}.</p>
-    <p><strong>New phone?</strong> Ask your admin to click <em>Reset MFA</em> on your account, then connect: PaSSHport shows a new QR code. Keep the old phone until it works.</p>
-    {{ cmd("ssh " ~ p ~ bastion) }}
+    <p><strong>Add a second phone</strong> (recommended): if you lose the first one, you can still connect. Type a code of the first phone, then scan the QR code with the second one.</p>
+    {{ cmd("ssh -t " ~ p ~ bastion ~ " add-phone") }}
+    <p><strong>New phone?</strong> Add it the same way, then ask your admin to remove the old one from your account.</p>
+    <p><strong>Lost phone?</strong> Ask your admin to remove it. If it was the only one, they click <em>Reset MFA</em>, and PaSSHport shows a new QR code at your next connection.</p>
     {% else %}
     {% if data.mfa_method == "choice" %}
     <p><strong>1.</strong> Your account is ready. Install the application, then connect:</p>
@@ -137,6 +139,8 @@
     {% endif %}
     {{ cmd("ssh " ~ p ~ bastion) }}
     <p><strong>2.</strong> Answer <code>1</code>, scan the QR code with the application, and type the code it shows.</p>
+    <p><strong>3.</strong> Add a second phone, in case you lose the first one:</p>
+    {{ cmd("ssh -t " ~ p ~ bastion ~ " add-phone") }}
     {% endif %}
 </div></div>
 

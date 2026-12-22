@@ -8,7 +8,7 @@ msgid ""
 msgstr ""
 "Project-Id-Version: PaSSHport\n"
 "Report-Msgid-Bugs-To: \n"
-"POT-Creation-Date: 2026-12-22 10:16+0100\n"
+"POT-Creation-Date: 2026-12-22 10:27+0100\n"
 "PO-Revision-Date: YEAR-MO-DA HO:MI+ZONE\n"
 "Last-Translator: FULL NAME <EMAIL@ADDRESS>\n"
 "Language-Team: fr <LL@li.org>\n"
@@ -570,11 +570,27 @@ msgstr ""
 "OpenSSH ≥ 7.7 est nécessaire sur le bastion. Avec plusieurs nœuds, le "
 "délai est ouvert sur le nœud où la clé de sécurité a été utilisée."
 
-#: ../../installation-and-configuration/mfa.rst:158
+#: ../../installation-and-configuration/mfa.rst:157
+msgid ""
+"**Spare.** An account has one method at a time, and its spare is of the "
+"same kind: a second security key (see above), or a second phone. A "
+"``totp`` user adds the second phone alone, with a code of the first one: "
+"``ssh -t passhport@bastion add-phone``. Each phone has its own secret. "
+"When one is lost, remove it on the user page of passhweb: the other one "
+"keeps working."
+msgstr ""
+"**Secours.** Un compte a une seule méthode à la fois, et son secours est "
+"du même type : une seconde clé de sécurité (voir plus haut) ou un second "
+"téléphone. Un utilisateur ``totp`` ajoute lui-même le second téléphone, "
+"avec un code du premier : ``ssh -t passhport@bastion add-phone``. Chaque "
+"téléphone a son propre secret. Quand l'un est perdu, retirez-le sur la "
+"page de l'utilisateur dans passhweb : l'autre continue de fonctionner."
+
+#: ../../installation-and-configuration/mfa.rst:163
 msgid "5. Lost phone, lockout, departure"
 msgstr "5. Téléphone perdu, verrouillage, départ"
 
-#: ../../installation-and-configuration/mfa.rst:165
+#: ../../installation-and-configuration/mfa.rst:170
 msgid ""
 "The same buttons are on the user page of passhweb. Leaving ``totp`` "
 "deletes the secret. Enrollment, lockout, reset and method changes are "
@@ -587,11 +603,11 @@ msgstr ""
 "<event> user=...``) et notifiés selon la configuration de "
 "``[NOTIFICATIONS]``."
 
-#: ../../installation-and-configuration/mfa.rst:170
+#: ../../installation-and-configuration/mfa.rst:175
 msgid "6. Second factor of passhweb"
 msgstr "6. Second facteur de passhweb"
 
-#: ../../installation-and-configuration/mfa.rst:172
+#: ../../installation-and-configuration/mfa.rst:177
 msgid ""
 "A superadmin manages the whole bastion from passhweb: a password alone is "
 "not enough to protect it. In ``/etc/passhport/passhweb.ini``, then "
@@ -601,14 +617,14 @@ msgstr ""
 "ne suffit pas à le protéger. Dans ``/etc/passhport/passhweb.ini``, puis "
 "``systemctl restart apache2`` :"
 
-#: ../../installation-and-configuration/mfa.rst:182
+#: ../../installation-and-configuration/mfa.rst:187
 msgid ""
 "``WEB_MFA``: ``off`` (default), ``superadmins`` (recommended) or ``all``."
 msgstr ""
 "``WEB_MFA`` : ``off`` (par défaut), ``superadmins`` (recommandé) ou "
 "``all``."
 
-#: ../../installation-and-configuration/mfa.rst:183
+#: ../../installation-and-configuration/mfa.rst:188
 msgid ""
 "``SESSION_HOURS``: longest session (default: 8, or no limit with ``WEB_MFA"
 " = off``)."
@@ -616,16 +632,16 @@ msgstr ""
 "``SESSION_HOURS`` : durée maximale d'une session (par défaut : 8, ou sans "
 "limite avec ``WEB_MFA = off``)."
 
-#: ../../installation-and-configuration/mfa.rst:185
+#: ../../installation-and-configuration/mfa.rst:190
 msgid "After the password, passhweb asks for a code:"
 msgstr "Après le mot de passe, passhweb demande un code :"
 
-#: ../../installation-and-configuration/mfa.rst:187
+#: ../../installation-and-configuration/mfa.rst:192
 msgid "``totp`` user: the code of their phone, the same as for SSH;"
 msgstr ""
 "utilisateur ``totp`` : le code de son téléphone, le même que pour SSH ;"
 
-#: ../../installation-and-configuration/mfa.rst:188
+#: ../../installation-and-configuration/mfa.rst:193
 msgid ""
 "other users: the code given by ``ssh -t passhport@bastion web-login``, "
 "once their SSH key (and their security key) is accepted. It works for 2 "
@@ -638,7 +654,7 @@ msgstr ""
 "``fido2`` ne donne pas de code pendant le délai de grâce. Un utilisateur "
 "``choice`` s'enrôle d'abord."
 
-#: ../../installation-and-configuration/mfa.rst:192
+#: ../../installation-and-configuration/mfa.rst:197
 msgid ""
 "There is nothing else to register, but every user of passhweb must have an"
 " SSH key in PaSSHport, and reach the SSH port of the bastion (``totp`` "
@@ -648,7 +664,7 @@ msgstr ""
 "doit avoir une clé SSH dans PaSSHport et joindre le port SSH du bastion "
 "(les utilisateurs ``totp`` n'en ont besoin que pour s'enrôler)."
 
-#: ../../installation-and-configuration/mfa.rst:195
+#: ../../installation-and-configuration/mfa.rst:200
 msgid ""
 "Wrong passwords and codes are limited, whatever ``WEB_MFA``: after 10 "
 "failures, the login is refused for 15 minutes from this address. Wrong "
@@ -659,25 +675,25 @@ msgstr ""
 "cette adresse. Les codes TOTP erronés comptent aussi pour le verrouillage "
 "de l'utilisateur."
 
-#: ../../installation-and-configuration/mfa.rst:199
+#: ../../installation-and-configuration/mfa.rst:204
 msgid "7. Don't get locked out"
 msgstr "7. Ne pas se retrouver bloqué dehors"
 
-#: ../../installation-and-configuration/mfa.rst:201
+#: ../../installation-and-configuration/mfa.rst:206
 msgid ""
-"Have at least two superadmins, with two keys each. passhweb shows a red "
-"warning to a lone superadmin who has only one key, and a guide "
-"(\"Guides\", for the superadmins only). A superadmin is named on the "
-"bastion, never from passhweb. The same command takes the right away: read "
-"its answer."
+"Have at least two superadmins, with two keys each (and two phones for "
+"``totp``). passhweb shows a red warning to a lone superadmin who has only "
+"one key or one phone, and a guide (\"Guides\", for the superadmins only). "
+"A superadmin is named on the bastion, never from passhweb. The same "
+"command takes the right away: read its answer."
 msgstr ""
-"Ayez au moins deux superadmins, avec deux clés chacun. passhweb affiche un"
-" avertissement rouge au superadmin seul qui n'a qu'une clé, et un guide («"
-" Guides », réservé aux superadmins). Un superadmin se nomme sur le "
-"bastion, jamais depuis passhweb. La même commande retire ce droit : lisez "
-"sa réponse."
+"Ayez au moins deux superadmins, avec deux clés chacun (et deux téléphones "
+"en ``totp``). passhweb affiche un avertissement rouge au superadmin seul "
+"qui n'a qu'une clé ou qu'un téléphone, et un guide (« Guides », réservé "
+"aux superadmins). Un superadmin se nomme sur le bastion, jamais depuis "
+"passhweb. La même commande retire ce droit : lisez sa réponse."
 
-#: ../../installation-and-configuration/mfa.rst:209
+#: ../../installation-and-configuration/mfa.rst:214
 msgid ""
 "Already locked out? As root on the bastion (console of the server or of "
 "the hypervisor):"
@@ -685,7 +701,7 @@ msgstr ""
 "Déjà bloqué dehors ? En root sur le bastion (console du serveur ou de "
 "l'hyperviseur) :"
 
-#: ../../installation-and-configuration/mfa.rst:218
+#: ../../installation-and-configuration/mfa.rst:223
 msgid ""
 "If nobody can get a code for passhweb, set ``WEB_MFA = off`` and restart "
 "apache2, the time to fix it."
@@ -693,11 +709,11 @@ msgstr ""
 "Si personne ne peut obtenir de code pour passhweb, mettez ``WEB_MFA = "
 "off`` et redémarrez apache2, le temps de réparer."
 
-#: ../../installation-and-configuration/mfa.rst:221
+#: ../../installation-and-configuration/mfa.rst:226
 msgid "8. Limits"
 msgstr "8. Limites"
 
-#: ../../installation-and-configuration/mfa.rst:223
+#: ../../installation-and-configuration/mfa.rst:228
 msgid ""
 "MFA protects against a stolen or copied SSH private key. It does not "
 "protect against someone who already has access to the bastion itself "

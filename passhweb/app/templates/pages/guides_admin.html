@@ -20,14 +20,15 @@
 
 <div class="card"><div class="card-header"><h3 class="card-title">Where you are</h3></div><div class="card-body">
     <p>Superadmins: {% for name in superadmins %}<a href="/edit/user/{{ name | urlencode }}">{{ name }}</a>{% if not loop.last %}, {% endif %}{% else %}unknown{% endfor %}</p>
-    {% if keys is not none and keys is defined %}<p>Your keys: {{ keys }}</p>{% endif %}
-    <p>The goal: at least <strong>two superadmins</strong>, with <strong>two keys each</strong>.</p>
+    {% if keys is not none and keys is defined %}<p>Your keys: {{ keys }}{% if phones %}, your phones: {{ phones }}{% endif %}</p>{% endif %}
+    <p>The goal: at least <strong>two superadmins</strong>, with <strong>two keys each</strong> (and two phones, for the accounts which use one).</p>
 </div></div>
 
 <div class="card" id="key"><div class="card-header"><h3 class="card-title">Add a spare key</h3></div><div class="card-body">
     <p><strong>1.</strong> Create it: <a href="/guides#second">Connect with a second key</a>.</p>
     <p><strong>2.</strong> Paste its public line in the <a href="/edit/user/{{ userid | urlencode }}#sshkeys">SSH keys of your account</a>.</p>
     <p><strong>3.</strong> Try to connect with it, then keep it in another place than the first one.</p>
+    {% if phones %}<p>Your account uses a phone: also <a href="/guides#phone">add a second one</a>.</p>{% endif %}
 </div></div>
 
 <div class="card" id="superadmin"><div class="card-header"><h3 class="card-title">Name a second superadmin</h3></div><div class="card-body">
@@ -41,7 +42,8 @@
     <p><strong>1.</strong> Open the <a href="/list/user">user</a>, choose <em>MFA: user's choice</em>, and save. For a whole team, use the <em>MFA of the members</em> box of the <a href="/list/usergroup">usergroup</a>.</p>
     <p><strong>2.</strong> Tell the user to connect and to answer <code>1</code> (<a href="/guides#phone">phone</a>) or <code>2</code> (<a href="/guides#fido2">security key</a>). The time to do it is limited: the end is shown on their page.</p>
     <p><strong>3.</strong> Done: their page shows the method they chose.</p>
-    <p>An account has <strong>one method at a time</strong>. To change it, do the same again. For a second security key, see <a href="/guides#second">Connect with a second key</a>.</p>
+    <p>An account has <strong>one method at a time</strong>. To change it, do the same again. The spare is of the same kind: a <a href="/guides#second">second security key</a>, or a <a href="/guides#phone">second phone</a>.</p>
+    <p><strong>Lost:</strong> remove the key or the phone on the page of the user. The other one keeps working.</p>
 </div></div>
 
 <div class="card" id="locked"><div class="card-header"><h3 class="card-title">Already locked out?</h3></div><div class="card-body">

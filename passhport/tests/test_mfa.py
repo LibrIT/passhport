@@ -370,3 +370,57 @@ def test_is_web_login():
     assert not mfa.is_web_login("web-login", ["web-login"])
     assert not mfa.is_web_login(None, []) and \
            not mfa.is_web_login("web-login x", [])
+
+
+# ssh -t bastion add-phone ###################################################
+
+ENROLL = json.dumps({"qr": "QR2", "secret": "S2", "uri": "u"})
+
+
+def add_phone(st, answers=None, inputs=(), isatty=True):
+    api, printed, inputs = FakeApi(st, answers), [], list(inputs)
+    def ask(prompt):
+        return inputs.pop(0)
+    m = mfa.Mfa("alice", api, "node1", {"SSH_CONNECTION": SSHC}, 4242, ask,
+                ask, printed.append, "passhport@bastion")
+    return m.add_phone(isatty), "\n".join(printed), api
+
+
+def test_add_phone():
+    result, printed, api = add_phone(status(), {
+        "mfa/totp/verify": (200, "OK"),
+        "mfa/totp/spare/start": (200, ENROLL),
+        "mfa/totp/spare/confirm": [(403, "ERROR: invalid code"),
+                                   (200, "OK")]},
+        ["111111", "222222", "333333"])
+    assert result == mfa.ACCEPTED
+    assert "QR2" in printed and "Wrong code" in printed and "DONE" in printed
+    # the first phone is asked before anything else
+    paths = api.paths()
+    assert paths.index("mfa/totp/verify") < paths.index("mfa/totp/spare/start")
+
+
+def test_add_phone_wrong_code_of_the_first_one():
+    result, printed, api = add_phone(status(), inputs=["1", "2", "3"])
+    assert result[0] is False
+    assert "mfa/totp/spare/start" not in api.paths()
+
+
+def test_add_phone_refused():
+    for st, isatty in ((status("fido2", "none"), True),
+                       (status("none", "none"), True), (status(), False)):
+        result, printed, api = add_phone(st, isatty=isatty)
+        assert result[0] is False and printed == ""
+    result, printed, api = add_phone(status(), {
+        "mfa/totp/verify": (200, "OK"),
+        "mfa/totp/spare/start": (409, "ERROR: you already have two phones")},
+        ["111111"])
+    assert result[0] is False and "two phones" in result[1]
+
+
+def test_first_enrollment_tells_about_the_second_phone():
+    api = FakeApi(status("totp", "pending"), {
+        "mfa/totp/enroll/start": (200, ENROLL),
+        "mfa/totp/enroll/confirm": (200, "OK")})
+    result, printed = run(api, inputs=["123456"])
+    assert result == mfa.ACCEPTED and "add-phone" in "\n".join(printed)

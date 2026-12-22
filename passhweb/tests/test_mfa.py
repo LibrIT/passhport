@@ -101,3 +101,21 @@ def test_usergroup_batch(client, show_user):
     login(client, "mgr")
     assert client.post("/ajax/usergroup/mfa/ops",
                        data={"method": "none"}).status_code == 403
+
+
+def test_phones(client, show_user, monkeypatch):
+    login(client, "admin")
+    # older passhportd, or no phone
+    assert "phoneremove" not in client.get("/edit/user/alice").data.decode()
+    monkeypatch.setitem(USER, "phones", [
+        {"id": "main", "created": "2026-12-01"},
+        {"id": "spare", "created": "2026-12-22"}])
+    page = client.get("/edit/user/alice").data.decode()
+    assert page.count('data-phone="') == 2 and "2026-12-22" in page
+    client.post("/ajax/user/mfa/removephone/alice", data={"phone": "main"})
+    assert show_user[-1] == ("mfa/totp/phone/remove",
+                             {"name": "alice", "phone": "main"})
+    monkeypatch.setitem(USER, "phones", USER["phones"][:1])
+    assert 'data-phone="' not in client.get("/edit/user/alice").data.decode()
+    login(client, "mgr")
+    assert client.post("/ajax/user/mfa/removephone/alice").status_code == 403

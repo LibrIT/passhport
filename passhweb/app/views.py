@@ -343,13 +343,16 @@ def ssh_command(options=""):
 
 @app.context_processor
 def lone_superadmin_processor():
-    """Function for the templates: true if the loss of one key would lock
-       everybody out (only one superadmin, with only one key)"""
+    """Function for the templates: what the only superadmin has only once
+       ("key" or "phone"), the loss of which would lock everybody out"""
     def lone_superadmin():
         data = rf.get_dashboard("superadmins/" +
                                 quote(current_user.id, safe=""))
-        return bool(data) and len(data["superadmins"]) == 1 and \
-               data["superadmins"][0] == current_user.id and data["keys"] < 2
+        if not data or data["superadmins"] != [current_user.id]:
+            return ""
+        if data["keys"] < 2:
+            return "key"
+        return "phone" if data.get("phones") == 1 else ""
     return {"lone_superadmin": lone_superadmin}
 
 
@@ -369,6 +372,7 @@ def guides_admin():
                             player = player(),
                             superadmins = data.get("superadmins", []),
                             keys = data.get("keys"),
+                            phones = data.get("phones"),
                             webmfa = config.WEB_MFA)
 
 
@@ -734,12 +738,18 @@ def aeffectiveaccess(name):
 @app.route('/ajax/user/mfa/<action>/<name>', methods=["POST"])
 @login_required
 def amfa(action, name):
-    """Reset (new enrollment) or unlock the MFA of a user"""
-    if request.method != "POST" or action not in ("reset", "unlock") or \
+    """Reset (new enrollment) or unlock the MFA of a user, or forget one of
+       their two phones"""
+    paths = {"reset": "mfa/totp/reset", "unlock": "mfa/totp/unlock",
+             "removephone": "mfa/totp/phone/remove"}
+    if request.method != "POST" or action not in paths or \
        not is_superadmin():
         return "Not allowed", 403, \
                {"content-type": "text/plain; charset=utf-8"}
-    result = rf.post("mfa/totp/" + action, {"name": name}, current_user.id)
+    data = {"name": name}
+    if action == "removephone":
+        data["phone"] = request.form.get("phone", "")
+    result = rf.post(paths[action], data, current_user.id)
     if result is None:
         return "ERROR: see the passhportd logs", 500, \
                {"content-type": "text/plain; charset=utf-8"}

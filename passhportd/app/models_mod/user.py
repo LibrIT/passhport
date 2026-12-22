@@ -106,6 +106,7 @@ class User(db.Model):
                         "extra_sshkeyhashes": [k.sshkeyhash
                                        for k in self.extrakeys],
                         "sshkeys": self.show_sshkeys(),
+                        "phones": self.show_phones(),
                         "comment": self.comment})
 
 
@@ -152,6 +153,12 @@ class User(db.Model):
     def all_sshkeys(self):
         """Return every SSH key of the user, the primary one first"""
         return [self.sshkey] + [k.sshkey for k in self.extrakeys]
+
+
+    def show_phones(self):
+        """Return the enrolled phones (TOTP), without any secret"""
+        from app.models_mod import mfa
+        return mfa.user_phones(self)
 
 
     def show_sshkeys(self):

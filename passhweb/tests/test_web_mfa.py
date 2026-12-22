@@ -152,16 +152,19 @@ def test_session_length(client, server, monkeypatch):
     assert not is_in(client)
 
 
-@pytest.mark.parametrize("superadmins, keys, warned", [
-    (["admin"], 1, True), (["admin"], 2, False),
-    (["admin", "other"], 1, False)])
+@pytest.mark.parametrize("superadmins, keys, phones, warned", [
+    (["admin"], 1, None, "one key"), (["admin"], 2, None, ""),
+    (["admin"], 1, 1, "one key"), (["admin"], 2, 1, "one phone"),
+    (["admin"], 2, 2, ""), (["admin", "other"], 1, 1, "")])
 def test_warning_of_the_lone_superadmin(client, server, superadmins, keys,
-                                        warned):
-    server.superadmins = {"superadmins": superadmins, "keys": keys}
+                                        phones, warned):
+    server.superadmins = {"superadmins": superadmins, "keys": keys,
+                          "phones": phones}
     login(client, "admin")
     for page in ("/", "/list/user", "/guides"):
-        assert ('id="lonesuperadmin"' in client.get(page).data.decode()
-                ) is warned
+        text = client.get(page).data.decode()
+        assert ('id="lonesuperadmin"' in text) is bool(warned)
+        assert not warned or "have only " + warned in text
     login(client, "bob")
     assert "lonesuperadmin" not in client.get("/").data.decode()
 

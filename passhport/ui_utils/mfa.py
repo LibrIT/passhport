@@ -26,6 +26,8 @@ ATTEMPTS = 3
 ENROLL_COMMAND = "enroll-key"
 # Code for the login of passhweb: ssh bastion web-login
 WEB_COMMAND = "web-login"
+# Second phone of a totp user: ssh -t bastion add-phone
+PHONE_COMMAND = "add-phone"
 FIDO2_KEYGEN = "ssh-keygen -t ed25519-sk -O verify-required"
 FIDO2_LINE = FIDO2_KEYGEN + "; cat ~/.ssh/id_ed25519_sk.pub | ssh "
 
@@ -50,6 +52,12 @@ def is_web_login(originalcmd, targetnames):
     """True for "ssh bastion web-login" (same priority rule)"""
     return bool(originalcmd) and originalcmd.strip() == WEB_COMMAND and \
            WEB_COMMAND not in targetnames
+
+
+def is_add_phone(originalcmd, targetnames):
+    """True for "ssh -t bastion add-phone" (same priority rule)"""
+    return bool(originalcmd) and originalcmd.strip() == PHONE_COMMAND and \
+           PHONE_COMMAND not in targetnames
 
 
 def has_color(term, isatty):
@@ -229,15 +237,52 @@ class Mfa(object):
         self.out("Your account needs a TOTP code (Google Authenticator, " +
                  "FreeOTP, Microsoft Authenticator...).\n" +
                  "Scan this QR code with the application:\n")
+        return self.confirm_totp(enroll, "mfa/totp/enroll/confirm",
+                 "TOTP enrolled. Your next connections will ask for a code.\n" +
+                 "Add a second phone, in case you lose this one:  ssh -t " +
+                 self.address + " " + PHONE_COMMAND + "\n")
+
+    def add_phone(self, isatty):
+        """ssh -t bastion add-phone: second phone of a totp user, proved by a
+           code of the first one"""
+        if not isatty:
+            return refused("a terminal is needed: ssh -t " + self.address +
+                           " " + PHONE_COMMAND)
+        status = self.status()
+        if status is None:
+            return refused("MFA status unavailable, connection refused")
+        if status["method"] != "totp":
+            return refused("your account doesn't use a phone")
+        if status.get("state") == "enrolled":
+            self.out("Type a code of the phone you already use.")
+        result = self.check(True)
+        if not result[0]:
+            return result
+        if status.get("state") != "enrolled":
+            return ACCEPTED # first phone, just enrolled
+        status, text = self.api("POST", "mfa/totp/spare/start",
+                                self.connection())
+        try:
+            enroll = json.loads(text) if status == 200 else None
+        except ValueError:
+            enroll = None
+        if not enroll:
+            return refused((text or "second phone unavailable"
+                            ).replace("ERROR: ", "").strip())
+        self.out("\nScan this QR code with the SECOND phone:\n")
+        return self.confirm_totp(enroll, "mfa/totp/spare/confirm",
+                 "\nDONE: both phones work. Keep the second one in another " +
+                 "place.\n")
+
+    def confirm_totp(self, enroll, path, done):
+        """Show a new secret, and ask the first code of the application"""
         self.out(enroll["qr"])
         self.out("Or enter this key by hand: " + enroll["secret"] + "\n")
         for _ in range(ATTEMPTS):
             code = self.ask("Code shown by the application: ").strip()
-            status, text = self.api("POST", "mfa/totp/enroll/confirm",
-                                    self.connection(code=code))
+            status, text = self.api("POST", path, self.connection(code=code))
             if status == 200:
-                self.out("TOTP enrolled. Your next connections will ask " +
-                         "for a code.\n")
+                self.out(done)
                 return ACCEPTED
             if "locked" in text:
                 return refused("MFA " + text.replace("ERROR: ", ""))

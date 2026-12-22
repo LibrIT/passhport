@@ -17,7 +17,7 @@ import config
 from app import app, db
 from app.models_mod import user
 from app.models_mod import mfa as mfa_model
-from app.models_mod.mfa import MfaTotp, MfaSession, WebCode
+from app.models_mod.mfa import MfaTotp, MfaTotpSpare, MfaSession, WebCode
 from .. import utilities as utils
 from . import totp
 
@@ -80,7 +80,7 @@ def method_change(user_id, new_method):
     WebCode.query.filter_by(user_id=user_id).delete()
     if new_method != "totp":
         # Leaving totp: the secret is deleted, a return means a new enrollment
-        MfaTotp.query.filter_by(user_id=user_id).delete()
+        delete_phones(user_id)
     if new_method in ENROLL_METHODS:
         return {"mfa_enroll_before": enroll_deadline()}
     return {"mfa_enroll_before": None}
@@ -90,6 +90,11 @@ def delete_user_data(user_id):
     """User deletion (bulk delete: no ORM cascade). The caller commits."""
     WebCode.query.filter_by(user_id=user_id).delete()
     MfaSession.query.filter_by(user_id=user_id).delete()
+    delete_phones(user_id)
+
+
+def delete_phones(user_id):
+    MfaTotpSpare.query.filter_by(user_id=user_id).delete()
     MfaTotp.query.filter_by(user_id=user_id).delete()
 
 
@@ -100,6 +105,10 @@ def purge_sessions():
 
 def get_totp(u):
     return MfaTotp.query.filter_by(user_id=u.id).first()
+
+
+def get_spare(u):
+    return MfaTotpSpare.query.filter_by(user_id=u.id).first()
 
 
 def locked_until(t):
@@ -336,6 +345,117 @@ def mfa_totp_enroll_confirm():
 
 
 ###############################################################################
+# Second phone (spare) of a totp user: ssh -t bastion add-phone
+###############################################################################
+def open_mfa_session(u, fields):
+    """True if a code was typed in this very SSH connection"""
+    return MfaSession.query.filter(
+        MfaSession.user_id == u.id, MfaSession.pid == fields[2],
+        MfaSession.ssh_connection == fields[0],
+        MfaSession.node_name == fields[3],
+        MfaSession.expires_at > now()).first() is not None
+
+
+def spare_request():
+    """Return (User, fields, None), or (None, None, error): the first phone
+       must have been used in this connection"""
+    u, error = post_user()
+    if error:
+        return None, None, error
+    fields = connection_fields()
+    if fields is None:
+        return None, None, utils.response("ERROR: ssh_connection, pid and " +
+                                          "node are required", 417)
+    if u.show_mfa_method() != "totp" or not open_mfa_session(u, fields):
+        return None, None, utils.response("ERROR: MFA required", 403)
+    spare = get_spare(u)
+    if spare is not None and spare.confirmed:
+        return None, None, utils.response("ERROR: you already have two " +
+            "phones, ask an admin to remove one", 409)
+    return u, fields, None
+
+
+@app.route("/mfa/totp/spare/start", methods=["POST"])
+def mfa_totp_spare_start():
+    """New secret for a second phone, not used before its confirmation"""
+    u, fields, error = spare_request()
+    if error:
+        return error
+    secret = totp.new_secret()
+    try:
+        encrypted = totp.encrypt_secret(secret)
+    except totp.MfaKeyError as e:
+        return key_error(u.name, e)
+    MfaTotpSpare.query.filter_by(user_id=u.id).delete()
+    db.session.add(MfaTotpSpare(user_id=u.id, secret=encrypted,
+                                confirmed=False, created_at=now()))
+    res = commit()
+    if res is not True:
+        return res
+    log("spare_start", u.name, fields[1], fields[3])
+    # Another name: some applications replace an entry with the same one
+    uri = totp.provisioning_uri(secret, u.name + " (2)")
+    return json_response({"qr": totp.ascii_qr(uri), "secret": secret,
+                          "uri": uri})
+
+
+@app.route("/mfa/totp/spare/confirm", methods=["POST"])
+def mfa_totp_spare_confirm():
+    """First code of the second phone"""
+    u, fields, error = spare_request()
+    if error:
+        return error
+    t, spare = get_totp(u), get_spare(u)
+    if t is None or spare is None:
+        return utils.response("ERROR: no pending TOTP enrollment", 403)
+    lock = locked_until(t)
+    if lock:
+        return locked_response(lock)
+    try:
+        counter = totp.match_counter(totp.decrypt_secret(spare.secret),
+                                     request.form.get("code", ""))
+    except totp.MfaKeyError as e:
+        return key_error(u.name, e)
+    if counter is None:
+        return failure(u, t, "spare_fail", fields[1])
+    spare.confirmed = True
+    spare.last_counter = counter
+    t.failed_count = 0
+    res = commit()
+    if res is not True:
+        return res
+    msg = log("spare_ok", u.name, fields[1], fields[3])
+    utils.notif(msg, "PaSSHport MFA: second phone enrolled")
+    return utils.response("OK", 200)
+
+
+@app.route("/mfa/totp/phone/remove", methods=["POST"])
+def mfa_totp_phone_remove():
+    """Admin: forget one of the two phones (phone = main or spare)"""
+    u, error = post_user()
+    if error:
+        return error
+    phone = request.form.get("phone", "")
+    t, spare = get_totp(u), get_spare(u)
+    if phone not in ("main", "spare") or t is None or spare is None or \
+       not spare.confirmed:
+        return utils.response("ERROR: this is the only phone of the user, " +
+                              "use Reset MFA", 417)
+    if phone == "main":
+        t.secret, t.last_counter = spare.secret, spare.last_counter
+        t.created_at = spare.created_at
+    db.session.delete(spare)
+    # What the lost phone opened ends too
+    MfaSession.query.filter_by(user_id=u.id).delete()
+    res = commit()
+    if res is not True:
+        return res
+    msg = log("phone_removed", u.name, detail="phone=" + phone)
+    utils.notif(msg, "PaSSHport MFA: phone removed", request)
+    return utils.response('OK: phone removed from "' + u.name + '"', 200)
+
+
+###############################################################################
 # Verification
 ###############################################################################
 def check_totp(u, code, ip):
@@ -349,22 +469,29 @@ def check_totp(u, code, ip):
         # The code is not even evaluated
         return locked_response(lock)
 
+    spare = get_spare(u)
     try:
-        counter = totp.match_counter(totp.decrypt_secret(t.secret), code)
+        phone, counter = t, totp.match_counter(totp.decrypt_secret(t.secret),
+                                               code)
+        if counter is None and spare is not None and spare.confirmed:
+            phone, counter = spare, totp.match_counter(
+                                    totp.decrypt_secret(spare.secret), code)
     except totp.MfaKeyError as e:
         return key_error(u.name, e)
     if counter is None:
         return failure(u, t, "verify_fail", ip)
 
     # Anti-replay, atomic between processes and nodes sharing the database
-    accepted = MfaTotp.query.filter(
-        MfaTotp.user_id == u.id,
-        or_(MfaTotp.last_counter.is_(None), MfaTotp.last_counter < counter)
-        ).update({"last_counter": counter, "failed_count": 0},
-                 synchronize_session=False)
+    model = type(phone)
+    accepted = model.query.filter(
+        model.user_id == u.id,
+        or_(model.last_counter.is_(None), model.last_counter < counter)
+        ).update({"last_counter": counter}, synchronize_session=False)
     if accepted != 1:
-        db.session.expire(t)
+        db.session.expire(phone)
         return failure(u, t, "replay", ip)
+    MfaTotp.query.filter_by(user_id=u.id).update({"failed_count": 0},
+                                                 synchronize_session=False)
     return True
 
 
@@ -681,7 +808,7 @@ def mfa_totp_reset():
         return error
     u.mfa_enroll_before = method_change(u.id, u.show_mfa_method()) \
                           ["mfa_enroll_before"]
-    MfaTotp.query.filter_by(user_id=u.id).delete()
+    delete_phones(u.id)
     res = commit()
     if res is not True:
         return res

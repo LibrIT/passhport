@@ -87,6 +87,18 @@ If your admin lets you choose, the first interactive login shows:
   **Your current SSH keys are disabled**: reconnect with the security key. If your admin set a grace
   time, they work for this delay after a login with the security key, from the same address.
 
+A second phone
+--------------
+
+Add a second phone, in case you lose the first one. Type a code of the first phone, then scan the new
+QR code with the second one:
+
+.. code-block:: none
+
+    ssh -t passhport@bastion add-phone
+
+A lost phone? Ask your admin to remove it: the other one keeps working.
+
 Log in to passhweb
 ------------------
 

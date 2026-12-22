@@ -8,7 +8,7 @@ msgid ""
 msgstr ""
 "Project-Id-Version: PaSSHport\n"
 "Report-Msgid-Bugs-To: \n"
-"POT-Creation-Date: 2026-12-22 10:16+0100\n"
+"POT-Creation-Date: 2026-12-22 10:27+0100\n"
 "PO-Revision-Date: YEAR-MO-DA HO:MI+ZONE\n"
 "Last-Translator: FULL NAME <EMAIL@ADDRESS>\n"
 "Language-Team: fr <LL@li.org>\n"
@@ -191,10 +191,30 @@ msgstr ""
 "délai après une connexion avec la clé de sécurité, depuis la même adresse."
 
 #: ../../user-side-usage/mfa.rst:91
+msgid "A second phone"
+msgstr "Un second téléphone"
+
+#: ../../user-side-usage/mfa.rst:93
+msgid ""
+"Add a second phone, in case you lose the first one. Type a code of the "
+"first phone, then scan the new QR code with the second one:"
+msgstr ""
+"Ajoutez un second téléphone, au cas où vous perdriez le premier. Tapez un "
+"code du premier téléphone, puis scannez le nouveau QR code avec le second "
+":"
+
+#: ../../user-side-usage/mfa.rst:100
+msgid ""
+"A lost phone? Ask your admin to remove it: the other one keeps working."
+msgstr ""
+"Un téléphone perdu ? Demandez à votre administrateur de le retirer : "
+"l'autre continue de fonctionner."
+
+#: ../../user-side-usage/mfa.rst:103
 msgid "Log in to passhweb"
 msgstr "Se connecter à passhweb"
 
-#: ../../user-side-usage/mfa.rst:93
+#: ../../user-side-usage/mfa.rst:105
 msgid ""
 "If your admin asks for it, passhweb wants a code after your password. With"
 " a phone, type its code, the same as for SSH. Otherwise paste the command "
@@ -205,6 +225,6 @@ msgstr ""
 "collez la commande affichée par passhweb et tapez le code qu'elle vous "
 "donne :"
 
-#: ../../user-side-usage/mfa.rst:100
+#: ../../user-side-usage/mfa.rst:112
 msgid "The code works for 2 minutes, only once."
 msgstr "Le code est valable 2 minutes, une seule fois."

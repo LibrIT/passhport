@@ -10,7 +10,7 @@ from datetime import timedelta
 from flask import request
 
 from app import app, db
-from app.models_mod.mfa import MfaSession, WebCode, WebFailure
+from app.models_mod.mfa import WebCode, WebFailure
 from .. import utilities as utils
 from . import mfa
 
@@ -72,11 +72,7 @@ def mfa_web_code():
     method = u.show_mfa_method()
     if method == "choice":
         return utils.response("ERROR: MFA enrollment required", 403)
-    if method == "totp" and MfaSession.query.filter(
-            MfaSession.user_id == u.id, MfaSession.pid == fields[2],
-            MfaSession.ssh_connection == fields[0],
-            MfaSession.node_name == fields[3],
-            MfaSession.expires_at > mfa.now()).first() is None:
+    if method == "totp" and not mfa.open_mfa_session(u, fields):
         return utils.response("ERROR: MFA required", 403)
 
     code = "".join(secrets.choice(ALPHABET) for _ in range(CODE_LENGTH))

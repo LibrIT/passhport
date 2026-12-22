@@ -5,7 +5,19 @@
     <div class="card-body">
         <p>Reset: the TOTP secret is forgotten, the user enrolls again at
            their next interactive login (new enrollment window).
+           Both phones are forgotten.
            Unlock: after too many wrong codes.</p>
+        {% if elt[0]['phones'] %}
+        <table class="table table-sm">
+            <thead><tr><th>Phone</th><th>Added</th><th></th></tr></thead>
+            <tbody>
+            {% for phone in elt[0]['phones'] %}
+                <tr><td>{{ loop.index }}</td><td>{{ phone.created }}</td>
+                    <td class="text-right">{% if elt[0]['phones'] | length > 1 %}<button type="button" class="btn btn-default btn-sm phoneremove" data-phone="{{ phone.id }}" data-text="Phone {{ loop.index }}, added {{ phone.created }}">Remove</button>{% endif %}</td></tr>
+            {% endfor %}
+            </tbody>
+        </table>
+        {% endif %}
         <div class="card-footer bg-white">
             <div class="col text-center">
                 <button id="mfaunlock" type="button" class="btn btn-default">Unlock</button>

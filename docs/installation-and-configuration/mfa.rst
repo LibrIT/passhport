@@ -154,12 +154,17 @@ and the SSH client goes on with the security key by itself.
 * It needs OpenSSH ≥ 7.7 on the bastion. With several nodes, the delay is opened on the node where
   the security key was used.
 
+**Spare.** An account has one method at a time, and its spare is of the same kind: a second security
+key (see above), or a second phone. A ``totp`` user adds the second phone alone, with a code of the
+first one: ``ssh -t passhport@bastion add-phone``. Each phone has its own secret. When one is lost,
+remove it on the user page of passhweb: the other one keeps working.
+
 5. Lost phone, lockout, departure
 ---------------------------------
 
 .. code-block:: none
 
-    passhport-admin user mfareset bob@example.com    # new enrollment (new TOTP_ENROLL_HOURS window)
+    passhport-admin user mfareset bob@example.com    # only phone lost: new enrollment (new TOTP_ENROLL_HOURS window)
     passhport-admin user mfaunlock bob@example.com   # after too many wrong codes
 
 The same buttons are on the user page of passhweb. Leaving ``totp`` deletes the secret. Enrollment,
@@ -198,8 +203,8 @@ for 15 minutes from this address. Wrong TOTP codes also count for the lockout of
 7. Don't get locked out
 -----------------------
 
-Have at least two superadmins, with two keys each. passhweb shows a red warning to a lone superadmin
-who has only one key, and a guide ("Guides", for the superadmins only). A superadmin is named on the
+Have at least two superadmins, with two keys each (and two phones for ``totp``). passhweb shows a red
+warning to a lone superadmin who has only one key or one phone, and a guide ("Guides", for the superadmins only). A superadmin is named on the
 bastion, never from passhweb. The same command takes the right away: read its answer.
 
 .. code-block:: none

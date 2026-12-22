@@ -150,14 +150,16 @@ def test_superadmins_and_their_keys(client, key):
 
     def get():
         return json.loads(client.get("/api/dashboard/superadmins/alice").data)
-    assert get() == {"superadmins": ["alice"], "keys": 1}
+    assert get() == {"superadmins": ["alice"], "keys": 1,
+                     "phones": None}
     # a classic key isn't a way in for a fido2 user
     client.post("/user/sshkey/add", data={"name": "alice", "sshkey": key()})
     assert get()["keys"] == 1
     client.post("/user/sshkey/add", data={"name": "alice", "sshkey": key(SK)})
     create(client, "bob", key(), "none")
     client.get("/user/togglesuperadmin/bob")
-    assert get() == {"superadmins": ["alice", "bob"], "keys": 2}
+    assert get() == {"superadmins": ["alice", "bob"], "keys": 2,
+                     "phones": None}
     assert json.loads(client.get("/api/dashboard/admin").data
                       )["single_key_admins"] == ["bob"]
     assert client.get("/api/dashboard/superadmins/nobody").status_code == 417
