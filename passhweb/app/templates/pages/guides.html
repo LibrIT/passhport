@@ -122,11 +122,29 @@
     <p class="text-muted">A third key? Same steps, with another name than <code>id_second</code>.</p>
 </div></div>
 
+<div class="card" id="phone"><div class="card-header"><h3 class="card-title">Use your phone (code)</h3></div><div class="card-body">
+    <p>An application on your phone gives a code to type at each login: Google Authenticator, Microsoft Authenticator, FreeOTP...</p>
+    {% if data.mfa_method == "totp" %}
+    <p>Your account already uses it{% if data.mfa_state and not data.mfa_state.startswith("enrolled") %} ({{ data.mfa_state }}): connect once and scan the QR code{% endif %}.</p>
+    <p><strong>New phone?</strong> Ask your admin to click <em>Reset MFA</em> on your account, then connect: PaSSHport shows a new QR code. Keep the old phone until it works.</p>
+    {{ cmd("ssh " ~ p ~ bastion) }}
+    {% else %}
+    {% if data.mfa_method == "choice" %}
+    <p><strong>1.</strong> Your account is ready. Install the application, then connect:</p>
+    {% else %}
+    {% if data.mfa_method == "fido2" %}<p>Your account uses a security key. An account has one method at a time: the phone would replace it.</p>{% endif %}
+    <p><strong>1.</strong> Ask your admin to set your account to "user's choice". Install the application, then connect:</p>
+    {% endif %}
+    {{ cmd("ssh " ~ p ~ bastion) }}
+    <p><strong>2.</strong> Answer <code>1</code>, scan the QR code with the application, and type the code it shows.</p>
+    {% endif %}
+</div></div>
+
 <div class="card" id="fido2"><div class="card-header"><h3 class="card-title">Use a security key (YubiKey)</h3></div><div class="card-body">
     <p>
     {% if data.mfa_method == "fido2" %}Your account already uses one: insert it, connect as usual, and follow what your computer displays.
     {% elif data.mfa_method == "choice" %}Connect once and answer <code>2</code>: PaSSHport gives you one line to paste.
-    {% else %}Ask your admin to set your account to "choice". Then connect once and answer <code>2</code>: PaSSHport gives you one line to paste.{% endif %}</p>
+    {% else %}Ask your admin to set your account to "user's choice". Then connect once and answer <code>2</code>: PaSSHport gives you one line to paste.{% endif %}</p>
     {{ cmd("ssh " ~ p ~ bastion) }}
     <p><strong>A spare key</strong> (recommended): if you lose the first one, you can still connect. See <a href="#second">Connect with a second key</a>.</p>
 </div></div>

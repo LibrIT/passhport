@@ -37,6 +37,13 @@
     <p><strong>2.</strong> Read the answer. It must be <code>This user is now: administrator</code>. The same command also takes the right away: if you read <code>NOT administrator</code>, run it again.</p>
 </div></div>
 
+<div class="card" id="mfa"><div class="card-header"><h3 class="card-title">Give a user a second factor (phone or YubiKey)</h3></div><div class="card-body">
+    <p><strong>1.</strong> Open the <a href="/list/user">user</a>, choose <em>MFA: user's choice</em>, and save. For a whole team, use the <em>MFA of the members</em> box of the <a href="/list/usergroup">usergroup</a>.</p>
+    <p><strong>2.</strong> Tell the user to connect and to answer <code>1</code> (<a href="/guides#phone">phone</a>) or <code>2</code> (<a href="/guides#fido2">security key</a>). The time to do it is limited: the end is shown on their page.</p>
+    <p><strong>3.</strong> Done: their page shows the method they chose.</p>
+    <p>An account has <strong>one method at a time</strong>. To change it, do the same again. For a second security key, see <a href="/guides#second">Connect with a second key</a>.</p>
+</div></div>
+
 <div class="card" id="locked"><div class="card-header"><h3 class="card-title">Already locked out?</h3></div><div class="card-body">
     <p>You need root on the bastion (console of the server or of the hypervisor).</p>
     <p><strong>Lost key:</strong> create a new one, then add its public line. For an account with a security key, it must be a security key.</p>

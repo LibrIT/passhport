@@ -116,3 +116,24 @@ def test_guides(client, paths, monkeypatch):
 
 def test_guides_need_a_login(client):
     assert client.get("/guides").status_code == 302
+
+
+@pytest.mark.parametrize("method, state, wanted, unwanted", [
+    ("none", "", "Ask your admin to set your account", "Reset MFA"),
+    ("choice", "pending enrollment until x", "Your account is ready",
+     "Reset MFA"),
+    ("fido2", "", "one method at a time", "Reset MFA"),
+    ("totp", "enrolled", "Reset MFA", "QR code with the application"),
+    ("totp", "pending enrollment until x", "connect once and scan",
+     "QR code with the application")])
+def test_guide_of_the_phone(client, paths, monkeypatch, method, state, wanted,
+                            unwanted):
+    monkeypatch.setitem(USER, "mfa_method", method)
+    monkeypatch.setitem(USER, "mfa_state", state)
+    text = html.unescape(page(client, "bob", "/guides"))
+    phone = text[text.index('id="phone"'):text.index('id="fido2"')]
+    assert wanted in phone and unwanted not in phone
+
+
+def test_admin_guide_gives_a_second_factor(client, paths):
+    assert "MFA: user's choice" in page(client, "admin", "/guides/admin")
