@@ -233,6 +233,8 @@ def build_targetnames_list(target_list):
     """Return a list with targets names only"""
     targetnames_list = []
     for each_target in target_list:
+        if not each_target:
+            continue # no accessible target
         if not UNIQ_TARGETS_ID:
             targetnames_list.append(each_target.split(" ", 1)[0]) # target name
         else:
@@ -404,10 +406,11 @@ def bastion_address():
            getpass.getuser() + "@" + host
 
 
-def mfa_check(username, interactive, enroll=False):
+def mfa_check(username, interactive, enroll=False, web=False):
     """MFA of the user (totp, choice), before anything is printed. Exit if
        refused: the message goes to stderr, stdout may belong to scp.
-       enroll: register the security key given on stdin, then exit"""
+       enroll: register the security key given on stdin, then exit
+       web: give a code for the login of passhweb, then exit"""
     user_mfa = mfa.Mfa(
         username, api_call, NODE_NAME, os.environ, os.getpid(),
         input, getpass.getpass, print, bastion_address(),
@@ -415,6 +418,10 @@ def mfa_check(username, interactive, enroll=False):
         ORIGIN)
     if enroll:
         accepted, message, status = user_mfa.enroll_key(sys.stdin.buffer)
+        if accepted:
+            sys.exit(0)
+    elif web:
+        accepted, message, status = user_mfa.web_login(sys.stdin.isatty())
         if accepted:
             sys.exit(0)
     else:
@@ -557,8 +564,9 @@ if __name__ == '__main__':
     choice = 0
  
     # If the user can't access any target (a superadmin can still get an API
-    # token)
-    if target_list == [u''] and not apitoken.parse(originalcmd, []):
+    # token, and everybody a code for passhweb)
+    if target_list == [u''] and not apitoken.parse(originalcmd, []) and \
+       not mfa.is_web_login(originalcmd, []):
         sys.exit("Sorry you can't access any server") 
 
     # MFA (totp, choice): only the interactive menu asks for a code, the
@@ -566,7 +574,9 @@ if __name__ == '__main__':
     # (enroll-key: a choice user registers a security key)
     mfa_check(username, not originalcmd and not passhport_target,
               mfa.is_enroll_request(originalcmd,
-                                    build_targetnames_list(target_list)))
+                                    build_targetnames_list(target_list)),
+              mfa.is_web_login(originalcmd,
+                               build_targetnames_list(target_list)))
 
     #Construct the indexted targets list
     indexed_target_list = build_targets_list(target_list)

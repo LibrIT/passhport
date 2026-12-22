@@ -8,7 +8,7 @@ msgid ""
 msgstr ""
 "Project-Id-Version: PaSSHport\n"
 "Report-Msgid-Bugs-To: \n"
-"POT-Creation-Date: 2026-12-22 09:42+0100\n"
+"POT-Creation-Date: 2026-12-22 10:16+0100\n"
 "PO-Revision-Date: YEAR-MO-DA HO:MI+ZONE\n"
 "Last-Translator: FULL NAME <EMAIL@ADDRESS>\n"
 "Language-Team: fr <LL@li.org>\n"
@@ -588,19 +588,127 @@ msgstr ""
 "``[NOTIFICATIONS]``."
 
 #: ../../installation-and-configuration/mfa.rst:170
-msgid "6. Limits"
-msgstr "6. Limites"
+msgid "6. Second factor of passhweb"
+msgstr "6. Second facteur de passhweb"
 
 #: ../../installation-and-configuration/mfa.rst:172
+msgid ""
+"A superadmin manages the whole bastion from passhweb: a password alone is "
+"not enough to protect it. In ``/etc/passhport/passhweb.ini``, then "
+"``systemctl restart apache2``:"
+msgstr ""
+"Un superadmin gère tout le bastion depuis passhweb : un mot de passe seul "
+"ne suffit pas à le protéger. Dans ``/etc/passhport/passhweb.ini``, puis "
+"``systemctl restart apache2`` :"
+
+#: ../../installation-and-configuration/mfa.rst:182
+msgid ""
+"``WEB_MFA``: ``off`` (default), ``superadmins`` (recommended) or ``all``."
+msgstr ""
+"``WEB_MFA`` : ``off`` (par défaut), ``superadmins`` (recommandé) ou "
+"``all``."
+
+#: ../../installation-and-configuration/mfa.rst:183
+msgid ""
+"``SESSION_HOURS``: longest session (default: 8, or no limit with ``WEB_MFA"
+" = off``)."
+msgstr ""
+"``SESSION_HOURS`` : durée maximale d'une session (par défaut : 8, ou sans "
+"limite avec ``WEB_MFA = off``)."
+
+#: ../../installation-and-configuration/mfa.rst:185
+msgid "After the password, passhweb asks for a code:"
+msgstr "Après le mot de passe, passhweb demande un code :"
+
+#: ../../installation-and-configuration/mfa.rst:187
+msgid "``totp`` user: the code of their phone, the same as for SSH;"
+msgstr ""
+"utilisateur ``totp`` : le code de son téléphone, le même que pour SSH ;"
+
+#: ../../installation-and-configuration/mfa.rst:188
+msgid ""
+"other users: the code given by ``ssh -t passhport@bastion web-login``, "
+"once their SSH key (and their security key) is accepted. It works for 2 "
+"minutes, only once. The classic key of a ``fido2`` user doesn't give a "
+"code during the grace time. A ``choice`` user enrolls first."
+msgstr ""
+"autres utilisateurs : le code donné par ``ssh -t passhport@bastion web-"
+"login``, une fois leur clé SSH (et leur clé de sécurité) acceptée. Il est "
+"valable 2 minutes, une seule fois. La clé classique d'un utilisateur "
+"``fido2`` ne donne pas de code pendant le délai de grâce. Un utilisateur "
+"``choice`` s'enrôle d'abord."
+
+#: ../../installation-and-configuration/mfa.rst:192
+msgid ""
+"There is nothing else to register, but every user of passhweb must have an"
+" SSH key in PaSSHport, and reach the SSH port of the bastion (``totp`` "
+"users only need it to enroll)."
+msgstr ""
+"Il n'y a rien d'autre à enregistrer, mais chaque utilisateur de passhweb "
+"doit avoir une clé SSH dans PaSSHport et joindre le port SSH du bastion "
+"(les utilisateurs ``totp`` n'en ont besoin que pour s'enrôler)."
+
+#: ../../installation-and-configuration/mfa.rst:195
+msgid ""
+"Wrong passwords and codes are limited, whatever ``WEB_MFA``: after 10 "
+"failures, the login is refused for 15 minutes from this address. Wrong "
+"TOTP codes also count for the lockout of the user."
+msgstr ""
+"Les mots de passe et codes erronés sont limités, quel que soit ``WEB_MFA``"
+" : après 10 échecs, la connexion est refusée pendant 15 minutes depuis "
+"cette adresse. Les codes TOTP erronés comptent aussi pour le verrouillage "
+"de l'utilisateur."
+
+#: ../../installation-and-configuration/mfa.rst:199
+msgid "7. Don't get locked out"
+msgstr "7. Ne pas se retrouver bloqué dehors"
+
+#: ../../installation-and-configuration/mfa.rst:201
+msgid ""
+"Have at least two superadmins, with two keys each. passhweb shows a red "
+"warning to a lone superadmin who has only one key, and a guide "
+"(\"Guides\", for the superadmins only). A superadmin is named on the "
+"bastion, never from passhweb. The same command takes the right away: read "
+"its answer."
+msgstr ""
+"Ayez au moins deux superadmins, avec deux clés chacun. passhweb affiche un"
+" avertissement rouge au superadmin seul qui n'a qu'une clé, et un guide («"
+" Guides », réservé aux superadmins). Un superadmin se nomme sur le "
+"bastion, jamais depuis passhweb. La même commande retire ce droit : lisez "
+"sa réponse."
+
+#: ../../installation-and-configuration/mfa.rst:209
+msgid ""
+"Already locked out? As root on the bastion (console of the server or of "
+"the hypervisor):"
+msgstr ""
+"Déjà bloqué dehors ? En root sur le bastion (console du serveur ou de "
+"l'hyperviseur) :"
+
+#: ../../installation-and-configuration/mfa.rst:218
+msgid ""
+"If nobody can get a code for passhweb, set ``WEB_MFA = off`` and restart "
+"apache2, the time to fix it."
+msgstr ""
+"Si personne ne peut obtenir de code pour passhweb, mettez ``WEB_MFA = "
+"off`` et redémarrez apache2, le temps de réparer."
+
+#: ../../installation-and-configuration/mfa.rst:221
+msgid "8. Limits"
+msgstr "8. Limites"
+
+#: ../../installation-and-configuration/mfa.rst:223
 msgid ""
 "MFA protects against a stolen or copied SSH private key. It does not "
 "protect against someone who already has access to the bastion itself "
 "(root, the ``passhport`` account, or the local API, which can set a user "
-"back to ``none``), nor the passhweb login. Keep passhportd on localhost, "
-"or use API tokens (:doc:`api-remote-access`)."
+"back to ``none``). passhweb still sees the passwords typed: keep it behind"
+" a VPN or a firewall if you can. Keep passhportd on localhost, or use API "
+"tokens (:doc:`api-remote-access`)."
 msgstr ""
-"La MFA protège contre une clé privée SSH volée ou copiée. Elle ne protège "
-"pas contre quelqu'un qui a déjà accès au bastion lui-même (root, le compte"
-" ``passhport``, ou l'API locale, qui peut remettre un utilisateur en "
-"``none``), ni la connexion à passhweb. Gardez passhportd sur localhost, ou"
-" utilisez les jetons d'API (:doc:`api-remote-access`)."
+"La MFA protège contre le vol ou la copie d'une clé privée SSH. Elle ne "
+"protège pas contre quelqu'un qui a déjà accès au bastion lui-même (root, "
+"le compte ``passhport``, ou l'API locale, qui peut remettre un utilisateur"
+" en ``none``). passhweb voit toujours les mots de passe saisis : gardez-le"
+" si possible derrière un VPN ou un pare-feu. Gardez passhportd sur "
+"localhost, ou utilisez les jetons d'API (:doc:`api-remote-access`)."

@@ -12,6 +12,13 @@ this repository (published on [docs.passhport.org](https://docs.passhport.org)).
 - **New home page in passhweb:** activity of the bastion for the superadmins (connections, most used targets, most active users, accesses about to end, unused accounts); accesses and last connections for the others.
 - **Guides in passhweb:** commands ready to copy for Windows, Linux and macOS (connect, SSH configuration, scp, rsync, change a key, second key, security key), with the servers of the user.
 - **SSH keys of a user in passhweb:** the user page lists all of them, a superadmin can add and remove keys (second computer, spare security key). It was only possible with `passhport-admin`. Any key can be removed, except the last one.
+- **Second factor for passhweb** (`[Modules] WEB_MFA` in passhweb.ini, off by default; `superadmins` recommended): after the password, the TOTP code of the user, or a code given by the new command `ssh -t passhport@bastion web-login` ([guide](docs/installation-and-configuration/mfa.rst)). Sessions then last 8 hours at most (`SESSION_HOURS`).
+- **Warning for a lone superadmin with a single key** in passhweb, with a guide for the superadmins: spare key, second superadmin, what to do when locked out.
+
+### Security
+
+- **passhweb: wrong passwords are limited:** 10 failures by login and address, then 15 minutes of wait.
+- **passhweb: a user can't replace their own SSH key any more.** The field was disabled, but the request was accepted: the password of passhweb was enough to open SSH.
 
 ### Changed
 

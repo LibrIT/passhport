@@ -7,6 +7,7 @@ from flask import request, url_for, stream_with_context, Response
 import requests
 import json
 import re
+import time
 import ast
 import config
 from datetime import datetime
@@ -91,10 +92,20 @@ def is_superadmin():
     """ Return true if the user is superadmin and can handle all objects """
     if config.LDAP == False:
         return True
-    result = rf.get("user/issuperadmin/" + current_user.id)
-    if result == "True":
-        return True
-    return False
+    if config.WEB_MFA != "off" and not strong_session(current_user.id):
+        # Password only (user promoted since the login, option switched on)
+        return False
+    return user_is_superadmin(current_user.id)
+
+
+def user_is_superadmin(name):
+    """Return true if this user is a superadmin in passhportd"""
+    return rf.get("user/issuperadmin/" + name) == "True"
+
+
+def strong_session(name):
+    """Return true if this user gave their second factor in this session"""
+    return session.get("strong") == name
 
 
 def player():
@@ -117,12 +128,21 @@ def is_allowed(target):
         return False
 
 
+# Time to type the second factor, enrollment included
+PENDING_MINUTES = 15
+
 ### Routes ###
 @login_manager.user_loader
 def load_user(user_id):
     # No authentication configured: the sessions opened before are refused
     # too (see /login)
     if config.LDAP == False and config.ANONYMOUS_ADMIN == False:
+        return None
+    if config.SESSION_HOURS > 0 and \
+       time.time() - session.get("login_at", 0) > config.SESSION_HOURS * 3600:
+        return None
+    if config.LDAP and config.WEB_MFA == "all" and \
+       not strong_session(user_id):
         return None
     return User.get(user_id)
 
@@ -153,8 +173,60 @@ def pageNotFound(error):
 @login_required
 def logout():
     """Logout page (not a real page, it redirect immediatly)"""
+    session.pop("strong", None)
     logout_user()
     return redirect('/login')
+
+
+def open_session(name, strong=False):
+    """The user is logged in. strong: with a second factor"""
+    session.pop("pending", None)
+    session.pop("strong", None)
+    session["login_at"] = int(time.time())
+    if strong:
+        session["strong"] = name
+    login_user(User(name))
+
+
+def next_page():
+    """Page asked before the login"""
+    next = request.args.get('next')
+    if not next or not is_safe_url(next):
+        return redirect(url_for('index'))
+    return redirect(next)
+
+
+@app.route('/login/code', methods=['GET', 'POST'])
+def login_code():
+    """Second factor (WEB_MFA), once the password is accepted"""
+    pending = session.get("pending") or {}
+    name = pending.get("name")
+    if not name or time.time() - pending.get("at", 0) > PENDING_MINUTES * 60:
+        session.pop("pending", None)
+        flash("Log in again.", "warning")
+        return redirect(url_for("login", next=request.args.get("next")))
+
+    form = f.CodeForm()
+    if form.validate_on_submit():
+        r = rf.post("mfa/web/verify", {"name": name, "code": form.code.data,
+                                       "client_ip": request.remote_addr},
+                    errors=True)
+        if r == "OK":
+            open_session(name, strong=True)
+            return next_page()
+        flash(str(r or "ERROR: passhportd doesn't answer"
+                  ).replace("ERROR: ", "").capitalize(), "warning")
+
+    # The user types the code of their phone if they have one
+    try:
+        status = json.loads(rf.get("mfa/status/" + quote(name, safe="")))
+    except (TypeError, ValueError):
+        status = {}
+    return render_template('pages/login_code.html', pagename = "Login",
+                           form = form,
+                           totp = status.get("method") == "totp" and
+                                  status.get("state") == "enrolled",
+                           command = ssh_command("-t") + " web-login")
 
 
 @app.route('/login',  methods=['GET', 'POST'])
@@ -172,17 +244,29 @@ def login():
     # POST :
     if form.validate_on_submit():
         if config.LOGINNOPWD == form.email.data:
-            login_user(User(form.email.data))
+            r = "Authorized"
         else:
             #Verify user/password through passhportd
             r = rf.post("user/login", {"login" : form.email.data,
-                                       "password" : form.password.data})
+                                       "password" : form.password.data,
+                                       "client_ip" : request.remote_addr})
 
-            if r == "Authorized":
-                login_user(User(form.email.data))
-            else:
+        if r == "Authorized":
+            name = form.email.data
+            if config.WEB_MFA == "all" or \
+               config.WEB_MFA == "superadmins" and user_is_superadmin(name):
+                logout_user()
+                session.pop("strong", None)
+                session["pending"] = {"name": name, "at": int(time.time())}
+                return redirect(url_for("login_code",
+                                        next=request.args.get("next")))
+            open_session(name)
+        else:
                 login_manager.login_message = ""
-                flash("Wrong credentials... try again!", "warning")
+                if "too many" in str(r):
+                    flash(r.replace("ERROR: ", "").capitalize(), "danger")
+                else:
+                    flash("Wrong credentials... try again!", "warning")
                 return render_template('pages/login.html', 
                                         pagename = "Login",  
                                         form=form)
@@ -194,14 +278,9 @@ def login():
                                    pagename = "Login",
                                    form=form)
         else:
-            login_user(User("passhadmin"))
+            open_session("passhadmin")
 
-    # Next page
-    next = request.args.get('next')
-    app.logger.error(next)
-    if not is_safe_url(next):
-        return redirect(url_for('index'))
-    return redirect(next or url_for('index'))
+    return next_page()
 
 
 
@@ -242,6 +321,57 @@ def index():
                             DBP = config.DBP)
 
 
+def bastion_address():
+    """passhport@bastion, for the commands to copy"""
+    # request.host: "[::1]:5443", "bastion:5443", "bastion"
+    host = config.SSH_HOSTNAME or \
+           re.sub(r":[0-9]+$", "", request.host).strip("[]")
+    return "passhport@" + host
+
+
+def ssh_port():
+    """Port of the bastion, empty for 22"""
+    return "" if config.SSH_PORT in ("", "22") else config.SSH_PORT
+
+
+def ssh_command(options=""):
+    """ssh command to the bastion"""
+    return " ".join(["ssh"] + ([options] if options else []) +
+                    (["-p " + ssh_port()] if ssh_port() else []) +
+                    [bastion_address()])
+
+
+@app.context_processor
+def lone_superadmin_processor():
+    """Function for the templates: true if the loss of one key would lock
+       everybody out (only one superadmin, with only one key)"""
+    def lone_superadmin():
+        data = rf.get_dashboard("superadmins/" +
+                                quote(current_user.id, safe=""))
+        return bool(data) and len(data["superadmins"]) == 1 and \
+               data["superadmins"][0] == current_user.id and data["keys"] < 2
+    return {"lone_superadmin": lone_superadmin}
+
+
+@app.route('/guides/admin')
+@login_required
+def guides_admin():
+    """How to keep an access to PaSSHport: spare key, second superadmin"""
+    if not is_superadmin():
+        return redirect('/guides')
+    data = rf.get_dashboard("superadmins/" +
+                            quote(current_user.id, safe="")) or {}
+    return render_template('pages/guides_admin.html',
+                            pagename = "Guides",
+                            userid = current_user.id,
+                            superadmin = True,
+                            managesomething = is_manager(),
+                            player = player(),
+                            superadmins = data.get("superadmins", []),
+                            keys = data.get("keys"),
+                            webmfa = config.WEB_MFA)
+
+
 @app.route('/guides')
 @login_required
 def guides():
@@ -251,10 +381,6 @@ def guides():
     target = request.args.get("target", "")
     if target not in targets:
         target = targets[0] if targets else "TARGET"
-    port = config.SSH_PORT
-    # request.host: "[::1]:5443", "bastion:5443", "bastion"
-    host = config.SSH_HOSTNAME or \
-           re.sub(r":[0-9]+$", "", request.host).strip("[]")
     return render_template('pages/guides.html',
                             pagename = "Guides",
                             userid = current_user.id,
@@ -266,8 +392,9 @@ def guides():
                             target = target,
                             # Host of "ssh bastion ssh-config"
                             alias = re.sub(r"[^A-Za-z0-9._-]", "_", target),
-                            sshport = "" if port in ("", "22") else port,
-                            bastion = "passhport@" + host)
+                            sshport = ssh_port(),
+                            webmfa = config.WEB_MFA,
+                            bastion = bastion_address())
 
 
 def writeonfile(data, filename):

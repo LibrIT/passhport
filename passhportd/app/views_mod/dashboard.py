@@ -112,6 +112,26 @@ def expiring_accesses():
     return sorted(result, key=lambda e: (e["expires"], e["who"]))
 
 
+def usable_keys(u):
+    """Number of keys the user can log in with at any time (the classic keys
+       of a fido2 user only work during the grace time)"""
+    return len([k for k in u.all_sshkeys()
+                if u.show_mfa_method() != "fido2" or utils.sshkey_is_sk(k)])
+
+
+@app.route("/api/dashboard/superadmins/<name>")
+def api_dashboard_superadmins(name):
+    """The superadmins, and the number of keys of this one: passhweb warns
+       when the loss of one key would lock everybody out"""
+    u = utils.get_user(name)
+    if not u:
+        return utils.response('ERROR: No user with the name "' + name +
+                              '" in the database.', 417)
+    return answer({"superadmins": [a.name for a in User.query.filter_by(
+                                       superadmin=True).order_by(User.name)],
+                   "keys": usable_keys(u)})
+
+
 @app.route("/api/dashboard/admin")
 def api_dashboard_admin():
     """Figures for the superadmins, over the last ?days= days"""
@@ -132,8 +152,10 @@ def api_dashboard_admin():
     used = db.session.query(func.count(func.distinct(Target_Log.target_id))) \
         .join(Logentry, Logentry.id == Target_Log.logentry_id) \
         .filter(Logentry.connectiondate >= since).scalar()
+    admins = User.query.filter_by(superadmin=True).order_by(User.name)
     return answer({
         "days": days,
+        "single_key_admins": [u.name for u in admins if usable_keys(u) < 2],
         "live": Logentry.query.filter(Logentry.endsessiondate == None,
                                       Logentry.target != None,
                                       Logentry.user != None).count(),

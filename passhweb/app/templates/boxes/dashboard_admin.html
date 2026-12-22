@@ -105,6 +105,8 @@
                         <a href="/edit/{{ e.who_type }}/{{ e.who | urlencode }}">{{ e.who }}</a> on
                         <a href="/edit/{{ e.what_type }}/{{ e.what | urlencode }}">{{ e.what }}</a></dd>
                     {% endfor %}
+                    <dt>Superadmins with only one key: {{ data.single_key_admins | length }}</dt>
+                    {% if data.single_key_admins %}<dd>{{ names("user", data.single_key_admins) }} (<a href="/guides/admin">guide</a>)</dd>{% endif %}
                     <dt>Users without second factor: {{ data.without_mfa }} out of {{ data.users }}</dt>
                     <dt>MFA enrollment time over (reset needed): {{ data.mfa_expired | length }}</dt>
                     {% if data.mfa_expired %}<dd>{{ names("user", data.mfa_expired) }}</dd>{% endif %}

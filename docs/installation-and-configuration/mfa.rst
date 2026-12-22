@@ -166,10 +166,62 @@ The same buttons are on the user page of passhweb. Leaving ``totp`` deletes the 
 lockout, reset and method changes are logged (``MFA <event> user=...``) and notified as configured
 in ``[NOTIFICATIONS]``.
 
-6. Limits
+6. Second factor of passhweb
+----------------------------
+
+A superadmin manages the whole bastion from passhweb: a password alone is not enough to protect it.
+In ``/etc/passhport/passhweb.ini``, then ``systemctl restart apache2``:
+
+.. code-block:: none
+
+    [Modules]
+    LDAP          = True
+    WEB_MFA       = superadmins
+    SESSION_HOURS = 8
+
+* ``WEB_MFA``: ``off`` (default), ``superadmins`` (recommended) or ``all``.
+* ``SESSION_HOURS``: longest session (default: 8, or no limit with ``WEB_MFA = off``).
+
+After the password, passhweb asks for a code:
+
+* ``totp`` user: the code of their phone, the same as for SSH;
+* other users: the code given by ``ssh -t passhport@bastion web-login``, once their SSH key (and their
+  security key) is accepted. It works for 2 minutes, only once. The classic key of a ``fido2`` user
+  doesn't give a code during the grace time. A ``choice`` user enrolls first.
+
+There is nothing else to register, but every user of passhweb must have an SSH key in PaSSHport, and
+reach the SSH port of the bastion (``totp`` users only need it to enroll).
+
+Wrong passwords and codes are limited, whatever ``WEB_MFA``: after 10 failures, the login is refused
+for 15 minutes from this address. Wrong TOTP codes also count for the lockout of the user.
+
+7. Don't get locked out
+-----------------------
+
+Have at least two superadmins, with two keys each. passhweb shows a red warning to a lone superadmin
+who has only one key, and a guide ("Guides", for the superadmins only). A superadmin is named on the
+bastion, never from passhweb. The same command takes the right away: read its answer.
+
+.. code-block:: none
+
+    passhport-admin user toggleadmin alice@example.com
+
+Already locked out? As root on the bastion (console of the server or of the hypervisor):
+
+.. code-block:: none
+
+    # lost key: add a new one, then remove the old one
+    su - passhport -c 'passhport-admin user addkey alice@example.com "ssh-ed25519 AAAA..."'
+    # lost phone: new enrollment
+    su - passhport -c 'passhport-admin user mfareset alice@example.com'
+
+If nobody can get a code for passhweb, set ``WEB_MFA = off`` and restart apache2, the time to fix it.
+
+8. Limits
 ---------
 
 MFA protects against a stolen or copied SSH private key. It does not protect against someone who
 already has access to the bastion itself (root, the ``passhport`` account, or the local API, which
-can set a user back to ``none``), nor the passhweb login. Keep passhportd on localhost, or use API
+can set a user back to ``none``). passhweb still sees the passwords typed: keep it behind a VPN or a
+firewall if you can. Keep passhportd on localhost, or use API
 tokens (:doc:`api-remote-access`).

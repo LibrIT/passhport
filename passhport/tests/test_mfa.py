@@ -301,3 +301,72 @@ def test_menu_says_what_happens_to_the_old_keys():
         api = FakeApi(status("choice", "pending",
                              fido2_grace_minutes=minutes))
         assert text in "\n".join(run(api, inputs=["2"])[1])
+
+
+# ssh bastion web-login ######################################################
+
+CODE = {"mfa/web/code": (200, '{"code": "K7QM-2XRD", "minutes": 2}')}
+
+
+def web_login(st, isatty=True, answers=CODE, origin=None, inputs=()):
+    api, printed, inputs = FakeApi(st, dict(answers)), [], list(inputs)
+    def ask(prompt):
+        return inputs.pop(0)
+    m = mfa.Mfa("alice", api, "node1", {"SSH_CONNECTION": SSHC}, 4242, ask,
+                ask, printed.append, "passhport@bastion", False, origin)
+    return m.web_login(isatty), "\n".join(printed), api
+
+
+@pytest.mark.parametrize("method", ["none", "fido2"])
+@pytest.mark.parametrize("isatty", [True, False])
+def test_web_login(method, isatty):
+    result, printed, api = web_login(status(method, "none"), isatty)
+    assert result == mfa.ACCEPTED and "K7QM-2XRD" in printed
+    assert api.calls[-1] == ("POST", "mfa/web/code",
+                             {"name": "alice", "ssh_connection": SSHC,
+                              "pid": "4242", "node": "node1"})
+
+
+def test_web_login_not_with_a_grace_key():
+    result, printed, api = web_login(status("fido2", "none"),
+                                     origin=mfa.GRACE_KEY)
+    assert result[0] is False and "security key" in result[1]
+    assert api.calls == [] and printed == ""
+
+
+def test_web_login_totp_user_has_a_phone():
+    result, printed, api = web_login(status())
+    assert result == mfa.ACCEPTED and "your phone" in printed
+    assert "mfa/web/code" not in api.paths()
+
+
+def test_web_login_enrolls_first():
+    answers = dict(CODE, **{
+        "mfa/totp/enroll/start": (200, json.dumps(
+            {"qr": "QR", "secret": "S", "uri": "u"})),
+        "mfa/totp/enroll/confirm": (200, "OK")})
+    pending = status("choice", "pending")
+    result, printed, api = web_login(pending, answers=answers,
+                                     inputs=["1", "123456"])
+    assert result == mfa.ACCEPTED and "K7QM-2XRD" in printed
+    # security key: the connection closes, to paste the line
+    result, printed, api = web_login(pending, inputs=["2"])
+    assert result == (False, "", 0) and "mfa/web/code" not in api.paths()
+    # no terminal to ask anything
+    result, printed, api = web_login(pending, isatty=False)
+    assert result[0] is False and "ssh -t" in result[1]
+
+
+@pytest.mark.parametrize("answer", [(403, "ERROR: MFA required"), (None, ""),
+                                    (200, "x"), (200, "[]")])
+def test_web_login_refused(answer):
+    result, printed, api = web_login(status("none", "none"),
+                                     answers={"mfa/web/code": answer})
+    assert result[0] is False and "code:" not in printed
+
+
+def test_is_web_login():
+    assert mfa.is_web_login("web-login", ["web"])
+    assert not mfa.is_web_login("web-login", ["web-login"])
+    assert not mfa.is_web_login(None, []) and \
+           not mfa.is_web_login("web-login x", [])

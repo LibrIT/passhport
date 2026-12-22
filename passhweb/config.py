@@ -85,6 +85,14 @@ LDAP           = conf.getboolean("Modules", "LDAP", fallback=False)
 # Without LDAP (passhportd authentication), passhweb has no login at all and
 # every visitor is superadmin: only allowed if explicitly set to True
 ANONYMOUS_ADMIN = conf.getboolean("Modules", "ANONYMOUS_ADMIN", fallback=False)
+# Second factor after the password: off, superadmins or all. TOTP code of the
+# user, or code given by "ssh passhport@bastion web-login"
+WEB_MFA = conf.get("Modules", "WEB_MFA", fallback="off").strip().lower()
+if WEB_MFA not in ("off", "superadmins", "all"):
+    raise ValueError("passhweb.ini: WEB_MFA must be off, superadmins or all")
+# Longest session, in hours. 0 = until the browser is closed
+SESSION_HOURS = conf.getint("Modules", "SESSION_HOURS",
+                            fallback=0 if WEB_MFA == "off" else 8)
 # Databases protection module is reserved for enterprise version
 DBP            = conf.getboolean("Modules", "DBP",
                             fallback=os.path.exists("/home/passhport/passhdb"))

@@ -8,7 +8,7 @@ msgid ""
 msgstr ""
 "Project-Id-Version: PaSSHport\n"
 "Report-Msgid-Bugs-To: \n"
-"POT-Creation-Date: 2026-12-22 09:30+0100\n"
+"POT-Creation-Date: 2026-12-22 10:16+0100\n"
 "PO-Revision-Date: YEAR-MO-DA HO:MI+ZONE\n"
 "Last-Translator: FULL NAME <EMAIL@ADDRESS>\n"
 "Language-Team: fr <LL@li.org>\n"
@@ -189,3 +189,22 @@ msgstr ""
 "désactivées** : reconnectez-vous avec la clé de sécurité. Si votre "
 "administrateur a défini un délai de grâce, elles fonctionnent pendant ce "
 "délai après une connexion avec la clé de sécurité, depuis la même adresse."
+
+#: ../../user-side-usage/mfa.rst:91
+msgid "Log in to passhweb"
+msgstr "Se connecter à passhweb"
+
+#: ../../user-side-usage/mfa.rst:93
+msgid ""
+"If your admin asks for it, passhweb wants a code after your password. With"
+" a phone, type its code, the same as for SSH. Otherwise paste the command "
+"shown by passhweb, and type the code it gives you:"
+msgstr ""
+"Si votre administrateur le demande, passhweb veut un code après votre mot "
+"de passe. Avec un téléphone, tapez son code, le même que pour SSH. Sinon, "
+"collez la commande affichée par passhweb et tapez le code qu'elle vous "
+"donne :"
+
+#: ../../user-side-usage/mfa.rst:100
+msgid "The code works for 2 minutes, only once."
+msgstr "Le code est valable 2 minutes, une seule fois."

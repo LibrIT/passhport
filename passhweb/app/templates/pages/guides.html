@@ -3,9 +3,7 @@
 {% set p = ("-p " ~ sshport ~ " ") if sshport else "" %}
 {% set P = ("-P " ~ sshport ~ " ") if sshport else "" %}
 
-{% macro cmd(text, os="") %}
-<div class="cmd{{ ' os-' ~ os if os }}"><pre>{{ text }}</pre><button type="button" class="btn btn-default btn-sm copy">Copy</button></div>
-{% endmacro %}
+{% from "html_elements/macros/cmd.html" import cmd %}
 
 {% block head %}
     <link rel="stylesheet" href="/static/librit/dashboard.css">
@@ -39,6 +37,7 @@
     </form>
     {% endif %}
 </div>
+{% if superadmin %}<p>Superadmin? See <a href="/guides/admin">Don't get locked out</a>.</p>{% endif %}
 <p class="os-windows">Use <strong>PowerShell</strong>, not cmd. ssh and scp come with Windows 10 and 11.</p>
 
 <div class="card" id="connect"><div class="card-header"><h3 class="card-title">Connect to a server</h3></div><div class="card-body">
@@ -131,6 +130,16 @@
     {{ cmd("ssh " ~ p ~ bastion) }}
     <p><strong>A spare key</strong> (recommended): if you lose the first one, you can still connect. See <a href="#second">Connect with a second key</a>.</p>
 </div></div>
+
+{% if webmfa == "all" or webmfa == "superadmins" and superadmin %}
+<div class="card" id="web"><div class="card-header"><h3 class="card-title">Log in to this website</h3></div><div class="card-body">
+    <p>After your password, the website asks for a code.</p>
+    {% if data.mfa_method == "totp" %}<p>Type the code of your phone, the same as for SSH.</p>
+    {% else %}<p>This command gives it, once your SSH key is accepted:</p>
+    {{ cmd("ssh -t " ~ p ~ bastion ~ " web-login") }}
+    <p class="text-muted">The code works for 2 minutes, only once.</p>{% endif %}
+</div></div>
+{% endif %}
 
 <div class="card" id="lost"><div class="card-header"><h3 class="card-title">Lost or stolen key, computer or phone</h3></div><div class="card-body">
     <p>Tell your PaSSHport admin <strong>at once</strong>: they remove the key, or reset the second factor, and nobody can use it any more. Then you enroll again.</p>

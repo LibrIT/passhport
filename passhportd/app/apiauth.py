@@ -91,6 +91,9 @@ def authenticate():
         if request.path.startswith("/apitoken/"):
             raise AuthError(403, "ERROR: API tokens are managed from " + \
                                  "the bastion only")
+        if request.path.startswith("/mfa/web/"):
+            raise AuthError(403, "ERROR: the passhweb codes are given on " + \
+                                 "the bastion only")
         g.api_user = check_token(bearer_token(
                                  request.headers.get("Authorization")))
     except AuthError as e:

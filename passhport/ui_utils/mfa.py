@@ -24,6 +24,8 @@ ATTEMPTS = 3
 # no "&&" nor "<" (PowerShell 5.1), no "-f ~/..." (PowerShell gives ~ as is to
 # ssh-keygen). The default file is right everywhere and ssh tries it without -i.
 ENROLL_COMMAND = "enroll-key"
+# Code for the login of passhweb: ssh bastion web-login
+WEB_COMMAND = "web-login"
 FIDO2_KEYGEN = "ssh-keygen -t ed25519-sk -O verify-required"
 FIDO2_LINE = FIDO2_KEYGEN + "; cat ~/.ssh/id_ed25519_sk.pub | ssh "
 
@@ -42,6 +44,12 @@ def is_enroll_request(originalcmd, targetnames):
        the priority)"""
     return bool(originalcmd) and originalcmd.strip() == ENROLL_COMMAND and \
            ENROLL_COMMAND not in targetnames
+
+
+def is_web_login(originalcmd, targetnames):
+    """True for "ssh bastion web-login" (same priority rule)"""
+    return bool(originalcmd) and originalcmd.strip() == WEB_COMMAND and \
+           WEB_COMMAND not in targetnames
 
 
 def has_color(term, isatty):
@@ -283,6 +291,40 @@ class Mfa(object):
             " If you usually connect with -i <file>, add it after \"| ssh\".",
             ""]))
         return (False, "", 0)
+
+    def web_login(self, isatty):
+        """ssh -t bastion web-login: code for the login of passhweb, once the
+           MFA of the user is accepted. A new user enrolls first."""
+        if self.origin == GRACE_KEY:
+            return refused("the passhweb code needs your security key: " +
+                           "ssh -o IdentitiesOnly=yes " +
+                           "-i ~/.ssh/id_ed25519_sk " + self.address + " " +
+                           WEB_COMMAND)
+        status = self.status()
+        if status is None:
+            return refused("MFA status unavailable, connection refused")
+        if status["method"] == "totp" and status.get("state") == "enrolled":
+            self.out("Type the code of your phone in passhweb: this " +
+                     "command is not needed for your account.")
+            return ACCEPTED
+        if status["method"] in ("totp", "choice") and not isatty:
+            return refused("you must first choose your second factor: " +
+                           "ssh -t " + self.address + " " + WEB_COMMAND)
+        result = self.check(True)
+        if not result[0]:
+            return result
+        code, text = self.api("POST", "mfa/web/code", self.connection())
+        try:
+            answer = json.loads(text) if code == 200 else None
+        except ValueError:
+            answer = None
+        if not isinstance(answer, dict) or "code" not in answer:
+            return refused("no passhweb code: " +
+                           (text or "").replace("ERROR: ", "").strip())
+        self.out("\nYour passhweb code: " +
+                 self.style("1", str(answer["code"])) + "   (" +
+                 str(answer["minutes"]) + " minutes, only once)\n")
+        return ACCEPTED
 
     def enroll_key(self, stream):
         """ssh bastion enroll-key: public key of the security key on stdin.

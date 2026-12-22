@@ -17,7 +17,7 @@ import config
 from app import app, db
 from app.models_mod import user
 from app.models_mod import mfa as mfa_model
-from app.models_mod.mfa import MfaTotp, MfaSession
+from app.models_mod.mfa import MfaTotp, MfaSession, WebCode
 from .. import utilities as utils
 from . import totp
 
@@ -77,6 +77,7 @@ def method_change(user_id, new_method):
     """Forget the MFA state of a user whose method changes. Return the user
        fields to update. The caller commits."""
     MfaSession.query.filter_by(user_id=user_id).delete()
+    WebCode.query.filter_by(user_id=user_id).delete()
     if new_method != "totp":
         # Leaving totp: the secret is deleted, a return means a new enrollment
         MfaTotp.query.filter_by(user_id=user_id).delete()
@@ -87,6 +88,7 @@ def method_change(user_id, new_method):
 
 def delete_user_data(user_id):
     """User deletion (bulk delete: no ORM cascade). The caller commits."""
+    WebCode.query.filter_by(user_id=user_id).delete()
     MfaSession.query.filter_by(user_id=user_id).delete()
     MfaTotp.query.filter_by(user_id=user_id).delete()
 
@@ -336,6 +338,36 @@ def mfa_totp_enroll_confirm():
 ###############################################################################
 # Verification
 ###############################################################################
+def check_totp(u, code, ip):
+    """Return True if this code is the right one and was never used (the
+       caller commits), else an error response: the failure is counted"""
+    t = get_totp(u)
+    if u.show_mfa_method() != "totp" or t is None or not t.confirmed:
+        return utils.response("ERROR: no TOTP enrolled for " + u.name, 403)
+    lock = locked_until(t)
+    if lock:
+        # The code is not even evaluated
+        return locked_response(lock)
+
+    try:
+        counter = totp.match_counter(totp.decrypt_secret(t.secret), code)
+    except totp.MfaKeyError as e:
+        return key_error(u.name, e)
+    if counter is None:
+        return failure(u, t, "verify_fail", ip)
+
+    # Anti-replay, atomic between processes and nodes sharing the database
+    accepted = MfaTotp.query.filter(
+        MfaTotp.user_id == u.id,
+        or_(MfaTotp.last_counter.is_(None), MfaTotp.last_counter < counter)
+        ).update({"last_counter": counter, "failed_count": 0},
+                 synchronize_session=False)
+    if accepted != 1:
+        db.session.expire(t)
+        return failure(u, t, "replay", ip)
+    return True
+
+
 @app.route("/mfa/totp/verify", methods=["POST"])
 def mfa_totp_verify():
     """Code typed in the interactive menu: opens an MFA session"""
@@ -346,31 +378,9 @@ def mfa_totp_verify():
     if fields is None:
         return utils.response("ERROR: ssh_connection, pid and node are " +
                               "required", 417)
-    t = get_totp(u)
-    if u.show_mfa_method() != "totp" or t is None or not t.confirmed:
-        return utils.response("ERROR: no TOTP enrolled for " + u.name, 403)
-    lock = locked_until(t)
-    if lock:
-        # The code is not even evaluated
-        return locked_response(lock)
-
-    try:
-        counter = totp.match_counter(totp.decrypt_secret(t.secret),
-                                     request.form.get("code", ""))
-    except totp.MfaKeyError as e:
-        return key_error(u.name, e)
-    if counter is None:
-        return failure(u, t, "verify_fail", fields[1])
-
-    # Anti-replay, atomic between processes and nodes sharing the database
-    accepted = MfaTotp.query.filter(
-        MfaTotp.user_id == u.id,
-        or_(MfaTotp.last_counter.is_(None), MfaTotp.last_counter < counter)
-        ).update({"last_counter": counter, "failed_count": 0},
-                 synchronize_session=False)
-    if accepted != 1:
-        db.session.expire(t)
-        return failure(u, t, "replay", fields[1])
+    res = check_totp(u, request.form.get("code", ""), fields[1])
+    if res is not True:
+        return res
 
     new_session(u, fields)
     res = commit()

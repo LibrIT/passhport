@@ -86,3 +86,15 @@ If your admin lets you choose, the first interactive login shows:
 * ``2``: PaSSHport shows the line above and closes the connection: paste the line in the same window.
   **Your current SSH keys are disabled**: reconnect with the security key. If your admin set a grace
   time, they work for this delay after a login with the security key, from the same address.
+
+Log in to passhweb
+------------------
+
+If your admin asks for it, passhweb wants a code after your password. With a phone, type its code, the
+same as for SSH. Otherwise paste the command shown by passhweb, and type the code it gives you:
+
+.. code-block:: none
+
+    ssh -t passhport@bastion web-login
+
+The code works for 2 minutes, only once.

@@ -63,3 +63,23 @@ class MfaSession(db.Model):
     client_ip      = db.Column(db.String(45), index=True)
     verified_at    = db.Column(db.DateTime, index=True, default=datetime.now)
     expires_at     = db.Column(db.DateTime, index=True, nullable=False)
+
+
+class WebCode(db.Model):
+    """Second factor of passhweb, given by "ssh bastion web-login". One code
+       per user, used once; only its hash is stored."""
+    __tablename__ = "web_code"
+    user_id    = db.Column(db.Integer,
+                          db.ForeignKey("user.id", ondelete="CASCADE"),
+                          primary_key=True)
+    codehash   = db.Column(db.String(64), nullable=False)
+    expires_at = db.Column(db.DateTime, nullable=False)
+
+
+class WebFailure(db.Model):
+    """Wrong password or code typed in passhweb, by login and address"""
+    __tablename__ = "web_failure"
+    id        = db.Column(db.Integer, primary_key=True)
+    login     = db.Column(db.String(255), index=True, nullable=False)
+    client_ip = db.Column(db.String(45), nullable=False)
+    failed_at = db.Column(db.DateTime, index=True, nullable=False)

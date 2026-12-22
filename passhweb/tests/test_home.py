@@ -24,7 +24,8 @@ ADMIN = {"days": 30, "live": 1, "connections": 5, "users": 4,
          "expiring": [{"expires": "20261224T100000", "who_type": "usergroup",
                        "who": "audit", "what_type": "target",
                        "what": "root@web01"}],
-         "without_mfa": 3, "mfa_expired": []}
+         "without_mfa": 3, "mfa_expired": [],
+         "single_key_admins": ["admin"]}
 USER = {"accesses": [{"name": "root@web01", "hostname": "h", "comment": "",
                       "expires": "20261231T180000", "last": ""}],
         "recent": [], "mfa_method": "fido2", "mfa_state": "", "keys": 2}
@@ -38,6 +39,8 @@ def paths(api, monkeypatch):
     def fake(path):
         if not path.startswith("api/dashboard/"):
             return get(path)
+        if path.startswith("api/dashboard/superadmins/"):
+            return json.dumps({"superadmins": ["admin"], "keys": 2})
         calls.append(path)
         return json.dumps(ADMIN if path.startswith("api/dashboard/admin")
                           else USER)

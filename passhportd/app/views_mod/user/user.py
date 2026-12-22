@@ -17,7 +17,7 @@ from app import app, db
 from app.models_mod import user, target, apitoken
 from . import api
 from .. import utilities as utils
-from ..mfa import mfa
+from ..mfa import mfa, web
 
 
 def useruid(s, login):
@@ -132,12 +132,22 @@ def user_login():
     elif login != escape_filter_chars(login):
         return utils.response("ERROR: Bad input", 417)
 
+    # Wrong passwords are limited by login and address (given by passhweb)
+    ip = web.web_ip()
+    if web.too_many_failures(login, ip):
+        app.logger.warning("Authentication refused for {}: too many wrong " \
+                           "attempts from {}".format(login, ip))
+        return utils.response(web.too_many_response(), 200)
+
     # Check data validity uppon LDAP/local/whatever...
     result = try_login(login, password)
     if result == "success":
         app.logger.info("Authentication ok for {}".format(login))
         # If the LDAP connection is ok, user can connect
+        web.clear_failures(login, ip)
+        utils.db_commit()
         return utils.response("Authorized", 200)
+    web.add_failure(login, ip)
     app.logger.warning("Authentication error for {} => ".format(login) + str(result))
     return utils.response("Refused: " + str(result), 200)
 

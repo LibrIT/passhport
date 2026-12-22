@@ -1,0 +1,34 @@
+{% from "html_elements/macros/cmd.html" import cmd %}
+<link rel="stylesheet" href="/static/librit/dashboard.css">
+<section class="content">
+    <div class="container-fluid dashboard guides" id="guides" style="max-width: 560px">
+        <div class="login-logo"><p>Pa<b>SSH</b>port</p></div>
+        {% for category, message in get_flashed_messages(with_categories=true) if category != "message" %}
+        <div class="alert alert-{{ category }}">{{ message }}</div>
+        {% endfor %}
+        <div class="card">
+            <div class="card-body">
+                <p><strong>One more step: prove it's you</strong></p>
+                {% if totp %}
+                <p>Type the code of your phone, the same as for SSH.</p>
+                {% else %}
+                <p><strong>1.</strong> Paste this in PowerShell or a terminal:</p>
+                {{ cmd(command) }}
+                <p><strong>2.</strong> Type the code it gives you:</p>
+                {% endif %}
+                <form method="post">
+                    {{ form.hidden_tag() }}
+                    <div class="input-group mb-3">
+                        <div class="input-group-prepend"><span class="input-group-text"><i class="fa fa-shield-alt"></i></span></div>
+                        {{ form.code(class_="form-control", value="", maxlength="20", autocomplete="one-time-code", autofocus="", **{"aria-label": "Code"}) }}
+                    </div>
+                    <a href="/login">Back</a>
+                    <button type="submit" class="btn btn-primary float-right">Continue</button>
+                </form>
+                {% if not totp %}
+                <p class="text-muted small" style="clear: both; padding-top: 12px"><code>Permission denied</code>? PaSSHport doesn't know your SSH key: send the public one to your admin.</p>
+                {% endif %}
+            </div>
+        </div>
+    </div>
+</section>
