@@ -25,6 +25,7 @@ this repository (published on [docs.passhport.org](https://docs.passhport.org)).
 
 ### Changed
 
+- **Debian 11 is no longer supported:** the Python packages need Python 3.10 or later. Upgrade the bastion to Debian 12 or 13 first; the update stops before any change to the database and gives the commands.
 - **Security key enrollment in one line:** PaSSHport shows a single line to paste in the same window (PowerShell, Linux, macOS). It creates the key and registers it with the new command `ssh passhport@bastion enroll-key`; the public key is no longer copied by hand ([user guide](docs/user-side-usage/mfa.rst)).
 
 ## [4.0.0] - 2026-12-21

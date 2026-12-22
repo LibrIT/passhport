@@ -1,7 +1,7 @@
 Installation on Debian
 =================================
 
-The followings shows you how to install and run PaSSHport on Debian 11 (Bullseye), 12 (Bookworm) or 13 (Trixie), with the script matching your version (``install_debian_11.sh``, ``install_debian_12.sh``, ``install_debian_13.sh``). We start from a minimal installation of Debian (available `here <http://www.debian.org>`__), **with openssh-server and curl** packages installed. The examples below use Debian 12.
+The followings shows you how to install and run PaSSHport on Debian 12 (Bookworm) or 13 (Trixie), with the script matching your version (``install_debian_12.sh``, ``install_debian_13.sh``). We start from a minimal installation of Debian (available `here <http://www.debian.org>`__), **with openssh-server and curl** packages installed. The examples below use Debian 12.
 
 The easy, automated way
 -----------------------

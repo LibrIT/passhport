@@ -65,6 +65,11 @@ step "Checks"
 [ "$(id -u)" -eq 0 ] || die "run as root"
 [ -d "${CODE}/.git" ] || die "${CODE} is not a git clone of PaSSHport"
 [ -x "${PYTHON}" ] || die "${PYTHON} not found"
+# The Python packages need 3.10 (Debian 11 has 3.9)
+"${PYTHON}" -c 'import sys; sys.exit(sys.version_info < (3, 10))' || \
+    die "$("${PYTHON}" -V) is too old: PaSSHport needs Python 3.10 or later (Debian 12 or 13).
+Nothing was changed. Upgrade Debian, recreate the Python environment, and update again:
+  su - passhport -c \"python3 -m venv --clear '${VENV}' && '${VENV}/bin/pip' install -r '${CODE}/requirements.txt'\""
 [ -f "${INI}" ] || die "${INI} not found"
 
 if [ -n "$(as_passhport "git -C '${CODE}' status --porcelain --untracked-files=no")" ]
