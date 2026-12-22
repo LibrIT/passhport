@@ -147,6 +147,15 @@ def listeltlink(element, data):
     return output
 
 
+def get_dashboard(path):
+    """Return the figures of the home page (admin or user/<name>), None if
+       passhportd doesn't answer. Not escaped: Jinja does it."""
+    try:
+        return json.loads(get("api/dashboard/" + path))
+    except (ValueError, TypeError):
+        return None
+
+
 def get_effective_access(username):
     """Return the html list of the targets a user can access now, with the
        effective expiration (merged over every access path)"""

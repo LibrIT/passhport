@@ -1,0 +1,187 @@
+# -*-coding:Utf-8 -*-
+"""Figures of the passhweb home page, read from the connection log
+(logentry). Nothing else is stored for them."""
+import json
+from datetime import datetime, timedelta
+
+from flask import request
+from sqlalchemy import func
+
+from app import app, db
+from app.models import (User_Log, Target_Log, Target_User, Target_Group,
+                        TGroup_User, Tgroup_Group)
+from app.models_mod.logentry import Logentry
+from app.models_mod.target import Target
+from app.models_mod.targetgroup import Targetgroup
+from app.models_mod.user import User
+from app.models_mod.usergroup import Usergroup
+from . import utilities as utils
+
+LOG_DATE = "%Y%m%dT%H%M%S"  # Logentry.connectiondate, sorted as text
+TOP = 10
+UNUSED_DAYS = 90
+EXPIRES_SOON_DAYS = 7
+
+
+def now():
+    """Current time (replaced in the tests)"""
+    return datetime.now()
+
+
+def log_date(days):
+    """First log date of the last <days> days, today included"""
+    first = now().replace(hour=0, minute=0, second=0) - \
+            timedelta(days=days - 1)
+    return first.strftime(LOG_DATE)
+
+
+def answer(data):
+    return json.dumps(data), 200, {"content-type": "application/json"}
+
+
+def most_connected(model, link, link_id, since):
+    """[{name, count, last}] of the users or targets with the most
+       connections since this date"""
+    count = func.count(Logentry.id)
+    rows = db.session.query(model.name, count,
+                            func.max(Logentry.connectiondate)) \
+        .join(link, link_id == model.id) \
+        .join(Logentry, Logentry.id == link.logentry_id) \
+        .filter(Logentry.connectiondate >= since) \
+        .group_by(model.id, model.name) \
+        .order_by(count.desc(), model.name).limit(TOP)
+    return [{"name": r[0], "count": r[1], "last": r[2]} for r in rows]
+
+
+def unused(model, link, link_id):
+    """Names of the users or targets without connection for UNUSED_DAYS"""
+    used = db.session.query(link_id) \
+        .join(Logentry, Logentry.id == link.logentry_id) \
+        .filter(Logentry.connectiondate >= log_date(UNUSED_DAYS))
+    return [r[0] for r in db.session.query(model.name)
+                .filter(model.id.notin_(used)).order_by(model.name)]
+
+
+def recent_connections(user_id=None):
+    """Last connections (of a user), the most recent first"""
+    query = db.session.query(Logentry, User.name, Target.name) \
+        .join(User_Log, User_Log.logentry_id == Logentry.id) \
+        .join(User, User.id == User_Log.user_id) \
+        .join(Target_Log, Target_Log.logentry_id == Logentry.id) \
+        .join(Target, Target.id == Target_Log.target_id)
+    if user_id is not None:
+        query = query.filter(User.id == user_id)
+    return [{"start": entry.connectiondate, "end": entry.endsessiondate or "",
+             "user": user, "target": target}
+            for entry, user, target in query.order_by(
+                Logentry.connectiondate.desc(), Logentry.id.desc()).limit(TOP)]
+
+
+def per_day(days):
+    """[[YYYYMMDD, connections]] of every day, the empty ones included"""
+    day = func.substr(Logentry.connectiondate, 1, 8)
+    counts = dict(db.session.query(day, func.count(Logentry.id))
+                  .filter(Logentry.connectiondate >= log_date(days))
+                  .group_by(day).all())
+    dates = [(now() - timedelta(days=i)).strftime("%Y%m%d")
+             for i in range(days - 1, -1, -1)]
+    return [[d, counts.get(d, 0)] for d in dates]
+
+
+def expiring_accesses():
+    """Accesses which end within EXPIRES_SOON_DAYS, the closest first"""
+    result = []
+    for link, who, who_id, what, what_id in (
+            (Target_User, User, Target_User.user_id,
+             Target, Target_User.target_id),
+            (Target_Group, Usergroup, Target_Group.group_id,
+             Target, Target_Group.target_id),
+            (TGroup_User, User, TGroup_User.user_id,
+             Targetgroup, TGroup_User.targetgroup_id),
+            (Tgroup_Group, Usergroup, Tgroup_Group.group_id,
+             Targetgroup, Tgroup_Group.targetgroup_id)):
+        rows = db.session.query(link.expires_at, who.name, what.name) \
+            .join(who, who.id == who_id).join(what, what.id == what_id) \
+            .filter(link.expires_at >= now(), link.expires_at <= now() +
+                    timedelta(days=EXPIRES_SOON_DAYS))
+        for expires_at, who_name, what_name in rows:
+            result.append({"expires": expires_at.strftime(LOG_DATE),
+                           "who_type": who.__tablename__, "who": who_name,
+                           "what_type": what.__tablename__,
+                           "what": what_name})
+    return sorted(result, key=lambda e: (e["expires"], e["who"]))
+
+
+@app.route("/api/dashboard/admin")
+def api_dashboard_admin():
+    """Figures for the superadmins, over the last ?days= days"""
+    days = request.args.get("days", "30")
+    days = min(max(int(days), 1), 365) if days.isascii() and \
+           days.isdigit() else 30
+    since = log_date(days)
+
+    # Lost connections would stay "live"
+    from app import views
+    views.close_orphan_sessions()
+
+    methods = dict(db.session.query(User.mfa_method, func.count(User.id))
+                   .group_by(User.mfa_method).all())
+    active = db.session.query(func.count(func.distinct(User_Log.user_id))) \
+        .join(Logentry, Logentry.id == User_Log.logentry_id) \
+        .filter(Logentry.connectiondate >= since).scalar()
+    used = db.session.query(func.count(func.distinct(Target_Log.target_id))) \
+        .join(Logentry, Logentry.id == Target_Log.logentry_id) \
+        .filter(Logentry.connectiondate >= since).scalar()
+    return answer({
+        "days": days,
+        "live": Logentry.query.filter(Logentry.endsessiondate == None,
+                                      Logentry.target != None,
+                                      Logentry.user != None).count(),
+        "connections": Logentry.query.filter(
+                            Logentry.connectiondate >= since).count(),
+        "users": User.query.count(), "active_users": active,
+        "targets": Target.query.count(), "used_targets": used,
+        "per_day": per_day(days),
+        "top_targets": most_connected(Target, Target_Log,
+                                      Target_Log.target_id, since),
+        "top_users": most_connected(User, User_Log, User_Log.user_id, since),
+        "recent": recent_connections(),
+        "unused_days": UNUSED_DAYS,
+        "unused_users": unused(User, User_Log, User_Log.user_id),
+        "unused_targets": unused(Target, Target_Log, Target_Log.target_id),
+        "expires_soon_days": EXPIRES_SOON_DAYS,
+        "expiring": expiring_accesses(),
+        "without_mfa": methods.get("none", 0) + methods.get(None, 0),
+        # The end of the enrollment is cleared when the user enrolls
+        "mfa_expired": [r[0] for r in db.session.query(User.name).filter(
+                            User.mfa_enroll_before < now())
+                            .order_by(User.name)]})
+
+
+@app.route("/api/dashboard/user/<name>")
+def api_dashboard_user(name):
+    """Accesses, last connections and account of a user"""
+    u = utils.get_user(name)
+    if not u:
+        return utils.response('ERROR: No user with the name "' + name +
+                              '" in the database.', 417)
+
+    last = dict(db.session.query(Target_Log.target_id,
+                                 func.max(Logentry.connectiondate))
+                .join(Logentry, Logentry.id == Target_Log.logentry_id)
+                .join(User_Log, User_Log.logentry_id == Logentry.id)
+                .filter(User_Log.user_id == u.id)
+                .group_by(Target_Log.target_id).all())
+    accesses = []
+    for entry in u.accessible_target_map().values():
+        t, expires_at = entry["target"], entry["expires_at"]
+        accesses.append({
+            "name": t.name, "hostname": t.hostname,
+            "comment": (t.comment or "").strip(),
+            "expires": expires_at.strftime(LOG_DATE) if expires_at else "",
+            "last": last.get(t.id, "")})
+    return answer({"accesses": sorted(accesses, key=lambda a: a["name"]),
+                   "recent": recent_connections(u.id),
+                   "mfa_method": u.show_mfa_method(),
+                   "mfa_state": u.show_mfa_state(),
+                   "keys": len(u.all_sshkeys())})

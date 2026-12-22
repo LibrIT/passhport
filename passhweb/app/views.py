@@ -205,19 +205,68 @@ def login():
 
 
 
+@app.template_filter("logdate")
+def logdate(value):
+    """20261222T093000 -> 2026-12-22 09:30"""
+    try:
+        return datetime.strptime(value, "%Y%m%dT%H%M%S"
+                                 ).strftime("%Y-%m-%d %H:%M")
+    except (TypeError, ValueError):
+        return ""
+
+
 @app.route('/')
 @app.route('/index')
 @login_required
 def index():
-    # Index page contains: 
-    # Welcome message
-    # List of accessible databases with a button to ask access
+    # Superadmins: activity of the bastion (?view=me: their own accesses).
+    # Others: their accesses and last connections.
+    superadmin = is_superadmin()
+    admin = superadmin and request.args.get("view") != "me"
+    days = request.args.get("days", "30")
+    if days not in ("7", "30", "90"):
+        days = "30"
+    if admin:
+        data = rf.get_dashboard("admin?days=" + days)
+    else:
+        data = rf.get_dashboard("user/" + quote(current_user.id, safe=""))
     return render_template('pages/index.html', 
                             pagename = "Dashboard",
                             userid = current_user.id,
-                            superadmin =  is_superadmin(),
+                            superadmin = superadmin,
                             managesomething = is_manager(),
-                            player = player())
+                            player = player(),
+                            admin = admin,
+                            data = data,
+                            DBP = config.DBP)
+
+
+@app.route('/guides')
+@login_required
+def guides():
+    """How to use the bastion, with commands ready to copy"""
+    data = rf.get_dashboard("user/" + quote(current_user.id, safe="")) or {}
+    targets = [a["name"] for a in data.get("accesses", [])]
+    target = request.args.get("target", "")
+    if target not in targets:
+        target = targets[0] if targets else "TARGET"
+    port = config.SSH_PORT
+    # request.host: "[::1]:5443", "bastion:5443", "bastion"
+    host = config.SSH_HOSTNAME or \
+           re.sub(r":[0-9]+$", "", request.host).strip("[]")
+    return render_template('pages/guides.html',
+                            pagename = "Guides",
+                            userid = current_user.id,
+                            superadmin = is_superadmin(),
+                            managesomething = is_manager(),
+                            player = player(),
+                            data = data,
+                            targets = targets,
+                            target = target,
+                            # Host of "ssh bastion ssh-config"
+                            alias = re.sub(r"[^A-Za-z0-9._-]", "_", target),
+                            sshport = "" if port in ("", "22") else port,
+                            bastion = "passhport@" + host)
 
 
 def writeonfile(data, filename):

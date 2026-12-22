@@ -1,0 +1,122 @@
+# -*-coding:Utf-8 -*-
+"""/api/dashboard: figures of the passhweb home page"""
+import json
+from datetime import datetime, timedelta
+
+import pytest
+
+from app import db, views
+from app.models_mod import logentry, user
+from app.views_mod import dashboard
+
+NOW = datetime(2026, 12, 22, 10, 0, 0)
+
+
+def date(**ago):
+    return (NOW - timedelta(**ago)).strftime("%Y%m%dT%H%M%S")
+
+
+@pytest.fixture
+def data(client, key, monkeypatch):
+    monkeypatch.setattr(dashboard, "now", lambda: NOW)
+    monkeypatch.setattr(views, "close_orphan_sessions", lambda: None)
+    for name in ("alice", "bob", "eve"):
+        client.post("/user/create", data={"name": name, "sshkey": key(),
+                                          "comment": ""})
+    for name in ("web", "db", "old"):
+        client.post("/target/create", data={
+            "name": name, "hostname": name + ".lan", "targettype": "ssh",
+            "login": "root", "port": "22", "sshoptions": "", "comment": "",
+            "changepwd": "", "sessiondur": "0"})
+    for name, target, ago, ended in (
+            ("alice", "web", {"hours": 1}, False),
+            ("alice", "web", {"days": 1}, True),
+            ("alice", "db", {"days": 2}, True),
+            ("bob", "web", {"days": 40}, True),
+            ("bob", "old", {"days": 200}, True)):
+        r = client.post("/logentry/create", data={
+            "connectiondate": date(**ago), "connectioncmd": "ssh", "pid": "1",
+            "logfilepath": "/", "logfilename": "f", "user": name,
+            "target": target})
+        assert r.status_code == 200, r.data
+        if ended:
+            logentry.Logentry.query.order_by(
+                logentry.Logentry.id.desc()).first().setenddate(date(**ago))
+    db.session.commit()
+    return client
+
+
+def admin(client, query=""):
+    return json.loads(client.get("/api/dashboard/admin" + query).data)
+
+
+def test_admin(data):
+    d = admin(data)
+    assert (d["days"], d["live"], d["connections"]) == (30, 1, 3)
+    assert (d["users"], d["active_users"]) == (3, 1)
+    assert (d["targets"], d["used_targets"]) == (3, 2)
+    assert [(t["name"], t["count"]) for t in d["top_targets"]] == \
+           [("web", 2), ("db", 1)]
+    assert d["top_users"] == [{"name": "alice", "count": 3,
+                               "last": date(hours=1)}]
+    assert [(r["user"], r["target"]) for r in d["recent"]][:2] == \
+           [("alice", "web"), ("alice", "web")]
+    assert d["recent"][0]["end"] == "" and d["recent"][1]["end"]
+    assert d["unused_users"] == ["eve"] and d["unused_targets"] == ["old"]
+    assert d["without_mfa"] == 3 and d["mfa_expired"] == []
+
+
+def test_every_day_is_there(data):
+    days = admin(data, "?days=7")["per_day"]
+    assert [d for d, _ in days] == ["202612%02d" % i for i in range(16, 23)]
+    assert [n for _, n in days] == [0, 0, 0, 0, 1, 1, 1]
+
+
+@pytest.mark.parametrize("asked, used", [("90", 90), ("0", 1), ("9999", 365),
+                                         ("x", 30), ("-1", 30), ("²", 30)])
+def test_period(data, asked, used):
+    d = admin(data, "?days=" + asked)
+    assert d["days"] == used and len(d["per_day"]) == used
+
+
+def test_expiring_accesses(data):
+    soon, late = NOW + timedelta(days=2), NOW + timedelta(days=20)
+    for name, target, end in (("bob", "web", soon), ("eve", "web", late),
+                              ("eve", "db", NOW - timedelta(days=1))):
+        data.post("/target/adduser", data={
+            "username": name, "targetname": target})
+        u = user.User.query.filter_by(name=name).first()
+        t = [t for t in u.targets if t.name == target][0]
+        dashboard.Target_User.query.filter_by(
+            user_id=u.id, target_id=t.id).update({"expires_at": end})
+    db.session.commit()
+    assert admin(data)["expiring"] == [{
+        "expires": "20261224T100000", "who_type": "user", "who": "bob",
+        "what_type": "target", "what": "web"}]
+
+
+def test_mfa_enrollment_over(data):
+    user.User.query.filter_by(name="bob").update({
+        "mfa_method": "choice", "mfa_enroll_before": NOW - timedelta(days=1)})
+    db.session.commit()
+    d = admin(data)
+    assert d["mfa_expired"] == ["bob"] and d["without_mfa"] == 2
+
+
+def test_user_only_sees_their_own(data):
+    data.post("/target/adduser", data={"username": "alice",
+                                       "targetname": "web"})
+    d = json.loads(data.get("/api/dashboard/user/alice").data)
+    assert d["accesses"] == [{"name": "web", "hostname": "web.lan",
+                              "comment": "", "expires": "",
+                              "last": date(hours=1)}]
+    assert len(d["recent"]) == 3
+    assert set(r["user"] for r in d["recent"]) == {"alice"}
+    assert d["mfa_method"] == "none" and d["keys"] == 1
+    assert data.get("/api/dashboard/user/nobody").status_code == 417
+
+
+def test_empty_database(client, monkeypatch):
+    monkeypatch.setattr(views, "close_orphan_sessions", lambda: None)
+    d = admin(client)
+    assert d["connections"] == 0 and d["top_users"] == []

@@ -1,0 +1,82 @@
+/* Home page and guides */
+.dashboard {
+    --ink: #191919;
+    --ink-2: #666666;
+    --line: #dee2e6;
+    --series: #257de0;
+    --track: #e4effb;
+    color: var(--ink);
+}
+.dashboard .toolbar {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 8px 16px;
+    margin-bottom: 16px;
+}
+.dashboard .toolbar label { margin-right: 8px; font-weight: 400; }
+.dashboard .card-header .card-title { font-size: 18px; margin: 4px 0; }
+.dashboard .empty { padding: 12px 20px; margin: 0; color: var(--ink-2); }
+.dashboard .num { font-variant-numeric: tabular-nums; white-space: nowrap; }
+.dashboard .table td, .dashboard .table th { padding: 5px 8px; overflow-wrap: break-word; }
+.dashboard .table td:first-child, .dashboard .table th:first-child { padding-left: 20px; }
+.dashboard .table td:last-child, .dashboard .table th:last-child { padding-right: 20px; }
+.dashboard .table .num { overflow-wrap: normal; }
+.dashboard dt { font-weight: 600; margin-top: 10px; }
+.dashboard dt:first-child { margin-top: 0; }
+.dashboard dd { margin: 2px 0; }
+.dashboard .guidelinks { padding-left: 18px; margin: 0; }
+
+.dashboard .tile { padding: 14px 20px; }
+.dashboard .tile .label, .dashboard .tile .note { color: var(--ink-2); }
+.dashboard .tile .value { font-size: 32px; font-weight: 600; line-height: 1.2; }
+
+/* Connections per day */
+.dashboard .plot {
+    display: grid;
+    grid-template-columns: auto 1fr;
+    column-gap: 10px;
+    color: var(--ink-2);
+    font-size: 13px;
+    position: relative;
+}
+.dashboard .scale { display: flex; flex-direction: column; justify-content: space-between; text-align: right; margin: -9px 0; }
+.dashboard .columns { display: flex; height: 160px; border-top: 1px solid var(--line); border-bottom: 1px solid var(--line); }
+.dashboard .slot { flex: 1; min-width: 0; padding: 0 1px; display: flex; align-items: flex-end; justify-content: center; }
+.dashboard .slot span { width: 100%; max-width: 24px; background: var(--series); border-radius: 4px 4px 0 0; }
+.dashboard .slot:hover, .dashboard .slot:focus { background: var(--track); outline: none; }
+.dashboard .days { grid-column: 2; display: flex; justify-content: space-between; margin-top: 4px; }
+.dashboard .plot .tip {
+    position: absolute;
+    top: -6px;
+    transform: translateX(-50%);
+    background: var(--ink);
+    color: #fff;
+    border-radius: 4px;
+    padding: 4px 8px;
+    white-space: nowrap;
+    pointer-events: none;
+}
+.dashboard details { margin-top: 12px; }
+.dashboard details .table { max-width: 320px; }
+
+/* Share of the first row */
+.dashboard .count { text-align: right; width: 1%; }
+.dashboard .meter { width: 22%; vertical-align: middle; }
+.dashboard .meter span { display: block; height: 8px; background: var(--series); border-radius: 0 4px 4px 0; }
+
+/* Guides */
+.guides .card-body { max-width: 900px; }
+.guides .cmd { display: flex; align-items: flex-start; gap: 8px; margin-bottom: 14px; }
+.guides .cmd pre {
+    flex: 1;
+    min-width: 0;
+    margin: 0;
+    padding: 8px 12px;
+    background: #f4f6f9;
+    border: 1px solid var(--line);
+    border-radius: 4px;
+    white-space: pre-wrap;
+    overflow-wrap: anywhere;
+}
+.guides.windows .os-unix, .guides.unix .os-windows { display: none; }

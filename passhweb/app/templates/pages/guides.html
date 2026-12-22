@@ -1,0 +1,141 @@
+{% extends "skels/with_sidebar.html" %}
+
+{% set p = ("-p " ~ sshport ~ " ") if sshport else "" %}
+{% set P = ("-P " ~ sshport ~ " ") if sshport else "" %}
+
+{% macro cmd(text, os="") %}
+<div class="cmd{{ ' os-' ~ os if os }}"><pre>{{ text }}</pre><button type="button" class="btn btn-default btn-sm copy">Copy</button></div>
+{% endmacro %}
+
+{% block head %}
+    <link rel="stylesheet" href="/static/librit/dashboard.css">
+{% endblock %}
+
+{% block links %}
+    {{ links.sidebarlinks('/guides', superadmin, managesomething, player) }}
+{% endblock links %}
+
+{% block headtitle %}
+    {{ header.header("Guides", "Commands ready to copy") }}
+{% endblock %}
+
+
+{% block body %}
+<section class="content">
+<div class="container-fluid dashboard guides" id="guides">
+
+<div class="toolbar">
+    <div class="btn-group btn-group-sm" role="group" aria-label="Your computer">
+        <button type="button" class="btn btn-default" data-os="windows">Windows (PowerShell)</button>
+        <button type="button" class="btn btn-default" data-os="unix">Linux, macOS</button>
+    </div>
+    {% if targets %}
+    <form method="get" class="form-inline">
+        <label for="target">Server in the examples</label>
+        <select id="target" name="target" class="form-control form-control-sm">
+            {% for t in targets %}<option{% if t == target %} selected{% endif %}>{{ t }}</option>{% endfor %}
+        </select>
+        <noscript><button class="btn btn-default btn-sm">Show</button></noscript>
+    </form>
+    {% endif %}
+</div>
+<p class="os-windows">Use <strong>PowerShell</strong>, not cmd. ssh and scp come with Windows 10 and 11.</p>
+
+<div class="card" id="connect"><div class="card-header"><h3 class="card-title">Connect to a server</h3></div><div class="card-body">
+    <p>Choose the server in a menu:</p>
+    {{ cmd("ssh " ~ p ~ bastion) }}
+    <p>Or go straight to it:</p>
+    {{ cmd("ssh -t " ~ p ~ bastion ~ " " ~ target) }}
+    <p>Or run one command on it:</p>
+    {{ cmd("ssh " ~ p ~ bastion ~ " " ~ target ~ " uptime") }}
+</div></div>
+
+<div class="card" id="configure"><div class="card-header"><h3 class="card-title">Configure your SSH once for all</h3></div><div class="card-body">
+    <p>PaSSHport writes the configuration for you, with one entry per server. Then <code>ssh</code>, <code>scp</code> and <code>sftp</code> use the names of the servers directly.</p>
+    <p><strong>1.</strong> Get the file:</p>
+    {{ cmd("ssh " ~ p ~ bastion ~ " ssh-config | Out-File -Encoding ascii ~/.ssh/passhport_config", "windows") }}
+    {{ cmd("ssh " ~ p ~ bastion ~ " ssh-config > ~/.ssh/passhport_config", "unix") }}
+    <p><strong>2.</strong> Tell SSH to read it (once; your own configuration is kept):</p>
+    {{ cmd('$c = "$HOME\\.ssh\\config"; $l = "Include ~/.ssh/passhport_config"; $old = @(); if (Test-Path $c) { $old = @(Get-Content $c -Encoding UTF8) }; if ($old -notcontains $l) { [IO.File]::WriteAllLines($c, [string[]](@($l, "") + $old)) }', "windows") }}
+    {{ cmd("f=~/.ssh/config; l='Include ~/.ssh/passhport_config'; touch $f; grep -qxF \"$l\" $f || { { printf '%s\\n\\n' \"$l\"; cat $f; } > $f.new && cat $f.new > $f && rm $f.new; }", "unix") }}
+    <p><strong>3.</strong> It's ready:</p>
+    {{ cmd("ssh " ~ alias) }}
+    <p class="text-muted">Do step 1 again when your accesses change. If PaSSHport answers with its menu or asks for a target, your admin must allow <code>PASSHPORT_TARGET</code> on the bastion.</p>
+</div></div>
+
+<div class="card" id="scp"><div class="card-header"><h3 class="card-title">Copy files with scp</h3></div><div class="card-body">
+    <p>Send a file:</p>
+    {{ cmd('scp -O ' ~ P ~ '"$HOME\\Documents\\file.txt" "' ~ bastion ~ ":" ~ target ~ '//tmp/"', "windows") }}
+    {{ cmd('scp -O ' ~ P ~ '~/file.txt "' ~ bastion ~ ":" ~ target ~ '//tmp/"', "unix") }}
+    <p>Get a file, here in the current folder:</p>
+    {{ cmd('scp -O ' ~ P ~ '"' ~ bastion ~ ":" ~ target ~ '//tmp/file.txt" .') }}
+    <p>A whole folder: add <code>-r</code>.</p>
+    {{ cmd('scp -O -r ' ~ P ~ '"' ~ bastion ~ ":" ~ target ~ '//var/log/apt" .') }}
+    <p class="text-muted">Two slashes after the name of the server. With <code>-O</code>, no space nor accent in the path on the server. If you <a href="#configure">configured your SSH</a>, it's simpler and without this limit: <code>scp file.txt {{ alias }}:/tmp/</code></p>
+</div></div>
+
+<div class="card" id="rsync"><div class="card-header"><h3 class="card-title">Synchronise a folder with rsync</h3></div><div class="card-body">
+    <p>rsync only sends what changed: better than scp for a big folder, or to go on after a cut.</p>
+    <p class="os-windows">Windows has no rsync: use it in WSL (Linux in Windows) with the commands of the "Linux, macOS" button, or <a href="#scp">scp -r</a>.</p>
+    <div class="os-unix">
+    {% set e = ('-e "ssh -p ' ~ sshport ~ '" ') if sshport else "" %}
+    <p>See what would be sent, without sending it:</p>
+    {{ cmd('rsync -avn ' ~ e ~ 'folder/ "' ~ bastion ~ ":" ~ target ~ '//tmp/folder/"') }}
+    <p>Send it:</p>
+    {{ cmd('rsync -av --partial ' ~ e ~ 'folder/ "' ~ bastion ~ ":" ~ target ~ '//tmp/folder/"') }}
+    <p>Get a folder:</p>
+    {{ cmd('rsync -av --partial ' ~ e ~ '"' ~ bastion ~ ":" ~ target ~ '//var/log/apt/" apt/') }}
+    <p class="text-muted">Keep the <code>/</code> at the end of the folders. rsync must be installed on the server too.</p>
+    </div>
+</div></div>
+
+<div class="card" id="key"><div class="card-header"><h3 class="card-title">Change your SSH key</h3></div><div class="card-body">
+    {% if data.mfa_method == "fido2" %}<p>You log in with a security key: to replace it, see <a href="#fido2">Use a security key</a>.</p>{% endif %}
+    <p><strong>1.</strong> Create the new key, with a passphrase. Your current key is not touched:</p>
+    {{ cmd('ssh-keygen -t ed25519 -f "$HOME/.ssh/id_passhport"') }}
+    <p><strong>2.</strong> Show its public part:</p>
+    {{ cmd("cat ~/.ssh/id_passhport.pub") }}
+    <p><strong>3.</strong> Send this line to your PaSSHport admin. <strong>Never</strong> send the file without <code>.pub</code>.</p>
+    <p><strong>4.</strong> When it's done, try the new key:</p>
+    {{ cmd('ssh -o IdentitiesOnly=yes -i "$HOME/.ssh/id_passhport" ' ~ p ~ bastion) }}
+    <p>Ask your admin to <em>add</em> the key first, then to remove the old one when the new one works: you are never locked out. Do the same for a second computer.</p>
+</div></div>
+
+<div class="card" id="fido2"><div class="card-header"><h3 class="card-title">Use a security key (YubiKey)</h3></div><div class="card-body">
+    <p>
+    {% if data.mfa_method == "fido2" %}Your account already uses one: insert it, connect as usual, and follow what your computer displays.
+    {% elif data.mfa_method == "choice" %}Connect once and answer <code>2</code>: PaSSHport gives you one line to paste.
+    {% else %}Ask your admin to set your account to "choice". Then connect once and answer <code>2</code>: PaSSHport gives you one line to paste.{% endif %}</p>
+    {{ cmd("ssh " ~ p ~ bastion) }}
+    <p><strong>A spare key</strong> (recommended): insert the second key, create its file, and send the line displayed at the end to your admin.</p>
+    {{ cmd('ssh-keygen -t ed25519-sk -O verify-required -f "$HOME/.ssh/id_spare_sk"; cat ~/.ssh/id_spare_sk.pub') }}
+</div></div>
+
+<div class="card" id="lost"><div class="card-header"><h3 class="card-title">Lost or stolen key, computer or phone</h3></div><div class="card-body">
+    <p>Tell your PaSSHport admin <strong>at once</strong>: they remove the key, or reset the second factor, and nobody can use it any more. Then you enroll again.</p>
+</div></div>
+
+<div class="card" id="help"><div class="card-header"><h3 class="card-title">It doesn't work</h3></div><div class="card-body table-responsive p-0">
+    <table class="table table-sm">
+        <thead><tr><th>Message</th><th>What to do</th></tr></thead>
+        <tbody>
+            <tr><td><code>Permission denied (publickey)</code></td><td>PaSSHport doesn't know the key sent by your computer. Give the right one with <code>-i</code>, or ask your admin which key you have.</td></tr>
+            <tr><td><code>Unknown target "..."</code></td><td>Check the name of the server on your <a href="/index?view=me">home page</a>.</td></tr>
+            <tr><td><code>... needs a target</code></td><td>Give the server: <code>scp -O file {{ bastion }}:{{ target }}//tmp/</code>, or <a href="#configure">configure your SSH</a>.</td></tr>
+            <tr><td><code>MFA required</code></td><td>Connect first with <code>ssh {{ p }}{{ bastion }}</code> and type your code, then try again from the same computer.</td></tr>
+            <tr><td><code>MFA locked until ...</code></td><td>Too many wrong codes. Wait, or ask your admin. Check that your phone is on time.</td></tr>
+            <tr><td><code>use your security key</code></td><td>Your classic key only works for a while after a login with the security key.</td></tr>
+            <tr><td><code>REMOTE HOST IDENTIFICATION HAS CHANGED</code></td><td>Don't go further: ask your admin if the bastion was reinstalled.</td></tr>
+        </tbody>
+    </table>
+    <p class="empty">Still stuck? Send your admin what this shows: <code>ssh -v {{ p }}{{ bastion }}</code></p>
+</div></div>
+
+</div>
+</section>
+{% endblock %}
+
+
+{% block script %}
+    <script src="/static/librit/scripts/guides.js"></script>
+{% endblock %}
