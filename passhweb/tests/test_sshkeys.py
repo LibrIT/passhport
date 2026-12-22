@@ -34,10 +34,12 @@ def calls(api, monkeypatch):
 def test_list_of_the_keys(client, calls):
     login(client, "admin")
     page = client.get("/edit/user/bob").data.decode()
-    assert "SHA256:HASH1=" in page and "SHA256:H2=" in page
+    # the primary key is only in the form
+    assert "SHA256:H2=" in page and "HASH1=" not in page
+    assert "No additional key" not in page
     assert "&lt;b&gt;laptop" in page and "<b>laptop" not in page
     assert page.count("only during the grace time") == 1
-    assert page.count('data-hash="') == 1 # not the primary key
+    assert page.count('data-hash="') == 1
     assert 'id="sshkeyadd"' in page
 
     login(client, "bob") # own keys, read only
@@ -85,3 +87,10 @@ def test_superadmin_only(client, calls, user):
     login(client, "admin")
     assert client.post("/ajax/user/sshkey/list/bob").status_code == 403
     assert calls == []
+
+
+def test_one_key(client, calls, monkeypatch):
+    monkeypatch.setitem(USER, "extra_sshkeys", [])
+    login(client, "admin")
+    page = client.get("/edit/user/bob").data.decode()
+    assert "No additional key" in page and page.count("AAAA bob@pc") == 1

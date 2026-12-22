@@ -19,12 +19,13 @@
                 {% endif %}
             </div>
             <br>
-            <div class="input-group mb-3" data-toggle="tooltip" title="Primary SSH public key. A new key here replaces it: to add one, use the SSH keys box below.">
+            {% if elt %}<label for="sshkey">Primary SSH key <small class="text-muted">(a new key here replaces it)</small></label>{% endif %}
+            <div class="input-group mb-3" data-toggle="tooltip" title="User SSH public key">
                 <div class="input-group-prepend"><span class="input-group-text"><i class="fa fa-lock"></i></span></div>
                 {% if elt %}
                     {% set f = form.sshkey.process_data(elt[0]['sshkey']) %}
                     {% if superadmin %}
-                        {{ form.sshkey(size=1000, class_="form-control", placeholder="SSH key", rows='6' ) }}
+                        {{ form.sshkey(size=1000, class_="form-control", placeholder="SSH key", rows='6', **{"data-bwignore": "true"} ) }}
                     {% else %}
                         {{ form.sshkey(size=1000, class_="form-control", placeholder="SSH Key", disabled="") }}
                     {% endif %}
