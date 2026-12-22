@@ -258,8 +258,8 @@ setmfa
 `passhport-admin user setmfa <METHOD> [--usergroup=<USERGROUP>] [--dry-run] [<NAMES>...]` sets the
 MFA method of every member of the usergroup (subgroups included) and/or of the given users. The
 changes are shown first, then applied after confirmation (``--dry-run``: shown only; ``-f``:
-applied without confirmation, for scripts). With ``fido2``, users having classic SSH keys are
-skipped.
+applied without confirmation, for scripts). With ``fido2``, users whose primary key is a
+classic SSH key are skipped.
 
 **Example :**
 
@@ -278,8 +278,8 @@ addkey, rmkey, listkeys
 -----------------------
 
 A user can have additional SSH keys (second computer, spare security key): each one opens
-PaSSHport with the same access and MFA method. A ``fido2`` user can only get sk-* keys. There
-is no limit on their number. In passhweb: "Additional SSH keys" box of the user page.
+PaSSHport with the same access and MFA method. The classic keys of a ``fido2`` user
+are disabled, except during the grace time. There is no limit on their number. In passhweb: "Additional SSH keys" box of the user page.
 
 .. code-block:: none
 

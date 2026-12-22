@@ -44,21 +44,33 @@ def test_add_key_checks(client, key):
     assert create(client, "carol", k3).status_code == 417
 
 
-def test_fido2_user_only_gets_sk_keys(client, key, authorized_keys):
-    sk1, sk2 = key(SK), key(SK)
+def test_classic_key_of_a_fido2_user_is_disabled(client, key,
+                                                 authorized_keys):
+    sk1, sk2, classic = key(SK), key(SK), key()
     create(client, "alice", sk1, mfa_method="fido2")
-    assert add(client, "alice", key()).status_code == 417
-    assert add(client, "alice", sk2).status_code == 200
+    assert b"disabled" not in add(client, "alice", sk2).data
+    assert b"disabled" in add(client, "alice", classic).data
     assert authorized_keys() == \
         utils.authorized_keys_line("alice", sk1, "fido2") + \
-        utils.authorized_keys_line("alice", sk2, "fido2")
+        utils.authorized_keys_line("alice", sk2, "fido2") + \
+        utils.grace_key_line("alice", classic)
+    assert 'expiry-time="20000101" ' + classic in authorized_keys()
 
 
-def test_switch_to_fido2_checks_every_key(client, key):
-    sk = key(SK)
+def test_switch_to_fido2_disables_the_classic_keys(client, key,
+                                                   authorized_keys):
+    sk, classic = key(SK), key()
     create(client, "alice", sk)
-    add(client, "alice", key())        # classic additional key
-    assert edit(client, "alice", new_mfa_method="fido2").status_code == 417
+    add(client, "alice", classic)
+    assert edit(client, "alice", new_mfa_method="fido2").status_code == 200
+    assert 'expiry-time="20000101" ' + classic in authorized_keys()
+    # back to another method: they work again
+    assert edit(client, "alice", new_mfa_method="none").status_code == 200
+    assert authorized_keys() == legacy_line("alice", sk) + \
+                                legacy_line("alice", classic)
+    # the primary key must be a security key
+    create(client, "bob", key())
+    assert edit(client, "bob", new_mfa_method="fido2").status_code == 417
 
 
 def test_method_change_updates_every_line(client, key, authorized_keys):

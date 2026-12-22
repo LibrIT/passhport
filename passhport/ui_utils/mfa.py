@@ -275,8 +275,8 @@ class Mfa(object):
             title(" 3. FOLLOW") + " what your computer displays",
             "",
             rule,
-            " Then only this key opens PaSSHport: your old SSH keys are " +
-            "removed." if self.fido2_grace <= 0 else
+            " Then only this key opens PaSSHport: your old SSH keys are kept, " +
+            "but\n disabled." if self.fido2_grace <= 0 else
             " Then PaSSHport asks for this key. Your old SSH keys only work " +
             "for\n " + str(self.fido2_grace) + " minutes after it, from the " +
             "same address.",

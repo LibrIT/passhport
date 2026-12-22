@@ -490,9 +490,10 @@ def mfa_session_purge():
 @app.route("/mfa/choice/fido2", methods=["POST"])
 def mfa_choice_fido2():
     """A choice user gives the public key of their security key (sk-*): it
-       replaces all their keys and they become a fido2 user. Their next
-       connections need the security key. With FIDO2_GRACE_MINUTES the old
-       keys are kept as additional keys, for the grace time only."""
+       becomes their primary key and they become a fido2 user. Their next
+       connections need the security key. The old keys are kept as additional
+       keys: the classic ones are disabled, except during the grace time
+       (FIDO2_GRACE_MINUTES). A primary security key is replaced (lost)."""
     u, error = post_user()
     if error:
         return error
@@ -514,34 +515,32 @@ def mfa_choice_fido2():
         return utils.response("ERROR: this SSH key is already used by " +
                               "another user", 417)
 
-    old_keys = u.all_sshkeys()
     # authorized_keys first: the old keys must stop working even if the
-    # database commit fails (the admin can set choice again)
-    res = utils.write_authorized_keys(u.name, sshkey, "fido2")
-    if res is not True:
-        db.session.rollback()
-        return res
-    res = utils.remove_sshkey_lines([k for k in old_keys if k != sshkey])
+    # database commit fails (the admin can set choice again). All the lines
+    # are written again: the security key may be one of the old keys.
+    res = utils.remove_sshkey_lines(u.all_sshkeys())
     if not isinstance(res, int):
         db.session.rollback()
         log("key_error", u.name, detail="old keys not removed")
         return res
+    res = utils.write_authorized_keys(u.name, sshkey, "fido2")
+    if res is not True:
+        db.session.rollback()
+        return res
 
-    keep = config.FIDO2_GRACE_MINUTES > 0
     for extrakey in list(u.extrakeys):
-        if not keep or extrakey.sshkeyhash == keyhash:
+        if extrakey.sshkeyhash == keyhash:
+            u.extrakeys.remove(extrakey)
             db.session.delete(extrakey)
-    if keep:
-        if u.show_sshkeyhash() != keyhash:
-            u.extrakeys.append(user.UserSshkey(
-                sshkey=u.sshkey, sshkeyhash=u.show_sshkeyhash(),
-                comment="Before the security key"))
-        for oldkey in old_keys:
-            if oldkey != sshkey:
-                res = utils.write_authorized_keys(u.name, oldkey, "fido2")
-                if res is not True:
-                    db.session.rollback()
-                    return res
+    if not utils.sshkey_is_sk(u.sshkey):
+        u.extrakeys.append(user.UserSshkey(
+            sshkey=u.sshkey, sshkeyhash=u.show_sshkeyhash(),
+            comment="Before the security key"))
+    for extrakey in u.extrakeys:
+        res = utils.write_authorized_keys(u.name, extrakey.sshkey, "fido2")
+        if res is not True:
+            db.session.rollback()
+            return res
     u.sshkey = sshkey
     u.sshkeyhash = keyhash
     u.mfa_method = "fido2"
@@ -553,7 +552,7 @@ def mfa_choice_fido2():
 
     msg = log("choice_fido2", u.name,
               client_ip(request.form.get("ssh_connection", "")),
-              detail="choice->fido2 keys_replaced=" + str(len(old_keys)))
+              detail="choice->fido2 keys_kept=" + str(len(u.extrakeys)))
     utils.notif(msg, "PaSSHport MFA: security key enrolled")
     return utils.response("OK: security key enrolled, reconnect with it", 200)
 
@@ -610,10 +609,7 @@ def mfa_batch():
     for u in users:
         if u.show_mfa_method() == method:
             unchanged.append(u)
-        elif method == "fido2" and not (
-                 utils.sshkey_is_sk(u.sshkey)
-                 if config.FIDO2_GRACE_MINUTES > 0 else
-                 all(utils.sshkey_is_sk(k) for k in u.all_sshkeys())):
+        elif method == "fido2" and not utils.sshkey_is_sk(u.sshkey):
             skipped.append(u)
         else:
             changed.append((u, u.show_mfa_method()))
@@ -653,7 +649,7 @@ def mfa_batch():
         output = output + "\nAlready " + method + ": " + \
                  ", ".join(u.name for u in unchanged)
     if skipped:
-        output = output + "\nSkipped (fido2 needs security keys only): " + \
+        output = output + "\nSkipped (the primary key isn't a security key): " + \
                  ", ".join(u.name for u in skipped)
     if errors:
         output = output + "\nWARNING authorized_keys: " + "; ".join(errors)

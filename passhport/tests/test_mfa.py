@@ -296,7 +296,7 @@ def test_classic_key_of_a_fido2_user(interactive):
 
 
 def test_menu_says_what_happens_to_the_old_keys():
-    for minutes, text in ((0, "old SSH keys are removed"),
+    for minutes, text in ((0, "old SSH keys are kept, but\n disabled"),
                           (60, "60 minutes")):
         api = FakeApi(status("choice", "pending",
                              fido2_grace_minutes=minutes))

@@ -513,21 +513,14 @@ def check_user_editform(mandatory, request):
             return utils.response("ERROR: This SSHkey is already an " + \
                                   "additional key of the user.", 417)
 
-    # The final (MFA method, keys) must be valid: a fido2 user can't get a
+    # The final (MFA method, primary key) must be valid: a fido2 user can't get a
     # non-sk key and a user can't switch to fido2 with a non-sk key
     current = utils.get_user(form["name"])
     mfa_method = edit_mfa_method(form, current)
-    final_keys = [form["new_sshkey"] or current.sshkey]
-    # Additional classic keys of a fido2 user: only for the grace time, else
-    # they are refused by sshd
-    if config.FIDO2_GRACE_MINUTES <= 0 and \
-       current.show_mfa_method() != "fido2":
-        final_keys = final_keys + [k.sshkey for k in current.extrakeys]
-    for sshkey in final_keys:
-        res = utils.check_mfa_method(mfa_method, sshkey)
-        if res is not True:
-            return res
-    return True
+    # The additional classic keys of a fido2 user are disabled, except during
+    # the grace time: see utils.grace_key_line()
+    return utils.check_mfa_method(mfa_method,
+                                  form["new_sshkey"] or current.sshkey)
 
 
 def edit_mfa_method(form, current):
@@ -726,12 +719,6 @@ def user_sshkey_add():
     if utils.sshkey_already_taken(hashkey):
         return utils.response("ERROR: This SSHkey is already used ", 417)
 
-    # A fido2 user only gets security keys, or classic keys for the grace time
-    if config.FIDO2_GRACE_MINUTES <= 0:
-        res = utils.check_mfa_method(u.show_mfa_method(), form["sshkey"])
-        if res is not True:
-            return res
-
     u.extrakeys.append(user.UserSshkey(
                                        sshkey=utils.clean_sshkey(form["sshkey"]),
                                        sshkeyhash=hashkey,
@@ -748,7 +735,13 @@ def user_sshkey_add():
     msg = "MFA key_added user=" + u.name + " key=" + hashkey
     app.logger.info(msg)
     utils.notif(msg, "PaSSHport: SSH key added", request)
-    return utils.response('OK: SSH key added to "' + u.name + '"', 200)
+    note = ""
+    if u.show_mfa_method() == "fido2" and \
+       not utils.sshkey_is_sk(form["sshkey"]):
+        note = "\nThis user logs in with a security key: this classic key " + \
+               "is disabled, except during the grace time " + \
+               "(FIDO2_GRACE_MINUTES)."
+    return utils.response('OK: SSH key added to "' + u.name + '"' + note, 200)
 
 
 @app.route("/user/sshkey/remove", methods=["POST"])

@@ -65,11 +65,13 @@ def line_of(authorized_keys, sshkey):
 DISABLED = 'bob grace-key",expiry-time="20000101" '
 
 
-def test_off_by_default(client, key, bob):
+def test_off_by_default(client, bob, authorized_keys):
     assert config.FIDO2_GRACE_MINUTES == 0
-    assert add_key(client, "bob", bob[1]).status_code == 417
+    assert add_key(client, "bob", bob[1]).status_code == 200
+    assert DISABLED in line_of(authorized_keys, bob[1])
     assert login(client).status_code == 403
     assert not check(client)
+    assert DISABLED in line_of(authorized_keys, bob[1])
     assert MfaSession.query.count() == 0
 
 
@@ -153,7 +155,10 @@ def test_primary_key_stays_a_security_key(client, key, bob, grace):
     assert client.post("/user/edit", data=data).status_code == 417
 
 
-def test_choice_keeps_the_old_keys(client, key, grace, authorized_keys):
+@pytest.mark.parametrize("minutes", [0, 60])
+def test_choice_keeps_the_old_keys(client, key, grace, authorized_keys,
+                                   monkeypatch, minutes):
+    monkeypatch.setattr(config, "FIDO2_GRACE_MINUTES", minutes)
     old, extra, sk = key(), key(), key(SK)
     client.post("/user/create", data={"name": "bob", "sshkey": old,
                                       "comment": "", "mfa_method": "choice"})
@@ -169,6 +174,35 @@ def test_choice_keeps_the_old_keys(client, key, grace, authorized_keys):
     for k in (old, extra):
         assert DISABLED in line_of(authorized_keys, k)
     assert not check(client)
+
+
+def test_choice_replaces_a_lost_security_key(client, key, grace,
+                                             authorized_keys):
+    lost, spare, classic, new = key(SK), key(SK), key(), key(SK)
+    client.post("/user/create", data={"name": "bob", "sshkey": lost,
+                                      "comment": "", "mfa_method": "fido2"})
+    add_key(client, "bob", spare)
+    add_key(client, "bob", classic)
+    client.post("/user/edit", data={"name": "bob", "new_name": "",
+                                    "new_sshkey": "", "new_comment": "",
+                                    "new_mfa_method": "choice"})
+    assert client.post("/mfa/choice/fido2", data={
+        "name": "bob", "sshkey": new,
+        "ssh_connection": IP + " 1 192.0.2.1 22"}).status_code == 200
+    assert lost not in authorized_keys()
+    assert authorized_keys().count("verify-required") == 2
+    assert DISABLED in line_of(authorized_keys, classic)
+
+    # the spare key can become the primary one
+    client.post("/user/edit", data={"name": "bob", "new_name": "",
+                                    "new_sshkey": "", "new_comment": "",
+                                    "new_mfa_method": "choice"})
+    assert client.post("/mfa/choice/fido2", data={
+        "name": "bob", "sshkey": spare + "-other-comment",
+        "ssh_connection": IP + " 1 192.0.2.1 22"}).status_code == 200
+    u = user.User.query.filter_by(name="bob").first()
+    assert u.sshkey == spare + "-other-comment" and [k.sshkey for k in u.extrakeys] == [classic]
+    assert authorized_keys().count(spare) == 1
 
 
 def test_generated_file_never_opens_classic_keys(client, bob, grace):
@@ -187,5 +221,5 @@ def test_batch(client, key, bob, grace, authorized_keys):
                                       "comment": ""})
     r = client.post("/mfa/batch", data={"method": "fido2",
                                         "names": "bob tom"}).data.decode()
-    assert "Skipped (fido2 needs security keys only): tom" in r
+    assert "Skipped (the primary key isn't a security key): tom" in r
     assert DISABLED in line_of(authorized_keys, bob[1])

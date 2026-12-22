@@ -362,10 +362,12 @@ def test_choice_fido2(client, key, mfakey, authorized_keys):
     r = post(client, "/mfa/choice/fido2", "ext", sshkey=sk)
     assert r.status_code == 200, r.data
     u = user.User.query.filter_by(name="ext").first()
-    assert u.mfa_method == "fido2" and u.sshkey == sk and not u.extrakeys
+    assert u.mfa_method == "fido2" and u.sshkey == sk and \
+           len(u.extrakeys) == 2
+    # the old keys are kept, disabled
     lines = authorized_keys().splitlines()
-    assert len(lines) == 1 and "verify-required " + sk in lines[0]
-    assert classic not in authorized_keys()
+    assert len(lines) == 3 and "verify-required " + sk in lines[0]
+    assert all('expiry-time="20000101"' in l for l in lines[1:])
 
     # done: no second choice until an admin sets choice again
     assert post(client, "/mfa/choice/fido2", "ext", sshkey=key(SK)

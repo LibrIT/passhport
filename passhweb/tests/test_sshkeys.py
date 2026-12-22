@@ -38,7 +38,7 @@ def test_list_of_the_keys(client, calls):
     assert "SHA256:H2=" in page and "HASH1=" not in page
     assert "No additional key" not in page
     assert "&lt;b&gt;laptop" in page and "<b>laptop" not in page
-    assert page.count("only during the grace time") == 1
+    assert page.count("disabled, except during the grace time") == 1
     assert page.count('data-hash="') == 1
     assert 'id="sshkeyadd"' in page
 

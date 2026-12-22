@@ -11,7 +11,7 @@
             <tbody>
                 {% for k in elt[0]['extra_sshkeys'] %}
                 <tr>
-                    <td>{% if k.type.startswith("sk-") %}<i class="fa fa-shield-alt"></i> Security key{% else %}<i class="fa fa-key"></i> SSH key{% if elt[0]['mfa_method'] == 'fido2' %}<br><small class="text-muted">only during the grace time</small>{% endif %}{% endif %}</td>
+                    <td>{% if k.type.startswith("sk-") %}<i class="fa fa-shield-alt"></i> Security key{% else %}<i class="fa fa-key"></i> SSH key{% if elt[0]['mfa_method'] == 'fido2' %}<br><small class="text-muted">disabled, except during the grace time</small>{% endif %}{% endif %}</td>
                     <td style="overflow-wrap: anywhere">{{ k.comment }}<br><small class="text-muted">SHA256:{{ k.sshkeyhash }}</small></td>
                     <td class="text-nowrap">{{ k.created }}</td>
                     {% if superadmin %}<td class="text-right"><button type="button" class="btn btn-default btn-sm sshkeyremove" data-hash="{{ k.sshkeyhash }}" data-comment="{{ k.comment }}">Remove</button></td>{% endif %}

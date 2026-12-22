@@ -13,6 +13,10 @@ this repository (published on [docs.passhport.org](https://docs.passhport.org)).
 - **Guides in passhweb:** commands ready to copy for Windows, Linux and macOS (connect, SSH configuration, scp, rsync, change a key, second key, security key), with the servers of the user.
 - **SSH keys of a user in passhweb:** the user page lists them, a superadmin can add and remove keys (second computer, spare security key). It was only possible with `passhport-admin`.
 
+### Changed
+
+- **Enrollment of a security key:** the old classic SSH keys are kept, disabled, instead of being removed. They only work during the grace time, or if the user leaves `fido2`. For the same reason, a `fido2` user can have classic additional keys.
+
 ### Fixed
 
 - **passhweb without the database module** no longer shows its texts and its empty list on the home page.

@@ -154,7 +154,9 @@ def test_choice_fido2_removes_lines_added_by_hand(client, key, mfakey,
     r = client.post("/mfa/choice/fido2", data={"name": "ext", "sshkey": sk})
     assert r.status_code == 200, r.data
     content = authorized_keys()
-    assert classic.split()[1] not in content
+    assert "/bin/other" not in content
+    assert content.count(classic.split()[1]) == 1 # kept, disabled
+    assert 'expiry-time="20000101" ' + classic in content
     assert "AAAAothermanualkey" in content # other keys are kept
     assert "verify-required " + sk in content
 
