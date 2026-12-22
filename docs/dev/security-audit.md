@@ -270,6 +270,16 @@ Fix: new names are limited to letters, digits and `._@+=,:-` (existing users kee
 login and host are quoted. The SSH options of a target stay free (see "Not fixed"). Tests:
 `test_names_breaking_authorized_keys_refused`.
 
+## S20 — accesses of a deleted user given to the next one (High)
+
+The deletion of a user, a target or a group forgot some links (managers, parent groups, access
+demands), and skipped one link out of two (lists changed while read). PostgreSQL refused the
+deletion. SQLite accepted it, then gave the same id to the next object created: a new user got
+accesses and groups of the deleted one.
+
+Fix: `utils.delete_with_links()` removes every row with a foreign key to the object, whatever the
+table. Migration `c4e8a1d6b9f2` removes the links already left behind. Tests: `test_delete.py`.
+
 ## Follow-ups
 
 - **SALT on several nodes**: a script synchronising `SALT_FILE` (and the other per-node secrets)

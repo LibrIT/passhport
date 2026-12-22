@@ -195,27 +195,22 @@ def usergroup_delete(name):
 
     # Check if the name exists
     name = urllib.parse.unquote(name)
-    query = db.session.query(usergroup.Usergroup.name)\
-        .filter_by(name=name).first()
-
-    if query is None:
+    elt = utils.get_usergroup(name)
+    if not elt:
         return utils.response('ERROR: No usergroup with the name "' + name + \
                               '" in the database.', 417)
 
-    #Normaly there will be only one element with that name
-    ug = db.session.query(
-                usergroup.Usergroup).filter(
-                usergroup.Usergroup.name == name)
-    ug[0].prepare_delete()
-    ug.delete()
-
-    try:
-        db.session.commit()
-    except exc.SQLAlchemyError as e:
-        return utils.response('ERROR: "' + name + '" -> ' + \
-                              str(e), 409)
+    res = utils.delete_with_links(elt)
+    if res is not True:
+        return res
 
     return utils.response('OK: "' + name + '" -> deleted', 200)
+
+
+@app.route("/api/usergroup/attached/<name>")
+def usergroup_attached(name):
+    """What the deletion of this usergroup detaches"""
+    return utils.attached_response(utils.get_usergroup(name))
 
 
 @app.route("/usergroup/adduser", methods=["POST"])

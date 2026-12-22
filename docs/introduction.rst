@@ -46,7 +46,6 @@ in a browser.
 How PaSSHport is developed
 --------------------------
 
-Since 2026, PaSSHport is developed with the help of AI coding assistants. Every change is reviewed,
-tested and validated by the maintainers before it is published.
+Since 2026, PaSSHport is co-developed with AI.
 
 Now let's go to the installation process…

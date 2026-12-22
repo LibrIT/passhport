@@ -100,22 +100,6 @@ class Targetgroup(db.Model):
         return self.comment
 
 
-    def prepare_delete(self):
-        """Remove all references in foreign tables before a delete"""
-        while len(self.members) > 0:
-            self.members.pop()
-        while len(self.tmembers) > 0:
-            self.tmembers.pop()
-        while len(self.gmembers) > 0:
-            self.gmembers.pop()
-        while len(self.tgmembers) > 0:
-            self.tgmembers.pop()
-        while len(self.tgadmins) > 0:
-            self.tgadmins.pop()
-
-        return self
-
-
     # User management
     def is_members(self, user):
         """Return true if the given user is a member

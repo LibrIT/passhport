@@ -1,6 +1,7 @@
 # -*-coding:Utf-8 -*-
 
 import config
+import json
 import os
 import stat
 import smtplib
@@ -348,6 +349,33 @@ def remove_sshkey_lines(sshkeys):
     return removed
 
 
+def remove_user_lines(name):
+    """Remove every PaSSHport line of this user name, whatever the key. The
+       lines only give the name: one left without its user (old backup, line
+       added by hand...) would open the next account with the same name.
+       Return the number of removed lines or an error response."""
+    prefix = authorized_keys_prefix(name)
+    try:
+        with open(config.SSH_KEY_FILE, "r+", encoding="utf8") as \
+                  authorized_keys_file:
+            lines = authorized_keys_file.read().splitlines()
+            kept = [line for line in lines
+                    if not line[len(AUTHORIZED_KEYS_OPTIONS)
+                                if line.startswith(AUTHORIZED_KEYS_OPTIONS)
+                                else 0:].startswith(prefix)]
+            if len(kept) < len(lines):
+                authorized_keys_file.seek(0)
+                authorized_keys_file.write("".join(line + "\n"
+                                                   for line in kept))
+                authorized_keys_file.truncate()
+    except FileNotFoundError:
+        return 0
+    except IOError:
+        return response('ERROR: cannot write in the file ' + \
+                        '"authorized_keys"', 500)
+    return len(lines) - len(kept)
+
+
 def write_authorized_keys(name, sshkey, mfa_method="none"):
     """Add the SSH key in authorize_keys with passhport call"""
     try:
@@ -463,3 +491,68 @@ def notif(msg,subject="PaSSHport Notification", request=None, emergency="log"):
                         send_email(msg + author, subject, recipient)
                     except:
                         app.logger.error("Error sending email. Check config.")
+
+
+# Deletion
+def links_to(obj):
+    """Return [(table, column)] of every foreign key to the table of obj"""
+    return [(table, key.parent) for table in db.metadata.tables.values()
+            for key in table.foreign_keys
+            if key.column.table is obj.__table__]
+
+
+def delete_with_links(obj):
+    """Delete a user, a target, a usergroup or a targetgroup, with everything
+       attached to it: accesses, groups, managers, keys... The connection log
+       is kept, without its link. A link left behind blocks the deletion
+       (PostgreSQL) or goes to the next object created (SQLite gives the same
+       id again). Return True or an error response."""
+    name = obj.name
+    try:
+        db.session.flush()
+        for table, column in links_to(obj):
+            db.session.execute(table.delete().where(column == obj.id))
+        table = obj.__table__
+        db.session.execute(table.delete().where(table.c.id == obj.id))
+        db.session.commit()
+    except exc.SQLAlchemyError as e:
+        db.session.rollback()
+        app.logger.error('Deletion of "' + name + '": ' + str(e))
+        return response('ERROR: "' + name + '" is not deleted, see the ' +
+                        "passhportd logs", 409)
+    db.session.expire_all()
+    return True
+
+
+def attached_to(obj):
+    """Return ["2 targets", "1 usergroup"...]: what a deletion detaches"""
+    # relation -> what it is
+    names = {
+        "user": (("targets", "target"), ("usergroups", "usergroup"),
+                 ("targetgroups", "targetgroup"),
+                 ("adminofug", "managed usergroup"),
+                 ("adminoftg", "managed targetgroup")),
+        "target": (("members", "user"), ("gmembers", "usergroup"),
+                   ("memberoftg", "targetgroup")),
+        "usergroup": (("members", "user"), ("ugadmins", "manager"),
+                      ("gmembers", "subgroup"),
+                      ("containedin", "parent usergroup"),
+                      ("targets", "target"), ("tgmembers", "targetgroup")),
+        "targetgroup": (("members", "user"), ("gmembers", "usergroup"),
+                        ("tmembers", "target"), ("tgadmins", "manager"),
+                        ("tgmembers", "subgroup"),
+                        ("containedin", "parent targetgroup"))}
+    result = []
+    for relation, name in names[obj.__tablename__]:
+        count = len(getattr(obj, relation))
+        if count:
+            result.append(str(count) + " " + name + ("s" if count > 1 else ""))
+    return result
+
+
+def attached_response(obj):
+    """JSON answer of /api/<type>/attached/<name>, None: unknown object"""
+    if not obj:
+        return response("ERROR: No such name in the database.", 417)
+    return json.dumps(attached_to(obj)), 200, \
+           {"content-type": "application/json"}

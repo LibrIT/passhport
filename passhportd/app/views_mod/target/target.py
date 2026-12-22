@@ -377,33 +377,23 @@ def target_delete(name):
 
     # Check if the name exists
     name = urllib.parse.unquote(name)
-    query = db.session.query(target.Target.name)\
-        .filter_by(name=name).first()
-
-    if query is None:
+    elt = utils.get_target(name)
+    if not elt:
         return utils.response('ERROR: No target with the name "' + name + \
                               '" in the database.', 417)
 
-    target_data = target.Target.query.filter_by(name=name).first()
-    # Delete the target from the associated targetgroups
-    targetgroup_list = target_data.direct_targetgroups()
-    for each_targetgroup in targetgroup_list:
-        each_targetgroup.rmtarget(target_data)
-
-    # We can now delete the target from the db
     #TODO change the deletion and add deactivate field to True instead
-    t = db.session.query(
-                 target.Target).filter(
-                 target.Target.name == name)
-    t[0].prepare_delete()
-    t.delete()
-
-    try:
-        db.session.commit()
-    except exc.SQLAlchemyError as e:
-        return utils.response('ERROR: "' + name + '" -> ' + str(e), 409)
+    res = utils.delete_with_links(elt)
+    if res is not True:
+        return res
 
     return utils.response('OK: "' + name + '" -> deleted', 200)
+
+
+@app.route("/api/target/attached/<name>")
+def target_attached(name):
+    """What the deletion of this target detaches"""
+    return utils.attached_response(utils.get_target(name))
 
 
 @app.route("/target/adduser", methods=["POST"])

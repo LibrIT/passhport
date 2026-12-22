@@ -181,26 +181,22 @@ def targetgroup_delete(name):
 
     # Check if the name exists
     name = urllib.parse.unquote(name)
-    query = db.session.query(targetgroup.Targetgroup.name)\
-        .filter_by(name=name).first()
+    elt = utils.get_targetgroup(name)
+    if not elt:
+        return utils.response('ERROR: No targetgroup with the name "' + name + \
+                              '" in the database.', 417)
 
-    if query is None:
-        return utils.response('ERROR: No targetgroup with the name "' + \
-                              name + '" in the database.', 417)
-
-    tg = db.session.query(
-            targetgroup.Targetgroup).filter(
-            targetgroup.Targetgroup.name == name)
-    tg[0].prepare_delete()
-    tg.delete()
-
-    try:
-        db.session.commit()
-    except exc.SQLAlchemyError as e:
-        return utils.response('ERROR: "' + name + '" -> ' + \
-                              str(e), 409)
+    res = utils.delete_with_links(elt)
+    if res is not True:
+        return res
 
     return utils.response('OK: "' + name + '" -> deleted', 200)
+
+
+@app.route("/api/targetgroup/attached/<name>")
+def targetgroup_attached(name):
+    """What the deletion of this targetgroup detaches"""
+    return utils.attached_response(utils.get_targetgroup(name))
 
 
 @app.route("/targetgroup/adduser", methods=["POST"])

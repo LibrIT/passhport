@@ -144,8 +144,6 @@ Bug reports and feature requests: [GitHub issues](https://github.com/LibrIT/pass
 [LibrIT/passhport](https://github.com/LibrIT/passhport); run the tests of the parts you change
 (`python -m pytest` in `passhportd`, `passhport`, `passhweb` and `passhport-admin`).
 
-Version 4.0 introduces AI-assisted development: since 2026, PaSSHport is developed with the
-help of AI coding assistants. Every change is
-reviewed, tested and validated by the maintainers before it is published.
+Since 2026, PaSSHport is co-developed with AI.
 
 Website: http://www.passhport.org

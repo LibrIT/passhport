@@ -2,9 +2,10 @@ from flask import render_template, flash, redirect, session, url_for
 from flask_login import LoginManager, login_user, logout_user, current_user, login_required, mixins
 from app import app, models, forms as f, requests_functions as rf, login_manager
 from .models import User
-from urllib.parse import urlparse, urljoin
+from urllib.parse import urlparse, urljoin, quote
 from flask import request, url_for, stream_with_context, Response
 import requests
+import json
 import re
 import ast
 import config
@@ -471,8 +472,29 @@ def adelelement(element, name):
     if not is_superadmin():
         return "Not allowed", 403, \
                {"content-type": "text/plain; charset=utf-8"}
-    result = rf.get(element + "/delete/" + name)
-    return result
+    if element not in ("user", "target", "usergroup", "targetgroup"):
+        return "Not allowed", 403, \
+               {"content-type": "text/plain; charset=utf-8"}
+    result = rf.get(element + "/delete/" + quote(name, safe=""), errors=True)
+    ok = str(result).startswith("OK")
+    return result or "ERROR: passhportd doesn't answer", 200 if ok else 400, \
+           {"content-type": "text/plain; charset=utf-8"}
+
+
+@app.route('/ajax/deletable/<element>/<name>')
+@login_required
+def adeletable(element, name):
+    """What the deletion of this element detaches, for the confirmation"""
+    if not is_superadmin() or \
+       element not in ("user", "target", "usergroup", "targetgroup"):
+        return "Not allowed", 403, \
+               {"content-type": "text/plain; charset=utf-8"}
+    try:
+        attached = json.loads(rf.get("api/" + element + "/attached/" +
+                                     quote(name, safe="")))
+    except (TypeError, ValueError):
+        attached = []
+    return Response(json.dumps(attached), content_type="application/json")
 
 
 @app.route('/ajax/attached/<element>/<attached>/<eltname>')

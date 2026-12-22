@@ -391,6 +391,11 @@ def user_create():
     if mfa_method in mfa.ENROLL_METHODS:
         u.mfa_enroll_before = mfa.enroll_deadline()
 
+    # Keys left by an old user with the same name
+    res = utils.remove_user_lines(u.name)
+    if not isinstance(res, int):
+        return res # error response
+
     res = utils.db_add_commit(u)
     if res is not True:
         return res
@@ -580,6 +585,11 @@ def user_edit():
 
 
     # Edit authorized_keys to change username, sshkey or MFA options
+    if form["new_name"] and form["new_name"] != form["name"]:
+        # Keys left by an old user with the new name
+        res = utils.remove_user_lines(form["new_name"])
+        if not isinstance(res, int):
+            return res # error response
     if need_authorizedkey_update:
         res = update_authorized_keys(form["name"], legacysshkey, \
                               form["new_name"], form["new_sshkey"], mfa_method)
@@ -618,58 +628,33 @@ def user_delete(name):
     name = urllib.parse.unquote(name)
     query = db.session.query(user.User).filter_by(name=name).first()
 
+    # Delete the SSH keys from the file authorized_keys, even if the user is
+    # not in the database any more
+    removed = utils.remove_user_lines(name)
+    if not isinstance(removed, int):
+        return removed # error response
+
+    if query is None and removed:
+        app.logger.warning("SSH keys without user removed: " + name)
+        return utils.response('OK: "' + name + '" was not in the database, ' +
+                              str(removed) + ' SSH key(s) removed from ' +
+                              'authorized_keys', 200)
     if query is None:
         return utils.response('ERROR: No user with the name "' + name + \
                               '" in the database.', 417)
-            
-    # Delete the SSH keys from the file authorized_keys
-    warning = ""
-    for sshkey in query.all_sshkeys():
-        res = utils.replace_authorized_keys_line(name, sshkey, None)
-        if not isinstance(res, str):
-            return res # error response
-        if res != "OK":
-            warning = warning + "\n" + res
 
-    # Delete the additional keys (the bulk delete below skips ORM cascades)
-    for extrakey in list(query.extrakeys):
-        db.session.delete(extrakey)
-    mfa.delete_user_data(query.id)
-    # Its API tokens (SQLite reuses the id of the last deleted row)
-    apitoken.Apitoken.query.filter_by(user_id=query.id).delete()
+    # Accesses, groups, additional keys, MFA, API tokens...
+    res = utils.delete_with_links(query)
+    if res is not True:
+        return res
 
-    # Delete the user from the associated targets
-    user_data = user.User.query.filter_by(name=name).first()
- 
-    target_list = user_data.direct_targets()
-    for each_target in target_list:
-        each_target.rmuser(user_data)
+    return utils.response('OK: "' + name + '" -> deleted', 200)
 
-    # Delete the user form the associated usergroups
-    usergroup_list = user_data.direct_usergroups()
-    for each_usergroup in usergroup_list:
-        each_usergroup.rmuser(user_data)
 
-    # Delete the user form the associated targetgroups
-    targetgroup_list = user_data.direct_targetgroups()
-    for each_targetgroup in targetgroup_list:
-        each_targetgroup.rmuser(user_data)
-
-    # Delete the log entries
-    for lentry in user_data.logentries:
-        lentry.user.remove(lentry.user[0])
-	
-    # Finally delet the user from the db
-    db.session.query(
-        user.User).filter(
-        user.User.name == name).delete()
-
-    try:
-        db.session.commit()
-    except exc.SQLAlchemyError as e:
-        return utils.response('ERROR: "' + name + '" -> ' + str(e), 409)
-
-    return utils.response('OK: "' + name + '" -> deleted' + warning, 200)
+@app.route("/api/user/attached/<name>")
+def user_attached(name):
+    """What the deletion of this user detaches"""
+    return utils.attached_response(utils.get_user(name))
 
 
 @app.route("/user/lastlog/<name>")

@@ -171,19 +171,6 @@ class Target(db.Model):
         for m in members:
             ret = ret + m.name + ","
         return ret[:-1] + "]"
-    
-
-    def prepare_delete(self):
-        """Remove relationships before deletion"""
-        while len(self.members) > 0:
-            self.members.pop()
-        while len(self.gmembers) > 0:
-            self.gmembers.pop()
-        # Remove the target from targetgroup is handled in the view
-        while len(self.logentries) > 0:
-            self.logentries.pop()
-        while len(self.passentries) > 0:
-            self.passentries.pop()
 
 
     # Pass management

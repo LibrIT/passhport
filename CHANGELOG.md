@@ -8,11 +8,15 @@ this repository (published on [docs.passhport.org](https://docs.passhport.org)).
 
 ### Security
 
+- **A new user could get the accesses of a deleted one** (3.0.0 is affected), **with SQLite only**, the default database: the deletion left links behind, and SQLite gives the id of the last created user to the next one once it is deleted. Same for targets and groups. The update removes the links left by the old deletions; check the accesses of the users created just after a deletion.
+- **SSH keys left in `authorized_keys` without their user** (old backup restored, line added by hand) opened the next account created with the same name. They are now removed when a user is created, renamed or deleted.
+- **PostgreSQL is not affected by the first point**, but it refused these deletions: the SSH key was removed, the user stayed in the database with their accesses. Check the list of the users, and delete again the ones who should be gone.
 - **SSH keys on several lines are refused** (critical, 3.0.0 is affected): a user able to log in to passhweb could add a line to `authorized_keys` and get a shell on the bastion, without MFA nor access control. Check the lines you don't know in `~passhport/.ssh/authorized_keys` ([audit](docs/dev/security-audit.md), S18).
 - **Shell characters in new user names are refused** (`;`, `$`, `'`...), and the login and host of a target are quoted: they were read by a shell on the bastion (S19). Only superadmins can set them.
 
 ### Fixed
 
+- **Deletion of a user, a target or a group attached to something:** it was refused with PostgreSQL (error 500 in passhweb, without any message). All its links are now removed with it, the attached objects are kept. passhweb first shows what is attached, and gives the reason of a refusal.
 - **Security key enrollment:** the `ssh-keygen` command shown by the menu failed in Windows PowerShell (`~` not expanded).
 - **Accesses with an expiration date:** the interactive session gave the date to the target as a command, and closed at once.
 - **Quotes, backslashes and line breaks in comments** no longer break the lists of passhweb and the JSON of the API.
@@ -25,8 +29,7 @@ this repository (published on [docs.passhport.org](https://docs.passhport.org)).
 
 ## [4.0.0] - 2026-12-21
 
-This version introduces AI-assisted development: since 2026, PaSSHport is developed with the
-help of AI coding assistants. Every change is reviewed and tested by the maintainers.
+Since 2026, PaSSHport is co-developed with AI.
 
 Major version: it contains breaking changes. Changes since 3.0.0.
 

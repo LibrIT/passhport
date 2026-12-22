@@ -421,20 +421,6 @@ class Usergroup(db.Model):
         return listing
 
 
-    def prepare_delete(self):
-        """Remove all elements of this usergroup"""
-        while len(self.members) > 0:
-            self.members.pop()
-        while len(self.gmembers) > 0:
-            self.gmembers.pop()
-        while len(self.ugadmins) > 0:
-            self.ugadmins.pop()
-        while len(self.targets) > 0:
-            self.targets.pop()
-        while len(self.tgmembers) > 0:
-            self.tgmembers.pop()
-
-
 ### JSON ###
     def username_list_json(self):
         """Return all the direct users names"""

@@ -105,13 +105,13 @@ def test_delete_legacy_and_new_lines(client, key, authorized_keys):
     assert authorized_keys() == ""
 
 
-def test_duplicate_warning_with_mixed_formats(client, key, authorized_keys):
+def test_delete_removes_duplicates_of_every_format(client, key, authorized_keys):
     k = key()
     create(client, "alice", k)
     write(command("alice") + " " + k + "\n" +
           "restrict,pty," + command("alice") + " " + k + "\n")
     r = client.get("/user/delete/alice")
-    assert b"more than one line" in r.data
+    assert r.status_code == 200 and authorized_keys() == ""
 
 
 # One key = one line #########################################################

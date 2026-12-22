@@ -27,8 +27,9 @@ def escape(value):
         return re.sub(r"[\x00-\x1f]", " ", value)
     return value
 
-def get(path):
-    """Send the GET request to the passhport server and print a result"""
+def get(path, errors = False):
+    """Send the GET request to the passhport server and print a result. None
+       if it is refused, or the message of passhportd if errors is True."""
     url = config.url_passhportd + path
     app.logger.info("==> Connection to passhportd: " + url)
     try:
@@ -37,7 +38,7 @@ def get(path):
         app.logger.error("ERROR connecting to PaSSHportd")
         app.logger.error(e)
     else:
-        if r.status_code == requests.codes.ok:
+        if r.status_code == requests.codes.ok or errors:
             return r.text
     
     return None
