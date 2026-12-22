@@ -66,6 +66,19 @@ def test_admin(data):
     assert d["without_mfa"] == 3 and d["mfa_expired"] == []
 
 
+def test_superadmins(data, caplog):
+    assert admin(data)["superadmins"] == []
+    for name in ("alice", "eve", "bob", "bob"):
+        data.get("/user/togglesuperadmin/" + name)
+    assert "SUPERADMIN given to user=eve" in caplog.text
+    assert "SUPERADMIN taken from user=bob" in caplog.text
+    assert admin(data)["superadmins"] == [
+        {"name": "alice", "mfa_method": "none", "keys": 1, "phones": None,
+         "last": date(hours=1)},
+        {"name": "eve", "mfa_method": "none", "keys": 1, "phones": None,
+         "last": ""}]
+
+
 def test_every_day_is_there(data):
     days = admin(data, "?days=7")["per_day"]
     assert [d for d, _ in days] == ["202612%02d" % i for i in range(16, 23)]

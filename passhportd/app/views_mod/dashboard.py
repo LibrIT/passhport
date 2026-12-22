@@ -157,9 +157,17 @@ def api_dashboard_admin():
     used = db.session.query(func.count(func.distinct(Target_Log.target_id))) \
         .join(Logentry, Logentry.id == Target_Log.logentry_id) \
         .filter(Logentry.connectiondate >= since).scalar()
-    admins = User.query.filter_by(superadmin=True).order_by(User.name)
+    admins = User.query.filter_by(superadmin=True).order_by(User.name).all()
+    last = dict(db.session.query(User_Log.user_id,
+                                 func.max(Logentry.connectiondate))
+                .join(Logentry, Logentry.id == User_Log.logentry_id)
+                .filter(User_Log.user_id.in_([u.id for u in admins]))
+                .group_by(User_Log.user_id).all())
     return answer({
         "days": days,
+        "superadmins": [{"name": u.name, "mfa_method": u.show_mfa_method(),
+                         "keys": usable_keys(u), "phones": phones(u),
+                         "last": last.get(u.id, "")} for u in admins],
         "single_key_admins": [u.name for u in admins
                               if min(usable_keys(u), phones(u) or 2) < 2],
         "live": Logentry.query.filter(Logentry.endsessiondate == None,

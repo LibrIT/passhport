@@ -92,6 +92,26 @@
     <div class="col-lg-6">{{ top("Most active users", "user", data.top_users) }}</div>
 </div>
 
+<div class="card" id="superadmins">
+    <div class="card-header"><h3 class="card-title">Superadmins: {{ data.superadmins | length }}</h3></div>
+    <div class="card-body table-responsive p-0">
+        <table class="table table-sm">
+            <thead><tr><th>Name</th><th>Second factor</th><th>Keys</th><th>Last connection (SSH)</th></tr></thead>
+            <tbody>
+            {% for a in data.superadmins %}
+                <tr>
+                    <td><a href="/edit/user/{{ a.name | urlencode }}">{{ a.name }}</a>{% if a.name == userid %} (you){% endif %}</td>
+                    <td>{{ {"none": "none", "choice": "not chosen yet", "totp": "phone", "fido2": "security key"}.get(a.mfa_method, a.mfa_method) }}{% if a.phones and a.phones > 1 %} ({{ a.phones }}){% endif %}</td>
+                    <td class="num">{{ a["keys"] }}</td>
+                    <td class="num">{{ (a.last | logdate) or "never" }}</td>
+                </tr>
+            {% endfor %}
+            </tbody>
+        </table>
+        <p class="empty">They can do everything here. Someone unexpected? <a href="/guides/admin#superadmin">Take the right away</a>.</p>
+    </div>
+</div>
+
 <div class="row">
     <div class="col-lg-7">{% include "boxes/dashboard_recent.html" %}</div>
     <div class="col-lg-5">

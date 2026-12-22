@@ -25,7 +25,12 @@ ADMIN = {"days": 30, "live": 1, "connections": 5, "users": 4,
                        "who": "audit", "what_type": "target",
                        "what": "root@web01"}],
          "without_mfa": 3, "mfa_expired": [],
-         "single_key_admins": ["admin"]}
+         "single_key_admins": ["admin"],
+         "superadmins": [{"name": "admin", "mfa_method": "fido2", "keys": 1,
+                          "phones": None, "last": ""},
+                         {"name": "<i>eve</i>", "mfa_method": "totp",
+                          "keys": 2, "phones": 2,
+                          "last": "20261222T093000"}]}
 USER = {"accesses": [{"name": "root@web01", "hostname": "h", "comment": "",
                       "expires": "20261231T180000", "last": ""}],
         "recent": [], "mfa_method": "fido2", "mfa_state": "", "keys": 2}
@@ -60,6 +65,8 @@ def test_admin_home(client, paths):
     assert paths == ["api/dashboard/admin?days=30"]
     assert "Most used targets" in text and "2026-12-24 10:00" in text
     assert "and 5 more" in text
+    assert "Superadmins: 2" in text and "(you)" in text
+    assert "&lt;i&gt;eve" in text and "phone (2)" in text
     assert "<b>bob</b>" not in text and "&lt;b&gt;bob" in text
     page(client, "admin", "/index?days=7")
     page(client, "admin", "/index?days=8;x")

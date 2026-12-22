@@ -31,11 +31,12 @@
     {% if phones %}<p>Your account uses a phone: also <a href="/guides#phone">add a second one</a>.</p>{% endif %}
 </div></div>
 
-<div class="card" id="superadmin"><div class="card-header"><h3 class="card-title">Name a second superadmin</h3></div><div class="card-body">
+<div class="card" id="superadmin"><div class="card-header"><h3 class="card-title">Name a superadmin, or take the right away</h3></div><div class="card-body">
     <p>This can't be done from the website, on purpose. The person must already be a user of PaSSHport.</p>
     <p><strong>1.</strong> On the bastion, as root. Replace <code>NAME</code> by the name of the user:</p>
     {{ cmd("su - passhport -c 'passhport-admin user toggleadmin NAME'") }}
-    <p><strong>2.</strong> Read the answer. It must be <code>This user is now: administrator</code>. The same command also takes the right away: if you read <code>NOT administrator</code>, run it again.</p>
+    <p><strong>2.</strong> Read the answer. It must be <code>This user is now: administrator</code>. If you read <code>NOT administrator</code>, the user already was one: run it again.</p>
+    <p><strong>To take the right away</strong>, run the same command: the answer must be <code>NOT administrator</code>. Each change is written in the log of passhportd (<code>SUPERADMIN given to...</code>) and notified like the other events.</p>
 </div></div>
 
 <div class="card" id="mfa"><div class="card-header"><h3 class="card-title">Give a user a second factor (phone or YubiKey)</h3></div><div class="card-body">

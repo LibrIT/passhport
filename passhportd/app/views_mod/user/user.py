@@ -438,6 +438,10 @@ def user_togglesuperadmin(name):
     if res is not True:
         return res
 
+    msg = "SUPERADMIN " + ("given to" if userobj.superadmin else
+                           "taken from") + " user=" + userobj.name
+    app.logger.warning(msg)
+    utils.notif(msg, "PaSSHport: superadmin rights changed", request)
     return utils.response(new_state, 200)
 
 
