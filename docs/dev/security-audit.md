@@ -260,6 +260,16 @@ key, security key enrollment), and only the first line of a key is ever written.
 Check of an existing bastion: every line of `~passhport/.ssh/authorized_keys` must have the command
 of PaSSHport and a key known by `passhport-admin user show <name>`.
 
+## S19 — shell characters in user names and targets (Medium)
+
+sshd gives the `command="... <name>"` of `authorized_keys` to a shell, and `passhport-connect.sh`
+gave `ssh -p <port> <login>@<host>` to `script -c`, which runs a shell too. A name, login or host
+such as `x;id` ran commands as `passhport`. Superadmins only.
+
+Fix: new names are limited to letters, digits and `._@+=,:-` (existing users keep working); port,
+login and host are quoted. The SSH options of a target stay free (see "Not fixed"). Tests:
+`test_names_breaking_authorized_keys_refused`.
+
 ## Follow-ups
 
 - **SALT on several nodes**: a script synchronising `SALT_FILE` (and the other per-node secrets)

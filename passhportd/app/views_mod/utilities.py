@@ -146,14 +146,16 @@ def miss_mandatory(mandatory, form):
 
 # Characters that would break the authorized_keys line (command="... name")
 # or the API URLs (/user/show/<name>)
-NAME_FORMAT_ERROR = "ERROR: The name can't contain quotes, backslashes, " + \
-                    "slashes or control characters."
+NAME_CHARS = "._@+=,:-"
+NAME_FORMAT_ERROR = "ERROR: The name can only contain letters, digits and " + \
+                    NAME_CHARS + " (and can't start with -)."
 
 
 def name_good_format(name):
-    """Return True if the name can be used in authorized_keys and URLs"""
-    return not any(c in '"\\/' or c.isspace() or not c.isprintable()
-                   for c in name)
+    """Return True if the name can be used in authorized_keys (sshd gives
+       the command to a shell) and URLs"""
+    return not name.startswith("-") and \
+           all(c.isalnum() or c in NAME_CHARS for c in name)
 
 
 def name_already_taken(name):

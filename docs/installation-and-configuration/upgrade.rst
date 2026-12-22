@@ -157,7 +157,7 @@ Changes from 3.0 that can break something, what they imply, and what to do.
 
   *Action:* check the scripts that run commands through the bastion.
 
-**User names: no quotes, backslashes, slashes, spaces or control characters.**
+**User names: only letters, digits and** ``._@+=,:-``.
   *Impact:* creating or renaming such a user is refused (passhport-admin, passhweb). Existing
   users keep working.
 

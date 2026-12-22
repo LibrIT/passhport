@@ -483,7 +483,10 @@ def check_user_editform(mandatory, request):
         # User can't have same username
         if form["new_name"] != form["new_name"].replace(" ",""):
             return utils.response("ERROR: The name can't contain spaces.", 417)
-        if not utils.name_good_format(form["new_name"]):
+        # Not for an unchanged name: users created before this rule must
+        # still be editable
+        if form["new_name"] != form["name"] and \
+           not utils.name_good_format(form["new_name"]):
             return utils.response(utils.NAME_FORMAT_ERROR, 417)
         if form["new_name"] != form["name"] and  utils.name_already_taken(form["new_name"]):
             return utils.response("ERROR: The name is already taken.", 417)

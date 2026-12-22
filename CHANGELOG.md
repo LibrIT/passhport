@@ -9,10 +9,13 @@ this repository (published on [docs.passhport.org](https://docs.passhport.org)).
 ### Security
 
 - **SSH keys on several lines are refused** (critical, 3.0.0 is affected): a user able to log in to passhweb could add a line to `authorized_keys` and get a shell on the bastion, without MFA nor access control. Check the lines you don't know in `~passhport/.ssh/authorized_keys` ([audit](docs/dev/security-audit.md), S18).
+- **Shell characters in new user names are refused** (`;`, `$`, `'`...), and the login and host of a target are quoted: they were read by a shell on the bastion (S19). Only superadmins can set them.
 
 ### Fixed
 
 - **Security key enrollment:** the `ssh-keygen` command shown by the menu failed in Windows PowerShell (`~` not expanded).
+- **Accesses with an expiration date:** the interactive session gave the date to the target as a command, and closed at once.
+- **Quotes, backslashes and line breaks in comments** no longer break the lists of passhweb and the JSON of the API.
 - **Unknown target:** the message gives the name typed and the reason, instead of "Error on target definition".
 - **Documentation for Windows:** `scp` of Windows ([scp](docs/user-side-usage/scp.rst)), and how to save the `ssh-config` file from PowerShell ([connect](docs/user-side-usage/connect_to_passhport.rst)).
 
@@ -50,7 +53,7 @@ The update script checks most of them and proposes the fix.
 - **Exit status of scp, sftp, rsync and direct commands is the one of the target; PaSSHport messages go to stderr.**
   - *Impact:* scripts, crons and CI jobs checking `$?` now see real failures: a job that "succeeded" while its copy failed now fails. stdout only carries the output of the command.
   - *Action:* check the scripts that go through the bastion.
-- **User names: no quotes, backslashes, slashes, spaces or control characters.**
+- **User names: only letters, digits and `._@+=,:-`.**
   - *Impact:* creating or renaming such a user is refused. Existing users keep working.
 - **authorized_keys lines start with `restrict,pty,`.**
   - *Impact:* `ssh -L/-R/-D/-W`, agent and X11 forwarding through the passhport account stop working: no more tunnels, no ProxyJump (`ssh -J passhport@bastion`). These connections were never recorded by PaSSHport.

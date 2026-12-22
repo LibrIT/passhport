@@ -46,7 +46,9 @@ def test_rename_and_change_method_together(client, key, mfakey):
 
 
 @pytest.mark.parametrize("name", ['x",port-forwarding', "a\nb", "a\tb",
-                                  "a\\b", "a/b", "a\x00b"])
+                                  "a\\b", "a/b", "a\x00b", "x;id", "x$(id)",
+                                  "x`id`", "a&b", "a|b", "a>b", "o'neil",
+                                  "~root", "a*", "#a", "-x", "a%41"])
 def test_names_breaking_authorized_keys_refused(client, key, authorized_keys,
                                                 name):
     assert create(client, name, key()).status_code == 417
@@ -58,6 +60,42 @@ def test_names_breaking_authorized_keys_refused(client, key, authorized_keys,
 def test_usual_names_still_accepted(client, key):
     for name in ("jean.dupont@example.com", "ext-contractor_1", "Éloïse+ops"):
         assert create(client, name, key()).status_code == 200
+
+
+def test_user_created_before_the_name_rule_can_be_edited(client, key):
+    from app import db
+    create(client, "old", key())
+    user.User.query.filter_by(name="old").update({"name": "o'neil"})
+    db.session.commit()
+    # passhweb always sends the name
+    assert edit(client, "o'neil", new_name="o'neil",
+                new_comment="x").status_code == 200
+    assert edit(client, "o'neil", new_name="o'neil2").status_code == 417
+
+
+COMMENT = 'say "hi" \\ C:\\new\nline é'
+
+
+@pytest.mark.parametrize("path", ["api/user/list", "api/user/show/bob",
+                                  "api/target/list", "api/target/show/web",
+                                  "api/accesstarget/list/bob",
+                                  "api/usergroup/list",
+                                  "api/targetgroup/list"])
+def test_special_characters_in_comments_keep_a_valid_json(client, key, path):
+    create(client, "bob", key(), comment=COMMENT)
+    client.post("/target/create", data={
+        "name": "web", "hostname": "h", "targettype": "ssh", "login": "root",
+        "port": "22", "sshoptions": '-o "ProxyCommand=nc \\"%h\\" 22"',
+        "comment": COMMENT, "changepwd": "", "sessiondur": "0"})
+    client.post("/target/adduser", data={"username": "bob",
+                                         "targetname": "web"})
+    for group in ("usergroup", "targetgroup"):
+        client.post("/" + group + "/create", data={"name": "g",
+                                                   "comment": COMMENT})
+    r = client.get("/" + path)
+    data = json.loads(r.data.decode())
+    assert len(data) == 1
+    assert data[0].get("comment", data[0].get("Comment")) == COMMENT
 
 
 def test_deleted_user_tokens_are_deleted(client, key):
