@@ -22,6 +22,7 @@ CONN = {"ssh_connection": "192.0.2.10 50000 192.0.2.1 22", "pid": "4242",
 @pytest.fixture
 def mfakey(tmp_path, monkeypatch):
     (tmp_path / "mfa.key").write_text(Fernet.generate_key().decode())
+    (tmp_path / "mfa.key").chmod(0o600)
     monkeypatch.setattr(config, "TOTP_KEY_FILE", str(tmp_path / "mfa.key"))
 
 
