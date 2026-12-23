@@ -20,6 +20,7 @@ from . import utilities as utils
 LOG_DATE = "%Y%m%dT%H%M%S"  # Logentry.connectiondate, sorted as text
 TOP = 10
 UNUSED_DAYS = 90
+NEW_USERS_DAYS = 15
 EXPIRES_SOON_DAYS = 7
 
 
@@ -39,18 +40,41 @@ def answer(data):
     return json.dumps(data), 200, {"content-type": "application/json"}
 
 
-def most_connected(model, link, link_id, since):
-    """[{name, count, last}] of the users or targets with the most
-       connections since this date"""
+def most_used_targets(since):
+    """[{name, count, last}] of the targets with the most connections since
+       this date"""
     count = func.count(Logentry.id)
-    rows = db.session.query(model.name, count,
+    rows = db.session.query(Target.name, count,
                             func.max(Logentry.connectiondate)) \
-        .join(link, link_id == model.id) \
-        .join(Logentry, Logentry.id == link.logentry_id) \
+        .join(Target_Log, Target_Log.target_id == Target.id) \
+        .join(Logentry, Logentry.id == Target_Log.logentry_id) \
         .filter(Logentry.connectiondate >= since) \
-        .group_by(model.id, model.name) \
-        .order_by(count.desc(), model.name).limit(TOP)
+        .group_by(Target.id, Target.name) \
+        .order_by(count.desc(), Target.name).limit(TOP)
     return [{"name": r[0], "count": r[1], "last": r[2]} for r in rows]
+
+
+def new_users():
+    """[{name, date, target}] of the users who connected for the first time
+       during the last NEW_USERS_DAYS, the most recent first"""
+    first = func.min(Logentry.connectiondate)
+    rows = db.session.query(User.id, User.name, first) \
+        .join(User_Log, User_Log.user_id == User.id) \
+        .join(Logentry, Logentry.id == User_Log.logentry_id) \
+        .group_by(User.id, User.name) \
+        .having(first >= log_date(NEW_USERS_DAYS)) \
+        .order_by(first.desc(), User.name).all()
+    result = [{"name": r[1], "date": r[2], "target": ""} for r in rows]
+    for line, row in zip(result[:TOP], rows): # the page shows the others by name
+        target = db.session.query(Target.name) \
+            .join(Target_Log, Target_Log.target_id == Target.id) \
+            .join(User_Log, User_Log.logentry_id == Target_Log.logentry_id) \
+            .join(Logentry, Logentry.id == User_Log.logentry_id) \
+            .filter(User_Log.user_id == row[0],
+                    Logentry.connectiondate == row[2]) \
+            .order_by(Logentry.id).first()
+        line["target"] = target[0] if target else ""
+    return result
 
 
 def unused(model, link, link_id):
@@ -178,9 +202,9 @@ def api_dashboard_admin():
         "users": User.query.count(), "active_users": active,
         "targets": Target.query.count(), "used_targets": used,
         "per_day": per_day(days),
-        "top_targets": most_connected(Target, Target_Log,
-                                      Target_Log.target_id, since),
-        "top_users": most_connected(User, User_Log, User_Log.user_id, since),
+        "top_targets": most_used_targets(since),
+        "new_users_days": NEW_USERS_DAYS,
+        "new_users": new_users(),
         "recent": recent_connections(),
         "unused_days": UNUSED_DAYS,
         "unused_users": unused(User, User_Log, User_Log.user_id),

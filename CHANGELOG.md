@@ -9,7 +9,7 @@ this repository (published on [docs.passhport.org](https://docs.passhport.org)).
 ### Added
 
 - **Grace time of the security keys** (`[MFA] FIDO2_GRACE_MINUTES`, off by default): after a login with their security key, the classic SSH keys of a `fido2` user are accepted from the same address for this delay ([guide](docs/installation-and-configuration/mfa.rst)).
-- **New home page in passhweb:** activity of the bastion for the superadmins (connections, most used targets, most active users, list of the superadmins, accesses about to end, unused accounts); accesses and last connections for the others.
+- **New home page in passhweb:** activity of the bastion for the superadmins (connections, most used targets, users who connected for the first time, list of the superadmins, accesses about to end, unused accounts); accesses and last connections for the others.
 - **Guides in passhweb:** commands ready to copy for Windows, Linux and macOS (connect, SSH configuration, scp, rsync, change a key, second key, security key), with the servers of the user.
 - **SSH keys of a user in passhweb:** the user page lists all of them, a superadmin can add and remove keys (second computer, spare security key). It was only possible with `passhport-admin`. Any key can be removed, except the last one.
 - **Second factor for passhweb** (`[Modules] WEB_MFA` in passhweb.ini, off by default; `superadmins` recommended): after the password, the TOTP code of the user, or a code given by the new command `ssh -t passhport@bastion web-login` ([guide](docs/installation-and-configuration/mfa.rst)). Sessions then last 8 hours at most (`SESSION_HOURS`).

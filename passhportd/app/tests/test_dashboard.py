@@ -57,13 +57,36 @@ def test_admin(data):
     assert (d["targets"], d["used_targets"]) == (3, 2)
     assert [(t["name"], t["count"]) for t in d["top_targets"]] == \
            [("web", 2), ("db", 1)]
-    assert d["top_users"] == [{"name": "alice", "count": 3,
-                               "last": date(hours=1)}]
+    assert d["new_users_days"] == 15
+    assert d["new_users"] == [{"name": "alice", "date": date(days=2),
+                               "target": "db"}]
     assert [(r["user"], r["target"]) for r in d["recent"]][:2] == \
            [("alice", "web"), ("alice", "web")]
     assert d["recent"][0]["end"] == "" and d["recent"][1]["end"]
     assert d["unused_users"] == ["eve"] and d["unused_targets"] == ["old"]
     assert d["without_mfa"] == 3 and d["mfa_expired"] == []
+
+
+def test_new_users(data, key):
+    """Only the very first connection counts, whatever the period shown"""
+    def connect(name, target, **ago):
+        assert data.post("/logentry/create", data={
+            "connectiondate": date(**ago), "connectioncmd": "ssh",
+            "pid": "1", "logfilepath": "/", "logfilename": "f",
+            "user": name, "target": target}).status_code == 200
+    connect("bob", "db", hours=2) # known for 200 days
+    connect("eve", "web", days=14)
+    connect("eve", "old", hours=1)
+    for query in ("", "?days=7"):
+        assert [(u["name"], u["target"]) for u in admin(data, query)
+                ["new_users"]] == [("alice", "db"), ("eve", "web")]
+    connect("eve", "db", days=15)
+    assert [u["name"] for u in admin(data)["new_users"]] == ["alice"]
+    for i in range(12):
+        data.post("/user/create", data={"name": "u%d" % i, "sshkey": key(),
+                                        "comment": ""})
+        connect("u%d" % i, "web", minutes=i)
+    assert len(admin(data)["new_users"]) == 13 # nobody is hidden
 
 
 def test_superadmins(data, caplog):
@@ -132,7 +155,7 @@ def test_user_only_sees_their_own(data):
 def test_empty_database(client, monkeypatch):
     monkeypatch.setattr(views, "close_orphan_sessions", lambda: None)
     d = admin(client)
-    assert d["connections"] == 0 and d["top_users"] == []
+    assert d["connections"] == 0 and d["new_users"] == []
 
 
 def test_keys_of_a_user(client, key):

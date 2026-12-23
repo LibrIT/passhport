@@ -15,8 +15,11 @@ ADMIN = {"days": 30, "live": 1, "connections": 5, "users": 4,
          "per_day": [["20261221", 0], ["20261222", 5]],
          "top_targets": [{"name": "root@web01", "count": 5,
                           "last": "20261222T093000"}],
-         "top_users": [{"name": "<b>bob</b>", "count": 5,
-                        "last": "20261222T093000"}],
+         "new_users_days": 15,
+         "new_users": [{"name": "<b>bob</b>", "date": "20261222T093000",
+                        "target": "root@web01"}] +
+                      [{"name": "new%d" % i, "date": "20261221T080000",
+                        "target": ""} for i in range(12)],
          "recent": [{"start": "20261222T093000", "end": "", "user": "bob",
                      "target": "root@web01"}],
          "unused_days": 90, "unused_users": ["u%d" % i for i in range(25)],
@@ -63,11 +66,12 @@ def page(client, user, url="/"):
 def test_admin_home(client, paths):
     text = page(client, "admin")
     assert paths == ["api/dashboard/admin?days=30"]
-    assert "Most used targets" in text and "2026-12-24 10:00" in text
+    assert "Most used targets, last 30 days" in text and "2026-12-24 10:00" in text
     assert "and 5 more" in text
     assert "Superadmins: 2" in text and "(you)" in text
     assert "&lt;i&gt;eve" in text and "phone (2)" in text
     assert "<b>bob</b>" not in text and "&lt;b&gt;bob" in text
+    assert "last 15 days: 13" in text and "new11" in text
     page(client, "admin", "/index?days=7")
     page(client, "admin", "/index?days=8;x")
     assert paths[1:] == ["api/dashboard/admin?days=7",

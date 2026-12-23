@@ -1,6 +1,6 @@
-{% macro top(title, type, rows) %}
+{% macro most_used(rows, days) %}
 <div class="card">
-    <div class="card-header"><h3 class="card-title">{{ title }}</h3></div>
+    <div class="card-header"><h3 class="card-title">Most used targets, last {{ days }} days</h3></div>
     <div class="card-body table-responsive p-0">
         {% if rows %}
         <table class="table table-sm">
@@ -8,7 +8,7 @@
             <tbody>
             {% for r in rows %}
                 <tr>
-                    <td><a href="/edit/{{ type }}/{{ r.name | urlencode }}">{{ r.name }}</a></td>
+                    <td><a href="/edit/target/{{ r.name | urlencode }}">{{ r.name }}</a></td>
                     <td class="num count">{{ r.count }}</td>
                     <td class="meter"><span style="width: {{ (100 * r.count / rows[0].count) | round(1) }}%"></span></td>
                     <td class="num">{{ (r.last | logdate)[:10] }}</td>
@@ -88,8 +88,31 @@
 </div>
 
 <div class="row">
-    <div class="col-lg-6">{{ top("Most used targets", "target", data.top_targets) }}</div>
-    <div class="col-lg-6">{{ top("Most active users", "user", data.top_users) }}</div>
+    <div class="col-lg-6">{{ most_used(data.top_targets, data.days) }}</div>
+    <div class="col-lg-6">
+        <div class="card" id="newusers">
+            <div class="card-header"><h3 class="card-title">First connection ever, last {{ data.new_users_days }} days: {{ data.new_users | length }}</h3></div>
+            <div class="card-body table-responsive p-0">
+                {% if data.new_users %}
+                <table class="table table-sm">
+                    <thead><tr><th>User</th><th>First connection</th><th>Target</th></tr></thead>
+                    <tbody>
+                    {% for u in data.new_users[:10] %}
+                        <tr>
+                            <td><a href="/edit/user/{{ u.name | urlencode }}">{{ u.name }}</a></td>
+                            <td class="num">{{ u.date | logdate }}</td>
+                            <td>{% if u.target %}<a href="/edit/target/{{ u.target | urlencode }}">{{ u.target }}</a>{% endif %}</td>
+                        </tr>
+                    {% endfor %}
+                    </tbody>
+                </table>
+                {% if data.new_users | length > 10 %}<p class="empty">Before them: {{ names("user", data.new_users[10:] | map(attribute="name") | list) }}</p>{% endif %}
+                {% else %}
+                <p class="empty">Nobody new.</p>
+                {% endif %}
+            </div>
+        </div>
+    </div>
 </div>
 
 <div class="card" id="superadmins">
