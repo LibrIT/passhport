@@ -191,8 +191,8 @@ After the password, passhweb asks for a code:
 
 * ``totp`` user: the code of their phone, the same as for SSH;
 * other users: the code given by ``ssh -t passhport@bastion web-login``, once their SSH key (and their
-  security key) is accepted. It works for 2 minutes, only once. The classic key of a ``fido2`` user
-  doesn't give a code during the grace time. A ``choice`` user enrolls first.
+  security key) is accepted. It works for 2 minutes, only once. During the grace time, the classic key
+  of a ``fido2`` user is enough. A ``choice`` user enrolls first.
 
 There is nothing else to register, but every user of passhweb must have an SSH key in PaSSHport, and
 reach the SSH port of the bastion (``totp`` users only need it to enroll).

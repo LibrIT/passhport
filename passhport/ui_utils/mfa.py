@@ -339,12 +339,8 @@ class Mfa(object):
 
     def web_login(self, isatty):
         """ssh -t bastion web-login: code for the login of passhweb, once the
-           MFA of the user is accepted. A new user enrolls first."""
-        if self.origin == GRACE_KEY:
-            return refused("the passhweb code needs your security key: " +
-                           "ssh -o IdentitiesOnly=yes " +
-                           "-i ~/.ssh/id_ed25519_sk " + self.address + " " +
-                           WEB_COMMAND)
+           MFA of the user is accepted (grace time of the security key
+           included). A new user enrolls first."""
         status = self.status()
         if status is None:
             return refused("MFA status unavailable, connection refused")

@@ -327,11 +327,18 @@ def test_web_login(method, isatty):
                               "pid": "4242", "node": "node1"})
 
 
-def test_web_login_not_with_a_grace_key():
-    result, printed, api = web_login(status("fido2", "none"),
-                                     origin=mfa.GRACE_KEY)
+def test_web_login_with_a_classic_key():
+    """Accepted during the grace time only, and it doesn't extend it"""
+    result, printed, api = web_login(
+        status("fido2", "none"), origin=mfa.GRACE_KEY,
+        answers=dict(CODE, **{"mfa/grace/check": (200, "OK")}))
+    assert result == mfa.ACCEPTED and "K7QM-2XRD" in printed
+    assert "mfa/fido2/login" not in api.paths()
+    result, printed, api = web_login(
+        status("fido2", "none"), origin=mfa.GRACE_KEY,
+        answers=dict(CODE, **{"mfa/grace/check": (403, "NO")}))
     assert result[0] is False and "security key" in result[1]
-    assert api.calls == [] and printed == ""
+    assert "mfa/web/code" not in api.paths() and printed == ""
 
 
 def test_web_login_totp_user_has_a_phone():
