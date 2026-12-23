@@ -20,6 +20,7 @@ this repository (published on [docs.passhport.org](https://docs.passhport.org)).
 
 - **Superadmin rights:** each change is written in the log of passhportd and notified.
 - **passhweb: wrong passwords are limited:** 10 failures by login and address, then 15 minutes of wait.
+- **passhweb: after the login,** the browser can only be sent to a page of passhweb.
 
 ### Changed
 
@@ -27,6 +28,9 @@ this repository (published on [docs.passhport.org](https://docs.passhport.org)).
 
 ### Fixed
 
+- **Lost SSH key:** removing a key removes every line of `authorized_keys` which uses it, the ones changed by hand included.
+- **Updates:** the summary only shows what is new since the previous version.
+- **Users can open their own page in passhweb,** and see their SSH keys.
 - **passhweb without the database module** no longer shows its texts and its empty list on the home page.
 
 ## [4.0.1] - 2026-12-22

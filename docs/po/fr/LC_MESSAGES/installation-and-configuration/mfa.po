@@ -8,7 +8,7 @@ msgid ""
 msgstr ""
 "Project-Id-Version: PaSSHport\n"
 "Report-Msgid-Bugs-To: \n"
-"POT-Creation-Date: 2026-12-22 18:58+0100\n"
+"POT-Creation-Date: 2026-12-23 23:11+0100\n"
 "PO-Revision-Date: YEAR-MO-DA HO:MI+ZONE\n"
 "Last-Translator: FULL NAME <EMAIL@ADDRESS>\n"
 "Language-Team: fr <LL@li.org>\n"
@@ -667,19 +667,22 @@ msgstr ""
 #: ../../installation-and-configuration/mfa.rst:200
 msgid ""
 "Wrong passwords and codes are limited, whatever ``WEB_MFA``: after 10 "
-"failures, the login is refused for 15 minutes from this address. Wrong "
-"TOTP codes also count for the lockout of the user."
+"failures, the login is refused for 15 minutes from this address. After "
+"``TOTP_MAX_FAILURES`` wrong TOTP codes, passhweb is closed to the user for"
+" 15 minutes, from every address: somebody has their password. SSH stays "
+"open."
 msgstr ""
-"Les mots de passe et codes erronés sont limités, quel que soit ``WEB_MFA``"
-" : après 10 échecs, la connexion est refusée pendant 15 minutes depuis "
-"cette adresse. Les codes TOTP erronés comptent aussi pour le verrouillage "
-"de l'utilisateur."
+"Les erreurs de mot de passe et de code sont limitées, quel que soit "
+"``WEB_MFA`` : après 10 échecs, la connexion est refusée pendant 15 minutes"
+" depuis cette adresse. Après ``TOTP_MAX_FAILURES`` codes TOTP faux, "
+"passhweb est fermé à l'utilisateur pendant 15 minutes, depuis toutes les "
+"adresses : quelqu'un a son mot de passe. Le SSH reste ouvert."
 
-#: ../../installation-and-configuration/mfa.rst:204
+#: ../../installation-and-configuration/mfa.rst:205
 msgid "7. Don't get locked out"
 msgstr "7. Ne pas se retrouver bloqué dehors"
 
-#: ../../installation-and-configuration/mfa.rst:206
+#: ../../installation-and-configuration/mfa.rst:207
 msgid ""
 "Have at least two superadmins, with two keys each (and two phones for "
 "``totp``). passhweb shows a red warning to a lone superadmin who has only "
@@ -693,7 +696,7 @@ msgstr ""
 "aux superadmins). Un superadmin se nomme sur le bastion, jamais depuis "
 "passhweb. La même commande retire ce droit : lisez sa réponse."
 
-#: ../../installation-and-configuration/mfa.rst:214
+#: ../../installation-and-configuration/mfa.rst:215
 msgid ""
 "Already locked out? As root on the bastion (console of the server or of "
 "the hypervisor):"
@@ -701,7 +704,7 @@ msgstr ""
 "Déjà bloqué dehors ? En root sur le bastion (console du serveur ou de "
 "l'hyperviseur) :"
 
-#: ../../installation-and-configuration/mfa.rst:223
+#: ../../installation-and-configuration/mfa.rst:224
 msgid ""
 "If nobody can get a code for passhweb, set ``WEB_MFA = off`` and restart "
 "apache2, the time to fix it."
@@ -709,11 +712,11 @@ msgstr ""
 "Si personne ne peut obtenir de code pour passhweb, mettez ``WEB_MFA = "
 "off`` et redémarrez apache2, le temps de réparer."
 
-#: ../../installation-and-configuration/mfa.rst:226
+#: ../../installation-and-configuration/mfa.rst:227
 msgid "8. Limits"
 msgstr "8. Limites"
 
-#: ../../installation-and-configuration/mfa.rst:228
+#: ../../installation-and-configuration/mfa.rst:229
 msgid ""
 "MFA protects against a stolen or copied SSH private key. It does not "
 "protect against someone who already has access to the bastion itself "

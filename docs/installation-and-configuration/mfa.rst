@@ -198,7 +198,8 @@ There is nothing else to register, but every user of passhweb must have an SSH k
 reach the SSH port of the bastion (``totp`` users only need it to enroll).
 
 Wrong passwords and codes are limited, whatever ``WEB_MFA``: after 10 failures, the login is refused
-for 15 minutes from this address. Wrong TOTP codes also count for the lockout of the user.
+for 15 minutes from this address. After ``TOTP_MAX_FAILURES`` wrong TOTP codes, passhweb is closed to
+the user for 15 minutes, from every address: somebody has their password. SSH stays open.
 
 7. Don't get locked out
 -----------------------
