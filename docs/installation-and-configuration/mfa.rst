@@ -42,7 +42,7 @@ key kept in a separate file. Create it once (``update-passhport.sh -k`` does it 
 **Clocks**: TOTP needs NTP on every node (a ±30 s drift is accepted).
 
 **fido2**: OpenSSH ≥ 8.2 on the bastion for sk-* keys, ≥ 8.4 for the PIN (``verify-required``).
-Debian 11, 12 and 13 are fine, RHEL 8 is not.
+Debian 12 and 13 are fine, RHEL 8 is not.
 
 **sshd**: if you use ``AcceptEnv`` (see :doc:`make-passhport-more-transparent-for-user`), keep it
 limited to ``PASSHPORT_TARGET``. No MFA decision uses a client variable, but ``AcceptEnv *`` would

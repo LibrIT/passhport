@@ -106,3 +106,25 @@ def test_endsession_closes_the_most_recent(client, objects, tmp_path,
     assert client.get("/connection/ssh/endsession/501").data == b"Done"
     assert last.endsessiondate is not None
     assert first.endsessiondate is None
+
+
+@pytest.mark.parametrize("deleted", ["user/delete/alice",
+                                     "target/delete/web01"])
+def test_live_session_of_a_deleted_one(client, objects, tmp_path,
+                                       monkeypatch, deleted):
+    """Still open: still listed, so that it can be closed"""
+    monkeypatch.setattr(views, "is_pid_running", lambda pid: True)
+    session(client, tmp_path, 601)
+    assert client.get("/" + deleted).status_code == 200
+    live = json.loads(client.get("/connection/ssh/current").data)
+    assert [s["PID"] for s in live] == ["601"]
+    assert "(deleted)" in live[0]["Email"] + live[0]["Target"]
+
+
+@pytest.mark.parametrize("count", [1, 2])
+def test_last_connections(client, objects, tmp_path, count):
+    """Every connection, even when there are only a few"""
+    for pid in range(count):
+        session(client, tmp_path, 700 + pid)
+    for path in ("/target/lastlog/web01", "/user/lastlog/alice"):
+        assert len(json.loads(client.get(path).data)) == count, path

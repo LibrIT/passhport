@@ -504,12 +504,20 @@ def links_to(obj):
 def delete_with_links(obj):
     """Delete a user, a target, a usergroup or a targetgroup, with everything
        attached to it: accesses, groups, managers, keys... The connection log
-       is kept, without its link. A link left behind blocks the deletion
-       (PostgreSQL) or goes to the next object created (SQLite gives the same
-       id again). Return True or an error response."""
+       is kept, with the name of the deleted user or target. A link left
+       behind blocks the deletion (PostgreSQL) or goes to the next object
+       created (SQLite gives the same id again). Return True or an error
+       response."""
     name = obj.name
     try:
         db.session.flush()
+        if obj.__tablename__ in ("user", "target"):
+            link = db.metadata.tables[obj.__tablename__ + "_log"]
+            log = db.metadata.tables["logentry"]
+            db.session.execute(log.update().where(log.c.id.in_(
+                db.select(link.c.logentry_id).where(
+                    link.c[obj.__tablename__ + "_id"] == obj.id))).values(
+                {"deleted_" + obj.__tablename__: name}))
         for table, column in links_to(obj):
             db.session.execute(table.delete().where(column == obj.id))
         table = obj.__table__

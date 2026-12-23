@@ -47,7 +47,7 @@ def api(monkeypatch):
                 ])[:-2] + ', "Target type": "ssh", "Name": "web01"}]'
         return None
 
-    def post(path, data, author=None):
+    def post(path, data, author=None, errors=False):
         posts.append((path, dict(data)))
         return "OK: done"
 

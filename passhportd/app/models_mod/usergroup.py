@@ -185,10 +185,13 @@ class Usergroup(db.Model):
         return usernames
 
 
-    def all_username_list(self, parsed_usergroups = []):
+    def all_username_list(self, parsed_usergroups = None):
         """Return all usernames which belong to users
         in the usergroup and subusergroups
         """
+        if parsed_usergroups is None:
+            parsed_usergroups = []
+
         usernames = self.username_list()
 
         # Recursive on groups:
@@ -275,10 +278,13 @@ class Usergroup(db.Model):
         return usergroupnames
 
 
-    def all_usergroupname_list(self, parsed_usergroups = []):
+    def all_usergroupname_list(self, parsed_usergroups = None):
         """Return all usergroupnames which belong to subusergroups
         in the usergroup
         """
+        if parsed_usergroups is None:
+            parsed_usergroups = []
+
         usergroupnames = self.usergroupname_list() # ["G1","G2"]
 
         # Recursive on usergroups:
@@ -340,9 +346,11 @@ class Usergroup(db.Model):
         return usergroups
 
 
-    def accessible_target_list(self, checked_usergroups = [], mode="string"):
+    def accessible_target_list(self, checked_usergroups = None, mode="string"):
         """Return all the targets this usergroups give access to"""
         accessible_targets = []
+        if checked_usergroups is None:
+            checked_usergroups = []
         checked_usergroups.append(self)
 
         # 1. list all the directly attached targets

@@ -134,6 +134,17 @@ restart() {
 step "Checks"
 [ "$(id -u)" -eq 0 ] || die "run as root"
 [ -x "${PYTHON}" ] || die "${PYTHON} not found"
+# The Python packages need 3.10 (Debian 11 has 3.9): stop before any change
+if ! "${PYTHON}" -c 'import sys; sys.exit(sys.version_info < (3, 10))'
+then
+    BACK="${UPDATE_FROM:-$(as_passhport "git -C '${CODE}' rev-parse -q --verify --short ORIG_HEAD" 2>/dev/null || true)}"
+    [ -n "${BACK}" ] || BACK="<previous version>"
+    die "$("${PYTHON}" -V) is too old: this version needs Python 3.10 or later (Debian 12 or 13).
+Only the code changed. Put the previous one back now:
+  su - passhport -c \"git -C '${CODE}' reset --keep '${BACK}'\"
+Then upgrade Debian, recreate the Python environment, and update again:
+  su - passhport -c \"python3 -m venv --clear '${VENV}' && '${VENV}/bin/pip' install -r '${CODE}/requirements.txt'\""
+fi
 [ -f "${INI}" ] || die "${INI} not found"
 
 DB_URI="$(ini_value SQLALCHEMY_DATABASE_URI)"

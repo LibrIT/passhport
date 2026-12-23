@@ -160,8 +160,11 @@ def currentsshconnections():
     close_orphan_sessions()
     lentries = logentry.Logentry.query.filter(db.and_(
                logentry.Logentry.endsessiondate == None,
-	       logentry.Logentry.target != None,
-	       logentry.Logentry.user != None)).all()
+               # still open once their user or their target is deleted
+               db.or_(logentry.Logentry.target != None,
+                      logentry.Logentry.deleted_target != None),
+               db.or_(logentry.Logentry.user != None,
+                      logentry.Logentry.deleted_user != None))).all()
 
     if not lentries:
         return "[]"
@@ -174,9 +177,9 @@ def currentsshconnections():
         duration = datetime.now() - cdate
         output = output + \
                 '{"Email" : "' + \
-                 entry.user[0].show_name() + '",' + \
+                 entry.show_username() + '",' + \
                  '"Target" : "' + \
-                 entry.target[0].show_name() + '",' + \
+                 entry.show_targetname() + '",' + \
                  '"PID" : "' + str(entry.pid) + '",' + \
                  '"Date" : "' + hours_minutes(duration) + '"},'
                              

@@ -277,7 +277,8 @@ class Targetgroup(db.Model):
         if parsed_targetgroups is None :
             parsed_targetgroups = []
 
-        targets = self.tmembers
+        # A copy: appending to the relation itself writes in the database
+        targets = list(self.tmembers)
 
         for targetgroup in self.tgmembers:
             if targetgroup not in parsed_targetgroups:

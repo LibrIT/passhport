@@ -13,6 +13,9 @@ class Logentry(db.Model):
     connectioncmd  = db.Column(db.String(200), index=True)
     logfilepath    = db.Column(db.String(200)) # Empty if archived or logrotated
     logfilename    = db.Column(db.String(200), nullable=False)
+    # Names of the user and of the target once they are deleted
+    deleted_user   = db.Column(db.String(256))
+    deleted_target = db.Column(db.String(256))
 
     # Relations
     target = db.relationship(
@@ -73,6 +76,8 @@ class Logentry(db.Model):
         """Return the username connected to this logentry"""
         if len(self.user) != 0:
             return self.user[0].show_name()
+        if self.deleted_user:
+            return self.deleted_user + " (deleted)"
         return "None"
 
 
@@ -80,6 +85,8 @@ class Logentry(db.Model):
         """Return the targetname connected to this logentry"""
         if len(self.target) != 0:
             return self.target[0].show_name()
+        if self.deleted_target:
+            return self.deleted_target + " (deleted)"
         return "None"
 
 

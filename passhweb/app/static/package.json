@@ -10,7 +10,7 @@
     "@fortawesome/fontawesome-free": "^5.13.0",
     "@popperjs/core": "^2.4.0",
     "autocomplete.js": "^0.37.1",
-    "bootbox": "^5.4.0",
+    "bootbox": "^6.0.4",
     "bootstrap": "^4.4.1",
     "datatables-autofill": "^2.0.0",
     "datatables.net-bs4": "^1.10.20",

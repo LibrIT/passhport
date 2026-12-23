@@ -13,10 +13,15 @@ this repository (published on [docs.passhport.org](https://docs.passhport.org)).
 - **PostgreSQL is not affected by the first point**, but it refused these deletions: the SSH key was removed, the user stayed in the database with their accesses. Check the list of the users, and delete again the ones who should be gone.
 - **SSH keys on several lines are refused** (critical, 3.0.0 is affected): a user able to log in to passhweb could add a line to `authorized_keys` and get a shell on the bastion, without MFA nor access control. Check the lines you don't know in `~passhport/.ssh/authorized_keys` ([audit](docs/dev/security-audit.md), S18).
 - **Shell characters in new user names are refused** (`;`, `$`, `'`...), and the login and host of a target are quoted: they were read by a shell on the bastion (S19). Only superadmins can set them.
+- **passhweb: users can no longer change their own SSH key** (the field was read-only, the server accepted it): the password of the web interface must not be enough to open SSH. Superadmins still change the keys.
 
 ### Fixed
 
 - **Deletion of a user, a target or a group attached to something:** it was refused with PostgreSQL (error 500 in passhweb, without any message). All its links are now removed with it, the attached objects are kept. passhweb first shows what is attached, and gives the reason of a refusal.
+- **passhweb says when an addition is refused**, with the reason (unknown user...): the page did as if it had worked.
+- **Connection log after a deletion:** it keeps the name, "bob (deleted)", instead of "None". The names of the previous deletions are found again when the session file gives them without doubt. An open session of a deleted user stays in the live sessions, so that it can be closed.
+- **Connections refused when several start at the same time** (deadlock in the database, PostgreSQL and MySQL), for the users of a targetgroup which contains another one: listing the accesses locked it.
+- **Last connections of a user or a target:** the list was empty or incomplete under 500 connections.
 - **Security key enrollment:** the `ssh-keygen` command shown by the menu failed in Windows PowerShell (`~` not expanded).
 - **Accesses with an expiration date:** the interactive session gave the date to the target as a command, and closed at once.
 - **Quotes, backslashes and line breaks in comments** no longer break the lists of passhweb and the JSON of the API.
@@ -25,6 +30,7 @@ this repository (published on [docs.passhport.org](https://docs.passhport.org)).
 
 ### Changed
 
+- **Debian 11 is no longer supported:** the Python packages need Python 3.10 or later. Upgrade the bastion to Debian 12 or 13 first; the update stops before any change to the database and gives the commands.
 - **Security key enrollment in one line:** PaSSHport shows a single line to paste in the same window (PowerShell, Linux, macOS). It creates the key and registers it with the new command `ssh passhport@bastion enroll-key`; the public key is no longer copied by hand ([user guide](docs/user-side-usage/mfa.rst)).
 
 ## [4.0.0] - 2026-12-21

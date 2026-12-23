@@ -134,7 +134,7 @@ def internalError(error):
         userid = ""
     return render_template('pages/500.html',
                            pagename = "500",
-                           userid = userid)
+                           userid = userid), 500
 
 
 @app.errorhandler(404)
@@ -145,7 +145,7 @@ def pageNotFound(error):
         userid = ""
     return render_template('pages/404.html',
                            pagename = "404",
-                           userid = userid)
+                           userid = userid), 404
 
 
 @app.route('/logout')
@@ -302,7 +302,7 @@ def edit_element(element, name):
     # POST
     if request.method == "POST":
         # Only superadmins create/edit, managers edit their usergroups,
-        # users edit their own user (key, comment)
+        # users edit their own user (comment)
         me = element == "user" and name == current_user.id
         if not is_superadmin() and not me and \
            not (name and element == "usergroup" and \
@@ -316,8 +316,11 @@ def edit_element(element, name):
             print("Edition of " + element + ": " + name)
             data = edit_form(element, form, name)
             if not is_superadmin():
-                # Neither rename (identity), log size limit nor MFA method
+                # Neither rename (identity), log size limit, MFA method nor
+                # SSH key: the password of passhweb must not open SSH
                 data["new_name"] = name
+                if element == "user":
+                    data["new_sshkey"] = ""
                 data.pop("new_logfilesize", None)
                 data.pop("new_mfa_method", None)
             r = rf.post(element + "/edit", data)
@@ -526,7 +529,10 @@ def rm_todel(act, element, todel):
             return "Not allowed", 403, \
                    {"content-type": "text/plain; charset=utf-8"}
 
-    return rf.addrmelt(element, todel, act, request.form, current_user.id)
+    result = rf.addrmelt(element, todel, act, request.form, current_user.id)
+    ok = str(result).startswith("OK")
+    return result or "ERROR: passhportd doesn't answer", 200 if ok else 400, \
+           {"content-type": "text/plain; charset=utf-8"}
 
 
 @app.route('/ajax/access/<element>/<name>')

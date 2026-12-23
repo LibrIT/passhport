@@ -47,7 +47,7 @@ What makes it different
 Requirements
 ------------
 
-- **Bastion**: Debian 11, 12 or 13 with OpenSSH server (≥ 8.2 for security keys, ≥ 8.4 for their
+- **Bastion**: Debian 12 or 13 with OpenSSH server (≥ 8.2 for security keys, ≥ 8.4 for their
   PIN). The installation script adds Python 3, Apache with mod_wsgi and PostgreSQL or SQLite.
 - **Users**: any OpenSSH client (≥ 7.8 for `ssh-config` and scp without `-O`; ≥ 8.2 with
   libfido2 for security keys, Windows ≥ 8.9).
@@ -56,7 +56,7 @@ Requirements
 Quick start
 -----------
 
-On a fresh Debian 13 (use `install_debian_12.sh` or `install_debian_11.sh` on older versions), as
+On a fresh Debian 13 (use `install_debian_12.sh` on Debian 12), as
 root, with curl installed:
 
 ```
@@ -87,7 +87,7 @@ Next steps: [Getting started](docs/getting-started.rst).
 Installation and deployment
 ---------------------------
 
-- **Automated installation** on Debian 11, 12, 13: `tools/install/install_debian_*.sh` (above),
+- **Automated installation** on Debian 12 and 13: `tools/install/install_debian_*.sh` (above),
   [details and manual installation](docs/installation-and-configuration/installation-on-debian.rst).
 - **Production with Apache and TLS**:
   [Apache/WSGI](docs/installation-and-configuration/apache-wsgi-for-production.rst),

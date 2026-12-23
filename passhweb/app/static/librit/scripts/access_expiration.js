@@ -144,8 +144,9 @@ $(document).ready(function () {
                             },
                             error: function () {
                                 bootbox.alert({
-                                    message: "Error while saving the " +
-                                             "expiration of " + member,
+                                    message: $("<div>").text(
+                                        "Error while saving the expiration " +
+                                        "of " + member).html(),
                                     className: "modal modal-danger fade in"});
                             }
                         });
