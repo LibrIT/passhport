@@ -8,6 +8,7 @@
     update_helper.py post <path> <field=value>...
     update_helper.py cert-check
     update_helper.py ldap-check
+    update_helper.py other-nodes  (run from the passhportd directory)
 
 passhportd is reached as the passhport script reaches it (passhport.ini:
 [Network] PASSHPORTD_HOSTNAME and PORT, [SSL] SSL and SSL_CERTIFICAT).
@@ -166,6 +167,23 @@ def ldap_check():
     return 0
 
 
+def other_nodes():
+    """Do other nodes write in the same database? Prints True or False: a
+       connection of another NODE_NAME started during the last 30 days"""
+    from datetime import datetime, timedelta
+    sys.path.insert(0, os.getcwd())
+    import config
+    from app import app
+    from app.models_mod.logentry import Logentry
+    since = (datetime.now() - timedelta(days=30)).strftime("%Y%m%dT%H%M%S")
+    with app.app_context():
+        print(Logentry.query.filter(
+            Logentry.connectiondate >= since,
+            Logentry.logfilename.notlike(config.NODE_NAME + "-%")
+            ).first() is not None)
+    return 0
+
+
 def main(argv):
     if not argv:
         sys.stderr.write(__doc__)
@@ -197,6 +215,8 @@ def main(argv):
         return cert_check()
     if cmd == "ldap-check":
         return ldap_check()
+    if cmd == "other-nodes":
+        return other_nodes()
     sys.stderr.write(__doc__)
     return 1
 
