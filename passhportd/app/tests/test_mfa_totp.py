@@ -24,6 +24,7 @@ CONN = {"ssh_connection": SSHC, "pid": "4242", "node": "node1"}
 def mfakey(tmp_path, monkeypatch):
     path = tmp_path / "mfa.key"
     path.write_text(Fernet.generate_key().decode() + "\n")
+    path.chmod(0o600)
     monkeypatch.setattr(config, "TOTP_KEY_FILE", str(path))
     return path
 
