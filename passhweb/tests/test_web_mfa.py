@@ -143,6 +143,31 @@ def test_next_stays_on_the_site(client, server, monkeypatch):
     assert "evil" not in r.location
 
 
+@pytest.mark.parametrize("target", [
+    "http://evil.example/", "//evil.example", "///evil.example",
+    "////evil.example", "http:///evil.example", "/\\evil.example",
+    "/%09/evil.example", "https:evil.example", "javascript:alert(1)",
+    "%0a//evil.example", "/a%0d%0aLocation:evil", "evil.example"])
+def test_next_never_leaves(client, server, target):
+    target = target.replace("\\", "%5C")
+    assert password(client, "bob", query="?next=" + target
+                    ).location.endswith("/index")
+
+
+def test_next_page_of_the_site(client, server):
+    assert password(client, "bob", query="?next=/list/user%3Fa=1"
+                    ).location.endswith("/list/user?a=1")
+
+
+def test_code_asked_without_a_clear_answer(client, server, monkeypatch):
+    mode(monkeypatch, "superadmins")
+    get = rf.get
+    monkeypatch.setattr(rf, "get", lambda path, **kw: None
+                        if "issuperadmin" in path else get(path))
+    assert "/login/code" in password(client, "admin").location
+    assert not is_in(client)
+
+
 def test_session_length(client, server, monkeypatch):
     monkeypatch.setattr(config, "SESSION_HOURS", 8)
     password(client, "bob")

@@ -48,6 +48,8 @@ def test_list_of_the_keys(client, calls):
     page = client.get("/edit/user/bob").data.decode()
     assert "SHA256:H2=" in page
     assert "sshkeyadd" not in page and "data-hash" not in page
+    login(client, "tom") # not the page of somebody else
+    assert client.get("/edit/user/bob").status_code == 302
 
 
 def test_older_passhportd(client, calls, monkeypatch):

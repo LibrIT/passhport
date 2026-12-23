@@ -109,18 +109,20 @@
     <p><strong>{% if data.mfa_method == "fido2" %}A spare security key?{% else %}A second key?{% endif %}</strong></p>
     <p><strong>1.</strong> Create the key, on the computer which will use it.
     {% if data.mfa_method == "fido2" %}Your account needs a security key (YubiKey): insert the second one.</p>
+    <p class="os-unix">macOS: install OpenSSH first (<code>brew install openssh</code>), the one of Apple doesn't know the security keys.</p>
     {{ cmd('ssh-keygen -t ed25519-sk -O verify-required -f "$HOME/.ssh/id_second"') }}
     {% else %}</p>
     {{ cmd('ssh-keygen -t ed25519 -f "$HOME/.ssh/id_second"') }}
     <p>Or, if the second key is a security key (YubiKey), insert it and use this instead:</p>
+    <p class="os-unix">macOS: install OpenSSH first (<code>brew install openssh</code>), the one of Apple doesn't know the security keys.</p>
     {{ cmd('ssh-keygen -t ed25519-sk -O verify-required -f "$HOME/.ssh/id_second"') }}
     {% endif %}
     <p><strong>2.</strong> Show its public part, and ask your admin to <em>add</em> this line to your account:</p>
     {{ cmd("cat ~/.ssh/id_second.pub") }}
     <p><strong>3.</strong> Connect with this key: <code>-i</code> tells which one to use.</p>
-    {{ cmd('ssh -i "$HOME/.ssh/id_second" ' ~ p ~ bastion) }}
+    {{ cmd('ssh -o IdentitiesOnly=yes -i "$HOME/.ssh/id_second" ' ~ p ~ bastion) }}
     <p>It's the same for files:</p>
-    {{ cmd('scp -O -i "$HOME/.ssh/id_second" ' ~ P ~ '"' ~ bastion ~ ":" ~ target ~ '//tmp/file.txt" .') }}
+    {{ cmd('scp -O -o IdentitiesOnly=yes -i "$HOME/.ssh/id_second" ' ~ P ~ '"' ~ bastion ~ ":" ~ target ~ '//tmp/file.txt" .') }}
     <p class="text-muted">A third key? Same steps, with another name than <code>id_second</code>.</p>
 </div></div>
 
@@ -151,6 +153,7 @@
     {% if data.mfa_method == "fido2" %}Your account already uses one: insert it, connect as usual, and follow what your computer displays.
     {% elif data.mfa_method == "choice" %}Connect once and answer <code>2</code>: PaSSHport gives you one line to paste.
     {% else %}Ask your admin to set your account to "user's choice". Then connect once and answer <code>2</code>: PaSSHport gives you one line to paste.{% endif %}</p>
+    {% if data.mfa_method != "fido2" %}<p class="os-unix">macOS: install OpenSSH first (<code>brew install openssh</code>), the one of Apple doesn't know the security keys.</p>{% endif %}
     {{ cmd("ssh " ~ p ~ bastion) }}
     <p><strong>A spare key</strong> (recommended): if you lose the first one, you can still connect. See <a href="#second">Connect with a second key</a>.</p>
 </div></div>
@@ -176,6 +179,7 @@
             <tr><td><code>Permission denied (publickey)</code></td><td>PaSSHport doesn't know the key sent by your computer. Give the right one with <code>-i</code>, or ask your admin which key you have.</td></tr>
             <tr><td><code>Unknown target "..."</code></td><td>Check the name of the server on your <a href="/index?view=me">home page</a>.</td></tr>
             <tr><td><code>... needs a target</code></td><td>Give the server: <code>scp -O file {{ bastion }}:{{ target }}//tmp/</code>, or <a href="#configure">configure your SSH</a>.</td></tr>
+            <tr><td><code>unknown option -- O</code></td><td>Your scp is older: remove <code>-O</code> from the command.</td></tr>
             <tr><td><code>MFA required</code></td><td>Connect first with <code>ssh {{ p }}{{ bastion }}</code> and type your code, then try again from the same computer.</td></tr>
             <tr><td><code>MFA locked until ...</code></td><td>Too many wrong codes. Wait, or ask your admin. Check that your phone is on time.</td></tr>
             <tr><td><code>use your security key</code></td><td>Your classic key only works for a while after a login with the security key.</td></tr>

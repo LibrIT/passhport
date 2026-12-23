@@ -14,10 +14,9 @@ from datetime import datetime
 
 ### Utils ###
 def is_safe_url(target):
-    ref_url = urlparse(request.host_url)
-    test_url = urlparse(urljoin(request.host_url, target))
-    return test_url.scheme in ('http', 'https') and \
-           ref_url.netloc == test_url.netloc
+    """Only a page of this site: "/list/user". Browsers read "//host" and
+       "/\\host" as another site."""
+    return re.match(r"/(?![/\\])[^\x00-\x1f\\]*$", target) is not None
 
 
 def edit_form(element, form, name=None):
@@ -253,8 +252,10 @@ def login():
 
         if r == "Authorized":
             name = form.email.data
+            # Without a clear answer of passhportd, the code is asked
             if config.WEB_MFA == "all" or \
-               config.WEB_MFA == "superadmins" and user_is_superadmin(name):
+               config.WEB_MFA == "superadmins" and \
+               rf.get("user/issuperadmin/" + name) != "False":
                 logout_user()
                 session.pop("strong", None)
                 session["pending"] = {"name": name, "at": int(time.time())}
@@ -521,7 +522,10 @@ def edit_element(element, name):
     # GET - form presentation
     # Print the form with infos if a name is provided
     if name:
-        if not is_superadmin() and not is_manager() and not is_allowed(name):
+        # Users see their own page (SSH keys) and the targets they can access
+        own = element == "user" and name == current_user.id or \
+              element == "target" and is_allowed(name)
+        if not own and not is_superadmin() and not is_manager():
             return redirect('/')
 
         elt = rf.get_element(element, name)
