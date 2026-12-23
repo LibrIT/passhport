@@ -163,3 +163,64 @@ def test_superadmins_and_their_keys(client, key):
     assert json.loads(client.get("/api/dashboard/admin").data
                       )["single_key_admins"] == ["bob"]
     assert client.get("/api/dashboard/superadmins/nobody").status_code == 417
+
+
+def test_spaces_and_accents_share_the_counter(client, monkeypatch, clock):
+    monkeypatch.setattr(user_view, "try_login", lambda login, password:
+                        "success" if password == "good" else "bad password")
+
+    def login(name, password="x", ip=IP):
+        return client.post("/user/login", data={
+            "login": name, "password": password, "client_ip": ip}).data
+    names = ["admin", "admin ", "  admin", "Admin", "\u00e1dmin",
+             "\uff41dmin", "ad\u00admin"]
+    for i in range(web.MAX_FAILURES):
+        assert login(names[i % len(names)]).startswith(b"Refused")
+    for name in names:
+        assert b"too many" in login(name, "good")
+    assert login("bob", "good") == b"Authorized"
+    # no address (another client of the API): no common counter
+    for _ in range(web.MAX_FAILURES + 1):
+        assert login("tom", ip="").startswith(b"Refused")
+    assert login("tom", "good", ip="") == b"Authorized"
+
+
+def test_web_codes_never_lock_ssh(client, key, mfakey, clock, monkeypatch):
+    notified = []
+    monkeypatch.setattr(web.utils, "notif",
+                        lambda *args, **kwargs: notified.append(args[0]))
+    secret = enrolled(client, key)
+    for i in range(config.TOTP_MAX_FAILURES):
+        # from any address: a code of 6 digits can be guessed
+        r = verify(client, "alice", "000000", "192.0.2." + str(i + 1))
+        assert r.status_code == 403 and b"invalid code" in r.data
+    r = verify(client, "alice", code(secret))
+    assert r.status_code == 403 and b"too many" in r.data
+    assert len([n for n in notified if "web_locked" in n]) == 1
+    status = json.loads(client.get("/mfa/status/alice").data)
+    assert status["locked"] is False
+    # the refused attempts don't make it longer
+    clock.shift(minutes=web.FAILURE_MINUTES, seconds=1)
+    assert verify(client, "alice", code(secret)).status_code == 200
+    assert post(client, "/mfa/totp/verify", "alice", code=code(secret, 1)
+                ).status_code == 200
+
+
+def test_password_does_not_reset_the_codes(client, key, mfakey, clock,
+                                           monkeypatch):
+    monkeypatch.setattr(user_view, "try_login", lambda *args: "success")
+    enrolled(client, key)
+    for _ in range(config.TOTP_MAX_FAILURES):
+        client.post("/user/login", data={
+            "login": "alice", "password": "good", "client_ip": IP})
+        verify(client, "alice", "000000")
+    assert b"too many" in verify(client, "alice", "000000").data
+
+
+def test_code_is_never_only_digits(client, key, monkeypatch):
+    create(client, "alice", key(), "none")
+    letters = iter("2" * web.CODE_LENGTH + "2" * (web.CODE_LENGTH - 1) + "A")
+    monkeypatch.setattr(web.secrets, "choice", lambda _: next(letters))
+    value = new_code(client, "alice")
+    assert value == "2222-222A"
+    assert verify(client, "alice", value).status_code == 200

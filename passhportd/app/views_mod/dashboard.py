@@ -57,7 +57,7 @@ def unused(model, link, link_id):
     """Names of the users or targets without connection for UNUSED_DAYS"""
     used = db.session.query(link_id) \
         .join(Logentry, Logentry.id == link.logentry_id) \
-        .filter(Logentry.connectiondate >= log_date(UNUSED_DAYS))
+        .filter(Logentry.connectiondate >= log_date(UNUSED_DAYS)).distinct()
     return [r[0] for r in db.session.query(model.name)
                 .filter(model.id.notin_(used)).order_by(model.name)]
 

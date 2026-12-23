@@ -6,6 +6,7 @@ import os
 import stat
 import smtplib
 import tempfile
+import threading
 import unicodedata
 
 try:
@@ -315,13 +316,40 @@ def is_authorized_keys_line(line, name, sshkey):
     return options == "" or options.startswith(",")
 
 
+def uses_sshkey(line, sshkeys):
+    """Return True if this line gives access to one of these keys, whatever
+       its options, command and comment (line changed by hand...)"""
+    if line.lstrip().startswith("#"):
+        return False
+    fields = line.split()
+    keys = [k.split()[:2] for k in sshkeys if k.strip()]
+    return any(fields[i:i + 2] in keys for i in range(len(fields) - 1))
+
+
+# The lock is already held by this thread
+lock_held = threading.local()
+
+
 @contextmanager
 def authorized_keys_lock():
-    """One writer at a time: the file is also written when users log in"""
+    """One writer at a time: the file is also written when users log in.
+       Can be taken again by the same thread. Always taken before a write in
+       the database, never after (deadlock)."""
+    if getattr(lock_held, "value", False):
+        yield
+        return
     with open(config.SSH_KEY_FILE + ".lock", "a") as f:
         if fcntl:
             fcntl.flock(f, fcntl.LOCK_EX)
-        yield
+        lock_held.value = True
+        try:
+            yield
+        finally:
+            lock_held.value = False
+
+
+def file_error():
+    return response('ERROR: cannot write in the file "authorized_keys"', 500)
 
 
 def save_authorized_keys(content):
@@ -343,9 +371,12 @@ def save_authorized_keys(content):
 
 def replace_authorized_keys_line(orig_name, orig_sshkey, new_line):
     """Replace the line of this user/key in authorized_keys by new_line,
-       or remove it if new_line is None.
+       or remove it if new_line is None. A classic key of a fido2 user must
+       be disabled in every line which uses it, the ones changed by hand
+       included: they are all replaced by new_line.
        Return "OK", a warning message or an error response"""
     warning = "OK"
+    every_line = new_line is not None and " " + GRACE_KEY + '"' in new_line
 
     try:
         with authorized_keys_lock():
@@ -355,7 +386,11 @@ def replace_authorized_keys_line(orig_name, orig_sshkey, new_line):
             output = []
 
             for line in content.splitlines():
-                if not is_authorized_keys_line(line, orig_name, orig_sshkey):
+                if every_line and uses_sshkey(line, [orig_sshkey]):
+                    if not line_edited:
+                        output.append(new_line)
+                    line_edited = True
+                elif not is_authorized_keys_line(line, orig_name, orig_sshkey):
                     output.append(line + '\n')
                 elif not line_edited:
                     if new_line is not None:
@@ -376,35 +411,29 @@ def replace_authorized_keys_line(orig_name, orig_sshkey, new_line):
                         '"authorized_keys"', 500)
 
     if not line_edited:
-        app.logger.warning("No authorized_keys line found for " + orig_name)
+        warning = ("WARNING: no usual line of authorized_keys for " +
+                   orig_name + " - " + orig_sshkey + ", probably changed " +
+                   "manually. You should check it manually")
+        app.logger.warning(warning)
 
     return warning
 
 
-def remove_sshkey_lines(sshkeys):
+def remove_sshkey_lines(sshkeys, new_lines=()):
     """Remove every authorized_keys line using one of these keys, whatever
-       its options and command (lines added by hand included). Return the
-       number of removed lines or an error response."""
-    blobs = set(" ".join(k.split()[:2]) for k in sshkeys if k.strip())
-    removed = 0
+       its options and command (lines added by hand included), and add
+       new_lines, at once. Return the number of removed lines or an error
+       response."""
     try:
         with authorized_keys_lock():
             with open(config.SSH_KEY_FILE, encoding="utf8") as f:
-                content = f.read()
-            output = []
-            for line in content.splitlines():
-                fields = line.split()
-                pairs = set(" ".join(fields[i:i + 2])
-                            for i in range(len(fields) - 1))
-                if blobs & pairs:
-                    removed = removed + 1
-                else:
-                    output.append(line + "\n")
-            save_authorized_keys("".join(output))
+                lines = f.read().splitlines()
+            kept = [line for line in lines if not uses_sshkey(line, sshkeys)]
+            save_authorized_keys("".join([line + "\n" for line in kept] +
+                                         list(new_lines)))
     except IOError:
-        return response('ERROR: cannot write in the file ' + \
-                        '"authorized_keys"', 500)
-    return removed
+        return file_error()
+    return len(lines) - len(kept)
 
 
 def remove_user_lines(name):

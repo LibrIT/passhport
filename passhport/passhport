@@ -572,6 +572,7 @@ if __name__ == '__main__':
     # If the user can't access any target (a superadmin can still get an API
     # token, and everybody a code for passhweb)
     if target_list == [u''] and not apitoken.parse(originalcmd, []) and \
+       not mfa.is_enroll_request(originalcmd, []) and \
        not mfa.is_web_login(originalcmd, []) and \
        not mfa.is_add_phone(originalcmd, []):
         sys.exit("Sorry you can't access any server") 

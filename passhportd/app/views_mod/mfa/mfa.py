@@ -98,6 +98,15 @@ def delete_phones(user_id):
     MfaTotp.query.filter_by(user_id=user_id).delete()
 
 
+def end_grace(user_id):
+    """A security key is removed: the grace time it opened and the passhweb
+       code end. The sessions are kept, so that a connection which is still
+       open doesn't start a grace time again. The caller commits."""
+    MfaSession.query.filter_by(user_id=user_id).update(
+        {"verified_at": datetime(2000, 1, 1)}, synchronize_session=False)
+    WebCode.query.filter_by(user_id=user_id).delete()
+
+
 def purge_sessions():
     """Delete the expired MFA sessions, return how many"""
     return MfaSession.query.filter(MfaSession.expires_at <= now()).delete()
@@ -203,8 +212,13 @@ def key_error(name, e):
                           "(TOTP key file), contact an admin", 500)
 
 
-def failure(u, t, event, ip):
-    """A wrong or replayed code: count it, lock at TOTP_MAX_FAILURES"""
+def failure(u, t, event, ip, count=True):
+    """A wrong or replayed code: count it, lock at TOTP_MAX_FAILURES. Not
+       counted here for passhweb: a stolen password must not close SSH."""
+    if not count:
+        db.session.rollback()
+        log(event, u.name, ip, detail="passhweb")
+        return utils.response("ERROR: invalid code", 403)
     # Atomic increment: parallel connections can't get more attempts
     db.session.flush() # pending changes of t (expired lockout cleared)
     MfaTotp.query.filter_by(user_id=u.id).update(
@@ -458,9 +472,10 @@ def mfa_totp_phone_remove():
 ###############################################################################
 # Verification
 ###############################################################################
-def check_totp(u, code, ip):
+def check_totp(u, code, ip, count=True):
     """Return True if this code is the right one and was never used (the
-       caller commits), else an error response: the failure is counted"""
+       caller commits), else an error response: the failure is counted,
+       see failure()"""
     t = get_totp(u)
     if u.show_mfa_method() != "totp" or t is None or not t.confirmed:
         return utils.response("ERROR: no TOTP enrolled for " + u.name, 403)
@@ -479,7 +494,7 @@ def check_totp(u, code, ip):
     except totp.MfaKeyError as e:
         return key_error(u.name, e)
     if counter is None:
-        return failure(u, t, "verify_fail", ip)
+        return failure(u, t, "verify_fail", ip, count)
 
     # Anti-replay, atomic between processes and nodes sharing the database
     model = type(phone)
@@ -489,7 +504,7 @@ def check_totp(u, code, ip):
         ).update({"last_counter": counter}, synchronize_session=False)
     if accepted != 1:
         db.session.expire(phone)
-        return failure(u, t, "replay", ip)
+        return failure(u, t, "replay", ip, count)
     MfaTotp.query.filter_by(user_id=u.id).update({"failed_count": 0},
                                                  synchronize_session=False)
     return True
@@ -589,13 +604,38 @@ def mfa_fido2_login():
        config.FIDO2_GRACE_MINUTES <= 0:
         return utils.response("NO", 403)
     purge_sessions()
-    new_session(u, fields)
+    known = MfaSession.query.filter_by(
+        user_id=u.id, node_name=fields[3], ssh_connection=fields[0]).first()
+    if known is None:
+        new_session(u, fields)
+    else:
+        # Another command in the same connection (ControlMaster): the key
+        # was not touched again, the grace time doesn't start again
+        known.expires_at = now() + timedelta(
+                                       hours=config.MFA_SESSION_MAX_HOURS)
     res = commit()
     if res is not True:
         return res
+    if known is None:
+        try:
+            with utils.authorized_keys_lock():
+                return open_grace_keys(u.name, fields)
+        except IOError:
+            return utils.file_error()
+    return utils.response("OK", 200)
 
-    # sshd applies the IPs and the end too, see grace_key_line()
+
+def open_grace_keys(name, fields):
+    """Write the grace time in the lines of the classic keys of this user:
+       sshd applies the IPs and the end too, see grace_key_line(). The caller
+       holds the lock: the method and the keys can't change meanwhile."""
+    db.session.expire_all()
+    u, error = get_user_or_error(name)
+    if error:
+        return error
     sessions = grace_sessions(u).all()
+    if u.show_mfa_method() != "fido2" or not sessions:
+        return utils.response("NO", 403)
     grace = (sorted(set(s.client_ip for s in sessions)),
              max(s.verified_at for s in sessions) +
              timedelta(minutes=config.FIDO2_GRACE_MINUTES))
@@ -654,15 +694,14 @@ def mfa_choice_fido2():
 
     # authorized_keys first: the old keys must stop working even if the
     # database commit fails (the admin can set choice again). All the lines
-    # are written again: the security key may be one of the old keys.
-    res = utils.remove_sshkey_lines(u.all_sshkeys())
+    # are written again, at once: the security key may be one of the old keys.
+    old_keys = u.all_sshkeys()
+    others = [k for k in old_keys if utils.sshkey_good_format(k) != keyhash]
+    res = utils.remove_sshkey_lines(old_keys + [sshkey],
+        [utils.authorized_keys_line(u.name, k, "fido2")
+         for k in [sshkey] + others])
     if not isinstance(res, int):
-        db.session.rollback()
-        log("key_error", u.name, detail="old keys not removed")
-        return res
-    res = utils.write_authorized_keys(u.name, sshkey, "fido2")
-    if res is not True:
-        db.session.rollback()
+        log("key_error", u.name, detail="keys not written")
         return res
 
     for extrakey in list(u.extrakeys):
@@ -672,11 +711,6 @@ def mfa_choice_fido2():
     if u.show_sshkeyhash() != keyhash:
         u.extrakeys.append(user.UserSshkey(
             sshkey=u.sshkey, sshkeyhash=u.show_sshkeyhash(), comment=""))
-    for extrakey in u.extrakeys:
-        res = utils.write_authorized_keys(u.name, extrakey.sshkey, "fido2")
-        if res is not True:
-            db.session.rollback()
-            return res
     u.sshkey = sshkey
     u.sshkeyhash = keyhash
     u.mfa_method = "fido2"
