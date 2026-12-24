@@ -7,7 +7,7 @@ msgid ""
 msgstr ""
 "Project-Id-Version: PaSSHport\n"
 "Report-Msgid-Bugs-To: \n"
-"POT-Creation-Date: 2026-12-22 18:58+0100\n"
+"POT-Creation-Date: 2026-12-24 13:32+0100\n"
 "PO-Revision-Date: 2020-04-12 11:10+0200\n"
 "Last-Translator: \n"
 "Language-Team: \n"
@@ -24,19 +24,15 @@ msgstr "Installation sur Debian"
 
 #: ../../installation-and-configuration/installation-on-debian.rst:4
 msgid ""
-"The followings shows you how to install and run PaSSHport on Debian 12 "
-"(Bookworm) or 13 (Trixie), with the script matching your version "
-"(``install_debian_12.sh``, ``install_debian_13.sh``). We start from a "
-"minimal installation of Debian (available `here "
+"The followings shows you how to install and run PaSSHport on Debian 13 "
+"(Trixie). We start from a minimal installation of Debian (available `here "
 "<http://www.debian.org>`__), **with openssh-server and curl** packages "
-"installed. The examples below use Debian 12."
+"installed."
 msgstr ""
 "Les paragraphes suivants expliquent comment installer et faire tourner "
-"PaSSHport sur Debian 12 (Bookworm) ou 13 (Trixie), avec le script "
-"correspondant à votre version (``install_debian_12.sh``, "
-"``install_debian_13.sh``). On part d'une installation minimale de Debian "
-"(disponible `ici <http://www.debian.org>`__), **avec les paquets openssh-"
-"server et curl** installés. Les exemples ci-dessous utilisent Debian 12."
+"PaSSHport sur Debian 13 (Trixie). On part d'une installation minimale de "
+"Debian (disponible `ici <http://www.debian.org>`__), **avec les paquets "
+"openssh-server et curl** installés."
 
 #: ../../installation-and-configuration/installation-on-debian.rst:7
 msgid "The easy, automated way"
@@ -45,10 +41,10 @@ msgstr "La manière simple, et automatisée"
 #: ../../installation-and-configuration/installation-on-debian.rst:8
 msgid ""
 "You can review the installation script `here "
-"<https://raw.githubusercontent.com/LibrIT/passhport/master/tools/install/install_debian_12.sh>`__."
+"<https://raw.githubusercontent.com/LibrIT/passhport/master/tools/install/install_debian_13.sh>`__."
 msgstr ""
 "Le script d'installation est disponible pour relecture `ici "
-"<https://raw.githubusercontent.com/LibrIT/passhport/master/tools/install/install_debian_12.sh>`__."
+"<https://raw.githubusercontent.com/LibrIT/passhport/master/tools/install/install_debian_13.sh>`__."
 
 #: ../../installation-and-configuration/installation-on-debian.rst:10
 msgid ""
@@ -197,7 +193,7 @@ msgstr ""
 msgid "First, passhportd :"
 msgstr "D'abord passhportd :"
 
-#: ../../installation-and-configuration/installation-on-debian.rst:114
+#: ../../installation-and-configuration/installation-on-debian.rst:115
 msgid ""
 "Change the « LISTENING_IP » parameter, to the IP address of your server :"
 msgstr ""
@@ -313,7 +309,7 @@ msgstr ""
 " passhportd et passhport-admin, pour ne plus avoir à besoin de taper les "
 "chemin complet :"
 
-#: ../../installation-and-configuration/installation-on-debian.rst:278
+#: ../../installation-and-configuration/installation-on-debian.rst:279
 msgid ""
 "We now create the systemd service, and enables *passhportd* on startup :"
 msgstr ""

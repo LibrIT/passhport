@@ -32,7 +32,6 @@ this repository (published on [docs.passhport.org](https://docs.passhport.org)).
 
 ### Fixed
 
-- **Debian 12 installer:** the initial configuration was skipped.
 - **Lost SSH key:** removing a key removes every line of `authorized_keys` which uses it, the ones changed by hand included.
 - **Updates:** the summary only shows what is new since the previous version.
 - **Users can open their own page in passhweb,** and see their SSH keys.
@@ -64,6 +63,7 @@ this repository (published on [docs.passhport.org](https://docs.passhport.org)).
 
 ### Changed
 
+- **New installations on Debian 13 only:** `install_debian_12.sh` is removed. A bastion already on Debian 12 can still be updated.
 - **Debian 11 is no longer supported:** the Python packages need Python 3.10 or later. Upgrade the bastion to Debian 12 or 13 first; the update stops before any change to the database and gives the commands.
 - **Security key enrollment in one line:** PaSSHport shows a single line to paste in the same window (PowerShell, Linux, macOS). It creates the key and registers it with the new command `ssh passhport@bastion enroll-key`; the public key is no longer copied by hand ([user guide](docs/user-side-usage/mfa.rst)).
 
