@@ -362,6 +362,9 @@ then
 fi
 
 # --- users: age of the SSH keys ----------------------------------------------
+# A section added now has the shipped values: the questions are still to ask
+NEW_SSHKEYS=0
+grep -q "^[[:space:]]*\[SSHKEYS\]" "${INI}" || NEW_SSHKEYS=1
 if is_new "${INI}" SSH_KEY_REMINDER
 then
     add_section SSHKEYS
@@ -376,6 +379,20 @@ then
             "SSH keys: reminder for the keys older than 2 years (SSH_KEY_MAX_DAYS in ${INI})"
     else
         ADVICE+=("SSH keys: reminder for the old ones: SSH_KEY_REMINDER = True in ${INI}, section [SSHKEYS]")
+    fi
+fi
+if is_new "${INI}" SSH_KEY_SELF_SERVICE || [ "${NEW_SSHKEYS}" -eq 1 ]
+then
+    sed -i 's/^SSH_KEY_SELF_SERVICE/#&/' "${INI}"
+    if [ "${YES}" -ne 1 ]
+    then
+        echo
+        explain "NEW - The users change their SSH key themselves: 'ssh -t passhport@bastion add-key', then"
+        explain "'rm-key' for the old one. Their second factor is asked as for a login, and you get a mail."
+        new_setting "${INI}" SSHKEYS SSH_KEY_SELF_SERVICE True False \
+            "SSH keys: the users change their key themselves (add-key, rm-key)"
+    else
+        ADVICE+=("SSH keys: the users can change theirs: SSH_KEY_SELF_SERVICE = True in ${INI}, section [SSHKEYS]")
     fi
 fi
 

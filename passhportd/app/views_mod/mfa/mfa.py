@@ -626,16 +626,30 @@ def mfa_fido2_login():
 
 
 def open_grace_keys(name, fields):
+    """Login with the security key: open the grace time of the classic keys.
+       The caller holds the lock."""
+    end = write_grace_keys(name)
+    if end is None:
+        return utils.response("NO", 403)
+    if not isinstance(end, datetime):
+        return end
+    log("fido2_login", name, fields[1], fields[3],
+        "grace_until=" + isoformat(end))
+    return utils.response("OK", 200)
+
+
+def write_grace_keys(name):
     """Write the grace time in the lines of the classic keys of this user:
        sshd applies the IPs and the end too, see grace_key_line(). The caller
-       holds the lock: the method and the keys can't change meanwhile."""
+       holds the lock: the method and the keys can't change meanwhile.
+       Return its end, None without grace time, or an error response"""
     db.session.expire_all()
     u, error = get_user_or_error(name)
     if error:
         return error
     sessions = grace_sessions(u).all()
     if u.show_mfa_method() != "fido2" or not sessions:
-        return utils.response("NO", 403)
+        return None
     grace = (sorted(set(s.client_ip for s in sessions)),
              max(s.verified_at for s in sessions) +
              timedelta(minutes=config.FIDO2_GRACE_MINUTES))
@@ -645,9 +659,7 @@ def open_grace_keys(name, fields):
                 u.name, sshkey, utils.grace_key_line(u.name, sshkey, grace))
             if not isinstance(res, str):
                 return res
-    log("fido2_login", u.name, fields[1], fields[3],
-        "grace_until=" + isoformat(grace[1]))
-    return utils.response("OK", 200)
+    return grace[1]
 
 
 @app.route("/mfa/session/purge")

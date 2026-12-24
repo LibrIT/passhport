@@ -105,6 +105,9 @@ FIDO2_GRACE_MINUTES   = conf.getint("MFA", "FIDO2_GRACE_MINUTES", fallback=0)
 SSH_KEY_MAX_DAYS = conf.getint("SSHKEYS", "SSH_KEY_MAX_DAYS", fallback=730)
 SSH_KEY_REMINDER = conf.getboolean("SSHKEYS", "SSH_KEY_REMINDER",
                                    fallback=False)
+# The users add and remove their own keys: ssh -t bastion add-key, rm-key
+SSH_KEY_SELF_SERVICE = conf.getboolean("SSHKEYS", "SSH_KEY_SELF_SERVICE",
+                                       fallback=False)
 
 """ SSH keys of the targets """
 # Each target gets its own SSH key, changed at the end of a session when it is

@@ -125,6 +125,15 @@ def test_guides(client, paths, monkeypatch):
             assert ("-P 2222" if c.startswith("scp") else "-p 2222") in c
 
 
+def test_guide_to_change_a_key(client, paths, monkeypatch):
+    text = page(client, "bob", "/guides")
+    assert "add-key" not in text and "Send this line to your" in text
+    monkeypatch.setitem(USER, "self_service_keys", True)
+    cmds = commands(page(client, "bob", "/guides"))
+    assert "ssh -t passhport@localhost add-key" in cmds
+    assert "ssh -t passhport@localhost rm-key" in cmds
+
+
 def test_guides_need_a_login(client):
     assert client.get("/guides").status_code == 302
 

@@ -97,10 +97,20 @@
     {{ cmd('ssh-keygen -t ed25519 -f "$HOME/.ssh/id_passhport"') }}
     <p><strong>2.</strong> Show its public part:</p>
     {{ cmd("cat ~/.ssh/id_passhport.pub") }}
+    {% if data.self_service_keys %}
+    <p><strong>3.</strong> Copy this line, and paste it when PaSSHport asks for it. <strong>Never</strong> paste the file without <code>.pub</code>.</p>
+    {{ cmd("ssh -t " ~ p ~ bastion ~ " add-key") }}
+    {% else %}
     <p><strong>3.</strong> Send this line to your PaSSHport admin. <strong>Never</strong> send the file without <code>.pub</code>.</p>
+    {% endif %}
     <p><strong>4.</strong> When it's done, try the new key:</p>
     {{ cmd('ssh -o IdentitiesOnly=yes -i "$HOME/.ssh/id_passhport" ' ~ p ~ bastion) }}
+    {% if data.self_service_keys %}
+    <p><strong>5.</strong> It works? Remove the old one:</p>
+    {{ cmd("ssh -t " ~ p ~ bastion ~ " rm-key") }}
+    {% else %}
     <p>Ask your admin to <em>add</em> the key first, then to remove the old one when the new one works: you are never locked out.</p>
+    {% endif %}
 </div></div>
 
 <div class="card" id="second"><div class="card-header"><h3 class="card-title">Connect with a second key</h3></div><div class="card-body">
@@ -117,8 +127,14 @@
     <p class="os-unix">macOS: install OpenSSH first (<code>brew install openssh</code>), the one of Apple doesn't know the security keys.</p>
     {{ cmd('ssh-keygen -t ed25519-sk -O verify-required -f "$HOME/.ssh/id_second"') }}
     {% endif %}
+    {% if data.self_service_keys %}
+    <p><strong>2.</strong> Show its public part, copy it, and paste it when PaSSHport asks for it, <strong>from a computer which already connects</strong>:</p>
+    {{ cmd("cat ~/.ssh/id_second.pub") }}
+    {{ cmd("ssh -t " ~ p ~ bastion ~ " add-key") }}
+    {% else %}
     <p><strong>2.</strong> Show its public part, and ask your admin to <em>add</em> this line to your account:</p>
     {{ cmd("cat ~/.ssh/id_second.pub") }}
+    {% endif %}
     <p><strong>3.</strong> Connect with this key: <code>-i</code> tells which one to use.</p>
     {{ cmd('ssh -o IdentitiesOnly=yes -i "$HOME/.ssh/id_second" ' ~ p ~ bastion) }}
     <p>It's the same for files:</p>
