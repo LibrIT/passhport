@@ -8,7 +8,7 @@ msgid ""
 msgstr ""
 "Project-Id-Version: PaSSHport\n"
 "Report-Msgid-Bugs-To: \n"
-"POT-Creation-Date: 2026-12-22 02:49+0100\n"
+"POT-Creation-Date: 2026-12-24 23:28+0100\n"
 "PO-Revision-Date: YEAR-MO-DA HO:MI+ZONE\n"
 "Last-Translator: FULL NAME <EMAIL@ADDRESS>\n"
 "Language-Team: fr <LL@li.org>\n"
@@ -67,12 +67,12 @@ msgid "`From 3.0`_: get the new update script once"
 msgstr "`From 3.0`_ : récupérer une fois le nouveau script de mise à jour"
 
 #: ../../installation-and-configuration/upgrade.rst:17
-msgid "older than 3.0"
-msgstr "antérieure à 3.0"
+msgid "2.5"
+msgstr ""
 
 #: ../../installation-and-configuration/upgrade.rst:17
-msgid "see `Older versions`_ first"
-msgstr "voir d'abord `Older versions`_"
+msgid "`From 3.0`_: the same procedure"
+msgstr "`From 3.0`_ : la même procédure"
 
 #: ../../installation-and-configuration/upgrade.rst:20
 msgid ""
@@ -158,13 +158,13 @@ msgstr "Ce que fait la mise à jour"
 
 #: ../../installation-and-configuration/upgrade.rst:68
 msgid ""
-"**Checks** the installation: no local change in the code, a database "
-"managed by the migrations."
+"**Checks** the installation: no local change in the code, a known "
+"database."
 msgstr ""
 "**Vérifie** l'installation : aucune modification locale du code, une base "
-"de données gérée par les migrations."
+"de données connue."
 
-#: ../../installation-and-configuration/upgrade.rst:70
+#: ../../installation-and-configuration/upgrade.rst:69
 msgid ""
 "**Backs up** the database, the configuration and the keys (``passhport-"
 "backup.sh``, below)."
@@ -172,7 +172,7 @@ msgstr ""
 "**Sauvegarde** la base de données, la configuration et les clés "
 "(``passhport-backup.sh``, ci-dessous)."
 
-#: ../../installation-and-configuration/upgrade.rst:71
+#: ../../installation-and-configuration/upgrade.rst:70
 msgid ""
 "Installs the new code (``update-passhport.sh`` only), then runs ``update-"
 "latest.sh`` of the new code, which:"
@@ -180,15 +180,15 @@ msgstr ""
 "Installe le nouveau code (``update-passhport.sh`` uniquement), puis lance "
 "le ``update-latest.sh`` du nouveau code, qui :"
 
-#: ../../installation-and-configuration/upgrade.rst:73
+#: ../../installation-and-configuration/upgrade.rst:72
 msgid "installs the Python requirements (``requirements.txt``);"
 msgstr "installe les dépendances Python (``requirements.txt``) ;"
 
-#: ../../installation-and-configuration/upgrade.rst:74
+#: ../../installation-and-configuration/upgrade.rst:73
 msgid "upgrades the database (migrations);"
 msgstr "met à jour la base de données (migrations) ;"
 
-#: ../../installation-and-configuration/upgrade.rst:75
+#: ../../installation-and-configuration/upgrade.rst:74
 msgid ""
 "runs every version script of ``tools/updates_scripts`` "
 "(``update<YYYYMM>.sh``), in order: each one can run several times. "
@@ -201,11 +201,11 @@ msgstr ""
 "PaSSHport d'``authorized_keys`` (pas de redirection de port, d'agent ni "
 "X11) ;"
 
-#: ../../installation-and-configuration/upgrade.rst:78
+#: ../../installation-and-configuration/upgrade.rst:77
 msgid "restarts Apache and checks that passhportd answers;"
 msgstr "redémarre Apache et vérifie que passhportd répond ;"
 
-#: ../../installation-and-configuration/upgrade.rst:79
+#: ../../installation-and-configuration/upgrade.rst:78
 msgid ""
 "**configures the new features**, one question each, with its impact: a "
 "passhweb login (htaccess) when none is configured, ``DisableForwarding`` "
@@ -220,7 +220,7 @@ msgstr ""
 "modifié sans un « oui » ; avec ``-y`` (ou sans terminal), rien n'est "
 "modifié ;"
 
-#: ../../installation-and-configuration/upgrade.rst:83
+#: ../../installation-and-configuration/upgrade.rst:82
 msgid ""
 "**checks** the certificate of passhportd, the LDAP connection (STARTTLS), "
 "HTTPS for passhweb, the SALT, the clock (NTP), the crons still using "
@@ -230,7 +230,7 @@ msgstr ""
 "HTTPS pour passhweb, le SALT, l'horloge (NTP), les crons qui utilisent "
 "encore ``wget``, les nouveaux paramètres ;"
 
-#: ../../installation-and-configuration/upgrade.rst:85
+#: ../../installation-and-configuration/upgrade.rst:84
 msgid ""
 "prints a **summary**: what was done, what is left **to do** (with the "
 "commands), what is **recommended**."
@@ -238,7 +238,7 @@ msgstr ""
 "affiche un **résumé** : ce qui a été fait, ce qui reste **à faire** (avec "
 "les commandes), ce qui est **recommandé**."
 
-#: ../../installation-and-configuration/upgrade.rst:88
+#: ../../installation-and-configuration/upgrade.rst:87
 msgid ""
 "If a step fails before the restart, the script stops and prints the "
 "command that puts the previous version back (``passhport-restore.sh -c``)."
@@ -247,15 +247,15 @@ msgstr ""
 " commande qui remet en place la version précédente (``passhport-restore.sh"
 " -c``)."
 
-#: ../../installation-and-configuration/upgrade.rst:92
+#: ../../installation-and-configuration/upgrade.rst:91
 msgid "Manual update"
 msgstr "Mise à jour manuelle"
 
-#: ../../installation-and-configuration/upgrade.rst:94
+#: ../../installation-and-configuration/upgrade.rst:93
 msgid "The same steps by hand, as root:"
 msgstr "Les mêmes étapes à la main, en root :"
 
-#: ../../installation-and-configuration/upgrade.rst:108
+#: ../../installation-and-configuration/upgrade.rst:107
 msgid ""
 "Always install the requirements and run the migrations **before** "
 "restarting Apache: until then, passhportd runs the previous code. Then go "
@@ -265,11 +265,11 @@ msgstr ""
 "redémarrer Apache : jusque-là, passhportd exécute l'ancien code. Parcourez"
 " ensuite `Breaking changes`_."
 
-#: ../../installation-and-configuration/upgrade.rst:112
+#: ../../installation-and-configuration/upgrade.rst:111
 msgid "Breaking changes"
 msgstr "Changements incompatibles"
 
-#: ../../installation-and-configuration/upgrade.rst:114
+#: ../../installation-and-configuration/upgrade.rst:113
 msgid ""
 "Changes from 3.0 that can break something, what they imply, and what to "
 "do."
@@ -277,14 +277,14 @@ msgstr ""
 "Les changements depuis la 3.0 qui peuvent casser quelque chose, ce qu'ils "
 "impliquent, et ce qu'il faut faire."
 
-#: ../../installation-and-configuration/upgrade.rst:116
+#: ../../installation-and-configuration/upgrade.rst:115
 msgid ""
 "**passhweb refuses every login when no authentication is configured.**"
 msgstr ""
 "**passhweb refuse toute connexion tant qu'aucune authentification n'est "
 "configurée.**"
 
-#: ../../installation-and-configuration/upgrade.rst:117
+#: ../../installation-and-configuration/upgrade.rst:116
 msgid ""
 "*Impact:* before, anybody reaching passhweb was superadmin without a "
 "password. After the update, nobody can log in to passhweb until LDAP or an"
@@ -295,7 +295,7 @@ msgstr ""
 "passhweb tant que LDAP ou un fichier htaccess n'est pas configuré. Le "
 "bastion SSH n'est pas concerné."
 
-#: ../../installation-and-configuration/upgrade.rst:121
+#: ../../installation-and-configuration/upgrade.rst:120
 msgid ""
 "*Action:* the update offers to create an htaccess login. Otherwise see "
 ":doc:`installation-on-debian` (\"Web interface login\"): ``[Modules] LDAP "
@@ -308,14 +308,14 @@ msgstr ""
 " dans passhportd.ini. Installations de test uniquement : ``ANONYMOUS_ADMIN"
 " = True``."
 
-#: ../../installation-and-configuration/upgrade.rst:126
+#: ../../installation-and-configuration/upgrade.rst:125
 msgid ""
 "**passhweb sessions: new session key, HTTPS-only cookies, CSRF token.**"
 msgstr ""
 "**Sessions passhweb : nouvelle clé de session, cookies HTTPS uniquement, "
 "jeton CSRF.**"
 
-#: ../../installation-and-configuration/upgrade.rst:127
+#: ../../installation-and-configuration/upgrade.rst:126
 msgid ""
 "*Impact:* everybody is logged out once. Over plain HTTP the login no "
 "longer holds (the cookie is not sent back). Scripts that posted to "
@@ -326,7 +326,7 @@ msgstr ""
 "envoyaient des formulaires à passhweb reçoivent une erreur 400 (les pages "
 "de passhweb elles-mêmes ne sont pas concernées)."
 
-#: ../../installation-and-configuration/upgrade.rst:131
+#: ../../installation-and-configuration/upgrade.rst:130
 msgid ""
 "*Action:* serve passhweb over HTTPS, as the default Apache setup does. "
 "Plain HTTP test setups: ``COOKIE_SECURE = False``."
@@ -335,11 +335,11 @@ msgstr ""
 " par défaut. Installations de test en HTTP simple : ``COOKIE_SECURE = "
 "False``."
 
-#: ../../installation-and-configuration/upgrade.rst:134
+#: ../../installation-and-configuration/upgrade.rst:133
 msgid "**passhweb checks the certificate of passhportd.**"
 msgstr "**passhweb vérifie le certificat de passhportd.**"
 
-#: ../../installation-and-configuration/upgrade.rst:135
+#: ../../installation-and-configuration/upgrade.rst:134
 msgid ""
 "*Impact:* if the certificate is expired or doesn't name "
 "``PASSHPORTD_HOSTNAME``, every passhweb page fails."
@@ -347,7 +347,7 @@ msgstr ""
 "*Impact :* si le certificat a expiré ou ne contient pas "
 "``PASSHPORTD_HOSTNAME``, toutes les pages de passhweb échouent."
 
-#: ../../installation-and-configuration/upgrade.rst:138
+#: ../../installation-and-configuration/upgrade.rst:137
 msgid ""
 "*Action:* the default certificate names ``localhost``; renew it otherwise "
 "(:doc:`renew-certificate`). The update checks it."
@@ -355,21 +355,21 @@ msgstr ""
 "*Action :* le certificat par défaut contient ``localhost`` ; sinon, "
 "renouvelez-le (:doc:`renew-certificate`). La mise à jour le vérifie."
 
-#: ../../installation-and-configuration/upgrade.rst:141
+#: ../../installation-and-configuration/upgrade.rst:140
 msgid ""
 "**LDAP: STARTTLS before any bind** (``LDAP_TLS = starttls`` by default)."
 msgstr ""
 "**LDAP : STARTTLS avant toute authentification** (``LDAP_TLS = starttls`` "
 "par défaut)."
 
-#: ../../installation-and-configuration/upgrade.rst:142
+#: ../../installation-and-configuration/upgrade.rst:141
 msgid ""
 "*Impact:* LDAP logins to passhweb fail with a server that has no STARTTLS."
 msgstr ""
 "*Impact :* les connexions LDAP à passhweb échouent avec un serveur sans "
 "STARTTLS."
 
-#: ../../installation-and-configuration/upgrade.rst:144
+#: ../../installation-and-configuration/upgrade.rst:143
 msgid ""
 "*Action:* ``LDAP_TLS = ldaps`` (port 636) or, not recommended, ``none``. "
 "``LDAP_CA_FILE`` checks the server certificate. The update tests the "
@@ -379,14 +379,14 @@ msgstr ""
 "``LDAP_CA_FILE`` vérifie le certificat du serveur. La mise à jour teste la"
 " connexion."
 
-#: ../../installation-and-configuration/upgrade.rst:147
+#: ../../installation-and-configuration/upgrade.rst:146
 msgid ""
 "**scp -O and rsync paths: letters, digits and** ``._@:/~+=,%-`` **only.**"
 msgstr ""
 "**Chemins scp -O et rsync : lettres, chiffres et** ``._@:/~+=,%-`` "
 "**uniquement.**"
 
-#: ../../installation-and-configuration/upgrade.rst:148
+#: ../../installation-and-configuration/upgrade.rst:147
 msgid ""
 "*Impact:* copying through the bastion a file whose path has spaces, "
 "quotes, accents or shell characters is refused (these characters allowed "
@@ -397,7 +397,7 @@ msgstr ""
 "shell est refusé (ces caractères permettaient d'exécuter des commandes sur"
 " le bastion)."
 
-#: ../../installation-and-configuration/upgrade.rst:151
+#: ../../installation-and-configuration/upgrade.rst:150
 msgid ""
 "*Action:* rename, or use scp without ``-O`` (sftp), which has no such "
 "limit."
@@ -405,7 +405,7 @@ msgstr ""
 "*Action :* renommez, ou utilisez scp sans ``-O`` (sftp), qui n'a pas cette"
 " limite."
 
-#: ../../installation-and-configuration/upgrade.rst:153
+#: ../../installation-and-configuration/upgrade.rst:152
 msgid ""
 "**Exit status of scp, sftp, rsync and direct commands is the one of the "
 "target, messages on stderr.**"
@@ -413,7 +413,7 @@ msgstr ""
 "**Le code de sortie de scp, sftp, rsync et des commandes directes est "
 "celui de la cible, les messages vont sur stderr.**"
 
-#: ../../installation-and-configuration/upgrade.rst:154
+#: ../../installation-and-configuration/upgrade.rst:153
 msgid ""
 "*Impact:* scripts, crons and CI jobs that check ``$?`` now see the real "
 "failures: a job that \"succeeded\" while its copy or command failed now "
@@ -426,19 +426,19 @@ msgstr ""
 "stdout ne reçoivent plus les messages de PaSSHport mêlés à la sortie de la"
 " commande."
 
-#: ../../installation-and-configuration/upgrade.rst:158
+#: ../../installation-and-configuration/upgrade.rst:157
 msgid "*Action:* check the scripts that run commands through the bastion."
 msgstr ""
 "*Action :* vérifiez les scripts qui lancent des commandes à travers le "
 "bastion."
 
-#: ../../installation-and-configuration/upgrade.rst:160
+#: ../../installation-and-configuration/upgrade.rst:159
 msgid "**User names: only letters, digits and** ``._@+=,:-``."
 msgstr ""
 "**Noms d'utilisateurs : seulement des lettres, des chiffres et** "
 "``._@+=,:-``."
 
-#: ../../installation-and-configuration/upgrade.rst:161
+#: ../../installation-and-configuration/upgrade.rst:160
 msgid ""
 "*Impact:* creating or renaming such a user is refused (passhport-admin, "
 "passhweb). Existing users keep working."
@@ -446,15 +446,15 @@ msgstr ""
 "*Impact :* créer ou renommer un tel utilisateur est refusé (passhport-"
 "admin, passhweb). Les utilisateurs existants continuent de fonctionner."
 
-#: ../../installation-and-configuration/upgrade.rst:164
+#: ../../installation-and-configuration/upgrade.rst:163
 msgid "*Action:* none."
 msgstr "*Action :* aucune."
 
-#: ../../installation-and-configuration/upgrade.rst:166
+#: ../../installation-and-configuration/upgrade.rst:165
 msgid "**authorized_keys lines start with** ``restrict,pty,``."
 msgstr "**Les lignes d'authorized_keys commencent par** ``restrict,pty,``."
 
-#: ../../installation-and-configuration/upgrade.rst:167
+#: ../../installation-and-configuration/upgrade.rst:166
 msgid ""
 "*Impact:* ``ssh -L``, ``-R``, ``-D``, ``-W``, agent and X11 forwarding "
 "through the passhport account stop working: no more tunnels, and ``ssh -J "
@@ -466,7 +466,7 @@ msgstr ""
 "tunnels, et ``ssh -J passhport@bastion`` (ProxyJump) ne fonctionne plus. "
 "Ces connexions n'étaient jamais enregistrées par PaSSHport."
 
-#: ../../installation-and-configuration/upgrade.rst:171
+#: ../../installation-and-configuration/upgrade.rst:170
 msgid ""
 "*Action:* done by the update (``update202612.sh``); lines added by hand "
 "are kept as they are. Users who used tunnels must go through targets."
@@ -475,26 +475,26 @@ msgstr ""
 "ajoutées à la main sont gardées telles quelles. Les utilisateurs qui se "
 "servaient de tunnels doivent passer par des cibles."
 
-#: ../../installation-and-configuration/upgrade.rst:174
+#: ../../installation-and-configuration/upgrade.rst:173
 msgid "**passhportd standalone debugger off.**"
 msgstr "**Débogueur de passhportd autonome désactivé.**"
 
-#: ../../installation-and-configuration/upgrade.rst:175
+#: ../../installation-and-configuration/upgrade.rst:174
 msgid "*Impact:* only for passhportd run by hand (development)."
 msgstr ""
 "*Impact :* uniquement pour passhportd lancé à la main (développement)."
 
-#: ../../installation-and-configuration/upgrade.rst:177
+#: ../../installation-and-configuration/upgrade.rst:176
 msgid "*Action:* ``[Network] DEBUG = True`` to enable it (localhost only)."
 msgstr ""
 "*Action :* ``[Network] DEBUG = True`` pour l'activer (localhost "
 "uniquement)."
 
-#: ../../installation-and-configuration/upgrade.rst:180
+#: ../../installation-and-configuration/upgrade.rst:179
 msgid "Backup and restore"
 msgstr "Sauvegarde et restauration"
 
-#: ../../installation-and-configuration/upgrade.rst:182
+#: ../../installation-and-configuration/upgrade.rst:181
 msgid ""
 "``tools/bin/passhport-backup.sh`` (as root) saves in one archive, mode "
 "0600, in ``/var/backups/passhport`` (``-o <dir>`` for another directory):"
@@ -503,7 +503,7 @@ msgstr ""
 "archive, en mode 0600, dans ``/var/backups/passhport`` (``-o <dir>`` pour "
 "un autre répertoire) :"
 
-#: ../../installation-and-configuration/upgrade.rst:185
+#: ../../installation-and-configuration/upgrade.rst:184
 msgid ""
 "the database: SQLite (consistent copy) or PostgreSQL (``pg_dump``, package"
 " ``postgresql-client``);"
@@ -511,7 +511,7 @@ msgstr ""
 "la base de données : SQLite (copie cohérente) ou PostgreSQL (``pg_dump``, "
 "paquet ``postgresql-client``) ;"
 
-#: ../../installation-and-configuration/upgrade.rst:187
+#: ../../installation-and-configuration/upgrade.rst:186
 msgid ""
 "``/etc/passhport``: ini files, so a ``[Database] SALT`` set in "
 "passhportd.ini, the TOTP key file, the htaccess file;"
@@ -519,7 +519,7 @@ msgstr ""
 "``/etc/passhport`` : les fichiers ini, donc un ``[Database] SALT`` défini "
 "dans passhportd.ini, le fichier de clé TOTP, le fichier htaccess ;"
 
-#: ../../installation-and-configuration/upgrade.rst:189
+#: ../../installation-and-configuration/upgrade.rst:188
 msgid ""
 "every file named by the configuration, wherever it is: the generated SALT "
 "file (``SALT_FILE``), the TOTP key file, ``authorized_keys``, the htaccess"
@@ -531,7 +531,7 @@ msgstr ""
 " le fichier htaccess, le fichier de CA LDAP, les certificats et clés, la "
 "clé de session de passhweb ;"
 
-#: ../../installation-and-configuration/upgrade.rst:192
+#: ../../installation-and-configuration/upgrade.rst:191
 msgid ""
 "``/home/passhport/.ssh`` (keys of the bastion towards the targets), "
 "``/home/passhport/certs``, the Apache sites of PaSSHport;"
@@ -539,12 +539,12 @@ msgstr ""
 "``/home/passhport/.ssh`` (clés du bastion vers les cibles), "
 "``/home/passhport/certs``, les sites Apache de PaSSHport ;"
 
-#: ../../installation-and-configuration/upgrade.rst:194
+#: ../../installation-and-configuration/upgrade.rst:193
 msgid "a manifest: date, code version, database revision."
 msgstr ""
 "un manifeste : date, version du code, révision de la base de données."
 
-#: ../../installation-and-configuration/upgrade.rst:196
+#: ../../installation-and-configuration/upgrade.rst:195
 msgid ""
 "The archive contains secrets: keep it as carefully as the bastion. A daily"
 " backup, e.g. in ``/etc/cron.d/passhport-backup``:"
@@ -553,7 +553,7 @@ msgstr ""
 "bastion. Une sauvegarde quotidienne, par exemple dans "
 "``/etc/cron.d/passhport-backup`` :"
 
-#: ../../installation-and-configuration/upgrade.rst:203
+#: ../../installation-and-configuration/upgrade.rst:202
 msgid ""
 "``tools/bin/passhport-restore.sh [-y] [-c] <archive>`` (as root) saves the"
 " current state, stops Apache, puts the files and the database back, and "
@@ -570,16 +570,16 @@ msgstr ""
 "mise à jour. Restauration sur une nouvelle machine : installez d'abord "
 "PaSSHport avec les mêmes chemins, puis restaurez."
 
-#: ../../installation-and-configuration/upgrade.rst:210
+#: ../../installation-and-configuration/upgrade.rst:209
 msgid "SALT"
 msgstr "SALT"
 
-#: ../../installation-and-configuration/upgrade.rst:212
+#: ../../installation-and-configuration/upgrade.rst:211
 msgid "The SALT encrypts the stored target passwords. Three cases:"
 msgstr ""
 "Le SALT chiffre les mots de passe des cibles enregistrés. Trois cas :"
 
-#: ../../installation-and-configuration/upgrade.rst:214
+#: ../../installation-and-configuration/upgrade.rst:213
 msgid ""
 "``[Database] SALT`` set in passhportd.ini: it is used, and saved with the "
 "ini files."
@@ -587,7 +587,7 @@ msgstr ""
 "``[Database] SALT`` défini dans passhportd.ini : il est utilisé, et "
 "sauvegardé avec les fichiers ini."
 
-#: ../../installation-and-configuration/upgrade.rst:215
+#: ../../installation-and-configuration/upgrade.rst:214
 msgid ""
 "``SALT`` kept its default value and no target password was stored: "
 "passhportd generated a random SALT in ``SALT_FILE`` (``passhportd.salt`` "
@@ -598,7 +598,7 @@ msgstr ""
 "``SALT_FILE`` (``passhportd.salt`` à côté de la base de données), "
 "sauvegardé."
 
-#: ../../installation-and-configuration/upgrade.rst:217
+#: ../../installation-and-configuration/upgrade.rst:216
 msgid ""
 "passwords were already stored with the default SALT: passhportd logs a "
 "SECURITY warning. Set a real SALT and enter the target passwords again."
@@ -607,11 +607,11 @@ msgstr ""
 "passhportd journalise un avertissement SECURITY. Définissez un vrai SALT "
 "et saisissez à nouveau les mots de passe des cibles."
 
-#: ../../installation-and-configuration/upgrade.rst:221
+#: ../../installation-and-configuration/upgrade.rst:220
 msgid "Several nodes"
 msgstr "Plusieurs nœuds"
 
-#: ../../installation-and-configuration/upgrade.rst:223
+#: ../../installation-and-configuration/upgrade.rst:222
 msgid ""
 "Nodes sharing a database need the same SALT and the same TOTP key file "
 "(and, behind a load balancer, the same htaccess file and passhweb session "
@@ -623,7 +623,7 @@ msgstr ""
 "fichier htaccess et de la même clé de session passhweb). Depuis le nœud de"
 " référence, en root, avec un accès SSH root aux autres :"
 
-#: ../../installation-and-configuration/upgrade.rst:232
+#: ../../installation-and-configuration/upgrade.rst:231
 msgid ""
 "A ``SALT`` set in passhportd.ini is compared, never copied. A file that is"
 " different on a node is not overwritten without ``-f``: only one of them "
@@ -636,25 +636,21 @@ msgstr ""
 "Apache est redémarré sur les nœuds qui ont reçu un fichier (``-R`` pour "
 "l'éviter)."
 
-#: ../../installation-and-configuration/upgrade.rst:237
+#: ../../installation-and-configuration/upgrade.rst:236
 msgid "Older versions"
 msgstr "Versions plus anciennes"
 
-#: ../../installation-and-configuration/upgrade.rst:239
+#: ../../installation-and-configuration/upgrade.rst:238
 msgid ""
-"The update needs a database managed by the migrations (table "
-"``alembic_version``). ``update-passhport.sh`` stops with \"not managed by "
-"the migrations\" otherwise. Very old installations (before 3.0) may be in "
-"this case. Back the database up, then mark it at the revision matching its"
-" schema, as passhport:"
+"``update-passhport.sh`` stopped with \"not managed by the migrations\"? "
+"The Debian 12 installer didn't write the revision of the database. The new"
+" update script repairs it by itself: get it as described in `From 3.0`_."
 msgstr ""
-"La mise à jour nécessite une base de données gérée par les migrations "
-"(table ``alembic_version``). Sinon, ``update-passhport.sh`` s'arrête avec "
-"\"not managed by the migrations\". Les très anciennes installations (avant"
-" 3.0) peuvent être dans ce cas. Sauvegardez la base de données, puis "
-"marquez-la à la révision correspondant à son schéma, en tant que passhport"
-" :"
+"``update-passhport.sh`` s'est arrêté avec \"not managed by the "
+"migrations\" ? L'installateur Debian 12 n'écrivait pas la révision de la "
+"base de données. Le nouveau script de mise à jour la répare tout seul : "
+"récupérez-le comme décrit dans `From 3.0`_."
 
-#: ../../installation-and-configuration/upgrade.rst:252
-msgid "then run the update as above."
-msgstr "puis lancez la mise à jour comme ci-dessus."
+#: ../../installation-and-configuration/upgrade.rst:242
+msgid "Versions older than 2.5 can't be updated."
+msgstr "Les versions antérieures à la 2.5 ne peuvent pas être mises à jour."

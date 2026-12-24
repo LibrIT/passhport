@@ -15,7 +15,7 @@
 # requirements, database migrations, version scripts, restart, questions
 # about the new features, checks, summary). On failure, the backup can be
 # restored with passhport-restore.sh -c <archive>. Run as root. Supported:
-# updates from PaSSHport 3.0 or later (database managed by migrations).
+# updates from PaSSHport 2.5 or later.
 # -E: the ERR trap (restore hint) also fires inside functions
 set -Eeuo pipefail
 
@@ -78,7 +78,7 @@ then
     die "local changes in ${CODE}: commit or stash them first (git stash)"
 fi
 
-# The database must be managed by the migrations (PaSSHport >= 3.0)
+# Database of PaSSHport, and its revision
 DB_URI="$(ini_value SQLALCHEMY_DATABASE_URI)"
 REVISION="$("${PYTHON}" - "${DB_URI}" <<'EOF'
 import sys
@@ -96,8 +96,7 @@ EOF
 )" || die "cannot read the database (${INI}: SQLALCHEMY_DATABASE_URI)"
 case "${REVISION}" in
     unmanaged|empty)
-        die "the database is not managed by the migrations (PaSSHport older than 3.0?).
-See docs/installation-and-configuration/upgrade.rst, 'Older versions'." ;;
+        REVISION="unknown (found during the update)" ;;
     nodatabase)
         die "no PaSSHport database found: install it first" ;;
 esac
