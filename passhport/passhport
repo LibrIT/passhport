@@ -611,8 +611,11 @@ if __name__ == '__main__':
                 print(message, file=sys.stderr if originalcmd else sys.stdout)
         os.remove(expired_notice)
 
-    # Old SSH key: tell the user, never the scripts, nor after each session
-    if sys.stdin.isatty() and not os.environ.get("PASSHPORT_BACK"):
+    # Old SSH key: tell the user, never the scripts, nor after each session.
+    # "ssh bastion target" opens a shell without a terminal on this side
+    if (sys.stdin.isatty() or
+            originalcmd in build_targetnames_list(target_list)) and \
+       not os.environ.get("PASSHPORT_BACK"):
         reminder = key_reminder(username)
         if reminder:
             print("\n" + reminder + "\n", file=sys.stderr)
