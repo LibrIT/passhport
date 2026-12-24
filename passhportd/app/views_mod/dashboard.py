@@ -16,6 +16,7 @@ from app.models_mod.targetgroup import Targetgroup
 from app.models_mod.user import User
 from app.models_mod.usergroup import Usergroup
 from . import utilities as utils
+from .keyage import keyage, old_keys
 
 LOG_DATE = "%Y%m%dT%H%M%S"  # Logentry.connectiondate, sorted as text
 TOP = 10
@@ -182,6 +183,7 @@ def api_dashboard_admin():
         .join(Logentry, Logentry.id == Target_Log.logentry_id) \
         .filter(Logentry.connectiondate >= since).scalar()
     admins = User.query.filter_by(superadmin=True).order_by(User.name).all()
+    old, unknown = old_keys()
     last = dict(db.session.query(User_Log.user_id,
                                  func.max(Logentry.connectiondate))
                 .join(Logentry, Logentry.id == User_Log.logentry_id)
@@ -209,6 +211,8 @@ def api_dashboard_admin():
         "unused_days": UNUSED_DAYS,
         "unused_users": unused(User, User_Log, User_Log.user_id),
         "unused_targets": unused(Target, Target_Log, Target_Log.target_id),
+        "old_keys": old, "old_keys_age": keyage.max_age(),
+        "unknown_keys": unknown,
         "expires_soon_days": EXPIRES_SOON_DAYS,
         "expiring": expiring_accesses(),
         "without_mfa": methods.get("none", 0) + methods.get(None, 0),

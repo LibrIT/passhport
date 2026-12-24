@@ -53,6 +53,28 @@
     {% endfor %}
 </div>
 
+{% if data.old_keys %}
+<div class="card card-outline card-danger" id="oldkeys">
+    <div class="card-header"><h3 class="card-title text-danger"><i class="fa fa-key"></i> SSH keys older than {{ data.old_keys_age }}: {{ data.old_keys | length }}</h3></div>
+    <div class="card-body table-responsive p-0">
+        <table class="table table-sm">
+            <thead><tr><th>User</th><th>Key</th><th>Added</th></tr></thead>
+            <tbody>
+            {% for k in data.old_keys[:10] %}
+                <tr>
+                    <td><a href="/edit/user/{{ k.user | urlencode }}#sshkeys">{{ k.user }}</a></td>
+                    <td>{{ k.key }}</td>
+                    <td class="num">{{ k.created }}</td>
+                </tr>
+            {% endfor %}
+            </tbody>
+        </table>
+        {% if data.old_keys | length > 10 %}<p class="empty">Then: {{ names("user", data.old_keys[10:] | map(attribute="user") | unique | list) }}</p>{% endif %}
+        <p class="empty">To replace a key: add the new one on the page of the user, then remove the old one.</p>
+    </div>
+</div>
+{% endif %}
+
 {% set peak = data.per_day | map(attribute=1) | max %}
 <div class="card">
     <div class="card-header"><h3 class="card-title">Connections per day</h3></div>
@@ -150,6 +172,7 @@
                     {% endfor %}
                     <dt>Superadmins with only one key or phone: {{ data.single_key_admins | length }}</dt>
                     {% if data.single_key_admins %}<dd>{{ names("user", data.single_key_admins) }} (<a href="/guides/admin">guide</a>)</dd>{% endif %}
+                    {% if data.unknown_keys %}<dt>SSH keys of unknown age, added before the dates were stored: {{ data.unknown_keys }}</dt>{% endif %}
                     <dt>Users without second factor: {{ data.without_mfa }} out of {{ data.users }}</dt>
                     <dt>MFA enrollment time over (reset needed): {{ data.mfa_expired | length }}</dt>
                     {% if data.mfa_expired %}<dd>{{ names("user", data.mfa_expired) }}</dd>{% endif %}

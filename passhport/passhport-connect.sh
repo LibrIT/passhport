@@ -102,5 +102,7 @@ setsid --fork /bin/bash "${PASSHHOMEDIR}/passhport/passhport/passhport-targetkey
 # If it's a direct connection, we don't connect again
 if [ "${KEEPCONNECT}" -eq "1" ] && [ -z "${SSH_ORIGINAL_COMMAND}" ] && [ -z "${PASSHPORT_TARGET}" ]
 then
+    # The reminders were already shown
+    export PASSHPORT_BACK=1
     exec ${PYTHONBIN} ${PASSHPORTBIN} "${USERNAME}" "${ORIGIN}"
 fi

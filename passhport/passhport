@@ -80,6 +80,15 @@ def get(url):
     return 1
 
 
+def key_reminder(username):
+    """Message about the old SSH keys of this user, empty if nothing"""
+    try:
+        return json.loads(get(url_passhport + "api/user/keyreminder/" +
+                              username))["message"]
+    except (TypeError, ValueError, KeyError):
+        return "" # older passhportd
+
+
 def post(url, data):
     """Send the POST request to the server and print a result.
        This is used to connect to passhportd, to log access"""
@@ -601,6 +610,12 @@ if __name__ == '__main__':
                 # stdout belongs to scp/sftp/rsync in non interactive mode
                 print(message, file=sys.stderr if originalcmd else sys.stdout)
         os.remove(expired_notice)
+
+    # Old SSH key: tell the user, never the scripts, nor after each session
+    if sys.stdin.isatty() and not os.environ.get("PASSHPORT_BACK"):
+        reminder = key_reminder(username)
+        if reminder:
+            print("\n" + reminder + "\n", file=sys.stderr)
 
     # Check if it's interactive ssh or another type of connection:
     if sshconfig.is_request(originalcmd, build_targetnames_list(target_list)):

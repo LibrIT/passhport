@@ -8,6 +8,7 @@ this repository (published on [docs.passhport.org](https://docs.passhport.org)).
 
 ### Added
 
+- **Age of the SSH keys:** PaSSHport stores the date of every key. The keys older than 2 years (`[SSHKEYS] SSH_KEY_MAX_DAYS`) are listed in red on the dashboard. Optional reminder (`SSH_KEY_REMINDER`): a message for the user with SSH and in passhweb, and a monthly mail to the admins. Nothing is blocked (#389).
 - **Active by default on a new installation:** a second factor chosen by each new user, the one of passhweb for the superadmins, the grace time of the security keys and one SSH key per target. An update explains each novelty and asks: the default answer never changes the behaviour.
 - **Installation:** the first administrator is always created, ready for SSH and passhweb.
 - **First key put by PaSSHport:** on a target without key, the session of a user who typed a password is used to install it.

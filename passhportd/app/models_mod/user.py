@@ -25,6 +25,8 @@ class User(db.Model):
                            index=False, unique=False, nullable=False)
     sshkeyhash  = db.Column(db.String(64),
                            index=True, unique=True, nullable=True)
+    # NULL: before the dates were stored, see models_mod/keyage.py
+    sshkey_date = db.Column(db.DateTime, nullable=True, default=datetime.now)
     comment     = db.Column(db.String(5000), index=False)
     superadmin  = db.Column(db.Boolean, unique=False, default=False)
     logfilesize = db.Column(db.String(30), unique=False, index=False)
@@ -80,9 +82,12 @@ class User(db.Model):
         output = []
 
         output.append("Email: {}".format(self.name))
+        dates = [k["created"] or "unknown" for k in self.show_sshkeys()]
         output.append("SSH key: {}".format(self.sshkey))
-        for k in self.extrakeys:
+        output.append("SSH key date: {}".format(dates[0]))
+        for k, date in zip(self.extrakeys, dates[1:]):
             output.append("Additional SSH key: {}".format(k.sshkey))
+            output.append("Additional SSH key date: {}".format(date))
         output.append("Comment: {}".format(self.comment))
         output.append("MFA: {}".format(self.show_mfa()))
         output.append("Accessible target list: " + \
@@ -163,12 +168,16 @@ class User(db.Model):
 
     def show_sshkeys(self):
         """Return every SSH key of the user, described for passhweb"""
-        keys = [(self.sshkey, self.show_sshkeyhash(), "", None)] + \
+        from app.models_mod import keyage
+        since = keyage.dates_since()
+        keys = [(self.sshkey, self.show_sshkeyhash(), "",
+                 self.sshkey_date)] + \
                [(k.sshkey, k.sshkeyhash, k.comment, k.created_at)
                 for k in self.extrakeys]
         return [{"type": sshkey.split(" ")[0], "sshkeyhash": sshkeyhash,
                  "comment": comment or " ".join(sshkey.split()[2:]),
-                 "created": created.strftime("%Y-%m-%d") if created else ""}
+                 "created": keyage.show_date(created, since),
+                 "old": keyage.is_old(sshkey, created, since)}
                 for sshkey, sshkeyhash, comment, created in keys]
 
 
@@ -182,7 +191,8 @@ class User(db.Model):
                 sshkey, sshkeyhash = self.sshkey, self.show_sshkeyhash()
                 self.sshkey, self.sshkeyhash = k.sshkey, k.sshkeyhash
                 k.sshkey, k.sshkeyhash = sshkey, sshkeyhash
-                k.comment, k.created_at = "", None
+                self.sshkey_date, k.created_at = k.created_at, self.sshkey_date
+                k.comment = ""
                 return True
         return False
 

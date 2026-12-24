@@ -345,6 +345,18 @@ def ssh_command(options=""):
 
 
 @app.context_processor
+def key_reminder_processor():
+    """Function for the templates: message about the old keys of the user"""
+    def key_reminder():
+        try:
+            return json.loads(rf.get("api/user/keyreminder/" +
+                              quote(current_user.id, safe="")))["message"]
+        except (TypeError, ValueError, KeyError):
+            return "" # older passhportd
+    return {"key_reminder": key_reminder}
+
+
+@app.context_processor
 def lone_superadmin_processor():
     """Function for the templates: what the only superadmin has only once
        ("key" or "phone"), the loss of which would lock everybody out"""
