@@ -27,10 +27,10 @@ Usage:
     passhport-admin target checkaccess [<pattern>]
     passhport-admin target show [<name>]
     passhport-admin target create [((<name> <hostname>) [--login=<login>] \
-[--type=<ssh>] [--comment=<comment>] [--changepwd=<yes|no>] [--sshoptions=<sshoptions>] \
+[--type=<ssh>] [--comment=<comment>] [--changepwd=<yes|no>] [--changekey=<yes|no>] [--sshoptions=<sshoptions>] \
 [--port=<port>] [--sessiondur=<sessiondur>])]
     passhport-admin target edit [(<name> [--newname=<name>] \
-[--newhostname=<hostname>] [--newtype=<ssh>] [--newlogin=<login>] [--newchangepwd=<yes|no>] \
+[--newhostname=<hostname>] [--newtype=<ssh>] [--newlogin=<login>] [--newchangepwd=<yes|no>] [--newchangekey=<yes|no>] \
 [--newcomment=<comment>] [--newsshoptions=<sshoptions>] [--newport=<port>] \
 [--sessiondur=<sessiondur>]) ]
     passhport-admin target (adduser | rmuser) \
@@ -106,6 +106,9 @@ DEFAULT_MFA_METHOD of passhportd.ini).
     --usergroup=<usergroupname>     setmfa: every member of the usergroup \
 and of its subgroups.
     --dry-run                       setmfa: only show what would change.
+    --changekey=<yes|no>            Own SSH key for the target, changed \
+regularly (default: yes).
+    --newchangekey=<yes|no>         Same option, for an existing target.
     --newhostname=<hostname>        Set the new hostname of the target.
     --newlogin=<login>              Set the new login of the target.
     --newsshoptions=<sshoptions>    Set the new SSH options \

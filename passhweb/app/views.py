@@ -37,6 +37,7 @@ def edit_form(element, form, name=None):
             formated["new_sshoptions"] = form.sshoptions.data + " "
             formated["new_targettype"] = form.targettype.data
             formated["new_changepwd"]  = form.changepwd.data
+            formated["new_changekey"]  = form.changekey.data
             formated["new_sessiondur"] = form.sessiondur.data
         else:
             formated["hostname"]   = form.hostname.data
@@ -45,6 +46,7 @@ def edit_form(element, form, name=None):
             formated["sshoptions"] = form.sshoptions.data
             formated["targettype"] = form.targettype.data
             formated["changepwd"]  = form.changepwd.data
+            formated["changekey"]  = form.changekey.data
             formated["sessiondur"] = form.sessiondur.data
     elif element == "user":
         if name:
@@ -465,8 +467,13 @@ def adminindex():
     if not is_superadmin():
         return redirect('/')
 
+    try:
+        targetkeys = json.loads(rf.get("api/targetkeys"))
+    except (TypeError, ValueError):
+        targetkeys = None # older passhportd
     return render_template('pages/superadmin.html',
                             pagename = "Administration",
+                            targetkeys = targetkeys,
                             superadmin = is_superadmin(),
                             DBP = config.DBP,
                             userid = current_user.id)
@@ -533,12 +540,19 @@ def edit_element(element, name):
             # Set target type for select2 field
             targettype = elt[0]["Target type"]
             form = f.TargetForm(targettype = targettype)
+        try:
+            oldkeys = json.loads(rf.get("api/targetkeys/" +
+                                        quote(name, safe=""))) \
+                      if element == "target" and is_superadmin() else []
+        except (TypeError, ValueError):
+            oldkeys = []
         return render_template('pages/' + element + '.html',
                                pagename = name,
                                userid = current_user.id, 
                                form = form,
                                me = name == current_user.id,
                                elt = elt,
+                               oldkeys = oldkeys,
                                superadmin =  is_superadmin(),
                                manager = is_manager(element, name),
                                managesomething = is_manager(),
@@ -776,6 +790,36 @@ def asshkey(action, name):
                      errors=True)
     ok = str(result).startswith("OK")
     return result or "ERROR: see the passhportd logs", 200 if ok else 400, \
+           {"content-type": "text/plain; charset=utf-8"}
+
+
+@app.route('/ajax/targetkeys/<name>', methods=["POST"])
+@login_required
+def atargetkey(name):
+    """Use a previous SSH key of a target again (restored from a snapshot)"""
+    if not is_superadmin():
+        return "Not allowed", 403, \
+               {"content-type": "text/plain; charset=utf-8"}
+    result = rf.post("api/targetkeys/" + quote(name, safe=""),
+                     {"key": request.form.get("key", "")}, current_user.id,
+                     errors=True)
+    ok = str(result).startswith("OK")
+    return result or "ERROR: passhportd doesn't answer", 200 if ok else 400, \
+           {"content-type": "text/plain; charset=utf-8"}
+
+
+@app.route('/ajax/targetkeys', methods=["POST"])
+@login_required
+def atargetkeys():
+    """Switch the dedicated SSH keys of the targets on or off"""
+    if not is_superadmin():
+        return "Not allowed", 403, \
+               {"content-type": "text/plain; charset=utf-8"}
+    result = rf.post("api/targetkeys", {"enabled":
+                     "True" if request.form.get("enabled") == "True"
+                     else "False"}, current_user.id)
+    return "OK" if result else "ERROR: see the passhportd logs", \
+           200 if result else 500, \
            {"content-type": "text/plain; charset=utf-8"}
 
 

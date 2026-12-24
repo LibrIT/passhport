@@ -121,7 +121,9 @@ def create(param):
 
     print(sessiondur)
 
-    return {"name": param["<name>"],
+    return {"changekey": "False" if param.get("--changekey", "").casefold()
+                                    == "no" else "True",
+            "name": param["<name>"],
             "hostname": param["<hostname>"],
             "targettype": targettype,
             "login": login,
@@ -215,7 +217,12 @@ def edit(param):
     if "--newcomment" in param:
         new_comment = param["--newcomment"]
 
+    new_changekey = ""
+    if param.get("--newchangekey"):
+        new_changekey = str(param["--newchangekey"].casefold() == "yes")
+
     return {"name": param["<name>"],
+            "new_changekey": new_changekey,
             "new_name": new_name,
             "new_hostname": new_hostname,
             "new_targettype": new_targettype,

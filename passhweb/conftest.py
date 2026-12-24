@@ -11,3 +11,5 @@ os.environ.setdefault("PASSHWEB_TEST_DIR", tempfile.mkdtemp(prefix="passhweb-"))
 # config.py reads sys.path[0]/passhweb.ini: import it while sys.path[0] is
 # this directory (pytest prepends the test directories later)
 import config  # noqa: E402,F401
+# Values of an updated bastion, whose file doesn't have these settings
+config.WEB_MFA, config.SESSION_HOURS = "off", 0

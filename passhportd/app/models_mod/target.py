@@ -27,6 +27,13 @@ class Target(db.Model):
     sessiondur = db.Column(db.Integer, index=True, unique=False, 
                                        default=60*config.DB_SESSIONS_TO) 
 
+    # Dedicated SSH key, changed regularly (views_mod/target/keys.py).
+    # NULL: yes, like every target. keyerror: why the last change failed.
+    changekey  = db.Column(db.Boolean, nullable=True)
+    keyerror   = db.Column(db.String(300), nullable=True)
+    # Fingerprint of the server: the same one may have several names
+    hostkey    = db.Column(db.String(100), nullable=True)
+
     # This is true if the target has been deleted #TODO
     deleted    = db.Column(db.Boolean, unique=False, default=False)
     
@@ -73,6 +80,9 @@ class Target(db.Model):
             output.append("SSH options: {}".format(self.sshoptions))
             output.append("Change password: {}".format(
                                         str(self.show_changepwd())))
+            output.append("Change SSH key: {}".format(
+                                        str(self.show_changekey())))
+            output.append("SSH key: {}".format(self.show_keystate()))
         elif self.targettype in ["ssh", "mysql", "oracle", "postgresql"]:
             output.append("Session duration: {}".format(str(timedelta(
                         minutes= self.show_sessionduration()))[:-6] + "h"))
@@ -102,6 +112,8 @@ class Target(db.Model):
                         "Port": self.port,
                         "SSH options": self.sshoptions,
                         "Change password": self.show_changepwd(),
+                        "Change key": self.show_changekey(),
+                        "SSH key": self.show_keystate(),
                         "Session duration": self.show_sessionduration(),
                         "Comment": self.comment})
         
@@ -142,6 +154,24 @@ class Target(db.Model):
         if not self.changepwd:
             return False
         return self.changepwd
+
+    def show_changekey(self):
+        """Return True if this target has its own SSH key, changed regularly
+           (when the option is enabled for PaSSHport)"""
+        return self.changekey is not False
+
+
+    def show_keystate(self):
+        """Return the key which opens this target, as text"""
+        from app.models_mod.targetkey import Targetkey
+        key = Targetkey.query.filter_by(target_id=self.id,
+                                        status="active").first()
+        text = "key of the bastion" if key is None else \
+               "its own, since " + key.created_at.strftime("%Y-%m-%d %H:%M")
+        if self.keyerror:
+            text = text + " (last change failed: " + self.keyerror + ")"
+        return text
+
 
     def show_options(self):
         """Return a string with the options"""
@@ -516,7 +546,9 @@ class Target(db.Model):
         # No shell on the bastion, and the password goes through stdin:
         # never on a command line (visible in ps by every local user)
         try:
+            from app.views_mod.target import keys
             proc = subprocess.run(["ssh", "-q", "-o", "BatchMode=yes"] + \
+                       keys.root_identity_options(self) + \
                        shlex.split(self.sshoptions or "") + \
                        ["-p", str(self.show_port()), "-l", "root", "--",
                         self.hostname, "chpasswd && echo -n changed"],

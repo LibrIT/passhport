@@ -19,19 +19,15 @@ later, see :doc:`upgrade`.
 Web interface login
 ^^^^^^^^^^^^^^^^^^^
 
-passhweb (``https://<bastion>/``) refuses every login until an authentication is configured.
-Without LDAP, use a password file (bcrypt), for a PaSSHport user who is superadmin:
+The installation creates the first administrator: open ``https://<bastion>/``. To add another one, or if
+passhweb refuses every login after an update, as root:
 
 .. code-block:: none
 
-  root@debian:~# htpasswd -B -c /etc/passhport/htaccess admin@example.com
-  root@debian:~# chown passhport /etc/passhport/htaccess && chmod 600 /etc/passhport/htaccess
-  root@debian:~# su - passhport -c 'passhport-admin user create admin@example.com "ssh-ed25519 AAAA..."'
-  root@debian:~# su - passhport -c 'passhport-admin user toggleadmin admin@example.com'
+  root@debian:~# /home/passhport/passhport/tools/bin/passhport-first-admin.sh
 
-then set ``HTACCESSFILE = /etc/passhport/htaccess`` in ``/etc/passhport/passhportd.ini``,
-``LDAP = True`` in ``/etc/passhport/passhweb.ini`` (logins checked by passhportd: LDAP or the
-password file), and ``systemctl restart apache2``.
+With LDAP: ``[LDAP]`` section of ``/etc/passhport/passhportd.ini``, ``LDAP = True`` in
+``/etc/passhport/passhweb.ini``, and ``systemctl restart apache2``.
 
 The home page shows the activity of the bastion to the superadmins, and their accesses and last
 connections to the other users. The *Guides* page gives them the commands to copy (ssh, scp, rsync,

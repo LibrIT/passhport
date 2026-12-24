@@ -6,7 +6,7 @@ from sqlalchemy.orm import sessionmaker
 from app import app, db
 from app.models_mod import user, target, usergroup, exttargetaccess, passentry
 from app.models import Target_User, Target_Group
-from . import api
+from . import api, keys
 from subprocess import Popen, PIPE
 import ast, shlex, subprocess
 from datetime import datetime, timedelta
@@ -197,7 +197,11 @@ def target_options(name):
         return utils.response('ERROR: No target with the name "' + name + \
                               '" in the database.', 417)
 
-    return utils.response(str(target_data.sshoptions), 200)
+    options = str(target_data.sshoptions)
+    if keys.is_local():
+        # Its own key, if it has one
+        options = " ".join(keys.identity_options(target_data) + [options])
+    return utils.response(options, 200)
 
 
 @app.route("/target/create", methods=["POST"])
@@ -270,6 +274,7 @@ def target_create():
         sshoptions = sshoptions,
         comment    = comment,
         changepwd  = changepwd,
+        changekey  = request.form.get("changekey") != "False",
         sessiondur = sessiondur)
     db.session.add(t)
 
@@ -336,6 +341,8 @@ def target_edit():
 
     if new_hostname:
         to_update.update({"hostname": new_hostname})
+        # Maybe another server: its fingerprint is read again
+        to_update.update({"hostkey": None})
 
     if new_name:
         if name != new_name:
@@ -357,6 +364,10 @@ def target_edit():
     if new_changepwd:
         # changepwd is a boolean so we give him the boolean result of this test
         to_update.update({"changepwd": new_changepwd == "True"})
+
+    if request.form.get("new_changekey"):
+        to_update.update({"changekey":
+                          request.form["new_changekey"] == "True"})
 
     if new_sessiondur:
         to_update.update({"sessiondur": new_sessiondur})

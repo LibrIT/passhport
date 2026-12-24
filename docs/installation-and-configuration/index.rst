@@ -15,4 +15,5 @@ This chapter describes the installation on different distro, and the main config
    make-passhport-more-transparent-for-user
    api-remote-access
    mfa
+   target-keys
    toggle-group-administrator

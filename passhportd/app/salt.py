@@ -35,15 +35,17 @@ def read_salt_file(path):
 
 
 def stored_passwords():
-    """Return the number of stored target passwords, None if unknown"""
-    from app.models_mod import passentry
+    """Return the number of stored target passwords and keys, None if
+       unknown"""
+    from app.models_mod import passentry, targetkey
     try:
         with app.app_context():
             try:
                 # Before the first migration the table doesn't exist yet
-                if not sqlalchemy.inspect(db.engine).has_table("passentry"):
-                    return 0
-                return passentry.Passentry.query.count()
+                tables = sqlalchemy.inspect(db.engine).get_table_names()
+                return sum(model.query.count() for model in
+                           (passentry.Passentry, targetkey.Targetkey)
+                           if model.__tablename__ in tables)
             finally:
                 db.session.remove()
     except Exception as e:

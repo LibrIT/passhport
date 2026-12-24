@@ -1,0 +1,19 @@
+<div class="card" id="oldkeys">
+    <div class="card-header with-border">
+        <h3 class="card-title">SSH keys of this target</h3>
+    </div>
+    <div class="card-body">
+        <p><strong>Target restored from a snapshot?</strong> It only accepts the key of that time. PaSSHport can find it:</p>
+        <p><button type="button" class="btn btn-primary targetkeyuse" data-key="find">Find the key which works</button></p>
+        <table class="table table-sm">
+            <thead><tr><th>Date</th><th>Key</th><th></th></tr></thead>
+            <tbody>
+            {% for k in oldkeys %}
+                <tr><td class="text-nowrap">{{ k.created }}</td>
+                    <td style="overflow-wrap: anywhere"><small class="text-muted">{{ k.fingerprint }}</small></td>
+                    <td class="text-right">{% if k.status == "active" %}<span class="badge badge-success">in use</span>{% else %}<button type="button" class="btn btn-default btn-sm targetkeyuse" data-key="{{ k.id }}">Use again</button>{% endif %}</td></tr>
+            {% endfor %}
+            </tbody>
+        </table>
+    </div>
+</div>

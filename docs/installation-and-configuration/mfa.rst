@@ -56,7 +56,7 @@ give clients control over the environment of PaSSHport.
 ========================= ======================== ==================================================
 Key                       Default                  Role
 ========================= ======================== ==================================================
-DEFAULT_MFA_METHOD        none                     Method of the users created without one
+DEFAULT_MFA_METHOD        none (*)                 Method of the users created without one
                                                    (creation only): none, choice, totp, fido2
 FIDO2_VERIFY_REQUIRED     True                     fido2: PIN + touch (False: touch only)
 TOTP_KEY_FILE             /etc/passhport/mfa.key   Fernet key file (see above)
@@ -71,9 +71,12 @@ TOTP_ENROLL_HOURS         72                       Time given to enroll (totp, c
 MFA_SESSION_MAX_HOURS     12                       Back to the menu (KEEPCONNECT) without a new code
 GRACE_MINUTES             60                       scp, rsync, direct commands: see below
                                                    (0: refused)
-FIDO2_GRACE_MINUTES       0                        fido2: classic SSH keys accepted after a login
+FIDO2_GRACE_MINUTES       0 (*)                    fido2: classic SSH keys accepted after a login
                                                    with the security key, see below (0: never)
 ========================= ======================== ==================================================
+
+(*) A new installation sets ``DEFAULT_MFA_METHOD = choice`` and ``FIDO2_GRACE_MINUTES = 60``. An update
+never changes the behaviour by itself: it explains each novelty and asks, *no* being the default answer.
 
 The new tables are created by the database migrations of the update (:doc:`upgrade`).
 
@@ -184,7 +187,8 @@ In ``/etc/passhport/passhweb.ini``, then ``systemctl restart apache2``:
     WEB_MFA       = superadmins
     SESSION_HOURS = 8
 
-* ``WEB_MFA``: ``off`` (default), ``superadmins`` (recommended) or ``all``.
+* ``WEB_MFA``: ``off`` (default after an update), ``superadmins`` (new installation, recommended) or
+  ``all``.
 * ``SESSION_HOURS``: longest session (default: 8, or no limit with ``WEB_MFA = off``).
 
 After the password, passhweb asks for a code:

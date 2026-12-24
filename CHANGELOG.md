@@ -8,6 +8,10 @@ this repository (published on [docs.passhport.org](https://docs.passhport.org)).
 
 ### Added
 
+- **Active by default on a new installation:** a second factor chosen by each new user, the one of passhweb for the superadmins, the grace time of the security keys and one SSH key per target. An update explains each novelty and asks: the default answer never changes the behaviour.
+- **Installation:** the first administrator is always created, ready for SSH and passhweb.
+- **First key put by PaSSHport:** on a target without key, the session of a user who typed a password is used to install it.
+- **One SSH key per target**, replaced every 30 days (`TARGET_KEY_DAYS`) at the end of a session: a stolen key of the bastion no longer opens every target. The previous key is only removed once the new one is tested, and kept in the database for the targets restored from a snapshot: such a target gets a new key at the end of the next session, and the admins a mail with the name of the user. Nothing is changed before the creation of a rescue key, shown once, to save offline ([guide](docs/installation-and-configuration/target-keys.rst)).
 - **Grace time of the security keys** (`[MFA] FIDO2_GRACE_MINUTES`, off by default): after a login with their security key, the classic SSH keys of a `fido2` user are accepted from the same address for this delay ([guide](docs/installation-and-configuration/mfa.rst)).
 - **New home page in passhweb:** activity of the bastion for the superadmins (connections, most used targets, users who connected for the first time, list of the superadmins, accesses about to end, unused accounts); accesses and last connections for the others.
 - **Guides in passhweb:** commands ready to copy for Windows, Linux and macOS (connect, SSH configuration, scp, rsync, change a key, second key, security key), with the servers of the user.
@@ -28,6 +32,7 @@ this repository (published on [docs.passhport.org](https://docs.passhport.org)).
 
 ### Fixed
 
+- **Debian 12 installer:** the initial configuration was skipped.
 - **Lost SSH key:** removing a key removes every line of `authorized_keys` which uses it, the ones changed by hand included.
 - **Updates:** the summary only shows what is new since the previous version.
 - **Users can open their own page in passhweb,** and see their SSH keys.

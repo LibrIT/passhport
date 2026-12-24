@@ -118,6 +118,12 @@ create_python_venv()
   echo -e "${BLUE}Installing mandatory packages in a new python3 venv...${NC}"
   ${PASSHPORTDO} "python3 -m venv passhport-run-env"
   ${PASSHPORTDO} "/home/passhport/passhport-run-env/bin/pip install -r /home/passhport/passhport/requirements.txt"
+  # Key which encrypts the TOTP secrets (MFA with a phone)
+  if [ ! -e /etc/passhport/mfa.key ]
+  then
+    ( umask 077; /home/passhport/passhport-run-env/bin/python3 -c "from cryptography.fernet import Fernet; print(Fernet.generate_key().decode())" > /etc/passhport/mfa.key )
+    chown passhport:passhport /etc/passhport/mfa.key
+  fi
   ${PASSHPORTDO} "/home/passhport/passhport-run-env/bin/pip install psycopg2 psycopg2-binary flask_login flask_wtf requests"
   echo
 }
@@ -250,47 +256,10 @@ initial_configuration()
   [ ! -d "/root/.ssh" ] && mkdir -p "/root/.ssh" && chmod 700 "/root/.ssh"
   cat "/home/passhport/.ssh/id_ed25519.pub" >> "/root/.ssh/authorized_keys"
   ${PASSHPORTDO} 'passhport-admin target create root@localhost 127.0.0.1 --comment="Localhost target added during the PaSSHport installation process."'
-  if [ ${INTERACTIVE} -eq 1 ]
-  then
-    echo -e "${GREEN}Do you want to add your first user now ? Y/n${NC}"
-    read DO_CREATE_USER
-  else
-    DO_CREATE_USER='n'
-  fi
-  while [ "${DO_CREATE_USER,,}" != "y" ] && [ ! -z "${DO_CREATE_USER}" ] && [ "${DO_CREATE_USER,,}" != "n" ]
-  do
-    echo -e "${GREEN}Do you want to add your first user now ? Y/n${NC}"
-    read DO_CREATE_USER
-  done
-  if [ "${DO_CREATE_USER,,}" == "y" ] || [ -z "${DO_CREATE_USER}" ]
-  then
-    echo -e "${LGREEN}Remember : no space in the user name!${NC}"
-    ${PASSHPORTDO} "passhport-admin user create"
-    echo -e "${LGREEN}Do you want to link this user to the target root@localhost ? Y/n${NC}"
-    read DO_LINK_USER
-    while [ "${DO_LINK_USER,,}" != "y" ] && [ ! -z "${DO_LINK_USER}" ] && [ "${DO_LINK_USER,,}" != "n" ]
-    do
-      echo -e "${LGREEN}Do you want to link this user to the target root@localhost ? Y/n${NC}"
-      read DO_LINK_USER
-    done
-    if [ "${DO_LINK_USER,,}" == "y" ] || [ -z "${DO_LINK_USER}" ]
-    then
-      FIRST_USER=`${PASSHPORTDO} "passhport-admin user list"`
-      ${PASSHPORTDO} "passhport-admin target adduser ${FIRST_USER} root@localhost"
-    fi
-  fi
-  echo
-
   echo -e "${BLUE}PaSSHport should be installed on your system.${NC}"
   echo 'We test it with this command: curl -s --insecure https://localhost:5000'
   echo -ne "${GREEN}"
   curl -s --insecure https://localhost:5000
-  if [ ${INTERACTIVE} -eq 1 ]
-  then
-    echo -e "${BLUE}If you created your first user, you can connect to PaSSHport${NC}"
-    echo -e "${BLUE}using 'ssh -i the_key_you_used passhport@PASSHPORT_HOST'${NC}"
-  fi
-
   echo 'Installation is now done.'
 }
 
@@ -370,6 +339,7 @@ install()
 
 
 ##### MAIN #####
+DOCKER_INSTALL=0
 while getopts "sdb:p" OPTION
 do
   case ${OPTION} in
@@ -395,4 +365,13 @@ done
 
 install
 
-
+# First administrator, then the rescue key of the targets (shown once). Both
+# need a terminal.
+TOOLS=/home/passhport/passhport/tools/bin
+if [ "${INTERACTIVE}" = "1" ] && [ -t 0 ] && [ -t 1 ] && [ "${DOCKER_INSTALL:-0}" != "1" ]
+then
+  bash "${TOOLS}/passhport-first-admin.sh"
+  bash "${TOOLS}/passhport-rescue-key.sh" || true
+else
+  echo "Then: ${TOOLS}/passhport-first-admin.sh and ${TOOLS}/passhport-rescue-key.sh"
+fi

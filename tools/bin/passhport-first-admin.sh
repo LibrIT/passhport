@@ -1,0 +1,52 @@
+#!/bin/bash
+# Create the first administrator: SSH access, passhweb login, superadmin.
+# Called by the installers. Run as root.
+set -Euo pipefail
+
+HOME_DIR=/home/passhport
+CODE="${HOME_DIR}/passhport"
+PYTHON="${HOME_DIR}/passhport-run-env/bin/python3"
+HTACCESS=/etc/passhport/htaccess
+RED=$'\033[0;31m'; BOLD=$'\033[1m'; END=$'\033[0m'
+
+die() { echo "${RED}ERROR: $*${END}" >&2; exit 1; }
+again() { echo "${RED}$*${END}"; }
+# Arguments are quoted: they are typed by hand
+as_passhport() { su - passhport -c "$(printf '%q ' "$@")" < /dev/null; }
+call() { as_passhport "${PYTHON}" "${CODE}/tools/bin/passhportd-call" "$1" 2>/dev/null; }
+helper() { "${PYTHON}" "${CODE}/tools/updates_scripts/update_helper.py" "$@"; }
+
+[ "$(id -u)" -eq 0 ] || die "run as root"
+[ -t 0 ] || die "a terminal is needed"
+call user/list > /dev/null || die "passhportd doesn't answer"
+
+echo
+echo "${BOLD}Your administrator account${END}"
+while true
+do
+    read -r -p "Name (your e-mail for example): " NAME || die "cancelled"
+    [ -n "${NAME}" ] || continue
+    read -r -p "Your SSH public key (on YOUR computer: cat ~/.ssh/id_ed25519.pub): " KEY || die "cancelled"
+    # No second factor: this account must always be able to repair the others
+    ANSWER="$(as_passhport "${CODE}/tools/bin/passhport-admin.sh" user create "${NAME}" "${KEY}" --mfa=none 2>&1)"
+    call "user/show/${NAME}" > /dev/null && break
+    again "${ANSWER:-Not created}"
+done
+call "user/togglesuperadmin/${NAME}" > /dev/null || die "${NAME} is not superadmin"
+as_passhport "${CODE}/tools/bin/passhport-admin.sh" target adduser "${NAME}" root@localhost > /dev/null 2>&1
+
+echo "Password for the web interface:"
+umask 077
+[ -f "${HTACCESS}" ] || touch "${HTACCESS}"
+until htpasswd -B "${HTACCESS}" "${NAME}"
+do
+    again "Try again"
+done
+chown passhport:passhport "${HTACCESS}"
+helper ini-set /etc/passhport/passhportd.ini MISC HTACCESSFILE "${HTACCESS}"
+helper ini-set /etc/passhport/passhweb.ini Modules LDAP True
+systemctl restart apache2
+
+HOST="$(hostname -f 2>/dev/null || hostname)"
+echo
+echo "${BOLD}Ready.${END}  SSH: ssh passhport@${HOST}    Web: https://${HOST}/"

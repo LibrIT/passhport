@@ -32,6 +32,7 @@ class TargetForm(FlaskForm):
     sshoptions = StringField('sshoptions', validators=[])
     comment = StringField('comment', validators=[])
     changepwd = BooleanField('changepwd', default=False)
+    changekey = BooleanField('changekey', default=True)
     
 
 MFA_CHOICES = [("", "MFA: default of passhportd.ini"),

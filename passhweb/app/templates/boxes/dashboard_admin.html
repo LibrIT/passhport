@@ -91,7 +91,7 @@
     <div class="col-lg-6">{{ most_used(data.top_targets, data.days) }}</div>
     <div class="col-lg-6">
         <div class="card" id="newusers">
-            <div class="card-header"><h3 class="card-title">First connection ever, last {{ data.new_users_days }} days: {{ data.new_users | length }}</h3></div>
+            <div class="card-header"><h3 class="card-title">First connection in the last {{ data.new_users_days }} days: {{ data.new_users | length }}</h3></div>
             <div class="card-body table-responsive p-0">
                 {% if data.new_users %}
                 <table class="table table-sm">

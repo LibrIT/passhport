@@ -1,0 +1,30 @@
+<div class="card" id="targetkeys">
+    <div class="card-header with-border">
+        <h3 class="card-title">SSH keys of the targets</h3>
+    </div>
+    <div class="card-body">
+        <p>Each target gets its own SSH key, replaced at the end of a session{% if targetkeys.days %} when it is older than {{ targetkeys.days }} days{% endif %}. A stolen key then opens one server, not all of them. A target can be excluded on its page.</p>
+        {% if not targetkeys.rescue %}
+        <div class="alert alert-warning">
+            <strong>Nothing is changed yet: there is no rescue key.</strong> It is your only way to the targets if PaSSHport is lost. On the bastion, as root:
+            <pre class="mb-0">/home/passhport/passhport/tools/bin/passhport-rescue-key.sh</pre>
+        </div>
+        {% endif %}
+        <p><strong>{{ targetkeys.own }}</strong> out of {{ targetkeys.targets }} targets have their own key.</p>
+        {% if targetkeys.errors %}
+        <p><strong>Last change failed</strong> (the previous key still works):</p>
+        <ul>
+            {% for name, error in targetkeys.errors %}<li><a href="/edit/target/{{ name | urlencode }}">{{ name }}</a>: {{ error }}</li>{% endfor %}
+        </ul>
+        {% endif %}
+        {% if targetkeys.shared %}
+        <details>
+            <summary>Opened by the key of the bastion: {{ targetkeys.shared | length }}</summary>
+            <p>{% for name in targetkeys.shared %}<a href="/edit/target/{{ name | urlencode }}">{{ name }}</a>{% if not loop.last %}, {% endif %}{% endfor %}</p>
+            <p class="text-muted">They get their own key at the end of their next session.</p>
+        </details>
+        {% endif %}
+        <button id="targetkeysswitch" type="button" class="btn {{ 'btn-warning' if targetkeys.enabled else 'btn-primary' }} float-right" data-enabled="{{ 'False' if targetkeys.enabled else 'True' }}">{{ "Stop changing the keys" if targetkeys.enabled else "Change the keys regularly" }}</button>
+        {% if not targetkeys.enabled %}<p class="text-muted">Switched off: the targets keep the key they have now.</p>{% endif %}
+    </div>
+</div>
