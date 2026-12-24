@@ -8,6 +8,7 @@ this repository (published on [docs.passhport.org](https://docs.passhport.org)).
 
 ### Added
 
+- **Alerts** (`[NOTIFICATIONS] ALERTS`): a mail to the admins when a user connects after 90 days without connection (`ALERT_UNUSED_DAYS`), and when a user connects to a target for the first time. Also in the log of passhportd. Nothing is blocked.
 - **The users change their SSH key themselves** (`[SSHKEYS] SSH_KEY_SELF_SERVICE`): `ssh -t passhport@bastion add-key` asks for the new public key, `rm-key` removes the old one. The second factor is asked as for a login, the admins get a mail, and a key can only be removed once another one is known to work.
 - **Age of the SSH keys:** PaSSHport stores the date of every key. The keys older than 2 years (`[SSHKEYS] SSH_KEY_MAX_DAYS`) are listed in red on the dashboard. Optional reminder (`SSH_KEY_REMINDER`): a message for the user with SSH and in passhweb, and a monthly mail to the admins. Nothing is blocked (#389).
 - **Active by default on a new installation:** a second factor chosen by each new user, the one of passhweb for the superadmins, the grace time of the security keys and one SSH key per target. An update explains each novelty and asks: the default answer never changes the behaviour.

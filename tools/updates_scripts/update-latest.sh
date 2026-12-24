@@ -407,6 +407,21 @@ then
     fi
 fi
 
+# --- unusual connections -----------------------------------------------------
+if is_new "${INI}" ALERTS
+then
+    if [ "${YES}" -ne 1 ]
+    then
+        echo
+        explain "NEW - Alerts: a mail when a user connects after 90 days without connection, and when a"
+        explain "user connects to a target for the first time (NOTIF_TO in ${INI})."
+        new_setting "${INI}" NOTIFICATIONS ALERTS True False \
+            "alerts: mail for the unusual connections (ALERT_UNUSED_DAYS in ${INI})"
+    else
+        ADVICE+=("alerts: mail for the unusual connections: ALERTS = True in ${INI}, section [NOTIFICATIONS]")
+    fi
+fi
+
 # --- targets: dedicated SSH keys and rescue key ------------------------------
 add_section TARGETKEYS
 KEY_DAYS="$(ini_value TARGET_KEY_DAYS)"

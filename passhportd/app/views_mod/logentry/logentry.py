@@ -11,6 +11,7 @@ from sqlalchemy import exc
 from sqlalchemy.orm import sessionmaker
 from app import app, db
 from app.models_mod import user, target, logentry
+from .. import alert
 from .. import utilities as utils
 
 
@@ -45,6 +46,12 @@ def logentry_create():
     if request.method != "POST":
         return utils.response("ERROR: POST method is required ", 405)
 
+    # Before this connection is in the log
+    unusual = alert.check(utils.get_user(request.form["user"]),
+                          utils.get_target(request.form["target"]),
+                          request.form["connectiondate"],
+                          request.form.get("ip", ""))
+
     l = logentry.Logentry(
         connectiondate = request.form["connectiondate"],
         connectioncmd  = request.form["connectioncmd"],
@@ -61,6 +68,7 @@ def logentry_create():
         db.session.commit()
     except exc.SQLAlchemyError as e:
         return utils.response('ERROR: logentry creation -> ' + str(e), 409)
+    alert.send(unusual)
 
     return utils.response('OK: Log entry -> created', 200)
 
