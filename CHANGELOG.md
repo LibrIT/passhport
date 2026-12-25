@@ -40,6 +40,7 @@ First published version since 3.0.0: read also the changes of 4.0.1 and the [bre
 
 ### Fixed
 
+- **Usergroup in a usergroup:** its members have again the accesses of the group which contains it, lost since 3.0.0. *Impact:* they get these accesses back with the update. Check the subgroups on the pages of the usergroups.
 - **passhweb says when an addition is refused**, with the reason (unknown user...): the page did as if it had worked.
 - **Connection log after a deletion:** it keeps the name, "bob (deleted)", instead of "None". The names of the previous deletions are found again when the session file gives them without doubt. An open session of a deleted user stays in the live sessions, so that it can be closed.
 - **Connections refused when several start at the same time** (deadlock in the database, PostgreSQL and MySQL), for the users of a targetgroup which contains another one: listing the accesses locked it.

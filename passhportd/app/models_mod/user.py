@@ -265,10 +265,25 @@ class User(db.Model):
         return targets
 
 
+    def all_usergroups(self):
+        """Return the usergroups of the user, and the ones which contain
+        them at any level"""
+        usergroups = list(self.usergroups)
+        # The list grows during the loop. A group is never added twice:
+        # groups can contain each other
+        for ug in usergroups:
+            for parent in ug.containedin:
+                if parent not in usergroups:
+                    usergroups.append(parent)
+
+        return usergroups
+
+
     def accessible_target_map(self):
         """Return a map of accessible targets with effective expirations."""
         now = datetime.now()
         access_map = {}
+        usergroups = self.all_usergroups()
 
         def merge_access(target_obj, expires_at):
             # Merge multiple access paths: keep the latest expiration,
@@ -298,7 +313,7 @@ class User(db.Model):
             merge_access(t, entry.expires_at)
 
         # Access via usergroups: usergroup -> target.
-        for ug in self.usergroups:
+        for ug in usergroups:
             group_query = db.session.query(Target_Group, target.Target).join(
                 target.Target, Target_Group.target_id == target.Target.id
             ).filter(Target_Group.group_id == ug.id)
@@ -319,7 +334,7 @@ class User(db.Model):
                 merge_access(t, entry.expires_at)
 
         # Access via usergroups that grant targetgroups.
-        for ug in self.usergroups:
+        for ug in usergroups:
             tgg_query = db.session.query(Tgroup_Group, targetgroup.Targetgroup).join(
                 targetgroup.Targetgroup,
                 Tgroup_Group.targetgroup_id == targetgroup.Targetgroup.id
