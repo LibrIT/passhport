@@ -68,6 +68,11 @@ NOTIF_FROM      = conf.get("NOTIFICATIONS", "NOTIF_FROM", fallback='passhport@ba
 NOTIF_SMTP      = conf.get("NOTIFICATIONS", "NOTIF_SMTP",
                            fallback=conf.get("NOTIFICATIONS", "SMTP",
                                              fallback='127.0.0.1'))
+# Tell the admins about a user who comes back after ALERT_UNUSED_DAYS (0:
+# never) and about the first connection of a user to a target
+ALERTS          = conf.getboolean("NOTIFICATIONS", "ALERTS", fallback=False)
+ALERT_UNUSED_DAYS = conf.getint("NOTIFICATIONS", "ALERT_UNUSED_DAYS",
+                                fallback=90)
 
 """ MISC """
 MAXLOGSIZE      = conf.get("MISC", "MAXLOGSIZE")

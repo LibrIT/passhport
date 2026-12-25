@@ -213,7 +213,9 @@ def checkandconnect(indexed_target_list, choice, username, originalcmd,
            "logfilepath"    : pathlog,
            "logfilename"    : filename,
            "user"           : username,
-           "target"         : targetname}
+           "target"         : targetname,
+           "ip"             : (os.environ.get("SSH_CONNECTION", "")
+                               .split() or [""])[0]}
 
     # We log with this PID (will be the same than the ssh connection)
     r = post("logentry/create", data)
