@@ -266,6 +266,35 @@ def authorized_keys_prefix(name):
 GRACE_KEY = "grace-key"
 
 
+# Key added by the user (add-key), never used yet: "new-key <hash>". The first
+# login with it gives it a usual line, see views_mod/user/selfkey.py
+NEW_KEY = "new-key"
+
+
+def new_key_prefix(name):
+    """Return the forced command of a new key of this user, up to its hash"""
+    return authorized_keys_prefix(name + " " + NEW_KEY)[:-1] + " "
+
+
+def without_options(line):
+    """Return this line without the leading options of PaSSHport"""
+    if line.startswith(AUTHORIZED_KEYS_OPTIONS):
+        return line[len(AUTHORIZED_KEYS_OPTIONS):]
+    return line
+
+
+def new_key_hashes(name):
+    """Return the hashes of the keys this user added but never used"""
+    prefix = new_key_prefix(name)
+    try:
+        with open(config.SSH_KEY_FILE, encoding="utf8") as f:
+            lines = [without_options(line) for line in f]
+    except IOError:
+        return []
+    return [line[len(prefix):].split('"')[0] for line in lines
+            if line.startswith(prefix)]
+
+
 def grace_key_line(name, sshkey, grace=None):
     """Return the authorized_keys line of a classic SSH key of a fido2 user.
        sshd accepts it from these IPs until this date only (OpenSSH >= 7.7):
@@ -280,13 +309,18 @@ def grace_key_line(name, sshkey, grace=None):
     return line + ',expiry-time="' + end + '" ' + clean_sshkey(sshkey) + "\n"
 
 
-def authorized_keys_line(name, sshkey, mfa_method="none"):
+def authorized_keys_line(name, sshkey, mfa_method="none", new=False):
     """Return the authorized_keys line (with \\n) of this user and key:
-       restrict,pty,command="..."[,verify-required] <key>"""
+       restrict,pty,command="..."[,verify-required] <key>
+       new: never used yet (NEW_KEY)"""
     if mfa_method == "fido2" and not sshkey_is_sk(sshkey):
         return grace_key_line(name, sshkey)
 
-    line = AUTHORIZED_KEYS_OPTIONS + authorized_keys_prefix(name)
+    line = AUTHORIZED_KEYS_OPTIONS
+    if new:
+        line = line + new_key_prefix(name) + sshkey_good_format(sshkey) + '"'
+    else:
+        line = line + authorized_keys_prefix(name)
     if mfa_method == "fido2" and config.FIDO2_VERIFY_REQUIRED:
         # sshd asks the security key for the PIN in addition to the touch
         line = line + ",verify-required"
@@ -300,10 +334,12 @@ def is_authorized_keys_line(line, name, sshkey):
        with or without the leading options (lines written before them, see
        tools/updates_scripts/update202612.sh) and whatever the options added
        after the command (verify-required)"""
-    if line.startswith(AUTHORIZED_KEYS_OPTIONS):
-        line = line[len(AUTHORIZED_KEYS_OPTIONS):]
+    line = without_options(line)
     prefix = authorized_keys_prefix(name)
-    if not line.startswith(prefix):
+    if line.startswith(new_key_prefix(name)):
+        prefix = new_key_prefix(name) + \
+                 (sshkey_good_format(sshkey) or "") + '"'
+    elif not line.startswith(prefix):
         prefix = authorized_keys_prefix(name + " " + GRACE_KEY)
     suffix = " " + clean_sshkey(sshkey)
     if not line.startswith(prefix) or not line.endswith(suffix):
@@ -442,15 +478,14 @@ def remove_user_lines(name):
        added by hand...) would open the next account with the same name.
        Return the number of removed lines or an error response."""
     prefixes = (authorized_keys_prefix(name),
-                authorized_keys_prefix(name + " " + GRACE_KEY))
+                authorized_keys_prefix(name + " " + GRACE_KEY),
+                new_key_prefix(name))
     try:
         with authorized_keys_lock():
             with open(config.SSH_KEY_FILE, encoding="utf8") as f:
                 lines = f.read().splitlines()
             kept = [line for line in lines
-                    if not line[len(AUTHORIZED_KEYS_OPTIONS)
-                                if line.startswith(AUTHORIZED_KEYS_OPTIONS)
-                                else 0:].startswith(prefixes)]
+                    if not without_options(line).startswith(prefixes)]
             if len(kept) < len(lines):
                 save_authorized_keys("".join(line + "\n" for line in kept))
     except FileNotFoundError:
@@ -461,14 +496,14 @@ def remove_user_lines(name):
     return len(lines) - len(kept)
 
 
-def write_authorized_keys(name, sshkey, mfa_method="none"):
+def write_authorized_keys(name, sshkey, mfa_method="none", new=False):
     """Add the SSH key in authorize_keys with passhport call"""
     try:
         with authorized_keys_lock(), \
              open(config.SSH_KEY_FILE, "a", encoding="utf8") as \
                   authorized_keys_file:
                   authorized_keys_file.write(
-                          authorized_keys_line(name, sshkey, mfa_method))
+                          authorized_keys_line(name, sshkey, mfa_method, new))
     except IOError:
         return response('ERROR: cannot write in the file ' + \
                         '"authorized_keys". However, the user is ' + \

@@ -7,6 +7,7 @@ from datetime import datetime, timedelta
 from flask import request
 from sqlalchemy import func
 
+import config
 from app import app, db
 from app.models import (User_Log, Target_Log, Target_User, Target_Group,
                         TGroup_User, Tgroup_Group)
@@ -248,4 +249,5 @@ def api_dashboard_user(name):
                    "recent": recent_connections(u.id),
                    "mfa_method": u.show_mfa_method(),
                    "mfa_state": u.show_mfa_state(),
+                   "self_service_keys": config.SSH_KEY_SELF_SERVICE,
                    "keys": len(u.all_sshkeys())})

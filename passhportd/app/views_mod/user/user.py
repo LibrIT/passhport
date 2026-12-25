@@ -756,23 +756,28 @@ def user_sshkey_add():
     u = utils.get_user(form["name"])
     if not u:
         return utils.response("ERROR: User doesn't exist.", 417)
+    return add_sshkey(u, form["sshkey"], form.get("comment", ""))
 
-    hashkey = utils.sshkey_good_format(form["sshkey"])
+
+def add_sshkey(u, sshkey, comment="", new=False):
+    """Add this key to the user, return the response. new: see
+       utils.NEW_KEY"""
+    hashkey = utils.sshkey_good_format(sshkey)
     if not hashkey:
         return utils.response("ERROR: The SSHkey format is not recognized", 417)
     if utils.sshkey_already_taken(hashkey):
         return utils.response("ERROR: This SSHkey is already used ", 417)
 
     u.extrakeys.append(user.UserSshkey(
-                                       sshkey=utils.clean_sshkey(form["sshkey"]),
+                                       sshkey=utils.clean_sshkey(sshkey),
                                        sshkeyhash=hashkey,
-                                       comment=form.get("comment", "")))
+                                       comment=comment))
     res = utils.db_commit()
     if res is not True:
         return res
 
-    res = utils.write_authorized_keys(u.name, form["sshkey"],
-                                      u.show_mfa_method())
+    res = utils.write_authorized_keys(u.name, sshkey, u.show_mfa_method(),
+                                      new)
     if res is not True:
         return res
 
@@ -781,7 +786,7 @@ def user_sshkey_add():
     utils.notif(msg, "PaSSHport: SSH key added", request)
     note = ""
     if u.show_mfa_method() == "fido2" and \
-       not utils.sshkey_is_sk(form["sshkey"]):
+       not utils.sshkey_is_sk(sshkey):
         note = "\nThis user logs in with a security key: this classic key " + \
                "is disabled, except during the grace time " + \
                "(FIDO2_GRACE_MINUTES)."
@@ -803,10 +808,15 @@ def user_sshkey_remove():
     if not u:
         return utils.response("ERROR: User doesn't exist.", 417)
 
-    extrakey = utils.get_extrakey(form["sshkeyhash"])
+    return remove_sshkey(u, form["sshkeyhash"])
+
+
+def remove_sshkey(u, sshkeyhash):
+    """Remove this key of the user, return the response"""
+    extrakey = utils.get_extrakey(sshkeyhash)
     if extrakey and extrakey.user_id == u.id:
         sshkey = extrakey.sshkey
-    elif u.show_sshkeyhash() == form["sshkeyhash"]:
+    elif u.show_sshkeyhash() == sshkeyhash:
         # User.sshkey can't be empty: another key takes its place
         sshkey = u.sshkey
         fido2 = u.show_mfa_method() == "fido2"
@@ -836,7 +846,7 @@ def user_sshkey_remove():
     if commit is not True:
         return commit
 
-    msg = "MFA key_removed user=" + u.name + " key=" + form["sshkeyhash"]
+    msg = "MFA key_removed user=" + u.name + " key=" + sshkeyhash
     app.logger.info(msg)
     utils.notif(msg, "PaSSHport: SSH key removed", request)
     warning = ""

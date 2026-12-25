@@ -106,7 +106,10 @@ def api_user_keyreminder(name):
                       ", ".join(keys) + \
                       (" are" if len(keys) > 1 else " is") + \
                       " more than " + keyage.max_age() + " old. Please " + \
-                      "create a new one and send the public key to your " + \
-                      "PaSSHport admin."
-    return json.dumps({"message": message}), 200, \
+                      ("replace " + ("them." if len(keys) > 1 else "it.")
+                       if config.SSH_KEY_SELF_SERVICE else
+                       "create a new one and send the public key to your " +
+                       "PaSSHport admin.")
+    return json.dumps({"message": message,
+                       "self_service": config.SSH_KEY_SELF_SERVICE}), 200, \
         {"content-type": "application/json"}

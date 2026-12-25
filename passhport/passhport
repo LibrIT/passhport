@@ -18,6 +18,7 @@ from ui_utils import completer
 from ui_utils import sshconfig
 from ui_utils import apitoken
 from ui_utils import mfa
+from ui_utils import selfkey
 
 
 # Session logs and files created here are not readable by other local users
@@ -54,6 +55,9 @@ exit_status = 0
 # How the connection was opened, see ui_utils/mfa.py. Never given by the
 # client: this argument comes from authorized_keys or passhport-connect.sh
 ORIGIN = sys.argv[2] if len(sys.argv) > 2 else None
+FIRST_USE = ORIGIN == selfkey.NEW_KEY and len(sys.argv) > 3
+if FIRST_USE:
+    ORIGIN = None
 
 def signal_handler(signal, frame):
     """Handle 'ctrl-c' from the users"""
@@ -83,8 +87,12 @@ def get(url):
 def key_reminder(username):
     """Message about the old SSH keys of this user, empty if nothing"""
     try:
-        return json.loads(get(url_passhport + "api/user/keyreminder/" +
-                              username))["message"]
+        answer = json.loads(get(url_passhport + "api/user/keyreminder/" +
+                                username))
+        if answer["message"] and answer.get("self_service"):
+            return answer["message"] + "\n\n  ssh -t " + \
+                   bastion_address() + " " + selfkey.ADD_COMMAND
+        return answer["message"]
     except (TypeError, ValueError, KeyError):
         return "" # older passhportd
 
@@ -415,13 +423,20 @@ def bastion_address():
            getpass.getuser() + "@" + host
 
 
+def new_key_used(username):
+    """First login with a key added by the user: it works"""
+    api_call("POST", "user/selfkey/used",
+             {"name": username, "sshkeyhash": sys.argv[3]})
+
+
 def mfa_check(username, interactive, enroll=False, web=False,
-              phone=False):
+              phone=False, key=None):
     """MFA of the user (totp, choice), before anything is printed. Exit if
        refused: the message goes to stderr, stdout may belong to scp.
        enroll: register the security key given on stdin, then exit
        web: give a code for the login of passhweb, then exit
-       phone: enroll a second phone, then exit"""
+       phone: enroll a second phone, then exit
+       key: add or remove an SSH key (selfkey.py), then exit"""
     user_mfa = mfa.Mfa(
         username, api_call, NODE_NAME, os.environ, os.getpid(),
         input, getpass.getpass, print, bastion_address(),
@@ -437,6 +452,13 @@ def mfa_check(username, interactive, enroll=False, web=False,
             sys.exit(0)
     elif phone:
         accepted, message, status = user_mfa.add_phone(sys.stdin.isatty())
+        if accepted:
+            sys.exit(0)
+    elif key:
+        # Flushed: without a terminal, the question must come first
+        user_mfa.out = lambda text: print(text, flush=True)
+        accepted, message, status = selfkey.SelfKey(
+            user_mfa, sys.stdin.buffer, sys.stdin.isatty()).run(key)
         if accepted:
             sys.exit(0)
     else:
@@ -578,12 +600,16 @@ if __name__ == '__main__':
     passhport_target = os.environ.get('PASSHPORT_TARGET')
     choice = 0
  
+    if FIRST_USE:
+        new_key_used(username)
+
     # If the user can't access any target (a superadmin can still get an API
     # token, and everybody a code for passhweb)
     if target_list == [u''] and not apitoken.parse(originalcmd, []) and \
        not mfa.is_enroll_request(originalcmd, []) and \
        not mfa.is_web_login(originalcmd, []) and \
-       not mfa.is_add_phone(originalcmd, []):
+       not mfa.is_add_phone(originalcmd, []) and \
+       not selfkey.request(originalcmd, []):
         sys.exit("Sorry you can't access any server") 
 
     # MFA (totp, choice): only the interactive menu asks for a code, the
@@ -595,7 +621,9 @@ if __name__ == '__main__':
               mfa.is_web_login(originalcmd,
                                build_targetnames_list(target_list)),
               mfa.is_add_phone(originalcmd,
-                               build_targetnames_list(target_list)))
+                               build_targetnames_list(target_list)),
+              selfkey.request(originalcmd,
+                              build_targetnames_list(target_list)))
 
     #Construct the indexted targets list
     indexed_target_list = build_targets_list(target_list)
