@@ -14,7 +14,7 @@ Installed version             Procedure
 ============================= =============================================================
 4.0 and later                 `Update`_: one command
 3.0.x                         `From 3.0`_: get the new update script once
-older than 3.0                see `Older versions`_ first
+2.5                           `From 3.0`_: the same procedure
 ============================= =============================================================
 
 Updates from PaSSHport 3.0.0, with SQLite and PostgreSQL databases, are tested: update,
@@ -65,8 +65,7 @@ packages and the configuration). Get the one of the new version, then run it:
 What the update does
 ^^^^^^^^^^^^^^^^^^^^
 
-1. **Checks** the installation: no local change in the code, a database managed by the
-   migrations.
+1. **Checks** the installation: no local change in the code, a known database.
 2. **Backs up** the database, the configuration and the keys (``passhport-backup.sh``, below).
 3. Installs the new code (``update-passhport.sh`` only), then runs ``update-latest.sh`` of the new
    code, which:
@@ -236,17 +235,8 @@ of the shared database. Apache is restarted on the nodes that received a file (`
 Older versions
 --------------
 
-The update needs a database managed by the migrations (table ``alembic_version``).
-``update-passhport.sh`` stops with "not managed by the migrations" otherwise. Very old
-installations (before 3.0) may be in this case. Back the database up, then mark it at the
-revision matching its schema, as passhport:
+``update-passhport.sh`` stopped with "not managed by the migrations"? The Debian 12 installer
+didn't write the revision of the database. The new update script repairs it by itself: get it as
+described in `From 3.0`_.
 
-.. code-block:: none
-
-    cd /home/passhport/passhport/passhportd
-    # the access tables have an expires_at column (PaSSHport 3.0): b9f2e6c9d1a3
-    # otherwise (2.x): 13746bb16d7b
-    ../../passhport-run-env/bin/python -c 'from app import app; from flask_migrate import stamp; \
-        app.app_context().push(); stamp(directory="migrations", revision="13746bb16d7b")'
-
-then run the update as above.
+Versions older than 2.5 can't be updated.

@@ -9,6 +9,7 @@
     update_helper.py cert-check
     update_helper.py ldap-check
     update_helper.py other-nodes  (run from the passhportd directory)
+    update_helper.py db-find <database uri>
 
 passhportd is reached as the passhport script reaches it (passhport.ini:
 [Network] PASSHPORTD_HOSTNAME and PORT, [SSL] SSL and SSL_CERTIFICAT).
@@ -20,6 +21,15 @@ import re
 import sys
 
 CONF_DIR = os.environ.get("PASSHPORT_CONF_DIR", "/etc/passhport")
+
+# The Debian 12 installer created the database without its revision (table
+# alembic_version). Revision of each version concerned, newest first, with a
+# column which only exists since it. Closed list: db_create.py is fixed.
+UNMARKED = (("a6c9e3b7d1f4", "mfa_totp_spare", "secret"),
+            ("b8d3f6a1c5e9", "logentry", "deleted_user"),
+            ("e7a1c4b9d2f6", "mfa_session", "id"), # 4.0
+            ("b9f2e6c9d1a3", "target_user", "expires_at"), # 3.0
+            ("13746bb16d7b", "exttargetaccess", "proxy_pid")) # 2.5
 
 
 def ini_set(path, section, key, value):
@@ -184,6 +194,21 @@ def other_nodes():
     return 0
 
 
+def db_find(uri):
+    """Print the revision of a database which doesn't know it"""
+    from sqlalchemy import create_engine, inspect
+    with create_engine(uri).connect() as c:
+        tables = inspect(c)
+        names = tables.get_table_names()
+        for revision, table, column in UNMARKED:
+            if table in names and \
+               column in [k["name"] for k in tables.get_columns(table)]:
+                print(revision)
+                return 0
+    sys.stderr.write("database older than PaSSHport 2.5\n")
+    return 1
+
+
 def main(argv):
     if not argv:
         sys.stderr.write(__doc__)
@@ -217,6 +242,8 @@ def main(argv):
         return ldap_check()
     if cmd == "other-nodes":
         return other_nodes()
+    if cmd == "db-find" and len(args) == 1:
+        return db_find(args[0])
     sys.stderr.write(__doc__)
     return 1
 

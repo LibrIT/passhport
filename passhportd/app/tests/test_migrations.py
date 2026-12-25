@@ -6,6 +6,8 @@ import sqlite3
 import subprocess
 import sys
 
+import pytest
+
 TESTS = os.path.dirname(os.path.abspath(__file__))
 PASSHPORTD = os.path.join(TESTS, "..", "..")
 
@@ -31,7 +33,34 @@ with app.app_context():
 """
 
 
-def test_update_from_3_0_0(tmp_path):
+# Database of an old version, without its revision, then repaired
+REPAIR = """
+import subprocess, sys
+import sqlalchemy as sa
+from flask_migrate import stamp, upgrade
+from app import app, db
+revision = "%s"
+with app.app_context():
+    if revision == "13746bb16d7b":
+        sql = ["DROP INDEX ix_%%s_expires_at" %% t for t in TABLES] + \\
+              ["ALTER TABLE %%s DROP COLUMN expires_at" %% t for t in TABLES]
+    else:
+        upgrade("migrations", revision)
+        sql = []
+    with db.engine.begin() as connection:
+        for command in sql + ["DROP TABLE alembic_version"]:
+            connection.execute(sa.text(command))
+    found = subprocess.check_output([sys.executable,
+        "../tools/updates_scripts/update_helper.py", "db-find",
+        app.config["SQLALCHEMY_DATABASE_URI"]]).decode().strip()
+    print("FOUND" + found + ".")
+    stamp("migrations", found)
+""".replace("TABLES", "('target_user', 'target_group', 'tgroup_user', "
+                      "'tgroup_group')")
+
+
+def update(tmp_path, script):
+    """Run this script on a 3.0.0 database: return (its output, database)"""
     path = str(tmp_path / "app.db")
     database = sqlite3.connect(path)
     with open(os.path.join(TESTS, "database_3.0.0.sql")) as f:
@@ -43,13 +72,30 @@ def test_update_from_3_0_0(tmp_path):
     assert "sqlite:///:memory:" in conf
     (tmp_path / "passhportd.ini").write_text(
         conf.replace("sqlite:///:memory:", "sqlite:///" + path))
-    r = subprocess.run([sys.executable, "-c", SCRIPT], cwd=PASSHPORTD,
+    r = subprocess.run([sys.executable, "-c", script], cwd=PASSHPORTD,
                        env=dict(os.environ, PASSHPORTD_CONFIG=str(
                                 tmp_path / "passhportd.ini")),
                        stdout=subprocess.PIPE, stderr=subprocess.PIPE,
                        universal_newlines=True)
     assert r.returncode == 0, r.stderr
-    result = json.loads(r.stdout.split("RESULT")[1])
+    return r.stdout, database
+
+
+@pytest.mark.parametrize("revision", ["13746bb16d7b", "b9f2e6c9d1a3",
+    "e7a1c4b9d2f6", "b8d3f6a1c5e9", "a6c9e3b7d1f4"])
+def test_database_without_revision(tmp_path, revision):
+    """Debian 12 installer: the update finds the revision by itself"""
+    output, database = update(tmp_path, REPAIR % revision + SCRIPT)
+    database.close()
+    assert "FOUND" + revision + "." in output
+    result = json.loads(output.split("RESULT")[1])
+    assert result["differences"] == []
+    assert len(result["users"]) == 2
+
+
+def test_update_from_3_0_0(tmp_path):
+    output, database = update(tmp_path, SCRIPT)
+    result = json.loads(output.split("RESULT")[1])
 
     # The database is what the code expects: no migration is missing
     assert result["differences"] == []

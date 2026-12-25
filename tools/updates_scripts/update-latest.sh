@@ -196,11 +196,15 @@ with engine.connect() as c:
         print("nodatabase")
 EOF
 }
+FOUND=""
 REVISION="$(db_revision)" || die "cannot read the database (${INI}: SQLALCHEMY_DATABASE_URI)"
 case "${REVISION}" in
     unmanaged|empty)
-        die "the database is not managed by the migrations (PaSSHport older than 3.0?).
-See docs/installation-and-configuration/upgrade.rst, 'Older versions'." ;;
+        # Old installations: the revision was not written in the database
+        FOUND="$("${PYTHON}" "${CODE}/tools/updates_scripts/update_helper.py" db-find "${DB_URI}")" || \
+            die "unknown database: this version updates PaSSHport 2.5 or later"
+        REVISION="${FOUND}"
+        echo "The database doesn't know its revision, found: ${FOUND}" ;;
     nodatabase)
         die "no PaSSHport database found: install it first" ;;
 esac
@@ -232,6 +236,13 @@ DONE+=("Python requirements installed")
 
 ###############################################################################
 step "Database migrations"
+if [ -n "${FOUND}" ]
+then
+    as_passhport "cd '${CODE}/passhportd' && '${PYTHON}' -c \
+        'from app import app; from flask_migrate import stamp; \
+         app.app_context().push(); stamp(directory=\"migrations\", revision=\"${FOUND}\")'"
+    DONE+=("database repaired: its revision (${FOUND}) was missing")
+fi
 as_passhport "cd '${CODE}/passhportd' && '${PYTHON}' -c \
     'from app import app; from flask_migrate import upgrade; \
      app.app_context().push(); upgrade(directory=\"migrations\")'"
