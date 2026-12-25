@@ -35,6 +35,7 @@ this repository (published on [docs.passhport.org](https://docs.passhport.org)).
 
 ### Fixed
 
+- **Usergroup in a usergroup:** its members have again the accesses of the group which contains it, lost since 3.0.0. *Impact:* they get these accesses back with the update. Check the subgroups on the pages of the usergroups.
 - **Update of the installations made on Debian 12:** it stopped with "not managed by the migrations". The missing revision of the database is now found and repaired by the update.
 - **Lost SSH key:** removing a key removes every line of `authorized_keys` which uses it, the ones changed by hand included.
 - **Updates:** the summary only shows what is new since the previous version.
