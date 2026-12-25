@@ -21,7 +21,7 @@ Mako==1.3.12
 MarkupSafe==2.1.1
 psutil==5.9.2
 psycopg2-binary==2.9.11
-pyasn1==0.6.4
+pyasn1==0.6.5
 pycparser==2.21
 pyotp==2.12.5
 python-dateutil==2.8.2
