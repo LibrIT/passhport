@@ -704,13 +704,17 @@ def mfa_choice_fido2():
         log("key_error", u.name, detail="keys not written")
         return res
 
+    date = datetime.now()
     for extrakey in list(u.extrakeys):
         if extrakey.sshkeyhash == keyhash:
+            date = extrakey.created_at
             u.extrakeys.remove(extrakey)
             db.session.delete(extrakey)
     if u.show_sshkeyhash() != keyhash:
         u.extrakeys.append(user.UserSshkey(
-            sshkey=u.sshkey, sshkeyhash=u.show_sshkeyhash(), comment=""))
+            sshkey=u.sshkey, sshkeyhash=u.show_sshkeyhash(), comment="",
+            created_at=u.sshkey_date))
+        u.sshkey_date = date
     u.sshkey = sshkey
     u.sshkeyhash = keyhash
     u.mfa_method = "fido2"

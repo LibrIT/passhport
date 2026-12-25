@@ -10,6 +10,7 @@ ROOT = os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "..")
 SETTINGS = (
     ("passhportd", "MFA", "DEFAULT_MFA_METHOD", "choice", "none"),
     ("passhportd", "MFA", "FIDO2_GRACE_MINUTES", "60", "0"),
+    ("passhportd", "SSHKEYS", "SSH_KEY_REMINDER", "True", "False"),
     ("passhweb", "Modules", "WEB_MFA", "superadmins", "off"))
 
 

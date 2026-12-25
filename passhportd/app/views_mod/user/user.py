@@ -4,6 +4,7 @@
 import os, sys, stat, re, bcrypt, ssl
 import config
 import urllib
+from datetime import datetime
 
 from io import open
 from ldap3 import Server, Connection, ALL, AUTO_BIND_TLS_BEFORE_BIND, \
@@ -596,7 +597,10 @@ def edit_user():
     if form["new_sshkey"]:
         usertoupdate.update(
                         {"sshkey": utils.clean_sshkey(form["new_sshkey"])})
-        usertoupdate.update({"sshkeyhash": user.User.hash(form["new_sshkey"])})
+        newhash = user.User.hash(form["new_sshkey"])
+        if newhash != current.show_sshkeyhash():
+            usertoupdate.update({"sshkey_date": datetime.now()})
+        usertoupdate.update({"sshkeyhash": newhash})
         need_authorizedkey_update = True
         if utils.sshkey_is_sk(legacysshkey):
             mfa.end_grace(user_id)
@@ -826,6 +830,7 @@ def user_sshkey_remove():
         mfa.end_grace(u.id)
     if sshkey == u.sshkey:
         u.sshkey, u.sshkeyhash = extrakey.sshkey, extrakey.sshkeyhash
+        u.sshkey_date = extrakey.created_at
     db.session.delete(extrakey)
     commit = utils.db_commit()
     if commit is not True:

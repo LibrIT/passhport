@@ -99,6 +99,13 @@ MFA_SESSION_MAX_HOURS = conf.getint("MFA", "MFA_SESSION_MAX_HOURS", fallback=12)
 GRACE_MINUTES         = conf.getint("MFA", "GRACE_MINUTES", fallback=60)
 FIDO2_GRACE_MINUTES   = conf.getint("MFA", "FIDO2_GRACE_MINUTES", fallback=0)
 
+""" SSH keys of the users """
+# Older than SSH_KEY_MAX_DAYS: shown on the dashboard (0: never).
+# SSH_KEY_REMINDER: tell the user when they connect, and the admins by mail
+SSH_KEY_MAX_DAYS = conf.getint("SSHKEYS", "SSH_KEY_MAX_DAYS", fallback=730)
+SSH_KEY_REMINDER = conf.getboolean("SSHKEYS", "SSH_KEY_REMINDER",
+                                   fallback=False)
+
 """ SSH keys of the targets """
 # Each target gets its own SSH key, changed at the end of a session when it is
 # older than TARGET_KEY_DAYS (0: at each session). Nothing is

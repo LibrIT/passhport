@@ -97,6 +97,14 @@ new_setting() {
     fi
 }
 
+# add_section NAME: copy this section of the shipped passhportd.ini, with its
+# comments, if the one of this bastion doesn't have it: easy to find
+add_section() {
+    grep -q "^[[:space:]]*\\[$1\\]" "${INI}" && return 0
+    { echo; tr -d '\r' < "${CODE}/passhportd/passhportd.ini" | \
+        awk -v name="[$1]" '/^\[/ { found = ($0 == name) } found'; } >> "${INI}"
+}
+
 # Print a file of the version installed before this update, fail if it had no
 # such file or if this version is unknown (script run by hand)
 previous_file() {
@@ -353,13 +361,26 @@ then
         "MFA: the new users choose a second factor. For an account used by a script: passhport-admin user create ... --mfa=none"
 fi
 
-# --- targets: dedicated SSH keys and rescue key ------------------------------
-# The settings and their comments, with the default values: easy to find
-if ! grep -q '^[[:space:]]*\[TARGETKEYS\]' "${INI}"
+# --- users: age of the SSH keys ----------------------------------------------
+if is_new "${INI}" SSH_KEY_REMINDER
 then
-    { echo; tr -d '\r' < "${CODE}/passhportd/passhportd.ini" | \
-        awk '/^\[/ { found = ($0 == "[TARGETKEYS]") } found'; } >> "${INI}"
+    add_section SSHKEYS
+    # Not answered yet: a comment, so that the next update asks again
+    sed -i 's/^SSH_KEY_REMINDER/#&/' "${INI}"
+    if [ "${YES}" -ne 1 ]
+    then
+        echo
+        explain "NEW - Age of the SSH keys: the dashboard lists the keys older than 2 years. PaSSHport"
+        explain "can also remind their users when they connect, and send you the list every month."
+        new_setting "${INI}" SSHKEYS SSH_KEY_REMINDER True False \
+            "SSH keys: reminder for the keys older than 2 years (SSH_KEY_MAX_DAYS in ${INI})"
+    else
+        ADVICE+=("SSH keys: reminder for the old ones: SSH_KEY_REMINDER = True in ${INI}, section [SSHKEYS]")
+    fi
 fi
+
+# --- targets: dedicated SSH keys and rescue key ------------------------------
+add_section TARGETKEYS
 KEY_DAYS="$(ini_value TARGET_KEY_DAYS)"
 KEY_DAYS="replaced after ${KEY_DAYS:-30} days (TARGET_KEY_DAYS in ${INI})"
 if [ -s "${HOME_DIR:-/home/passhport}/.ssh/rescue.pub" ]
