@@ -4,6 +4,12 @@ All notable changes to PaSSHport are listed here. The format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/). Links point to the documentation in
 this repository (published on [docs.passhport.org](https://docs.passhport.org)).
 
+## [Unreleased]
+
+### Fixed
+
+- **Summary of the update:** "Done" only lists what the update did. What was already right is on one line, "Checked, nothing to do".
+
 ## [4.1.0] - 2026-12-25
 
 First published version since 3.0.0: read also the changes of 4.0.1 and the [breaking changes of 4.0.0](#-breaking-changes) below. The update from 3.0.0 is direct.
