@@ -1,0 +1,22 @@
+<div class="card">
+    <div class="card-header"><h3 class="card-title">Last connections</h3></div>
+    <div class="card-body table-responsive p-0">
+        {% if data.recent %}
+        <table class="table table-sm">
+            <thead><tr><th>Start</th>{% if admin %}<th>User</th>{% endif %}<th>Target</th><th>End</th></tr></thead>
+            <tbody>
+            {% for c in data.recent %}
+                <tr>
+                    <td class="num">{{ c.start | logdate }}</td>
+                    {% if admin %}<td><a href="/edit/user/{{ c.user | urlencode }}">{{ c.user }}</a></td>{% endif %}
+                    <td><a href="/edit/target/{{ c.target | urlencode }}">{{ c.target }}</a></td>
+                    <td class="num">{% if c.end %}{{ (c.end | logdate)[11:] if c.end[:8] == c.start[:8] else (c.end | logdate)[5:] }}{% else %}<span class="badge badge-success">connected</span>{% endif %}</td>
+                </tr>
+            {% endfor %}
+            </tbody>
+        </table>
+        {% else %}
+        <p class="empty">No connection yet.</p>
+        {% endif %}
+    </div>
+</div>

@@ -9,7 +9,8 @@ from __future__ import unicode_literals
 import os, requests, shlex, sys
 
 def connect(target, filelog, login, port, sshoptions, pid, url_passhport, 
-            cert, ssh_script, username, targetname, originalcmd, expires_at):
+            cert, ssh_script, username, targetname, originalcmd, expires_at,
+            origin):
     """ Simply launch the ssh connection or execute the ssh command"""
     if not originalcmd:
         # We replace this process by the connexion to free some memory
@@ -17,7 +18,7 @@ def connect(target, filelog, login, port, sshoptions, pid, url_passhport,
                  ssh_script,
                  filelog, str(port), login, target, str(pid),
                  url_passhport, cert, username, targetname, expires_at,
-                 sshoptions)
+                 origin, sshoptions)
 
     else:
         ssh_args = [

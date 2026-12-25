@@ -84,7 +84,7 @@ def test_fido2_skips_classic_keys(client, key, authorized_keys):
     create(client, "haskey", sk)
     r = batch(client, method="fido2", names="classic haskey")
     assert b"OK: 1 user(s)" in r.data
-    assert b"Skipped (fido2 needs security keys only): classic" in r.data
+    assert b"Skipped (no security key): classic" in r.data
     assert method("haskey") == "fido2" and method("classic") == "none"
     assert "verify-required " + sk in authorized_keys()
 
@@ -98,6 +98,7 @@ def test_leaving_totp_in_batch_deletes_secrets(client, key, tmp_path,
     from cryptography.fernet import Fernet
     import config
     (tmp_path / "mfa.key").write_text(Fernet.generate_key().decode())
+    (tmp_path / "mfa.key").chmod(0o600)
     monkeypatch.setattr(config, "TOTP_KEY_FILE", str(tmp_path / "mfa.key"))
     create(client, "alice", key(), "totp")
     client.post("/mfa/totp/enroll/start", data={"name": "alice"})

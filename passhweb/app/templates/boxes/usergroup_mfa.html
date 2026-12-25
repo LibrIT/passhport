@@ -3,8 +3,8 @@
         <h3 class="card-title">MFA of the members</h3>
     </div>
     <div class="card-body">
-        <div class="input-group mb-3" data-toggle="tooltip" title="Applied to every member of this usergroup and of its subgroups. Security key: users with classic SSH keys are skipped.">
-            <div class="input-group-prepend"><span class="input-group-text"><i class="fa fa-shield"></i></span></div>
+        <div class="input-group mb-3" data-toggle="tooltip" title="Applied to every member of this usergroup and of its subgroups. Security key: users without security key are skipped.">
+            <div class="input-group-prepend"><span class="input-group-text"><i class="fa fa-shield-alt"></i></span></div>
             <select id="mfabatchmethod" class="form-control">
                 <option value="none">MFA: none</option>
                 <option value="choice">MFA: user's choice (TOTP or security key)</option>

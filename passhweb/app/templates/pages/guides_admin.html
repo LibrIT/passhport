@@ -1,0 +1,76 @@
+{% extends "skels/with_sidebar.html" %}
+{% from "html_elements/macros/cmd.html" import cmd %}
+
+{% block head %}
+    <link rel="stylesheet" href="/static/librit/dashboard.css">
+{% endblock %}
+
+{% block links %}
+    {{ links.sidebarlinks('/guides', superadmin, managesomething, player) }}
+{% endblock links %}
+
+{% block headtitle %}
+    {{ header.header("Don't get locked out", "For superadmins") }}
+{% endblock %}
+
+
+{% block body %}
+<section class="content">
+<div class="container-fluid dashboard guides" id="guides">
+
+<div class="card"><div class="card-header"><h3 class="card-title">Where you are</h3></div><div class="card-body">
+    <p>Superadmins: {% for name in superadmins %}<a href="/edit/user/{{ name | urlencode }}">{{ name }}</a>{% if not loop.last %}, {% endif %}{% else %}unknown{% endfor %}</p>
+    {% if keys is not none and keys is defined %}<p>Your keys: {{ keys }}{% if phones %}, your phones: {{ phones }}{% endif %}</p>{% endif %}
+    <p>The goal: at least <strong>two superadmins</strong>, with <strong>two keys each</strong> (and two phones, for the accounts which use one).</p>
+</div></div>
+
+<div class="card" id="key"><div class="card-header"><h3 class="card-title">Add a spare key</h3></div><div class="card-body">
+    <p><strong>1.</strong> Create it: <a href="/guides#second">Connect with a second key</a>.</p>
+    <p><strong>2.</strong> Paste its public line in the <a href="/edit/user/{{ userid | urlencode }}#sshkeys">SSH keys of your account</a>.</p>
+    <p><strong>3.</strong> Try to connect with it, then keep it in another place than the first one.</p>
+    {% if phones %}<p>Your account uses a phone: also <a href="/guides#phone">add a second one</a>.</p>{% endif %}
+</div></div>
+
+<div class="card" id="superadmin"><div class="card-header"><h3 class="card-title">Name a superadmin, or take the right away</h3></div><div class="card-body">
+    <p>This can't be done from the website, on purpose. The person must already be a user of PaSSHport.</p>
+    <p><strong>1.</strong> On the bastion, as root. Replace <code>NAME</code> by the name of the user:</p>
+    {{ cmd("su - passhport -c 'passhport-admin user toggleadmin NAME'") }}
+    <p><strong>2.</strong> Read the answer. It must be <code>This user is now: administrator</code>. If you read <code>NOT administrator</code>, the user already was one: run it again.</p>
+    <p><strong>To take the right away</strong>, run the same command: the answer must be <code>NOT administrator</code>. Each change is written in the log of passhportd (<code>SUPERADMIN given to...</code>) and notified like the other events.</p>
+</div></div>
+
+<div class="card" id="mfa"><div class="card-header"><h3 class="card-title">Give a user a second factor (phone or YubiKey)</h3></div><div class="card-body">
+    <p><strong>1.</strong> Open the <a href="/list/user">user</a>, choose <em>MFA: user's choice</em>, and save. For a whole team, use the <em>MFA of the members</em> box of the <a href="/list/usergroup">usergroup</a>.</p>
+    <p><strong>2.</strong> Tell the user to connect and to answer <code>1</code> (<a href="/guides#phone">phone</a>) or <code>2</code> (<a href="/guides#fido2">security key</a>). The time to do it is limited: the end is shown on their page.</p>
+    <p><strong>3.</strong> Done: their page shows the method they chose.</p>
+    <p>An account has <strong>one method at a time</strong>. To change it, do the same again. The spare is of the same kind: a <a href="/guides#second">second security key</a>, or a <a href="/guides#phone">second phone</a>.</p>
+    <p><strong>Lost:</strong> remove the key or the phone on the page of the user. The other one keeps working.</p>
+</div></div>
+
+<div class="card" id="locked"><div class="card-header"><h3 class="card-title">Already locked out?</h3></div><div class="card-body">
+    <p>You need root on the bastion (console of the server or of the hypervisor).</p>
+    <p><strong>Lost key:</strong> create a new one, then add its public line. For an account with a security key, it must be a security key.</p>
+    {{ cmd("su - passhport -c 'passhport-admin user addkey NAME \"PUBLIC KEY\"'") }}
+    <p>Then remove the lost key from your account.</p>
+    <p><strong>Lost phone:</strong> you enroll again at your next SSH connection.</p>
+    {{ cmd("su - passhport -c 'passhport-admin user mfareset NAME'") }}
+    <p><strong>The website asks for a code you can't get:</strong> in <code>/etc/passhport/passhweb.ini</code>, section <code>[Modules]</code>, set <code>WEB_MFA = off</code>, restart, and set it back when it's fixed.</p>
+    {{ cmd("systemctl restart apache2") }}
+</div></div>
+
+{% if webmfa == "off" %}
+<div class="card" id="webmfa"><div class="card-header"><h3 class="card-title">Protect this website</h3></div><div class="card-body">
+    <p>Today a password is enough to manage PaSSHport from here. To also ask for a code, set <code>WEB_MFA = superadmins</code> (or <code>all</code>) in <code>/etc/passhport/passhweb.ini</code>, section <code>[Modules]</code>, then restart:</p>
+    {{ cmd("systemctl restart apache2") }}
+    <p>Add a spare key first.</p>
+</div></div>
+{% endif %}
+
+</div>
+</section>
+{% endblock %}
+
+
+{% block script %}
+    <script src="/static/librit/scripts/guides.js"></script>
+{% endblock %}

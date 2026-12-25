@@ -10,6 +10,10 @@ class LoginForm(FlaskForm):
     remember_me = BooleanField('remember_me', default=False)
     
 
+class CodeForm(FlaskForm):
+    code = StringField('code', validators=[DataRequired()])
+
+
 class TargetForm(FlaskForm):
     name = StringField('name', validators=[DataRequired()])
     if config.DBP:

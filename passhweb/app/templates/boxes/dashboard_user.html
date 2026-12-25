@@ -1,0 +1,61 @@
+{% if superadmin %}
+<div class="toolbar"><a class="btn btn-default btn-sm" href="/index">Activity of the bastion</a></div>
+{% endif %}
+
+<div class="card">
+    <div class="card-header"><h3 class="card-title">Servers you can access</h3></div>
+    <div class="card-body table-responsive p-0">
+        {% if data.accesses %}
+        <table class="table table-sm">
+            <thead><tr><th>Name</th><th>Host</th><th>Comment</th><th>Access until</th><th>Your last connection</th><th></th></tr></thead>
+            <tbody>
+            {% for a in data.accesses %}
+                <tr>
+                    <td><strong>{{ a.name }}</strong></td>
+                    <td>{{ a.hostname }}</td>
+                    <td>{{ a.comment }}</td>
+                    <td class="num">{{ (a.expires | logdate) or "no limit" }}</td>
+                    <td class="num">{{ (a.last | logdate) or "never" }}</td>
+                    <td><a href="/guides?target={{ a.name | urlencode }}">How to connect</a></td>
+                </tr>
+            {% endfor %}
+            </tbody>
+        </table>
+        {% else %}
+        <p class="empty">You can't access any server yet. Ask your PaSSHport admin.</p>
+        {% endif %}
+    </div>
+</div>
+
+<div class="row">
+    <div class="col-lg-6">{% include "boxes/dashboard_recent.html" %}</div>
+    <div class="col-lg-6">
+        <div class="card">
+            <div class="card-header"><h3 class="card-title">Your account</h3></div>
+            <div class="card-body">
+                <p><strong>{{ userid }}</strong>, <a href="/edit/user/{{ userid | urlencode }}#sshkeys">{{ data["keys"] }} SSH key{{ "s" if data["keys"] > 1 }}</a></p>
+                <p>Second factor:
+                {% if data.mfa_method == "totp" %}code from your phone ({{ data.mfa_state }})
+                {% elif data.mfa_method == "fido2" %}security key
+                {% elif data.mfa_method == "choice" %}to choose at your next SSH connection ({{ data.mfa_state }})
+                {% else %}none{% endif %}</p>
+            </div>
+        </div>
+        <div class="card">
+            <div class="card-header"><h3 class="card-title">Guides</h3></div>
+            <div class="card-body">
+                <ul class="guidelinks">
+                    <li><a href="/guides#connect">Connect to a server</a></li>
+                    <li><a href="/guides#configure">Configure your SSH once for all</a></li>
+                    <li><a href="/guides#scp">Copy files with scp</a></li>
+                    <li><a href="/guides#rsync">Synchronise a folder with rsync</a></li>
+                    <li><a href="/guides#key">Change your SSH key</a></li>
+                    <li><a href="/guides#second">Connect with a second key</a></li>
+                    <li><a href="/guides#phone">Use your phone (code)</a></li>
+                    <li><a href="/guides#fido2">Use a security key (YubiKey)</a></li>
+                    <li><a href="/guides#help">It doesn't work</a></li>
+                </ul>
+            </div>
+        </div>
+    </div>
+</div>

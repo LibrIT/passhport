@@ -1,0 +1,34 @@
+<div class="card" id="sshkeys">
+    <div class="card-header with-border">
+        <h3 class="card-title">SSH keys</h3>
+    </div>
+    <div class="card-body">
+        <p>{% if superadmin %}One per computer, plus a spare security key: as many as needed. They all give the same accesses. To replace a key, add the new one, then remove the old one.{% else %}To add or remove a key, ask your PaSSHport admin. See <a href="/guides#second">Connect with a second key</a>.{% endif %}</p>
+        {% set keys = elt[0]['sshkeys'] %}
+        <div class="table-responsive">
+        <table class="table table-sm">
+            <thead><tr><th>Type</th><th>Key</th><th>Added</th>{% if superadmin %}<th></th>{% endif %}</tr></thead>
+            <tbody>
+                {% for k in keys %}
+                <tr>
+                    <td>{% if k.type.startswith("sk-") %}<i class="fa fa-shield-alt"></i> Security key{% else %}<i class="fa fa-key"></i> SSH key{% if elt[0]['mfa_method'] == 'fido2' %}<br><small class="text-muted">disabled, except during the grace time</small>{% endif %}{% endif %}</td>
+                    <td style="overflow-wrap: anywhere">{{ k.comment }}<br><small class="text-muted">SHA256:{{ k.sshkeyhash }}</small></td>
+                    <td class="text-nowrap">{{ k.created }}</td>
+                    {% if superadmin %}<td class="text-right">{% if keys | length > 1 %}<button type="button" class="btn btn-default btn-sm sshkeyremove" data-hash="{{ k.sshkeyhash }}" data-comment="{{ k.comment }}">Remove</button>{% endif %}</td>{% endif %}
+                </tr>
+                {% endfor %}
+            </tbody>
+        </table>
+        </div>
+        {% if superadmin %}
+        <div class="form-group">
+            <label for="newsshkey">Add a key</label>
+            <textarea id="newsshkey" data-bwignore="true" class="form-control" rows="3" placeholder="Public key: the line of the .pub file"></textarea>
+        </div>
+        <div class="form-group">
+            <input id="newsshkeycomment" type="text" class="form-control" maxlength="500" aria-label="Comment" placeholder="Comment (spare YubiKey, laptop...)">
+        </div>
+        <button id="sshkeyadd" type="button" class="btn btn-primary float-right">Add this key</button>
+        {% endif %}
+    </div>
+</div>

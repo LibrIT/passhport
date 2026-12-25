@@ -25,6 +25,17 @@
             </aside>
             <div class="content-wrapper">
                 {% import 'html_elements/headers.html' as header with context %}
+                {% set only_one = lone_superadmin() if superadmin else "" %}
+                {% if only_one %}
+                <div class="p-3">
+                    <div class="alert alert-danger mb-0" id="lonesuperadmin">
+                        <i class="fa fa-exclamation-triangle"></i>
+                        <strong>You are the only superadmin, and you have only one {{ only_one }}.</strong>
+                        If you lose it, nobody can manage PaSSHport from here any more.
+                        <a href="/guides/admin">Fix it now</a>
+                    </div>
+                </div>
+                {% endif %}
                 {% block headtitle %}
                 {% endblock %}
                 {% block body %}

@@ -35,6 +35,11 @@
         </a>
     </li>
     {% endif %}
+    <li{% if link == '/guides' %} class="nav-item active"{% endif %}>
+        <a class="nav-link" href="/guides">
+            <i class="fa fa-book"></i> <p>Guides</p>
+        </a>
+    </li>
     {% if player %}
     <li{% if link == '/list/player' %} class="nav-item active"{% endif %}>
         <a class="nav-link" href="/list/player">

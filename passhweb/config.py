@@ -74,14 +74,27 @@ if SECRET in PUBLIC_SECRETS:
     SECRET = persistent_secret(SECRET_FILE)
 CONFIGSCRIPT = conf.get("Misc", "CONFIGSCRIPT", fallback="/home/passhport/passhport/passhweb/passhconfig/deployconf.sh")
 
+# Address of the bastion in the commands of the guides (default: the address
+# of this page and 22)
+SSH_HOSTNAME = conf.get("Misc", "SSH_HOSTNAME", fallback="").strip()
+SSH_PORT     = conf.get("Misc", "SSH_PORT", fallback="22").strip()
+
 """ Module configuration """
 # To enable LDAP you must configure passhportd
 LDAP           = conf.getboolean("Modules", "LDAP", fallback=False)
 # Without LDAP (passhportd authentication), passhweb has no login at all and
 # every visitor is superadmin: only allowed if explicitly set to True
 ANONYMOUS_ADMIN = conf.getboolean("Modules", "ANONYMOUS_ADMIN", fallback=False)
+# Second factor after the password: off, superadmins or all. TOTP code of the
+# user, or code given by "ssh passhport@bastion web-login"
+WEB_MFA = conf.get("Modules", "WEB_MFA", fallback="off").strip().lower()
+if WEB_MFA not in ("off", "superadmins", "all"):
+    raise ValueError("passhweb.ini: WEB_MFA must be off, superadmins or all")
+# Longest session, in hours. 0 = until the browser is closed
+SESSION_HOURS = conf.getint("Modules", "SESSION_HOURS",
+                            fallback=0 if WEB_MFA == "off" else 8)
 # Databases protection module is reserved for enterprise version
-DBP            = conf.get("Modules", "DBP", 
+DBP            = conf.getboolean("Modules", "DBP",
                             fallback=os.path.exists("/home/passhport/passhdb"))
 
 """ Configuration paths """

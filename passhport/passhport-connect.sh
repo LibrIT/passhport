@@ -12,6 +12,8 @@ CERT=$7
 USERNAME="$8"
 TARGETNAME="$9"
 EXPIRES_AT="${10}"
+# Given back to PaSSHport after the connection (see ui_utils/mfa.py)
+ORIGIN="${11}"
 export EXPIRES_AT
 OPTIONS="-C -o ControlMaster=auto -o ControlPersist=60s -o ControlPath=/tmp/socket-%u-to-%r@%h:%p"
 KEEPCONNECT="$(grep '^KEEPCONNECT[[:space:]]=[[:space:]]True$' /etc/passhport/passhport.ini | wc -l)"
@@ -32,8 +34,8 @@ call_passhportd() {
 ###### We trap a manual window close to let the script to end ######
 trap "echo 'You are not allowed to stop disconnection. Consider Ctrl-D.'" SIGHUP SIGINT SIGKILL SIGTERM SIGSTOP
 
-#Remove 10 first arguments and put the others in the OPTIONS variable
-shift 10
+#Remove 11 first arguments and put the others in the OPTIONS variable
+shift 11
 OPTIONS="${OPTIONS} $*"
 
 # script gives its command to a shell: quote the values
@@ -94,5 +96,5 @@ call_passhportd "target/changepassword/${TARGETNAME}"
 # If it's a direct connection, we don't connect again
 if [ "${KEEPCONNECT}" -eq "1" ] && [ -z "${SSH_ORIGINAL_COMMAND}" ] && [ -z "${PASSHPORT_TARGET}" ]
 then
-    exec ${PYTHONBIN} ${PASSHPORTBIN} "${USERNAME}"
+    exec ${PYTHONBIN} ${PASSHPORTBIN} "${USERNAME}" "${ORIGIN}"
 fi

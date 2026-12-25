@@ -29,7 +29,7 @@ def api(monkeypatch):
         if path.startswith("user/ismanager/"):
             return str(path.split("/")[-1] == "mgr")
         if path.startswith("user/accessible_target/"):
-            return "True"
+            return str(path.split("/")[-1] not in ROLES)
         if path.startswith("user/access/"):
             return "['web01', 'jcd01@10.1.1.1']"
         if path.startswith("api/") and "/show/" in path:

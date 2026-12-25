@@ -33,6 +33,11 @@ then set ``HTACCESSFILE = /etc/passhport/htaccess`` in ``/etc/passhport/passhpor
 ``LDAP = True`` in ``/etc/passhport/passhweb.ini`` (logins checked by passhportd: LDAP or the
 password file), and ``systemctl restart apache2``.
 
+The home page shows the activity of the bastion to the superadmins, and their accesses and last
+connections to the other users. The *Guides* page gives them the commands to copy (ssh, scp, rsync,
+keys). If the users reach the bastion with another name or port than the web page, set
+``SSH_HOSTNAME`` and ``SSH_PORT`` in the ``[Misc]`` section of ``/etc/passhport/passhweb.ini``.
+
 
 The long, manual way
 --------------------

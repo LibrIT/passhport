@@ -1,0 +1,150 @@
+# -*-coding:Utf-8 -*-
+"""Home pages (superadmin, user) and guides"""
+import html
+import json
+import re
+
+import pytest
+
+import config
+from app import requests_functions as rf
+from test_security import api, client, login  # noqa: F401
+
+ADMIN = {"days": 30, "live": 1, "connections": 5, "users": 4,
+         "active_users": 2, "targets": 3, "used_targets": 1,
+         "per_day": [["20261221", 0], ["20261222", 5]],
+         "top_targets": [{"name": "root@web01", "count": 5,
+                          "last": "20261222T093000"}],
+         "new_users_days": 15,
+         "new_users": [{"name": "<b>bob</b>", "date": "20261222T093000",
+                        "target": "root@web01"}] +
+                      [{"name": "new%d" % i, "date": "20261221T080000",
+                        "target": ""} for i in range(12)],
+         "recent": [{"start": "20261222T093000", "end": "", "user": "bob",
+                     "target": "root@web01"}],
+         "unused_days": 90, "unused_users": ["u%d" % i for i in range(25)],
+         "unused_targets": [], "expires_soon_days": 7,
+         "expiring": [{"expires": "20261224T100000", "who_type": "usergroup",
+                       "who": "audit", "what_type": "target",
+                       "what": "root@web01"}],
+         "without_mfa": 3, "mfa_expired": [],
+         "single_key_admins": ["admin"],
+         "superadmins": [{"name": "admin", "mfa_method": "fido2", "keys": 1,
+                          "phones": None, "last": ""},
+                         {"name": "<i>eve</i>", "mfa_method": "totp",
+                          "keys": 2, "phones": 2,
+                          "last": "20261222T093000"}]}
+USER = {"accesses": [{"name": "root@web01", "hostname": "h", "comment": "",
+                      "expires": "20261231T180000", "last": ""}],
+        "recent": [], "mfa_method": "fido2", "mfa_state": "", "keys": 2}
+
+
+@pytest.fixture
+def paths(api, monkeypatch):
+    """Dashboard calls sent to passhportd"""
+    calls, get = [], rf.get
+
+    def fake(path):
+        if not path.startswith("api/dashboard/"):
+            return get(path)
+        if path.startswith("api/dashboard/superadmins/"):
+            return json.dumps({"superadmins": ["admin"], "keys": 2})
+        calls.append(path)
+        return json.dumps(ADMIN if path.startswith("api/dashboard/admin")
+                          else USER)
+    monkeypatch.setattr(rf, "get", fake)
+    return calls
+
+
+def page(client, user, url="/"):
+    login(client, user)
+    r = client.get(url)
+    assert r.status_code == 200
+    return r.data.decode()
+
+
+def test_admin_home(client, paths):
+    text = page(client, "admin")
+    assert paths == ["api/dashboard/admin?days=30"]
+    assert "Most used targets, last 30 days" in text and "2026-12-24 10:00" in text
+    assert "and 5 more" in text
+    assert "Superadmins: 2" in text and "(you)" in text
+    assert "&lt;i&gt;eve" in text and "phone (2)" in text
+    assert "<b>bob</b>" not in text and "&lt;b&gt;bob" in text
+    assert "last 15 days: 13" in text and "new11" in text
+    page(client, "admin", "/index?days=7")
+    page(client, "admin", "/index?days=8;x")
+    assert paths[1:] == ["api/dashboard/admin?days=7",
+                         "api/dashboard/admin?days=30"]
+
+
+@pytest.mark.parametrize("user", ["bob", "mgr"])
+def test_users_only_get_their_own_figures(client, paths, user):
+    text = page(client, user, "/index?days=90")
+    assert paths == ["api/dashboard/user/" + user]
+    assert "Servers you can access" in text and "2026-12-31 18:00" in text
+    assert "Most used targets" not in text
+    page(client, "admin", "/index?view=me")
+    assert paths[-1] == "api/dashboard/user/admin"
+
+
+def test_databases_only_with_their_module(client, paths, monkeypatch):
+    monkeypatch.setattr(config, "DBP", False)
+    assert "atabase" not in page(client, "bob")
+    monkeypatch.setattr(config, "DBP", True)
+    assert "Databases you can access" in page(client, "bob")
+
+
+def test_no_answer_or_older_passhportd(client, api, monkeypatch):
+    # the fake passhportd of test_security doesn't know api/dashboard
+    for user in ("admin", "bob"):
+        assert "figures are not available" in page(client, user)
+    assert "passhport@localhost:TARGET//tmp/" in \
+           html.unescape(page(client, "bob", "/guides"))
+
+
+def commands(text):
+    return [html.unescape(c) for c in re.findall(r"<pre>(.*?)</pre>", text,
+                                                 re.S)]
+
+
+def test_guides(client, paths, monkeypatch):
+    cmds = commands(page(client, "bob", "/guides?target=root@web01"))
+    assert "ssh -t passhport@localhost root@web01" in cmds
+    assert "ssh root_web01" in cmds
+    # only a target of the user is written in the commands
+    text = page(client, "bob", "/guides?target=x;id")
+    assert "x;id" not in text and "root@web01" in text
+
+    monkeypatch.setattr(config, "SSH_HOSTNAME", "bastion.example.com")
+    monkeypatch.setattr(config, "SSH_PORT", "2222")
+    cmds = commands(page(client, "bob", "/guides"))
+    assert "ssh -p 2222 passhport@bastion.example.com" in cmds
+    for c in cmds:
+        if "bastion.example.com" in c:
+            assert ("-P 2222" if c.startswith("scp") else "-p 2222") in c
+
+
+def test_guides_need_a_login(client):
+    assert client.get("/guides").status_code == 302
+
+
+@pytest.mark.parametrize("method, state, wanted, unwanted", [
+    ("none", "", "Ask your admin to set your account", "Reset MFA"),
+    ("choice", "pending enrollment until x", "Your account is ready",
+     "Reset MFA"),
+    ("fido2", "", "one method at a time", "Reset MFA"),
+    ("totp", "enrolled", "Reset MFA", "QR code with the application"),
+    ("totp", "pending enrollment until x", "connect once and scan",
+     "QR code with the application")])
+def test_guide_of_the_phone(client, paths, monkeypatch, method, state, wanted,
+                            unwanted):
+    monkeypatch.setitem(USER, "mfa_method", method)
+    monkeypatch.setitem(USER, "mfa_state", state)
+    text = html.unescape(page(client, "bob", "/guides"))
+    phone = text[text.index('id="phone"'):text.index('id="fido2"')]
+    assert wanted in phone and unwanted not in phone
+
+
+def test_admin_guide_gives_a_second_factor(client, paths):
+    assert "MFA: user's choice" in page(client, "admin", "/guides/admin")

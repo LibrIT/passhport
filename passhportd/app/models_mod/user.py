@@ -105,6 +105,8 @@ class User(db.Model):
                         "mfa_state": self.show_mfa_state(),
                         "extra_sshkeyhashes": [k.sshkeyhash
                                        for k in self.extrakeys],
+                        "sshkeys": self.show_sshkeys(),
+                        "phones": self.show_phones(),
                         "comment": self.comment})
 
 
@@ -151,6 +153,38 @@ class User(db.Model):
     def all_sshkeys(self):
         """Return every SSH key of the user, the primary one first"""
         return [self.sshkey] + [k.sshkey for k in self.extrakeys]
+
+
+    def show_phones(self):
+        """Return the enrolled phones (TOTP), without any secret"""
+        from app.models_mod import mfa
+        return mfa.user_phones(self)
+
+
+    def show_sshkeys(self):
+        """Return every SSH key of the user, described for passhweb"""
+        keys = [(self.sshkey, self.show_sshkeyhash(), "", None)] + \
+               [(k.sshkey, k.sshkeyhash, k.comment, k.created_at)
+                for k in self.extrakeys]
+        return [{"type": sshkey.split(" ")[0], "sshkeyhash": sshkeyhash,
+                 "comment": comment or " ".join(sshkey.split()[2:]),
+                 "created": created.strftime("%Y-%m-%d") if created else ""}
+                for sshkey, sshkeyhash, comment, created in keys]
+
+
+    def use_security_key(self):
+        """fido2 needs a security key as User.sshkey: swap it with an
+           additional one if needed. Return False if the user has none."""
+        if self.sshkey.startswith("sk-"):
+            return True
+        for k in self.extrakeys:
+            if k.sshkey.startswith("sk-"):
+                sshkey, sshkeyhash = self.sshkey, self.show_sshkeyhash()
+                self.sshkey, self.sshkeyhash = k.sshkey, k.sshkeyhash
+                k.sshkey, k.sshkeyhash = sshkey, sshkeyhash
+                k.comment, k.created_at = "", None
+                return True
+        return False
 
 
     def show_usergroup(self):

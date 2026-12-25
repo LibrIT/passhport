@@ -1,2 +1,2 @@
 # -*-coding:Utf-8 -*-
-from . import mfa, totp
+from . import mfa, totp, web

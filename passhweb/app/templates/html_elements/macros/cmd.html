@@ -1,0 +1,3 @@
+{% macro cmd(text, os="") %}
+<div class="cmd{{ ' os-' ~ os if os }}"><pre>{{ text }}</pre><button type="button" class="btn btn-default btn-sm copy">Copy</button></div>
+{% endmacro %}

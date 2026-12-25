@@ -82,6 +82,12 @@ else
     AS_ROOT=" (as root)"
 fi
 
+# Print a file of the version installed before this update, fail if it had no
+# such file or if this version is unknown (script run by hand)
+previous_file() {
+    [ -n "${UPDATE_FROM:-}" ] && \
+        as_passhport "git -C '${CODE}' show '${UPDATE_FROM}:$1'" 2>/dev/null
+}
 DONE=()
 TODO=()
 ADVICE=()
@@ -106,10 +112,14 @@ summary() {
         echo -e "\n\033[0;33mRecommended:\033[0m"
         for line in "${ADVICE[@]}"; do echo -e "  - ${line}"; done
     fi
-    echo -e "\nNew, optional (see the documentation): ssh-config for the users' ~/.ssh,"
-    echo "scp/sftp/rsync without -O, API tokens for a remote passhport-admin, several"
-    echo "SSH keys per user (passhport-admin user addkey), backups (passhport-backup.sh)."
-    echo "Changes: ${CODE}/CHANGELOG.md, docs/installation-and-configuration/upgrade.rst"
+    # Only once: when the previous version (before 4.0) didn't have them
+    if ! previous_file tools/updates_scripts/update-latest.sh >/dev/null
+    then
+        echo -e "\nNew, optional (see the documentation): ssh-config for the users' ~/.ssh,"
+        echo "scp/sftp/rsync without -O, API tokens for a remote passhport-admin, several"
+        echo "SSH keys per user (passhport-admin user addkey), backups (passhport-backup.sh)."
+        echo "Changes: ${CODE}/CHANGELOG.md, docs/installation-and-configuration/upgrade.rst"
+    fi
 }
 restore_hint() {
     if [ -n "${ARCHIVE}" ]
@@ -434,7 +444,10 @@ case "${SALT}" in
         fi ;;
     *)  DONE+=("SALT: set in ${INI} (in the backups)") ;;
 esac
-ADVICE+=("several nodes sharing the database? Same SALT and TOTP key file everywhere: tools/bin/passhport-sync-secrets.sh <node>...")
+if [ "$(as_passhport "cd '${CODE}/passhportd' && '${PYTHON}' '${HELPER}' other-nodes" 2>/dev/null | tail -1)" = "True" ]
+then
+    ADVICE+=("several nodes sharing the database? Same SALT and TOTP key file everywhere: tools/bin/passhport-sync-secrets.sh <node>...")
+fi
 
 # TOTP needs the right time
 if [ -f "${KEY_FILE}" ] && \
@@ -452,7 +465,8 @@ do
     fi
 done
 
-# Settings of the new version absent from the local configuration
+# Settings of the new version absent from the local configuration: told once,
+# not the ones the previous version already had
 for ini in passhportd passhport passhweb passhport-admin
 do
     case "${ini}" in
@@ -462,8 +476,9 @@ do
         passhport-admin) REF_INI="${CODE}/passhport-admin/passhport-admin.ini" ;;
     esac
     [ -f "${CONF_DIR}/${ini}.ini" ] && [ -f "${REF_INI}" ] || continue
+    KNOWN="$(previous_file "${REF_INI#"${CODE}"/}")"
     MISSING="$(sed -n 's/^\([A-Z_][A-Z0-9_]*\)[[:space:]]*=.*/\1/p' "${REF_INI}" | sort -u | \
-               while read -r key; do grep -Eq "^[[:space:]]*#?[[:space:]]*${key}[[:space:]]*=" "${CONF_DIR}/${ini}.ini" || echo "${key}"; done | tr '\n' ' ')"
+               while read -r key; do grep -Eq "^[[:space:]]*#?[[:space:]]*${key}[[:space:]]*=" "${CONF_DIR}/${ini}.ini" || grep -Eq "^${key}[[:space:]]*=" <<< "${KNOWN}" || echo "${key}"; done | tr '\n' ' ')"
     if [ -n "${MISSING}" ]
     then
         ADVICE+=("new settings, default values apply (see ${REF_INI}): ${ini}.ini: ${MISSING}")

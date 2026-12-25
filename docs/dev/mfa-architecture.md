@@ -401,7 +401,7 @@ with FIDO2 the key cannot be exported and requires presence + PIN.
 - compromise of passhportd/database **and** of the Fernet key file;
 - a compromised client machine during an open session (hijacking a multiplexed connection or an SSH
   agent);
-- the passhweb login (phase 2);
+- the password typed in passhweb (its second factor: `WEB_MFA`, see `views_mod/mfa/web.py`);
 - the targets themselves (the bastion→target key is unchanged).
 
 **Bypass attempts and countermeasures**:

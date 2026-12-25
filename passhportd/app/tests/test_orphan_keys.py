@@ -51,16 +51,17 @@ def test_delete_without_user(client, key, authorized_keys):
     assert client.get("/user/delete/bob").status_code == 417
 
 
-def test_old_format(client, key, authorized_keys,
+def test_old_format_and_grace_lines(client, key, authorized_keys,
                                     monkeypatch):
     import config
     from app.views_mod import utilities as utils
     lines = [utils.authorized_keys_prefix("bob") + " " + key(),
+             utils.grace_key_line("bob", key()).strip(),
              utils.authorized_keys_line("bob", key(
                  "sk-ssh-ed25519@openssh.com"), "fido2").strip(),
              "ssh-ed25519 AAAA admin@bastion",
              'command="/bin/other bob" ssh-ed25519 AAAB x', "# comment"]
     with open(config.SSH_KEY_FILE, "w", encoding="utf8") as f:
         f.write("\n".join(lines) + "\n")
-    assert utils.remove_user_lines("bob") == 2
-    assert authorized_keys().splitlines() == lines[2:]
+    assert utils.remove_user_lines("bob") == 3
+    assert authorized_keys().splitlines() == lines[3:]

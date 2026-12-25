@@ -1,0 +1,164 @@
+{% macro most_used(rows, days) %}
+<div class="card">
+    <div class="card-header"><h3 class="card-title">Most used targets, last {{ days }} days</h3></div>
+    <div class="card-body table-responsive p-0">
+        {% if rows %}
+        <table class="table table-sm">
+            <thead><tr><th>Name</th><th colspan="2">Connections</th><th>Last one</th></tr></thead>
+            <tbody>
+            {% for r in rows %}
+                <tr>
+                    <td><a href="/edit/target/{{ r.name | urlencode }}">{{ r.name }}</a></td>
+                    <td class="num count">{{ r.count }}</td>
+                    <td class="meter"><span style="width: {{ (100 * r.count / rows[0].count) | round(1) }}%"></span></td>
+                    <td class="num">{{ (r.last | logdate)[:10] }}</td>
+                </tr>
+            {% endfor %}
+            </tbody>
+        </table>
+        {% else %}
+        <p class="empty">No connection in this period.</p>
+        {% endif %}
+    </div>
+</div>
+{% endmacro %}
+
+{% macro names(type, list) %}
+    {% for n in list[:20] %}<a href="/edit/{{ type }}/{{ n | urlencode }}">{{ n }}</a>{% if not loop.last %}, {% endif %}{% endfor %}
+    {% if list | length > 20 %} and {{ list | length - 20 }} more{% endif %}
+{% endmacro %}
+
+<div class="toolbar">
+    <div class="btn-group btn-group-sm" role="group" aria-label="Period">
+        {% for d in (7, 30, 90) %}
+        <a class="btn {{ 'btn-primary' if data.days == d else 'btn-default' }}" href="/index?days={{ d }}"{% if data.days == d %} aria-current="true"{% endif %}>{{ d }} days</a>
+        {% endfor %}
+    </div>
+    <a class="btn btn-default btn-sm" href="/index?view=me">My accesses</a>
+</div>
+
+<div class="row">
+    {% for value, label, note, link in (
+        (data.live, "Sessions open now", "", "/admin"),
+        (data.connections, "Connections", "last " ~ data.days ~ " days", ""),
+        (data.active_users, "Active users", "out of " ~ data.users, "/list/user"),
+        (data.used_targets, "Targets used", "out of " ~ data.targets, "/list/target")) %}
+    <div class="col-6 col-lg-3">
+        <div class="card tile">
+            <div class="label">{% if link %}<a href="{{ link }}">{{ label }}</a>{% else %}{{ label }}{% endif %}</div>
+            <div class="value">{{ value }}</div>
+            <div class="note">{{ note or "\u00a0" }}</div>
+        </div>
+    </div>
+    {% endfor %}
+</div>
+
+{% set peak = data.per_day | map(attribute=1) | max %}
+<div class="card">
+    <div class="card-header"><h3 class="card-title">Connections per day</h3></div>
+    <div class="card-body">
+        {% if peak %}
+        <div class="plot">
+            <div class="scale"><span>{{ peak }}</span><span>0</span></div>
+            <div class="columns" id="perday">
+            {% for day, count in data.per_day %}
+                {% set text = day[:4] ~ "-" ~ day[4:6] ~ "-" ~ day[6:] %}
+                <div class="slot" tabindex="0" role="img" aria-label="{{ text }}: {{ count }}" data-day="{{ text }}" data-count="{{ count }}">
+                    <span style="height: {{ (100 * count / peak) | round(1) }}%"></span>
+                </div>
+            {% endfor %}
+            </div>
+            <div class="days"><span>{{ data.per_day[0][0][4:6] }}-{{ data.per_day[0][0][6:] }}</span><span>today</span></div>
+        </div>
+        <details>
+            <summary>Show as a table</summary>
+            <table class="table table-sm">
+                <thead><tr><th>Day</th><th>Connections</th></tr></thead>
+                <tbody>
+                {% for day, count in data.per_day | reverse %}
+                    <tr><td class="num">{{ day[:4] }}-{{ day[4:6] }}-{{ day[6:] }}</td><td class="num">{{ count }}</td></tr>
+                {% endfor %}
+                </tbody>
+            </table>
+        </details>
+        {% else %}
+        <p class="empty">No connection in this period.</p>
+        {% endif %}
+    </div>
+</div>
+
+<div class="row">
+    <div class="col-lg-6">{{ most_used(data.top_targets, data.days) }}</div>
+    <div class="col-lg-6">
+        <div class="card" id="newusers">
+            <div class="card-header"><h3 class="card-title">First connection ever, last {{ data.new_users_days }} days: {{ data.new_users | length }}</h3></div>
+            <div class="card-body table-responsive p-0">
+                {% if data.new_users %}
+                <table class="table table-sm">
+                    <thead><tr><th>User</th><th>First connection</th><th>Target</th></tr></thead>
+                    <tbody>
+                    {% for u in data.new_users[:10] %}
+                        <tr>
+                            <td><a href="/edit/user/{{ u.name | urlencode }}">{{ u.name }}</a></td>
+                            <td class="num">{{ u.date | logdate }}</td>
+                            <td>{% if u.target %}<a href="/edit/target/{{ u.target | urlencode }}">{{ u.target }}</a>{% endif %}</td>
+                        </tr>
+                    {% endfor %}
+                    </tbody>
+                </table>
+                {% if data.new_users | length > 10 %}<p class="empty">Before them: {{ names("user", data.new_users[10:] | map(attribute="name") | list) }}</p>{% endif %}
+                {% else %}
+                <p class="empty">Nobody new.</p>
+                {% endif %}
+            </div>
+        </div>
+    </div>
+</div>
+
+<div class="card" id="superadmins">
+    <div class="card-header"><h3 class="card-title">Superadmins: {{ data.superadmins | length }}</h3></div>
+    <div class="card-body table-responsive p-0">
+        <table class="table table-sm">
+            <thead><tr><th>Name</th><th>Second factor</th><th>Keys</th><th>Last connection (SSH)</th></tr></thead>
+            <tbody>
+            {% for a in data.superadmins %}
+                <tr>
+                    <td><a href="/edit/user/{{ a.name | urlencode }}">{{ a.name }}</a>{% if a.name == userid %} (you){% endif %}</td>
+                    <td>{{ {"none": "none", "choice": "not chosen yet", "totp": "phone", "fido2": "security key"}.get(a.mfa_method, a.mfa_method) }}{% if a.phones and a.phones > 1 %} ({{ a.phones }}){% endif %}</td>
+                    <td class="num">{{ a["keys"] }}</td>
+                    <td class="num">{{ (a.last | logdate) or "never" }}</td>
+                </tr>
+            {% endfor %}
+            </tbody>
+        </table>
+        <p class="empty">They can do everything here. Someone unexpected? <a href="/guides/admin#superadmin">Take the right away</a>.</p>
+    </div>
+</div>
+
+<div class="row">
+    <div class="col-lg-7">{% include "boxes/dashboard_recent.html" %}</div>
+    <div class="col-lg-5">
+        <div class="card">
+            <div class="card-header"><h3 class="card-title">To check</h3></div>
+            <div class="card-body">
+                <dl>
+                    <dt>Accesses ending within {{ data.expires_soon_days }} days: {{ data.expiring | length }}</dt>
+                    {% for e in data.expiring[:10] %}
+                    <dd><span class="num">{{ e.expires | logdate }}</span>
+                        <a href="/edit/{{ e.who_type }}/{{ e.who | urlencode }}">{{ e.who }}</a> on
+                        <a href="/edit/{{ e.what_type }}/{{ e.what | urlencode }}">{{ e.what }}</a></dd>
+                    {% endfor %}
+                    <dt>Superadmins with only one key or phone: {{ data.single_key_admins | length }}</dt>
+                    {% if data.single_key_admins %}<dd>{{ names("user", data.single_key_admins) }} (<a href="/guides/admin">guide</a>)</dd>{% endif %}
+                    <dt>Users without second factor: {{ data.without_mfa }} out of {{ data.users }}</dt>
+                    <dt>MFA enrollment time over (reset needed): {{ data.mfa_expired | length }}</dt>
+                    {% if data.mfa_expired %}<dd>{{ names("user", data.mfa_expired) }}</dd>{% endif %}
+                    <dt>Users not connected for {{ data.unused_days }} days: {{ data.unused_users | length }}</dt>
+                    {% if data.unused_users %}<dd>{{ names("user", data.unused_users) }}</dd>{% endif %}
+                    <dt>Targets not used for {{ data.unused_days }} days: {{ data.unused_targets | length }}</dt>
+                    {% if data.unused_targets %}<dd>{{ names("target", data.unused_targets) }}</dd>{% endif %}
+                </dl>
+            </div>
+        </div>
+    </div>
+</div>

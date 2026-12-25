@@ -17,7 +17,7 @@ from app import app, db
 from app.models_mod import user, target, apitoken
 from . import api
 from .. import utilities as utils
-from ..mfa import mfa
+from ..mfa import mfa, web
 
 
 def useruid(s, login):
@@ -132,12 +132,23 @@ def user_login():
     elif login != escape_filter_chars(login):
         return utils.response("ERROR: Bad input", 417)
 
+    # Wrong passwords are limited by login and address (given by passhweb)
+    ip = web.web_ip()
+    if web.too_many_failures(login, ip):
+        app.logger.warning("Authentication refused for {}: too many wrong " \
+                           "attempts from {}".format(login, ip))
+        return utils.response(web.too_many_response(), 200)
+
     # Check data validity uppon LDAP/local/whatever...
     result = try_login(login, password)
     if result == "success":
         app.logger.info("Authentication ok for {}".format(login))
         # If the LDAP connection is ok, user can connect
+        web.clear_failures(web.password_key(login), ip)
+        utils.db_commit()
         return utils.response("Authorized", 200)
+    if ip:
+        web.add_failure(web.password_key(login), ip)
     app.logger.warning("Authentication error for {} => ".format(login) + str(result))
     return utils.response("Refused: " + str(result), 200)
 
@@ -428,6 +439,10 @@ def user_togglesuperadmin(name):
     if res is not True:
         return res
 
+    msg = "SUPERADMIN " + ("given to" if userobj.superadmin else
+                           "taken from") + " user=" + userobj.name
+    app.logger.warning(msg)
+    utils.notif(msg, "PaSSHport: superadmin rights changed", request)
     return utils.response(new_state, 200)
 
 
@@ -513,17 +528,16 @@ def check_user_editform(mandatory, request):
             return utils.response("ERROR: This SSHkey is already an " + \
                                   "additional key of the user.", 417)
 
-    # The final (MFA method, keys) must be valid: a fido2 user can't get a
-    # non-sk key and a user can't switch to fido2 with a non-sk key
+    # A fido2 user needs at least one security key, see use_security_key()
     current = utils.get_user(form["name"])
     mfa_method = edit_mfa_method(form, current)
-    final_keys = [form["new_sshkey"] or current.sshkey] + \
-                 [k.sshkey for k in current.extrakeys]
-    for sshkey in final_keys:
-        res = utils.check_mfa_method(mfa_method, sshkey)
-        if res is not True:
-            return res
-    return True
+    # The additional classic keys of a fido2 user are disabled, except during
+    # the grace time: see utils.grace_key_line()
+    sshkey = form["new_sshkey"] or current.sshkey
+    if mfa_method == "fido2" and not form["new_sshkey"]:
+        sshkey = ([k for k in current.all_sshkeys() if utils.sshkey_is_sk(k)]
+                  or [sshkey])[0]
+    return utils.check_mfa_method(mfa_method, sshkey)
 
 
 def edit_mfa_method(form, current):
@@ -536,10 +550,26 @@ def edit_mfa_method(form, current):
 @app.route("/user/edit", methods=["POST"])
 def user_edit():
     """Edit a user in the database"""
+    # A login with a security key also writes authorized_keys: it must see
+    # the user before or after this edition, never in between
+    try:
+        with utils.authorized_keys_lock():
+            res, msg = edit_user()
+    except IOError:
+        db.session.rollback()
+        return utils.file_error()
+    if msg:
+        app.logger.info(msg)
+        utils.notif(msg, "PaSSHport MFA: method changed", request)
+    return res
+
+
+def edit_user():
+    """Return (response, message to log and notify or None)"""
     # Check if fields are OK to be imported
     res = check_user_editform(["name"], request)
     if res is not True:
-        return res
+        return res, None
 
     need_authorizedkey_update = False
     form = request.form
@@ -548,9 +578,11 @@ def user_edit():
     user_id = current.id
     # By id: the updates after a rename must still find the user
     usertoupdate = db.session.query(user.User).filter_by(id=user_id)
-    legacysshkey = current.sshkey
     legacy_mfa_method = current.show_mfa_method()
     mfa_method = edit_mfa_method(form, current)
+    if mfa_method == "fido2" and not form["new_sshkey"]:
+        current.use_security_key()
+    legacysshkey = current.sshkey
     extrakeys = [k.sshkey for k in current.extrakeys]
 
     # Comment
@@ -566,6 +598,8 @@ def user_edit():
                         {"sshkey": utils.clean_sshkey(form["new_sshkey"])})
         usertoupdate.update({"sshkeyhash": user.User.hash(form["new_sshkey"])})
         need_authorizedkey_update = True
+        if utils.sshkey_is_sk(legacysshkey):
+            mfa.end_grace(user_id)
 
     # Username
     if form["new_name"]:
@@ -589,30 +623,33 @@ def user_edit():
         # Keys left by an old user with the new name
         res = utils.remove_user_lines(form["new_name"])
         if not isinstance(res, int):
-            return res # error response
+            db.session.rollback()
+            return res, None # error response
+    warnings = ""
     if need_authorizedkey_update:
-        res = update_authorized_keys(form["name"], legacysshkey, \
-                              form["new_name"], form["new_sshkey"], mfa_method)
-        if res != "OK":
-            return res
         # Additional keys: same command (name) and options (MFA method)
-        for extrakey in extrakeys:
-            res = update_authorized_keys(form["name"], extrakey,
-                              form["new_name"], "", mfa_method)
+        for sshkey in [legacysshkey] + extrakeys:
+            res = update_authorized_keys(form["name"], sshkey,
+                      form["new_name"],
+                      form["new_sshkey"] if sshkey == legacysshkey else "",
+                      mfa_method)
+            if not isinstance(res, str):
+                db.session.rollback()
+                return res, None
             if res != "OK":
-                return res
+                warnings = warnings + "\n" + res
 
     res = utils.db_commit()
     if res is not True:
-        return res
+        return res, None
 
+    msg = None
     if mfa_method != legacy_mfa_method:
         msg = "MFA method_change user=" + form["name"] + " " + \
               legacy_mfa_method + "->" + mfa_method
-        app.logger.info(msg)
-        utils.notif(msg, "PaSSHport MFA: method changed", request)
 
-    return utils.response('OK: "' + form["name"] + '" -> edited', 200)
+    return utils.response('OK: "' + form["name"] + '" -> edited' + warnings,
+                          200), msg
 
 
 @app.route("/user/delete/<name>")
@@ -722,11 +759,6 @@ def user_sshkey_add():
     if utils.sshkey_already_taken(hashkey):
         return utils.response("ERROR: This SSHkey is already used ", 417)
 
-    # A fido2 user only gets security keys
-    res = utils.check_mfa_method(u.show_mfa_method(), form["sshkey"])
-    if res is not True:
-        return res
-
     u.extrakeys.append(user.UserSshkey(
                                        sshkey=utils.clean_sshkey(form["sshkey"]),
                                        sshkeyhash=hashkey,
@@ -743,12 +775,19 @@ def user_sshkey_add():
     msg = "MFA key_added user=" + u.name + " key=" + hashkey
     app.logger.info(msg)
     utils.notif(msg, "PaSSHport: SSH key added", request)
-    return utils.response('OK: SSH key added to "' + u.name + '"', 200)
+    note = ""
+    if u.show_mfa_method() == "fido2" and \
+       not utils.sshkey_is_sk(form["sshkey"]):
+        note = "\nThis user logs in with a security key: this classic key " + \
+               "is disabled, except during the grace time " + \
+               "(FIDO2_GRACE_MINUTES)."
+    return utils.response('OK: SSH key added to "' + u.name + '"' + note, 200)
 
 
 @app.route("/user/sshkey/remove", methods=["POST"])
 def user_sshkey_remove():
-    """Remove an additional SSH key of a user, given its hash"""
+    """Remove an SSH key of a user, given its hash. The last key they can log
+       in with is kept."""
     if not utils.is_post(request):
         return utils.response("ERROR: POST method is required ", 405)
     form = request.form
@@ -761,17 +800,32 @@ def user_sshkey_remove():
         return utils.response("ERROR: User doesn't exist.", 417)
 
     extrakey = utils.get_extrakey(form["sshkeyhash"])
-    if not extrakey or extrakey.user_id != u.id:
-        if u.show_sshkeyhash() == form["sshkeyhash"]:
-            return utils.response("ERROR: The primary key can't be " + \
-                                  "removed, replace it with user edit.", 417)
-        return utils.response("ERROR: No such additional key for this user.",
-                              417)
+    if extrakey and extrakey.user_id == u.id:
+        sshkey = extrakey.sshkey
+    elif u.show_sshkeyhash() == form["sshkeyhash"]:
+        # User.sshkey can't be empty: another key takes its place
+        sshkey = u.sshkey
+        fido2 = u.show_mfa_method() == "fido2"
+        others = [k for k in u.extrakeys
+                  if not fido2 or utils.sshkey_is_sk(k.sshkey)]
+        if not others:
+            return utils.response("ERROR: this is the last " + \
+                                  ("security key" if fido2 else "SSH key") + \
+                                  " of the user, add another one first.", 417)
+        extrakey = others[0]
+    else:
+        return utils.response("ERROR: No such key for this user.", 417)
 
-    res = utils.replace_authorized_keys_line(u.name, extrakey.sshkey, None)
-    if not isinstance(res, str):
-        return res # error response
+    # Every line using this key: it may be a stolen one
+    removed = utils.remove_sshkey_lines([sshkey])
+    if not isinstance(removed, int):
+        return removed # error response
 
+    if utils.sshkey_is_sk(sshkey):
+        # What the lost security key opened ends too
+        mfa.end_grace(u.id)
+    if sshkey == u.sshkey:
+        u.sshkey, u.sshkeyhash = extrakey.sshkey, extrakey.sshkeyhash
     db.session.delete(extrakey)
     commit = utils.db_commit()
     if commit is not True:
@@ -781,8 +835,8 @@ def user_sshkey_remove():
     app.logger.info(msg)
     utils.notif(msg, "PaSSHport: SSH key removed", request)
     warning = ""
-    if res != "OK":
-        warning = "\n" + res
+    if not removed:
+        warning = "\nWARNING: this key was not in authorized_keys"
     return utils.response('OK: SSH key removed from "' + u.name + '"' + \
                           warning, 200)
 
