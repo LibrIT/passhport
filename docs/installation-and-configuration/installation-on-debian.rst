@@ -1,17 +1,17 @@
 Installation on Debian
 =================================
 
-The followings shows you how to install and run PaSSHport on Debian 12 (Bookworm) or 13 (Trixie), with the script matching your version (``install_debian_12.sh``, ``install_debian_13.sh``). We start from a minimal installation of Debian (available `here <http://www.debian.org>`__), **with openssh-server and curl** packages installed. The examples below use Debian 12.
+The followings shows you how to install and run PaSSHport on Debian 13 (Trixie). We start from a minimal installation of Debian (available `here <http://www.debian.org>`__), **with openssh-server and curl** packages installed.
 
 The easy, automated way
 -----------------------
-You can review the installation script `here <https://raw.githubusercontent.com/LibrIT/passhport/master/tools/install/install_debian_12.sh>`__.
+You can review the installation script `here <https://raw.githubusercontent.com/LibrIT/passhport/master/tools/install/install_debian_13.sh>`__.
 
 You can run it directly from command line ( please ensure that curl is installed : ``apt install curl`` ):
 
 .. code-block:: none
 
-  root@debian:~#  bash <(curl -s https://raw.githubusercontent.com/librit/passhport/master/tools/install/install_debian_12.sh)
+  root@debian:~#  bash <(curl -s https://raw.githubusercontent.com/librit/passhport/master/tools/install/install_debian_13.sh)
 
 Once finished, you can go to the `Getting Started <../getting-started.html>`_ chapter. To update
 later, see :doc:`upgrade`.
@@ -19,19 +19,15 @@ later, see :doc:`upgrade`.
 Web interface login
 ^^^^^^^^^^^^^^^^^^^
 
-passhweb (``https://<bastion>/``) refuses every login until an authentication is configured.
-Without LDAP, use a password file (bcrypt), for a PaSSHport user who is superadmin:
+The installation creates the first administrator: open ``https://<bastion>/``. To add another one, or if
+passhweb refuses every login after an update, as root:
 
 .. code-block:: none
 
-  root@debian:~# htpasswd -B -c /etc/passhport/htaccess admin@example.com
-  root@debian:~# chown passhport /etc/passhport/htaccess && chmod 600 /etc/passhport/htaccess
-  root@debian:~# su - passhport -c 'passhport-admin user create admin@example.com "ssh-ed25519 AAAA..."'
-  root@debian:~# su - passhport -c 'passhport-admin user toggleadmin admin@example.com'
+  root@debian:~# /home/passhport/passhport/tools/bin/passhport-first-admin.sh
 
-then set ``HTACCESSFILE = /etc/passhport/htaccess`` in ``/etc/passhport/passhportd.ini``,
-``LDAP = True`` in ``/etc/passhport/passhweb.ini`` (logins checked by passhportd: LDAP or the
-password file), and ``systemctl restart apache2``.
+With LDAP: ``[LDAP]`` section of ``/etc/passhport/passhportd.ini``, ``LDAP = True`` in
+``/etc/passhport/passhweb.ini``, and ``systemctl restart apache2``.
 
 The home page shows the activity of the bastion to the superadmins, and their accesses and last
 connections to the other users. The *Guides* page gives them the commands to copy (ssh, scp, rsync,

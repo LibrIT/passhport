@@ -160,7 +160,7 @@ def test_every_link_table_is_in_the_migration():
     links = set((t.name, k.parent.name, k.column.table.name)
                 for t in db.metadata.tables.values() for k in t.foreign_keys)
     children = {"user_sshkey", "apitoken", "mfa_totp", "mfa_totp_spare",
-                "mfa_session", "web_code"}
+                "mfa_session", "web_code", "targetkey"}
     assert set(l for l in links if l[0] not in children) == \
            set(migration.LINKS)
 

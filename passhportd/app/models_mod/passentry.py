@@ -8,6 +8,18 @@ from cryptography.hazmat.primitives.kdf.pbkdf2 import PBKDF2HMAC
 import base64, os
 import config
    
+def fernet(salt):
+    """Return a fernet object from the [Database] SALT and this random salt
+       (stored passwords, keys of the targets)"""
+    kdf = PBKDF2HMAC(
+            algorithm = hashes.SHA256(),
+            length = 32,
+            salt = salt,
+            iterations = 100000,
+            backend = default_backend())
+    return Fernet(base64.urlsafe_b64encode(kdf.derive(config.SALT.encode())))
+
+
 class Passentry(db.Model):
     """Passentry store root password history for furture reference"""
     __tablename__ = "passentry"
@@ -57,12 +69,5 @@ class Passentry(db.Model):
 
     def generatefernet(self):
         """Return a fernet object used to encrypt/decrypt the password"""
-        kdf = PBKDF2HMAC(
-                algorithm = hashes.SHA256(),
-                length = 32,
-                salt = self.salt,
-                iterations = 100000,
-                backend = default_backend())
-        key = base64.urlsafe_b64encode(kdf.derive(config.SALT.encode()))
-        return Fernet(key)
+        return fernet(self.salt)
 

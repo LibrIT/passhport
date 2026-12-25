@@ -7,8 +7,8 @@
 #   bash /home/passhport/passhport/tools/updates_scripts/update-latest.sh
 #
 #   update-latest.sh [-y] [-n] [-k]
-#     -y   no question: nothing is changed in the configuration, the summary
-#          lists what is left to do
+#     -y   no question: no new feature is enabled, the summary lists what is
+#          left to do
 #     -n   no backup (made by update-passhport.sh when it runs this script)
 #     -k   create the TOTP key file if missing
 #
@@ -81,6 +81,21 @@ else
     SUDO=""
     AS_ROOT=" (as root)"
 fi
+
+# Setting absent from the file of this bastion: never asked again once answered
+is_new() { ! grep -qE "^[[:space:]]*$2[[:space:]]*=" "$1"; }
+# new_setting file section key "value if yes" "value if no" "text for yes"
+#   Asks the question (default: no). "no" writes the value which changes nothing.
+new_setting() {
+    [ "${YES}" -eq 1 ] && return 1
+    if ask "Enable it? [y/N]" n
+    then
+        helper ini-set "$1" "$2" "$3" "$4" && RESTART_NEEDED=1 && DONE+=("$6")
+    else
+        helper ini-set "$1" "$2" "$3" "$5"
+        ADVICE+=("not enabled: $3 (change it in $1, section [$2])")
+    fi
+}
 
 # Print a file of the version installed before this update, fail if it had no
 # such file or if this version is unknown (script run by hand)
@@ -308,6 +323,66 @@ then
     fi
 fi
 
+# --- passhweb: second factor --------------------------------------------------
+if [ -f "${WEB_INI}" ] && is_true "$(ini_get "${WEB_INI}" LDAP)" && \
+   is_new "${WEB_INI}" WEB_MFA && [ "${YES}" -ne 1 ]
+then
+    echo
+    explain "NEW - Second factor for passhweb: after their password, the superadmins type a"
+    explain "code from their phone, or given by 'ssh passhport@bastion web-login' (with their"
+    explain "SSH key). A stolen password is no longer enough to manage the bastion."
+    new_setting "${WEB_INI}" Modules WEB_MFA superadmins off \
+        "passhweb: second factor for the superadmins (WEB_MFA). Locked out? Set WEB_MFA = off in ${WEB_INI} and restart apache2"
+fi
+
+# --- MFA: settings ------------------------------------------------------------
+if is_new "${INI}" FIDO2_GRACE_MINUTES && [ "${YES}" -ne 1 ]
+then
+    echo
+    explain "NEW - Grace time of the security keys: a user with a YubiKey touches it once, then"
+    explain "their usual SSH key works for 60 minutes from the same address."
+    new_setting "${INI}" MFA FIDO2_GRACE_MINUTES 60 0 \
+        "MFA: grace time of 60 minutes after a security key"
+fi
+if is_new "${INI}" DEFAULT_MFA_METHOD && [ "${YES}" -ne 1 ]
+then
+    echo
+    explain "NEW - Second factor for the NEW users: each one chooses a phone or a security key at"
+    explain "their first connection. The existing users don't change."
+    new_setting "${INI}" MFA DEFAULT_MFA_METHOD choice none \
+        "MFA: the new users choose a second factor. For an account used by a script: passhport-admin user create ... --mfa=none"
+fi
+
+# --- targets: dedicated SSH keys and rescue key ------------------------------
+# The settings and their comments, with the default values: easy to find
+if ! grep -q '^[[:space:]]*\[TARGETKEYS\]' "${INI}"
+then
+    { echo; tr -d '\r' < "${CODE}/passhportd/passhportd.ini" | \
+        awk '/^\[/ { found = ($0 == "[TARGETKEYS]") } found'; } >> "${INI}"
+fi
+KEY_DAYS="$(ini_value TARGET_KEY_DAYS)"
+KEY_DAYS="replaced after ${KEY_DAYS:-30} days (TARGET_KEY_DAYS in ${INI})"
+if [ -s "${HOME_DIR:-/home/passhport}/.ssh/rescue.pub" ]
+then
+    DONE+=("targets: rescue key present, each target gets its own SSH key, ${KEY_DAYS}")
+else
+    if [ "${YES}" -ne 1 ]
+    then
+        echo
+        explain "NEW - One SSH key per target: PaSSHport gives each one its own, changed every month at"
+        explain "the end of a session: a stolen key of the bastion no longer opens every target."
+        explain "It first needs a RESCUE KEY, shown once, to save OFFLINE: it is your only way"
+        explain "to the targets if PaSSHport is lost. Nothing changes on the targets without it."
+    fi
+    if ask "Create the rescue key now (have your password manager ready)? [y/N]" n && \
+       "${CODE}/tools/bin/passhport-rescue-key.sh" < /dev/tty
+    then
+        DONE+=("targets: rescue key created. Each target gets its own SSH key at the end of its next session, ${KEY_DAYS}. To stop it: passhweb, Administration")
+    else
+        ADVICE+=("targets: they all share the key of the bastion. For one key per target, create the rescue key: ${SUDO}${CODE}/tools/bin/passhport-rescue-key.sh${AS_ROOT}")
+    fi
+fi
+
 # --- sshd: no forwarding for the passhport account ---------------------------
 if command -v sshd >/dev/null
 then
@@ -326,7 +401,7 @@ then
         explain "its owner reach any host the bastion sees (local API included), with no trace"
         explain "in PaSSHport. Adding 'Match User passhport / DisableForwarding yes' at the end"
         explain "of /etc/ssh/sshd_config closes it for good. No impact on PaSSHport."
-        if ask "Add it to /etc/ssh/sshd_config and reload sshd? [Y/n]" y
+        if ask "Add it to /etc/ssh/sshd_config and reload sshd? [y/N]" n
         then
             SSHD_BACKUP="/etc/ssh/sshd_config.$(date +%Y%m%d%H%M%S).bak"
             cp -p /etc/ssh/sshd_config "${SSHD_BACKUP}"

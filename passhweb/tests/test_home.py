@@ -71,7 +71,7 @@ def test_admin_home(client, paths):
     assert "Superadmins: 2" in text and "(you)" in text
     assert "&lt;i&gt;eve" in text and "phone (2)" in text
     assert "<b>bob</b>" not in text and "&lt;b&gt;bob" in text
-    assert "last 15 days: 13" in text and "new11" in text
+    assert "First connection in the last 15 days: 13" in text and "new11" in text
     page(client, "admin", "/index?days=7")
     page(client, "admin", "/index?days=8;x")
     assert paths[1:] == ["api/dashboard/admin?days=7",

@@ -22,6 +22,7 @@
     <div class="container-fluid">
             {% if superadmin %}
                 {% include "boxes/live_ssh_sessions.html" %}
+                {% if targetkeys %}{% include "boxes/targetkeys.html" %}{% endif %}
             {% endif %}
     </div>
 </section>
@@ -32,6 +33,7 @@
     {% include "scripts/lists_common.html" %}
     {% if superadmin %}
         {% include "scripts/current_ssh_sessions.html" %}
+        <script src="/static/librit/scripts/targetkeys.js"></script>
     {% endif %}
 {% endblock %}
 

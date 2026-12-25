@@ -1,7 +1,8 @@
 # -*-coding:Utf-8 -*-
 from app import db
 from .models_mod import (user, target, usergroup, targetgroup, logentry,
-                        exttargetaccess, passentry, apitoken, mfa)
+                        exttargetaccess, passentry, apitoken, mfa,
+                        targetkey)
 
 ###############################################################################
 # Relations tables

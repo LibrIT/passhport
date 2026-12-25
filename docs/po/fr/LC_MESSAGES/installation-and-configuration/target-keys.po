@@ -1,0 +1,251 @@
+# SOME DESCRIPTIVE TITLE.
+# Copyright (C) 2020, LibrIT
+# This file is distributed under the same license as the PaSSHport package.
+# FIRST AUTHOR <EMAIL@ADDRESS>, 2026.
+#
+#, fuzzy
+msgid ""
+msgstr ""
+"Project-Id-Version: PaSSHport 4.0\n"
+"Report-Msgid-Bugs-To: \n"
+"POT-Creation-Date: 2026-12-24 11:18+0100\n"
+"PO-Revision-Date: YEAR-MO-DA HO:MI+ZONE\n"
+"Last-Translator: FULL NAME <EMAIL@ADDRESS>\n"
+"Language-Team: fr <LL@li.org>\n"
+"Language: fr\n"
+"MIME-Version: 1.0\n"
+"Content-Type: text/plain; charset=utf-8\n"
+"Content-Transfer-Encoding: 8bit\n"
+"Plural-Forms: nplurals=3; plural=(n == 0 || n == 1) ? 0 : n != 0 && n % 1000000 == 0 ? 1 : 2;\n"
+"Generated-By: Babel 2.19.0\n"
+
+#: ../../installation-and-configuration/target-keys.rst:2
+msgid "One SSH key per target"
+msgstr "Une clé SSH par cible"
+
+#: ../../installation-and-configuration/target-keys.rst:4
+msgid ""
+"After the installation, the key of the bastion "
+"(``/home/passhport/.ssh/id_ed25519``) opens every target. PaSSHport can "
+"give each target its own key, and replace it every month: a stolen key "
+"opens one server only, and not for long."
+msgstr ""
+"Après l'installation, la clé du bastion "
+"(``/home/passhport/.ssh/id_ed25519``) ouvre toutes les cibles. PaSSHport "
+"peut donner à chaque cible sa propre clé, et la remplacer tous les mois : "
+"une clé volée n'ouvre qu'un serveur, et pas longtemps."
+
+#: ../../installation-and-configuration/target-keys.rst:9
+msgid "How it works"
+msgstr "Fonctionnement"
+
+#: ../../installation-and-configuration/target-keys.rst:11
+msgid ""
+"You still put the public key of the bastion on a new target. Then, at the "
+"end of its first interactive session, PaSSHport:"
+msgstr ""
+"Vous mettez toujours la clé publique du bastion sur une nouvelle cible. "
+"Ensuite, à la fin de sa première session interactive, PaSSHport :"
+
+#: ../../installation-and-configuration/target-keys.rst:14
+msgid "adds a new key, used for this target only;"
+msgstr "ajoute une nouvelle clé, utilisée pour cette cible seulement ;"
+
+#: ../../installation-and-configuration/target-keys.rst:15
+msgid "opens a real connection with it;"
+msgstr "ouvre une vraie connexion avec elle ;"
+
+#: ../../installation-and-configuration/target-keys.rst:16
+msgid "removes the previous key: the first time, the one of the bastion."
+msgstr "retire la clé précédente : la première fois, celle du bastion."
+
+#: ../../installation-and-configuration/target-keys.rst:18
+msgid ""
+"No key at all on a new target? If a user can log in with a password, "
+"PaSSHport uses their connection to put its key there at the end of the "
+"session, then goes on with the steps above. The other users of this target"
+" then don't need the password any more."
+msgstr ""
+"Aucune clé sur une nouvelle cible ? Si un utilisateur peut s'y connecter "
+"avec un mot de passe, PaSSHport se sert de sa connexion pour y mettre sa "
+"clé à la fin de la session, puis poursuit avec les étapes ci-dessus. Les "
+"autres utilisateurs de cette cible n'ont ensuite plus besoin du mot de "
+"passe."
+
+#: ../../installation-and-configuration/target-keys.rst:22
+msgid ""
+"It does the same later, at the end of a session, when the key is older "
+"than 30 days."
+msgstr ""
+"Il recommence plus tard, à la fin d'une session, quand la clé a plus de 30"
+" jours."
+
+#: ../../installation-and-configuration/target-keys.rst:24
+msgid ""
+"If a step fails, the previous key stays and works. The reason is shown on "
+"the page of the target. The keys are stored in the database, encrypted "
+"like the target passwords."
+msgstr ""
+"Si une étape échoue, la clé précédente reste et fonctionne. La raison est "
+"affichée sur la page de la cible. Les clés sont stockées dans la base, "
+"chiffrées comme les mots de passe des cibles."
+
+#: ../../installation-and-configuration/target-keys.rst:28
+msgid "The rescue key: do this first"
+msgstr "La clé de secours : à faire en premier"
+
+#: ../../installation-and-configuration/target-keys.rst:30
+msgid ""
+"As the keys change, a backup of PaSSHport is quickly out of date: "
+"restored, it doesn't open the targets used since. A **rescue key** stays "
+"on every target for this day. Nothing is changed on the targets before it "
+"exists. The update and the installation offer to create it, or as root:"
+msgstr ""
+"Comme les clés changent, une sauvegarde de PaSSHport est vite périmée : "
+"une fois restaurée, elle n'ouvre plus les cibles utilisées depuis. Une "
+"**clé de secours** reste sur chaque cible pour ce jour-là. Rien n'est "
+"modifié sur les cibles avant qu'elle existe. La mise à jour et "
+"l'installation proposent de la créer, ou en root :"
+
+#: ../../installation-and-configuration/target-keys.rst:38
+msgid ""
+"Its private part is shown **once** and is not kept on the bastion. **Save "
+"it offline** (password manager, safe): it opens all the targets, without "
+"PaSSHport."
+msgstr ""
+"Sa partie privée est affichée **une seule fois** et n'est pas gardée sur "
+"le bastion. **Sauvegardez-la hors ligne** (gestionnaire de mots de passe, "
+"coffre) : elle ouvre toutes les cibles, sans PaSSHport."
+
+#: ../../installation-and-configuration/target-keys.rst:41
+msgid ""
+"To use it, connect to the target and give the key of the bastion back. "
+"PaSSHport uses it by itself, and replaces it at the end of the next "
+"session:"
+msgstr ""
+"Pour l'utiliser, connectez-vous à la cible et remettez la clé du bastion. "
+"PaSSHport l'utilise de lui-même, et la remplace à la fin de la session "
+"suivante :"
+
+#: ../../installation-and-configuration/target-keys.rst:50
+msgid "A target restored from a snapshot"
+msgstr "Une cible restaurée depuis un snapshot"
+
+#: ../../installation-and-configuration/target-keys.rst:52
+msgid ""
+"It only accepts the key it had at that time. PaSSHport keeps the last 24 "
+"keys of each target, and tries the last two by itself. At the end of the "
+"session, it gives the target a new key at once and sends a mail to the "
+"admins (``[NOTIFICATIONS]`` of ``passhportd.ini``): who connected, where, "
+"with which key. For an older snapshot, open the page of the target in "
+"passhweb: **Find the key which works** tries them all, or choose one by "
+"its date."
+msgstr ""
+"Elle n'accepte que la clé qu'elle avait à ce moment-là. PaSSHport garde "
+"les 24 dernières clés de chaque cible, et essaie les deux dernières tout "
+"seul. À la fin de la session, il donne aussitôt une nouvelle clé à la "
+"cible et envoie un mail aux administrateurs (``[NOTIFICATIONS]`` de "
+"``passhportd.ini``) : qui s'est connecté, où, avec quelle clé. Pour un "
+"snapshot plus ancien, ouvrez la page de la cible dans passhweb : **Find "
+"the key which works** les essaie toutes, ou choisissez-en une par sa date."
+
+#: ../../installation-and-configuration/target-keys.rst:58
+msgid "Settings"
+msgstr "Réglages"
+
+#: ../../installation-and-configuration/target-keys.rst:60
+msgid ""
+"**How often:** ``TARGET_KEY_DAYS`` in the ``[TARGETKEYS]`` section of "
+"``passhportd.ini`` (default: 30 days, 0: at the end of each session)."
+msgstr ""
+"**Fréquence :** ``TARGET_KEY_DAYS`` dans la section ``[TARGETKEYS]`` de "
+"``passhportd.ini`` (par défaut : 30 jours, 0 : à la fin de chaque "
+"session)."
+
+#: ../../installation-and-configuration/target-keys.rst:62
+msgid ""
+"**For all the targets:** page *Administration* of passhweb, or "
+"``TARGET_KEY_ROTATION`` in the ``[TARGETKEYS]`` section of "
+"``passhportd.ini`` (default: ``True``). Switched off, the targets keep the"
+" key they have."
+msgstr ""
+"**Pour toutes les cibles :** page *Administration* de passhweb, ou "
+"``TARGET_KEY_ROTATION`` dans la section ``[TARGETKEYS]`` de "
+"``passhportd.ini`` (par défaut : ``True``). Option désactivée, les cibles "
+"gardent la clé qu'elles ont."
+
+#: ../../installation-and-configuration/target-keys.rst:65
+msgid ""
+"**For one target:** *Change the SSH key regularly* on its page, or "
+"``passhport-admin target edit <name> --newchangekey=no``."
+msgstr ""
+"**Pour une cible :** *Change the SSH key regularly* sur sa page, ou "
+"``passhport-admin target edit <name> --newchangekey=no``."
+
+#: ../../installation-and-configuration/target-keys.rst:69
+msgid "Good to know"
+msgstr "Bon à savoir"
+
+#: ../../installation-and-configuration/target-keys.rst:71
+msgid ""
+"**Ansible, Puppet...** If a tool writes ``authorized_keys``, it puts the "
+"key of the bastion back: PaSSHport uses it, replaces it again and sends "
+"the same mail. Switch the option off for these targets if you want the "
+"tool to decide."
+msgstr ""
+"**Ansible, Puppet...** Si un outil écrit ``authorized_keys``, il remet la "
+"clé du bastion : PaSSHport l'utilise, la remplace à nouveau et envoie le "
+"même mail. Désactivez l'option pour ces cibles si vous voulez que l'outil "
+"décide."
+
+#: ../../installation-and-configuration/target-keys.rst:74
+msgid ""
+"**Network devices** without a usual ``~/.ssh/authorized_keys`` keep the "
+"key of the bastion."
+msgstr ""
+"**Les équipements réseau** sans ``~/.ssh/authorized_keys`` habituel "
+"gardent la clé du bastion."
+
+#: ../../installation-and-configuration/target-keys.rst:75
+msgid ""
+"**scp, rsync and direct commands** use the key of the target, but don't "
+"change it."
+msgstr ""
+"**scp, rsync et les commandes directes** utilisent la clé de la cible, "
+"mais ne la changent pas."
+
+#: ../../installation-and-configuration/target-keys.rst:76
+msgid ""
+"**Restrictions** of the replaced line (``from=\"...\"``) are copied, on "
+"the rescue key too."
+msgstr ""
+"**Les restrictions** de la ligne remplacée (``from=\"...\"``) sont "
+"recopiées, y compris sur la clé de secours."
+
+#: ../../installation-and-configuration/target-keys.rst:77
+msgid ""
+"**Same account, several targets**, even with different host names: "
+"PaSSHport recognises the server by its SSH fingerprint. The key of the "
+"bastion stays until each of these targets has its own key, and a target "
+"created later is opened with the key of the other one."
+msgstr ""
+"**Même compte, plusieurs cibles**, même avec des noms d'hôte différents : "
+"PaSSHport reconnaît le serveur à son empreinte SSH. La clé du bastion "
+"reste jusqu'à ce que chacune de ces cibles ait sa propre clé, et une cible"
+" créée plus tard est ouverte avec la clé de l'autre."
+
+#: ../../installation-and-configuration/target-keys.rst:80
+msgid ""
+"**Another program uses the key of the bastion** on a target? Switch the "
+"option off for this target."
+msgstr ""
+"**Un autre programme utilise la clé du bastion** sur une cible ? "
+"Désactivez l'option pour cette cible."
+
+#: ../../installation-and-configuration/target-keys.rst:81
+msgid ""
+"**Several nodes:** they must share the database and the SALT. Copy "
+"``/home/passhport/.ssh/rescue.pub`` to the other nodes."
+msgstr ""
+"**Plusieurs nœuds :** ils doivent partager la base et le SALT. Copiez "
+"``/home/passhport/.ssh/rescue.pub`` sur les autres nœuds."

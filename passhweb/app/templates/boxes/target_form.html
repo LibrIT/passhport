@@ -95,7 +95,7 @@
             <br>
             <div class="input-group" data-toggle="tooltip" title="After every user SSH session, the root password will be reset (login has to be root)">
                 <div class="input-group-prepend"><span class="input-group-text" id="changepwd"><i class="fa fa-random"></i></span></div>
-                <span class="form-control">Change the root password after every sesssion</span>
+                <span class="form-control">Change the root password after every session</span>
                 <div class="input-group-prepend"><span class="input-group-text">
                 {%if elt%}
                     {% if superadmin %}
@@ -109,6 +109,20 @@
                 {%endif%}
                 </span></div>
             </div>
+            <br>
+            <div class="input-group" data-toggle="tooltip" title="This target gets its own SSH key, replaced regularly at the end of a session. The previous key is only removed once the new one is tested. See Administration for the global setting.">
+                <div class="input-group-prepend"><span class="input-group-text" id="changekey"><i class="fa fa-key"></i></span></div>
+                <span class="form-control">Change the SSH key regularly</span>
+                <div class="input-group-prepend"><span class="input-group-text">
+                {% set changekey = "False" != (elt[0]['Change key'] | string) if elt else True %}
+                {% if superadmin %}
+                    {{ form.changekey(class_="flat-blue", checked=changekey) }}
+                {% else %}
+                    {{ form.changekey(class_="flat-blue", checked=changekey, disabled="") }}
+                {% endif %}
+                </span></div>
+            </div>
+            {% if elt and elt[0]['SSH key'] %}<p class="text-muted small" id="keystate">SSH key used: {{ elt[0]['SSH key'] }}</p>{% endif %}
             <br>
             <div class="input-group" data-toggle="tooltip" title="Any comment or description of the server">
                 <div class="input-group-prepend"><span class="input-group-text"><i class="fa fa-comment"></i></span></div>

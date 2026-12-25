@@ -34,6 +34,7 @@ function othertype() {
     $('#login').parent().hide();
     $('#options').parent().hide();
     $('#changepwd').parent().hide();
+    $('#changekey').parent().hide();
     $('#sessiondur').parent().show();
     // Remove useless br
     $('#login').parent().next('br').hide();
@@ -51,6 +52,8 @@ function othertype() {
     $('#sessiondur').parent().next('br').show();
     $('#options').parent().next('br').hide();
     $('#changepwd').parent().next('br').hide();
+    $('#keystate').hide();
+    $('#changekey').parent().nextAll('br').first().hide();
 }
 
 function sshtype() {
@@ -58,9 +61,12 @@ function sshtype() {
     $('#login').parent().show();
     $('#options').parent().show();
     $('#changepwd').parent().show();
+    $('#changekey').parent().show();
     $('#port').attr('placeholder','Port (default is 22)');
     $('#options').parent().next('br').show();
     $('#changepwd').parent().next('br').show();
+    $('#keystate').show();
+    $('#changekey').parent().nextAll('br').first().show();
     $('#sessiondur').parent().hide();
     $('#sessiondur').parent().next('br').hide();
 }

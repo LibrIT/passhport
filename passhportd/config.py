@@ -99,6 +99,19 @@ MFA_SESSION_MAX_HOURS = conf.getint("MFA", "MFA_SESSION_MAX_HOURS", fallback=12)
 GRACE_MINUTES         = conf.getint("MFA", "GRACE_MINUTES", fallback=60)
 FIDO2_GRACE_MINUTES   = conf.getint("MFA", "FIDO2_GRACE_MINUTES", fallback=0)
 
+""" SSH keys of the targets """
+# Each target gets its own SSH key, changed at the end of a session when it is
+# older than TARGET_KEY_DAYS (0: at each session). Nothing is
+# changed while there is no rescue key (tools/bin/passhport-rescue-key.sh).
+TARGET_KEY_ROTATION = conf.getboolean("TARGETKEYS", "TARGET_KEY_ROTATION",
+                                      fallback=True)
+TARGET_KEY_DAYS = conf.getint("TARGETKEYS", "TARGET_KEY_DAYS", fallback=30)
+RESCUE_KEY_FILE = conf.get("TARGETKEYS", "RESCUE_KEY_FILE",
+                           fallback="/home/passhport/.ssh/rescue.pub")
+# Files read by ssh, written again from the database if they are missing
+TARGET_KEY_DIR = conf.get("TARGETKEYS", "TARGET_KEY_DIR",
+                          fallback="/home/passhport/var/target-keys")
+
 """ API access """
 # none: no authentication (default, the API must stay on localhost)
 # token: requests from outside TRUSTED_NETWORKS need an API token given by

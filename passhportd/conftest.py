@@ -29,6 +29,9 @@ def _write_test_config():
     conf.set("Database", "SALT_FILE", os.path.join(TEST_DIR, "salt"))
     conf.set("Environment", "SSH_KEY_FILE",
              os.path.join(TEST_DIR, "authorized_keys"))
+    # Values of an updated bastion, whose file doesn't have these settings
+    conf.remove_option("MFA", "DEFAULT_MFA_METHOD")
+    conf.remove_option("MFA", "FIDO2_GRACE_MINUTES")
     conf.set("NOTIFICATIONS", "NOTIF_LOG_TYPE", "None")
     path = os.path.join(TEST_DIR, "passhportd.ini")
     with open(path, "w") as f:

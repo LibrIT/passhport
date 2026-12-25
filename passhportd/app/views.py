@@ -13,6 +13,7 @@ from app import app
 from app import db
 from .views_mod import user
 from .views_mod import target
+from .views_mod.target import keys as target_keys
 from .views_mod import usergroup
 from .views_mod import targetgroup
 from .views_mod import logentry
@@ -417,6 +418,7 @@ def download_ssh_command(t, targetname, player):
                 "/home/passhport/players_keys/" + keyname + "/.ssh/" + \
                 keyname, "--", player]
     return ["ssh", "-p" + str(t.show_port())] + \
+           target_keys.identity_options(t) + \
            shlex.split(t.show_options()) + \
            ["--", t.show_login() + "@" + t.show_hostname()]
 
