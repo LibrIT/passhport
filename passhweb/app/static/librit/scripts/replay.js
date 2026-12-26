@@ -5,6 +5,9 @@ $(document).ready(function () {
     var player = null
     var files = null
     var MINIMUM = 14
+    var IDLE = 2 // seconds kept of an idle time
+    var times = [] // [real seconds, seconds in the player] of every output
+    var started = null
 
     // Read once: a change of speed doesn't download the session again
     function load() {
@@ -14,6 +17,43 @@ $(document).ready(function () {
                 return r.arrayBuffer()
             })
         }))
+    }
+
+    // The player shortens the idle times: where is it in the real session?
+    function readtimes() {
+        var skip = $('#idle').prop('checked')
+        var real = 0, shown = 0
+        times = [[0, 0]]
+        new TextDecoder().decode(files[0]).split('\n').forEach(function (line) {
+            var fields = line.split(' ')
+            var delay = parseFloat(fields[fields.length > 2 ? 1 : 0])
+            if (isNaN(delay)) return
+            real += delay
+            shown += skip ? Math.min(delay, IDLE) : delay
+            times.push([real, shown])
+        })
+    }
+
+    // Last output shown, seconds since it, and real seconds since the beginning
+    function position() {
+        var t = (player && player.getCurrentTime()) || 0
+        var low = 0, high = times.length - 1
+        while (low < high) {
+            var middle = Math.ceil((low + high) / 2)
+            if (times[middle][1] <= t) low = middle
+            else high = middle - 1
+        }
+        var last = times[low], next = times[low + 1]
+        var since = next ? t - last[1] : 0
+        return {output: last[0], since: since,
+                real: last[0] + (since && since * (next[0] - last[0]) / (next[1] - last[1]))}
+    }
+
+    // Date and time of the bastion, written by "script" in the first line
+    function clock() {
+        if (!started) return
+        var now = new Date(started + position().real * 1000)
+        $('#clock').text(now.toISOString().slice(0, 19).replace('T', ' '))
     }
 
     // Size of the text in pixels, 0: the terminal takes the whole width.
@@ -37,6 +77,7 @@ $(document).ready(function () {
 
     function show(start, play) {
         if (player) player.dispose()
+        readtimes()
         var size = textsize()
         $(place).css('width', size ? 'max-content' : '100%')
         player = AsciinemaPlayer.create({
@@ -44,7 +85,7 @@ $(document).ready(function () {
             parser: 'typescript'
         }, place, {
             speed: Number($('#speed').val()),
-            idleTimeLimit: $('#idle').prop('checked') ? 2 : undefined,
+            idleTimeLimit: $('#idle').prop('checked') ? IDLE : undefined,
             startAt: start,
             autoPlay: play,
             preload: true,
@@ -62,13 +103,17 @@ $(document).ready(function () {
 
     load().then(function (f) {
         files = f
+        var header = new TextDecoder().decode(files[1].slice(0, 200))
+        var date = header.match(/^Script started on (\d{4}-\d\d-\d\d) (\d\d:\d\d:\d\d)/)
+        if (date) started = Date.parse(date[1] + 'T' + date[2] + 'Z')
         show(0, true)
-        $('#speed, #size').change(function () {
+        setInterval(clock, 200)
+        $('#speed, #size, #idle').change(function () {
             try { localStorage.setItem('replaysize', $('#size').val()) } catch (e) {}
-            Promise.resolve(player.getCurrentTime()).then(function (t) { show(t || 0, true) })
+            // The player wants the real time
+            var p = position()
+            show(p.output + Math.min(p.since, IDLE), true)
         })
-        // The times are not the same any more: from the beginning
-        $('#idle').change(function () { show(0, true) })
     }).catch(function () {
         $(place).addClass('alert alert-warning').text('The recording cannot be read.')
     })
