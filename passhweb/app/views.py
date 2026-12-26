@@ -10,6 +10,7 @@ import re
 import time
 import ast
 import config
+import tickets
 from datetime import datetime
 
 ### Utils ###
@@ -623,6 +624,36 @@ def sessions():
                             pagelink = pagelink,
                             userid = current_user.id,
                             superadmin = True)
+
+
+def can_open_terminal(target):
+    """Second factor given to passhweb, and access to this target. The name
+       becomes the command of the passhport script: never with a space"""
+    return strong_session(current_user.id) and \
+        re.fullmatch(r"[^\s/\x00-\x1f]+", target) and \
+        rf.get("user/accessible_target/" + quote(current_user.id) + "/" +
+               quote(target)) == "True"
+
+
+@app.route('/terminal/<target>')
+@login_required
+def terminal(target):
+    """SSH in the browser"""
+    if not can_open_terminal(target):
+        return redirect('/')
+    return render_template('pages/terminal.html', target = target)
+
+
+@app.route('/ajax/webssh/<target>', methods=["POST"])
+@login_required
+def awebssh(target):
+    """Ticket for webssh.py"""
+    if not can_open_terminal(target):
+        return "Not allowed", 403, \
+               {"content-type": "text/plain; charset=utf-8"}
+    return tickets.new_ticket(current_user.id, target, request.remote_addr), \
+           200, {"content-type": "text/plain; charset=utf-8",
+                 "Cache-Control": "no-store"}
 
 
 @app.route('/sessions/<int:number>')
