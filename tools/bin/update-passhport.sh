@@ -139,6 +139,18 @@ else
 fi
 as_passhport "git -C '${CODE}' rev-parse -q --verify '${TARGET}^{commit}'" >/dev/null || \
     die "unknown version: ${REF:-${TARGET}}"
+# The local branch must be able to follow the one of the repository (not the
+# case after a change of repository, or with local commits): checked before
+# any change
+BRANCH="${REF:-$(as_passhport "git -C '${CODE}' symbolic-ref -q --short HEAD")}"
+if as_passhport "git -C '${CODE}' show-ref -q --verify 'refs/heads/${BRANCH}'" && \
+   ! as_passhport "cd '${CODE}' && { git merge-base --is-ancestor '${BRANCH}' '${BRANCH}@{upstream}' || \
+                   git merge-base --is-ancestor '${BRANCH}@{upstream}' '${BRANCH}'; } 2>/dev/null"
+then
+    die "the local branch ${BRANCH} has its own history, it can't follow the repository.
+Nothing was changed. Rename it (its commits are kept), then update again with -r ${BRANCH}:
+  su - passhport -c \"git -C '${CODE}' branch -m '${BRANCH}' '${BRANCH}-old'\""
+fi
 
 ARCHIVE=""
 if [ "${BACKUP}" -eq 1 ]

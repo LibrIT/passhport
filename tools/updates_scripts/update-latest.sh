@@ -112,6 +112,8 @@ previous_file() {
         as_passhport "git -C '${CODE}' show '${UPDATE_FROM}:$1'" 2>/dev/null
 }
 DONE=()
+# Already right before this update: names only, on one line of the summary
+CHECKED=()
 TODO=()
 ADVICE=()
 RESTART_NEEDED=0
@@ -124,6 +126,11 @@ summary() {
     then
         echo -e "\n\033[0;32mDone:\033[0m"
         for line in "${DONE[@]}"; do echo -e "  - ${line}"; done
+    fi
+    if [ "${#CHECKED[@]}" -gt 0 ]
+    then
+        line="$(printf ', %s' "${CHECKED[@]}")"
+        echo -e "\nChecked, nothing to do: ${line#, }"
     fi
     if [ "${#TODO[@]}" -gt 0 ]
     then
@@ -249,7 +256,7 @@ as_passhport "cd '${CODE}/passhportd' && '${PYTHON}' -c \
 NEW_REVISION="$(db_revision)"
 if [ "${NEW_REVISION}" = "${REVISION}" ]
 then
-    DONE+=("database already up to date (${NEW_REVISION})")
+    CHECKED+=("database")
 else
     DONE+=("database migrated: ${REVISION} -> ${NEW_REVISION}")
 fi
@@ -287,7 +294,7 @@ then
     WEB_ANON="$(ini_get "${WEB_INI}" ANONYMOUS_ADMIN)"
     if is_true "${WEB_LDAP}"
     then
-        DONE+=("passhweb: logins checked by passhportd (LDAP or htaccess)")
+        CHECKED+=("passhweb login")
     elif is_true "${WEB_ANON}"
     then
         ADVICE+=("passhweb: ANONYMOUS_ADMIN = True gives superadmin rights to every visitor: configure LDAP or an htaccess file (docs: installation-on-debian.rst, 'Web interface login')")
@@ -428,7 +435,7 @@ KEY_DAYS="$(ini_value TARGET_KEY_DAYS)"
 KEY_DAYS="replaced after ${KEY_DAYS:-30} days (TARGET_KEY_DAYS in ${INI})"
 if [ -s "${HOME_DIR:-/home/passhport}/.ssh/rescue.pub" ]
 then
-    DONE+=("targets: rescue key present, each target gets its own SSH key, ${KEY_DAYS}")
+    CHECKED+=("rescue key")
 else
     if [ "${YES}" -ne 1 ]
     then
@@ -457,7 +464,7 @@ then
     elif echo "${SSHD_EFFECTIVE}" | grep -qi '^disableforwarding yes' || \
          echo "${SSHD_EFFECTIVE}" | grep -qi '^allowtcpforwarding no'
     then
-        DONE+=("sshd: forwarding already disabled for passhport")
+        CHECKED+=("sshd forwarding")
     else
         echo
         explain "sshd allows TCP forwarding to the passhport account. The PaSSHport lines of"
@@ -491,7 +498,7 @@ KEY_FILE="$(ini_value TOTP_KEY_FILE)"
 KEY_FILE="${KEY_FILE:-${CONF_DIR}/mfa.key}"
 if [ -f "${KEY_FILE}" ]
 then
-    DONE+=("MFA: TOTP key file present (${KEY_FILE})")
+    CHECKED+=("TOTP key file")
 else
     if [ "${CREATE_KEY}" -ne 1 ]
     then
@@ -553,7 +560,10 @@ step "Checks"
 # Certificate of passhportd (checked by passhweb and the passhport script)
 if CERT_MSG="$(helper cert-check 2>&1)"
 then
-    DONE+=("${CERT_MSG}")
+    case "${CERT_MSG}" in
+        certificate*) CHECKED+=("certificate of passhportd") ;;
+        *) CHECKED+=("${CERT_MSG}") ;;
+    esac
 else
     TODO+=("${CERT_MSG}. passhweb now checks it: the certificate must name PASSHPORTD_HOSTNAME (docs: renew-certificate.rst)")
 fi
@@ -563,7 +573,7 @@ if is_true "$(ini_get "${WEB_INI}" LDAP)"
 then
     if LDAP_MSG="$(helper ldap-check 2>&1)"
     then
-        [ "${LDAP_MSG}" = "disabled" ] || DONE+=("${LDAP_MSG}")
+        [ "${LDAP_MSG}" = "disabled" ] || CHECKED+=("LDAP")
     else
         TODO+=("${LDAP_MSG}. LDAP connections now start with STARTTLS: set LDAP_TLS = ldaps (port 636) or, if the server has no TLS at all, none (passwords in clear) in [LDAP] of ${INI}")
     fi
@@ -577,11 +587,11 @@ case "${SALT}" in
     thepasshportsafeandsecuresalt|"")
         if [ -f "${SALT_FILE}" ]
         then
-            DONE+=("SALT: generated SALT in ${SALT_FILE} (in the backups)")
+            CHECKED+=("SALT")
         else
             ADVICE+=("SALT: the stored target passwords are protected by the public default SALT (see upgrade.rst, 'SALT')")
         fi ;;
-    *)  DONE+=("SALT: set in ${INI} (in the backups)") ;;
+    *)  CHECKED+=("SALT") ;;
 esac
 if [ "$(as_passhport "cd '${CODE}/passhportd' && '${PYTHON}' '${HELPER}' other-nodes" 2>/dev/null | tail -1)" = "True" ]
 then
