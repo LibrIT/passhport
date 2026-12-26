@@ -63,7 +63,7 @@ def test_admin(data):
     assert [(r["user"], r["target"]) for r in d["recent"]][:2] == \
            [("alice", "web"), ("alice", "web")]
     assert d["recent"][0]["end"] == "" and d["recent"][1]["end"]
-    assert d["unused_users"] == ["eve"] and d["unused_targets"] == ["old"]
+    assert d["unused_targets"] == ["old"]
     assert d["without_mfa"] == 3 and d["mfa_expired"] == []
 
 
@@ -87,6 +87,33 @@ def test_new_users(data, key):
                                         "comment": ""})
         connect("u%d" % i, "web", minutes=i)
     assert len(admin(data)["new_users"]) == 13 # nobody is hidden
+
+
+def test_inactive_users(data, key):
+    def connect(name, **ago):
+        data.post("/user/create", data={"name": name, "sshkey": key(),
+                                        "comment": ""})
+        assert data.post("/logentry/create", data={
+            "connectiondate": date(**ago), "connectioncmd": "ssh",
+            "pid": "1", "logfilepath": "/", "logfilename": "f",
+            "user": name, "target": "web"}).status_code == 200
+    connect("limit", days=30)
+    connect("after", days=31)
+    connect("long", days=400)
+    connect("back", days=500)
+    connect("back", days=3)
+    # Never connected: old account, unknown date, new account
+    for name, created in (("eve", NOW - timedelta(days=31)), ("carl", None),
+                          ("new", NOW - timedelta(days=30))):
+        data.post("/user/create", data={"name": name, "sshkey": key(),
+                                        "comment": ""})
+        user.User.query.filter_by(name=name).update({"sshkey_date": created})
+    db.session.commit()
+    d = admin(data)
+    assert d["inactive_days"] == 30
+    assert [(u["name"], u["days"]) for u in d["inactive_users"]] == [
+        ("long", 400), ("bob", 40), ("after", 31),
+        ("carl", None), ("eve", None)]
 
 
 def test_superadmins(data, caplog):

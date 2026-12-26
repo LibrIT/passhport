@@ -137,23 +137,50 @@
     </div>
 </div>
 
-<div class="card" id="superadmins">
-    <div class="card-header"><h3 class="card-title">Superadmins: {{ data.superadmins | length }}</h3></div>
-    <div class="card-body table-responsive p-0">
-        <table class="table table-sm">
-            <thead><tr><th>Name</th><th>Second factor</th><th>Keys</th><th>Last connection (SSH)</th></tr></thead>
-            <tbody>
-            {% for a in data.superadmins %}
-                <tr>
-                    <td><a href="/edit/user/{{ a.name | urlencode }}">{{ a.name }}</a>{% if a.name == userid %} (you){% endif %}</td>
-                    <td>{{ {"none": "none", "choice": "not chosen yet", "totp": "phone", "fido2": "security key"}.get(a.mfa_method, a.mfa_method) }}{% if a.phones and a.phones > 1 %} ({{ a.phones }}){% endif %}</td>
-                    <td class="num">{{ a["keys"] }}</td>
-                    <td class="num">{{ (a.last | logdate) or "never" }}</td>
-                </tr>
-            {% endfor %}
-            </tbody>
-        </table>
-        <p class="empty">They can do everything here. Someone unexpected? <a href="/guides/admin#superadmin">Take the right away</a>.</p>
+<div class="row">
+    <div class="col-lg-7">
+        <div class="card" id="superadmins">
+            <div class="card-header"><h3 class="card-title">Superadmins: {{ data.superadmins | length }}</h3></div>
+            <div class="card-body table-responsive p-0">
+                <table class="table table-sm">
+                    <thead><tr><th>Name</th><th>Second factor</th><th>Keys</th><th>Last connection (SSH)</th></tr></thead>
+                    <tbody>
+                    {% for a in data.superadmins %}
+                        <tr>
+                            <td><a href="/edit/user/{{ a.name | urlencode }}">{{ a.name }}</a>{% if a.name == userid %} (you){% endif %}</td>
+                            <td>{{ {"none": "none", "choice": "not chosen yet", "totp": "phone", "fido2": "security key"}.get(a.mfa_method, a.mfa_method) }}{% if a.phones and a.phones > 1 %} ({{ a.phones }}){% endif %}</td>
+                            <td class="num">{{ a["keys"] }}</td>
+                            <td class="num">{{ (a.last | logdate) or "never" }}</td>
+                        </tr>
+                    {% endfor %}
+                    </tbody>
+                </table>
+                <p class="empty">They can do everything here. Someone unexpected? <a href="/guides/admin#superadmin">Take the right away</a>.</p>
+            </div>
+        </div>
+    </div>
+    <div class="col-lg-5">
+        <div class="card" id="inactiveusers">
+            <div class="card-header"><h3 class="card-title">Not connected for more than {{ data.inactive_days }} days: {{ data.inactive_users | length }}</h3></div>
+            <div class="card-body table-responsive p-0">
+                {% if data.inactive_users %}
+                <table class="table table-sm">
+                    <thead><tr><th>Name</th><th>Not connected for</th></tr></thead>
+                    <tbody>
+                    {% for u in data.inactive_users[:10] %}
+                        <tr>
+                            <td><a href="/edit/user/{{ u.name | urlencode }}">{{ u.name }}</a></td>
+                            <td class="num">{% if u.days is none %}never{% else %}{{ u.days }} days{% endif %}</td>
+                        </tr>
+                    {% endfor %}
+                    </tbody>
+                </table>
+                {% if data.inactive_users | length > 10 %}<p class="empty">Then: {{ names("user", data.inactive_users[10:] | map(attribute="name") | list) }}</p>{% endif %}
+                {% else %}
+                <p class="empty">Nobody.</p>
+                {% endif %}
+            </div>
+        </div>
     </div>
 </div>
 
@@ -176,8 +203,6 @@
                     <dt>Users without second factor: {{ data.without_mfa }} out of {{ data.users }}</dt>
                     <dt>MFA enrollment time over (reset needed): {{ data.mfa_expired | length }}</dt>
                     {% if data.mfa_expired %}<dd>{{ names("user", data.mfa_expired) }}</dd>{% endif %}
-                    <dt>Users not connected for {{ data.unused_days }} days: {{ data.unused_users | length }}</dt>
-                    {% if data.unused_users %}<dd>{{ names("user", data.unused_users) }}</dd>{% endif %}
                     <dt>Targets not used for {{ data.unused_days }} days: {{ data.unused_targets | length }}</dt>
                     {% if data.unused_targets %}<dd>{{ names("target", data.unused_targets) }}</dd>{% endif %}
                 </dl>

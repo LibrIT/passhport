@@ -429,6 +429,21 @@ then
     fi
 fi
 
+# --- retention of the logs ---------------------------------------------------
+if is_new "${INI}" LOG_RETENTION_DAYS
+then
+    if [ "${YES}" -ne 1 ]
+    then
+        echo
+        explain "NEW - Retention of the logs (GDPR): the connections and the recordings of the sessions"
+        explain "older than one year are deleted FOR GOOD, every day. Without it, they are kept forever."
+        new_setting "${INI}" MISC LOG_RETENTION_DAYS 365 0 \
+            "logs: deleted after 365 days (LOG_RETENTION_DAYS in ${INI})"
+    else
+        ADVICE+=("logs kept forever. To delete them after one year (GDPR): LOG_RETENTION_DAYS = 365 in ${INI}, section [MISC]")
+    fi
+fi
+
 # --- targets: dedicated SSH keys and rescue key ------------------------------
 add_section TARGETKEYS
 KEY_DAYS="$(ini_value TARGET_KEY_DAYS)"

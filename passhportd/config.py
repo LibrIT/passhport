@@ -77,6 +77,8 @@ ALERT_UNUSED_DAYS = conf.getint("NOTIFICATIONS", "ALERT_UNUSED_DAYS",
 """ MISC """
 MAXLOGSIZE      = conf.get("MISC", "MAXLOGSIZE")
 NODE_NAME       = conf.get("MISC", "NODE_NAME")
+# Connections and session files deleted after this delay (0: never)
+LOG_RETENTION_DAYS = conf.getint("MISC", "LOG_RETENTION_DAYS", fallback=0)
 DB_SESSIONS_TO  = conf.get("MISC", "DB_SESSIONS_TO", fallback='4')
 HTACCESSFILE    = conf.get("MISC", "HTACCESSFILE", fallback='None')
 

@@ -22,7 +22,11 @@ ADMIN = {"days": 30, "live": 1, "connections": 5, "users": 4,
                         "target": ""} for i in range(12)],
          "recent": [{"start": "20261222T093000", "end": "", "user": "bob",
                      "target": "root@web01"}],
-         "unused_days": 90, "unused_users": ["u%d" % i for i in range(25)],
+         "unused_days": 90, "inactive_days": 30,
+         "inactive_users": [{"name": "<u>gone</u>", "days": 412}] +
+                           [{"name": "u%d" % i, "days": 400 - i}
+                            for i in range(33)] +
+                           [{"name": "ghost", "days": None}],
          "unused_targets": [], "expires_soon_days": 7,
          "expiring": [{"expires": "20261224T100000", "who_type": "usergroup",
                        "who": "audit", "what_type": "target",
@@ -68,6 +72,8 @@ def test_admin_home(client, paths):
     assert paths == ["api/dashboard/admin?days=30"]
     assert "Most used targets, last 30 days" in text and "2026-12-24 10:00" in text
     assert "and 5 more" in text
+    assert "Not connected for more than 30 days: 35" in text
+    assert "412 days" in text and "&lt;u&gt;gone" in text
     assert "Superadmins: 2" in text and "(you)" in text
     assert "&lt;i&gt;eve" in text and "phone (2)" in text
     assert "<b>bob</b>" not in text and "&lt;b&gt;bob" in text

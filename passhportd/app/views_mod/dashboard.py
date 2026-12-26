@@ -22,6 +22,7 @@ from .keyage import keyage, old_keys
 LOG_DATE = "%Y%m%dT%H%M%S"  # Logentry.connectiondate, sorted as text
 TOP = 10
 UNUSED_DAYS = 90
+INACTIVE_DAYS = 30
 NEW_USERS_DAYS = 15
 EXPIRES_SOON_DAYS = 7
 
@@ -79,8 +80,27 @@ def new_users():
     return result
 
 
+def inactive_users():
+    """[{name, days}] of the users not connected for more than INACTIVE_DAYS,
+       the longest first, then the ones who never connected (days: None),
+       unless their account is recent"""
+    rows = db.session.query(User.name, User.sshkey_date,
+                            func.max(Logentry.connectiondate)) \
+        .outerjoin(User_Log, User_Log.user_id == User.id) \
+        .outerjoin(Logentry, Logentry.id == User_Log.logentry_id) \
+        .group_by(User.id, User.name, User.sshkey_date).all()
+    result = []
+    for name, key_date, last in rows:
+        since = datetime.strptime(last, LOG_DATE) if last else key_date
+        days = (now().date() - since.date()).days if since else None
+        if days is None or days > INACTIVE_DAYS:
+            result.append({"name": name, "days": days if last else None})
+    return sorted(result, key=lambda u: (u["days"] is None,
+                                         -(u["days"] or 0), u["name"]))
+
+
 def unused(model, link, link_id):
-    """Names of the users or targets without connection for UNUSED_DAYS"""
+    """Names of the targets without connection for UNUSED_DAYS"""
     used = db.session.query(link_id) \
         .join(Logentry, Logentry.id == link.logentry_id) \
         .filter(Logentry.connectiondate >= log_date(UNUSED_DAYS)).distinct()
@@ -210,7 +230,8 @@ def api_dashboard_admin():
         "new_users": new_users(),
         "recent": recent_connections(),
         "unused_days": UNUSED_DAYS,
-        "unused_users": unused(User, User_Log, User_Log.user_id),
+        "inactive_days": INACTIVE_DAYS,
+        "inactive_users": inactive_users(),
         "unused_targets": unused(Target, Target_Log, Target_Log.target_id),
         "old_keys": old, "old_keys_age": keyage.max_age(),
         "unknown_keys": unknown,
