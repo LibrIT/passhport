@@ -172,7 +172,7 @@ def test_admin_guide_gives_a_second_factor(client, paths):
 def test_targets_state(client, paths, monkeypatch):
     text = page(client, "admin")
     box = text[text.index('id="targetsstate"'):].split("</table>")[0]
-    assert "Targets: 300" in box and ">10 %<" in box and ">90 %<" in box
+    assert "Targets: <a" in box and ">300<" in box and ">10 %<" in box and ">90 %<" in box
     assert "&lt; 1 %" in box or "< 1 %" in box
     assert box.index("Unreachable") < box.index("&lt;b&gt;Debian")
     assert "/targets/system?name=%3Cb%3EDebian" in box
@@ -186,7 +186,7 @@ def test_targets_state(client, paths, monkeypatch):
 
 def test_targets_list(client, paths, monkeypatch):
     get, asked = rf.get, []
-    data = {"check": None, "targets": [
+    data = {"check": None, "total": 10, "targets": [
         {"name": "root@x", "login": "root", "hostname": "<i>x</i>",
          "port": 2222, "system": "", "error": "Connection timed out",
          "since": "2026-12-01", "last": "20250102T100000"}]}
@@ -199,7 +199,8 @@ def test_targets_list(client, paths, monkeypatch):
     monkeypatch.setattr(rf, "get", fake)
     login(client, "bob")
     assert client.get("/targets/down").location == "/"
-    assert client.post("/ajax/targets/check").status_code == 403
+    for url in ("check", "deletedown"):
+        assert client.post("/ajax/targets/" + url).status_code == 403
     assert asked == []
     client.get("/logout")
     login(client, "admin")
@@ -209,3 +210,14 @@ def test_targets_list(client, paths, monkeypatch):
     assert client.get("/targets/system?name=A+%26+B").status_code == 200
     assert asked[-1].endswith("system?name=A+%26+B")
     assert client.get("/targets/other").location == "/"
+    assert 'id="selectall"' in text and 'value="root@x"' in text
+    assert "more than half" not in text
+    data["total"] = 4
+    data["targets"] = data["targets"] * 3
+    assert "more than half" in client.get("/targets/down").data.decode()
+    assert 'id="selectall"' not in client.get("/targets/all").data.decode()
+    data["targets"][0]["error"] = "=cmd|x"
+    r = client.get("/targets/down?csv=1")
+    assert "passhport-targets-" in r.headers["Content-Disposition"]
+    assert r.data.decode("utf-8-sig").splitlines()[1] == \
+        "root@x;root;<i>x</i>;2222;;2026-12-01;'=cmd|x;2025-01-02"

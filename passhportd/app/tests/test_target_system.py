@@ -138,6 +138,7 @@ def test_check(client, ssh):
     assert s["check"]["done"] == s["check"]["total"] == len(ANSWERS)
     assert not s["check"]["running"] and s["check"]["end"]
     assert names(client, "down") == ["behind", "dead", "gone"]
+    assert len(names(client, "all")) == len(ANSWERS)
     # Alive: never in the list of the targets to delete
     assert names(client, "unknown") == ["antique", "password", "slow",
                                         "switch"]
@@ -179,17 +180,28 @@ def test_known_system(client, ssh, monkeypatch):
     assert ", was Debian" in shown(client, "dead")
 
 
-def test_several_logins(client, ssh, monkeypatch):
-    """One server: few refused logins (it could ban the bastion)"""
+def test_several_logins(client, ssh, key):
+    """One server: only one try"""
     for login in ("a", "b", "c", "d"):
         create(client, login, hostname="password.lan", login=login)
         create(client, "dead" + login, hostname="dead.lan", login=login)
         create(client, "new" + login, hostname="new.lan", login=login)
     system.check_all()
     hosts = [command[-2] for command in ssh]
-    assert sorted(hosts) == ["dead.lan", "new.lan"] + ["password.lan"] * 2
+    assert sorted(hosts) == ["dead.lan", "new.lan", "password.lan"]
     s = state(client)
     assert (s["down"], s["unknown"], s["systems"][0]["count"]) == (4, 4, 4)
+    # The login used last is the most likely to work
+    client.post("/user/create", data={"name": "bob", "sshkey": key(),
+                                      "comment": ""})
+    client.post("/logentry/create", data={
+        "connectiondate": "20261220T100000", "connectioncmd": "ssh",
+        "pid": "1", "logfilepath": "/", "logfilename": "f", "user": "bob",
+        "target": "c"})
+    del ssh[:]
+    system.check_all()
+    assert ["c"] == [command[command.index("-l") + 1] for command in ssh
+                     if command[-2] == "password.lan"]
 
 
 def test_wrong_options(client, ssh):
@@ -210,6 +222,44 @@ def test_the_least_used_first(client, ssh, key):
             "user": "bob", "target": name}).status_code == 200
     system.check_all()
     assert names(client, "down") == ["gone", "dead", "behind"]
+
+
+def test_deletion(client, ssh, key):
+    client.post("/user/create", data={"name": "bob", "sshkey": key(),
+                                      "comment": ""})
+    for name in ("dead", "gone", "new", "behind"):
+        create(client, name)
+    client.post("/target/adduser", data={"username": "bob",
+                                         "targetname": "dead"})
+    system.check_all()
+    send(client, DEBIAN, "gone") # answers since the page was opened
+
+    def delete(names):
+        return client.post("/api/targets/deletedown", data={
+            "names": names, "author": "admin"})
+    for wrong in ("", "x", "[1]", "3"):
+        assert delete(wrong).status_code == 417
+    r = delete(json.dumps(["dead", "gone", "new", "other"]))
+    assert json.loads(r.data) == {"deleted": 1, "kept": ["gone", "new"]}
+    assert sorted(names(client, "all")) == ["behind", "gone", "new"]
+    assert b"dead" not in client.get("/user/show/bob").data
+
+
+def test_weekly(client, monkeypatch):
+    started, now = [], system.time.time()
+    monkeypatch.setattr(system.subprocess, "Popen",
+                        lambda command, **options: started.append(command))
+    # Stopped before the end, then finished
+    for days, expected in ((0, 1), (0.01, 1), (0.1, 2), (0.2, 2), (7, 2),
+                           (7.3, 3)):
+        if days == 0.2:
+            p = system.progress()
+            p.update(end=p["start"])
+            system.save(p, [])
+        monkeypatch.setattr(system.time, "time",
+                            lambda: now + days * 86400)
+        system.weekly()
+        assert len(started) == expected, days
 
 
 def test_button(client, monkeypatch):

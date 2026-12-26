@@ -4,7 +4,7 @@ and the ones which can't be reached any more.
 
 /etc/os-release is read at the end of an interactive session, through the
 connection of the user (passhport/passhport-targetkey.sh), and on every target
-after an update or on request (passhportd/check_targets.py). Nothing is
+after an update, every week and on request (passhportd/check_targets.py). Nothing is
 written on the targets."""
 import json
 import os
@@ -34,11 +34,10 @@ from .. import utilities as utils
 from . import keys
 
 MAX_SIZE = 10000
-WORKERS = 30
-CONNECT_SECONDS = 5 # for a server which doesn't answer
-TOTAL_SECONDS = 15
-# Refused logins on one server: more could ban the bastion (fail2ban)
-TRIES = 2
+WORKERS = 50
+CONNECT_SECONDS = 2 # for a server which doesn't answer
+TOTAL_SECONDS = 6
+CHECK_DAYS = 7
 PROGRESS = "targets_check" # Setting: {"start", "at", "done", "total", "end"}
 STALE_SECONDS = 60
 SCRIPT = os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "..",
@@ -90,6 +89,7 @@ def describe(t):
 # Figures #####################################################################
 # Each SSH target is in one state only
 CONDITIONS = {
+    "all": (),
     "down": (Target.down_since != None,),
     "system": (Target.down_since == None, Target.os_name != None),
     "unknown": (Target.down_since == None, Target.os_name == None,
@@ -118,15 +118,23 @@ def progress():
 def summary():
     counts = {state: ssh_targets(func.count(Target.id)).filter(
                   *CONDITIONS[state]).scalar() for state in CONDITIONS}
+    total = counts["all"]
     rows = ssh_targets(Target.os_name, func.count(Target.id)).filter(
         *CONDITIONS["system"]).group_by(Target.os_name).all()
-    total = sum(counts.values())
     return {"total": total, "others": Target.query.count() - total,
             "down": counts["down"], "unknown": counts["unknown"],
             "unread": counts["unread"],
             "systems": [{"name": name, "count": count} for name, count in
                         sorted(rows, key=lambda r: (-r[1], r[0]))],
             "check": progress()}
+
+
+def last_connections():
+    """{id of the target: date}"""
+    return dict(db.session.query(Target_Log.target_id,
+                                 func.max(Logentry.connectiondate))
+                .join(Logentry, Logentry.id == Target_Log.logentry_id)
+                .group_by(Target_Log.target_id).all())
 
 
 @app.route("/api/targets/state/<state>")
@@ -138,10 +146,7 @@ def api_targets_state(state):
     query = ssh_targets(Target).filter(*CONDITIONS[state])
     if state == "system":
         query = query.filter(Target.os_name == request.args.get("name", ""))
-    last = dict(db.session.query(Target_Log.target_id,
-                                 func.max(Logentry.connectiondate))
-                .join(Logentry, Logentry.id == Target_Log.logentry_id)
-                .group_by(Target_Log.target_id).all())
+    last = last_connections()
     result = [{"name": t.name, "login": t.show_login(),
                "hostname": t.hostname, "port": t.show_port(),
                "system": t.os_name or "", "error": t.check_error or "",
@@ -150,7 +155,33 @@ def api_targets_state(state):
                "last": last.get(t.id, "")} for t in query]
     return json.dumps({
         "targets": sorted(result, key=lambda t: (t["last"], t["name"])),
+        "total": ssh_targets(func.count(Target.id)).scalar(),
         "check": progress()}), 200, {"content-type": "application/json"}
+
+
+@app.route("/api/targets/deletedown", methods=["POST"])
+def api_targets_deletedown():
+    """Delete these targets (names: JSON list), except the ones which answered
+       since the list was shown"""
+    try:
+        names = json.loads(request.form.get("names", ""))
+        if not all(isinstance(name, str) for name in names):
+            raise ValueError
+    except (TypeError, ValueError):
+        return utils.response("ERROR: names is not a list", 417)
+    author = clean(request.form.get("author", ""))
+    result = {"deleted": 0, "kept": []}
+    for name in names:
+        t = Target.query.filter_by(name=name).first()
+        if t is None: # deleted by somebody else
+            continue
+        if not t.down_since or utils.delete_with_links(t) is not True:
+            result["kept"].append(name)
+            continue
+        result["deleted"] += 1
+        app.logger.warning("TARGETS deleted target=" + clean(name) +
+                           " (unreachable) by=" + author)
+    return json.dumps(result), 200, {"content-type": "application/json"}
 
 
 # End of a session ############################################################
@@ -212,54 +243,50 @@ def arguments(t):
          "cat /etc/os-release"]
 
 
-def probe(commands):
-    """Try the logins of one server. Return (state, text)"""
-    result = ("unknown", "wrong SSH options")
-    for command in commands:
-        try:
-            p = subprocess.run(command, capture_output=True,
-                               stdin=subprocess.DEVNULL,
-                               timeout=TOTAL_SECONDS,
-                               env=dict(os.environ, LC_ALL="C"))
-        except subprocess.TimeoutExpired:
-            return "unknown", "no answer after %d seconds" % TOTAL_SECONDS
-        except OSError as e:
-            return "unknown", str(e)
-        system = read(p.stdout[:MAX_SIZE].decode("utf-8", "replace"))
-        if system:
-            return "system", system
-        if p.returncode != 255:
-            result = ("unknown", "no /etc/os-release")
-            continue
-        lines = [clean(l) for l in p.stderr[-2000:].decode(
-                     "utf-8", "replace").splitlines() if clean(l)]
-        down = [l for l in lines if DOWN.search(l)]
-        if down:
-            # "ssh: connect to host web port 22: Connection timed out"
-            return "down", down[0].split(": ")[-1]
-        result = ("unknown", lines[-1].split(": ")[-1] if lines
-                  else "connection refused")
-    return result
+def probe(command):
+    """Try one server, once. Return (state, text)"""
+    if command is None:
+        return "unknown", "wrong SSH options"
+    try:
+        p = subprocess.run(command, capture_output=True,
+                           stdin=subprocess.DEVNULL, timeout=TOTAL_SECONDS,
+                           env=dict(os.environ, LC_ALL="C"))
+    except subprocess.TimeoutExpired:
+        return "unknown", "no answer after %d seconds" % TOTAL_SECONDS
+    except OSError as e:
+        return "unknown", str(e)
+    system = read(p.stdout[:MAX_SIZE].decode("utf-8", "replace"))
+    if system:
+        return "system", system
+    if p.returncode != 255:
+        return "unknown", "no /etc/os-release"
+    lines = [clean(l) for l in p.stderr[-2000:].decode(
+                 "utf-8", "replace").splitlines() if clean(l)]
+    down = [l for l in lines if DOWN.search(l)]
+    if down:
+        # "ssh: connect to host web port 22: Connection timed out"
+        return "down", down[0].split(": ")[-1]
+    return "unknown", lines[-1].split(": ")[-1] if lines \
+        else "connection closed"
 
 
 def servers():
-    """[(ids of the targets, ssh commands to try)] for each server"""
+    """[(ids of the targets, ssh command)] for each server: one login only,
+       the most likely to work"""
     own = set(r[0] for r in db.session.query(Targetkey.target_id).filter_by(
                   status="active"))
-    places = {}
+    last, places = last_connections(), {}
     for t in ssh_targets(Target).order_by(Target.id).all():
         places.setdefault(same_place(t), []).append(t)
     result = []
     for targets in places.values():
-        # The logins which may work first
-        targets.sort(key=lambda t: ("$" in t.show_login(), t.id not in own))
-        commands = []
-        for t in targets[:TRIES]:
-            try:
-                commands.append(arguments(t))
-            except ValueError: # quote not closed in the options
-                pass
-        result.append(([t.id for t in targets], commands))
+        best = max(targets, key=lambda t: ("$" not in t.show_login(),
+                                           t.id in own, last.get(t.id, "")))
+        try:
+            command = arguments(best)
+        except ValueError: # quote not closed in the options
+            command = None
+        result.append(([t.id for t in targets], command))
     return result
 
 
@@ -297,8 +324,8 @@ def check_all():
         save(state, [])
         # One connection at a time to a server, many servers at once
         with ThreadPoolExecutor(WORKERS) as pool:
-            running = {pool.submit(probe, commands): ids
-                       for ids, commands in todo}
+            running = {pool.submit(probe, command): ids
+                       for ids, command in todo}
             results = []
             for future in as_completed(running):
                 results.append((running[future],) + future.result())
@@ -312,17 +339,33 @@ def check_all():
     return True
 
 
-@app.route("/target/check", methods=["POST"])
-def target_check():
-    """Start the check in the background"""
-    p = progress()
-    if not p or not p["running"]:
-        now = int(time.time())
-        save({"start": now, "at": now, "done": 0, "total": 0, "end": 0}, [])
-        # Not sys.executable: it is apache2 under mod_wsgi
+def start_check():
+    """In the background, out of Apache"""
+    now = int(time.time())
+    save({"start": now, "at": now, "done": 0, "total": 0, "end": 0}, [])
+    # Not sys.executable: it is apache2 under mod_wsgi
+    try:
         subprocess.Popen([os.path.join(sys.prefix, "bin", "python3"),
                           os.path.normpath(SCRIPT)],
                          stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL,
-                         stderr=subprocess.DEVNULL, start_new_session=True)
+                         start_new_session=True) # errors: log of Apache
         app.logger.warning("TARGETS check started")
+    except OSError as e:
+        app.logger.error("TARGETS check: " + str(e))
+
+
+def weekly():
+    """No cron: started by the first login after CHECK_DAYS, or after one hour
+       if the last check was stopped before its end (restart of Apache...)"""
+    p = progress()
+    if not p or time.time() - p["start"] > (
+            CHECK_DAYS * 86400 if p["end"] else 3600):
+        start_check()
+
+
+@app.route("/target/check", methods=["POST"])
+def target_check():
+    p = progress()
+    if not p or not p["running"]:
+        start_check()
     return utils.response("OK: check started", 200)

@@ -8,7 +8,7 @@
                     </tr>
 {% endmacro %}
 <div class="card" id="targetsstate">
-    <div class="card-header"><h3 class="card-title">Targets: {{ s.total }}</h3></div>
+    <div class="card-header"><h3 class="card-title">Targets: {% if s.total %}<a href="/targets/all">{{ s.total }}</a>{% else %}0{% endif %}</h3></div>
     <div class="card-body table-responsive p-0">
         {% if s.total %}
         <table class="table table-sm">
@@ -21,6 +21,7 @@
         </table>
         {% endif %}
         {% if s.others %}<p class="empty">{{ s.others }} of another type (databases) {{ "are" if s.others > 1 else "is" }} not checked.</p>{% endif %}
-        <p class="empty">{% with check = s.check %}{% include "boxes/targets_check.html" %}{% endwith %}</p>
+        <p class="empty">{% with check = s.check %}{% include "boxes/targets_check.html" %}{% endwith %}
+            {% if s.total %}<a class="btn btn-default btn-xs" href="/targets/all?csv=1">Export (CSV)</a>{% endif %}</p>
     </div>
 </div>
