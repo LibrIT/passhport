@@ -4,7 +4,7 @@ $(document).ready(function () {
     var sort = 'name', down = false, hidden = false
     // Upload: folders to create and files to send, one after the other
     var queue = [], current = null, request = null, answer = null, failed = []
-    var count = 0, done = 0, total = 0, sent = 0, reading = 0, batch = 0
+    var count = 0, done = 0, total = 0, sent = 0, reading = 0, batch = 0, SMALL = 1000000
 
     function send(message) {
         if (socket && socket.readyState === WebSocket.OPEN) socket.send(JSON.stringify(message))
@@ -96,10 +96,10 @@ $(document).ready(function () {
         $('#empty').prop('hidden', !!files.length)
         var folders = files.filter(function (f) { return f.kind === 'folder' }).length
         var note = $('#note').text(message.more ? 'Only the first ' + message.files.length + ' are shown.' :
-            files.length ? plural(folders, 'folder') + ', ' + plural(files.length - folders, 'file') + ' (' +
-            size(files.reduce(function (n, f) { return n + (f.size || 0) }, 0)) + ').' : '')
-        if (dots) note.append(' ', $('<button type="button">').text(hidden ? 'Hide the hidden files' : 'Show ' + plural(dots, 'hidden file'))
-            .click(function () { hidden = !hidden; show(last) }), '.')
+            [folders && plural(folders, 'folder'), files.length > folders && plural(files.length - folders, 'file') +
+            ' (' + size(files.reduce(function (n, f) { return n + (f.size || 0) }, 0)) + ')'].filter(Boolean).join(', '))
+        if (dots) note.append(files.length ? ' - ' : '', $('<button type="button">').text(hidden ? 'Hide the hidden files' : 'Show ' + plural(dots, 'hidden file'))
+            .click(function () { hidden = !hidden; show(last) }))
         $('.send').prop('disabled', false)
     }
 
@@ -115,7 +115,8 @@ $(document).ready(function () {
         $('#sending').prop('hidden', !current)
         if (!current) return
         $('#doing').text((count > 1 ? (done + 1) + ' of ' + count + ': ' : '') + current.path.split('/').pop()).attr('title', current.path)
-        $('#progress').attr('max', total || 1).val(sent + loaded)
+        // Many small files also take time
+        $('#progress').attr('max', total + count * SMALL).val(sent + loaded + done * SMALL)
     }
 
     function next() {
