@@ -280,21 +280,25 @@ class User(db.Model):
 
 
     def accessible_target_map(self):
-        """Return a map of accessible targets with effective expirations."""
+        """Return a map of accessible targets with effective expirations,
+        and the ways to each of them (via)."""
         now = datetime.now()
         access_map = {}
         usergroups = self.all_usergroups()
 
-        def merge_access(target_obj, expires_at):
+        def merge_access(target_obj, expires_at, via):
             # Merge multiple access paths: keep the latest expiration,
             # and treat any "no expiration" as unlimited.
             current = access_map.get(target_obj.id)
             if current is None:
                 access_map[target_obj.id] = {
                     "target": target_obj,
-                    "expires_at": expires_at
+                    "expires_at": expires_at,
+                    "via": [via]
                 }
                 return
+            if via not in current["via"]:
+                current["via"].append(via)
             if current["expires_at"] is None:
                 return
             if expires_at is None:
@@ -310,7 +314,7 @@ class User(db.Model):
         for entry, t in direct_query:
             if entry.expires_at and entry.expires_at < now:
                 continue
-            merge_access(t, entry.expires_at)
+            merge_access(t, entry.expires_at, "direct")
 
         # Access via usergroups: usergroup -> target.
         for ug in usergroups:
@@ -320,7 +324,7 @@ class User(db.Model):
             for entry, t in group_query:
                 if entry.expires_at and entry.expires_at < now:
                     continue
-                merge_access(t, entry.expires_at)
+                merge_access(t, entry.expires_at, "usergroup " + ug.name)
 
         # Access via targetgroups directly attached to the user.
         tg_query = db.session.query(TGroup_User, targetgroup.Targetgroup).join(
@@ -331,7 +335,8 @@ class User(db.Model):
             if entry.expires_at and entry.expires_at < now:
                 continue
             for t in tg.accessible_target_list():
-                merge_access(t, entry.expires_at)
+                merge_access(t, entry.expires_at,
+                             "targetgroup " + tg.name)
 
         # Access via usergroups that grant targetgroups.
         for ug in usergroups:
@@ -343,7 +348,8 @@ class User(db.Model):
                 if entry.expires_at and entry.expires_at < now:
                     continue
                 for t in tg.accessible_target_list():
-                    merge_access(t, entry.expires_at)
+                    merge_access(t, entry.expires_at, "usergroup " +
+                                 ug.name + " -> targetgroup " + tg.name)
 
         return access_map
 

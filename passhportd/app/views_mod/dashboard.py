@@ -238,6 +238,9 @@ def api_dashboard_admin():
         "expires_soon_days": EXPIRES_SOON_DAYS,
         "expiring": expiring_accesses(),
         "without_mfa": methods.get("none", 0) + methods.get(None, 0),
+        "users_without_mfa": [r[0] for r in db.session.query(User.name)
+            .filter(db.or_(User.mfa_method == None,
+                           User.mfa_method == "none")).order_by(User.name)],
         # The end of the enrollment is cleared when the user enrolls
         "mfa_expired": [r[0] for r in db.session.query(User.name).filter(
                             User.mfa_enroll_before < now())

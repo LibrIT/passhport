@@ -1,6 +1,7 @@
 # -*-coding:Utf-8 -*-
 
 """Configuration file reader"""
+import ipaddress
 import os
 import sys
 import secrets
@@ -96,6 +97,13 @@ SESSION_HOURS = conf.getint("Modules", "SESSION_HOURS",
 # Databases protection module is reserved for enterprise version
 DBP            = conf.getboolean("Modules", "DBP",
                             fallback=os.path.exists("/home/passhport/passhdb"))
+
+""" Questions of an AI chatbot (app/mcp.py) """
+# SHA-256 of its key, written by tools/bin/passhport-mcp.sh. Empty: off
+MCP_KEY_HASH = conf.get("MCP", "KEY_HASH", fallback="").strip().lower()
+MCP_ALLOWED_IPS = [ipaddress.ip_network(n.strip(), strict=False) for n in
+                   conf.get("MCP", "ALLOWED_IPS", fallback="").split(",")
+                   if n.strip()]
 
 """ Configuration paths """
 PUBSSH = conf.get("ConfigFiles", "PUBSSH",
