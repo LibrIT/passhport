@@ -8,7 +8,7 @@
         <p>{% if superadmin %}One per computer, plus a spare security key: as many as needed. They all give the same accesses. To replace a key, add the new one, then remove the old one.{% else %}To add or remove a key, ask your PaSSHport admin. See <a href="/guides#second">Connect with a second key</a>.{% endif %}</p>
         {% endif %}
         {% if not keys %}
-        <p>No key: this person only uses passhweb. Their second factor is a code from their phone.{% if superadmin %} Add a key to open SSH to them.{% endif %}</p>
+        <p>No key: this person only uses passhweb. Their second factor is their phone or a security key.{% if superadmin %} Add a key to open SSH to them.{% endif %}</p>
         {% else %}
         <div class="table-responsive">
         <table class="table table-sm">

@@ -131,7 +131,8 @@ def give_code(name):
         return str(r or "ERROR: passhportd doesn't answer"), False
     return "Code for " + name + ": " + r["code"] + " (works once, for " + \
            str(r["hours"]) + " hours). They log in here with their " + \
-           "password, type this code, then add their phone.", True
+           "password, type this code, then add their phone or their " + \
+           "security key.", True
 
 
 def fresh_code():
@@ -229,6 +230,7 @@ def pageNotFound(error):
 def logout():
     """Logout page (not a real page, it redirect immediatly)"""
     session.pop("strong", None)
+    session.pop("may_add_key", None)
     logout_user()
     return redirect('/login')
 
@@ -270,20 +272,102 @@ def pending_name():
     return None
 
 
-def code_accepted(name):
-    """The second factor is right"""
+def this_origin():
+    """Address of passhweb, as the browser signs it with a security key"""
+    scheme = request.scheme if \
+        request.host.split(":")[0] == "localhost" else "https"
+    return scheme + "://" + request.host
+
+
+def key_question(path, name, **data):
+    """Question passhportd asks to the security key (JSON for webkey.js),
+       None if this user or this site has none"""
+    r = rf.post(path, dict(data, name=name, origin=this_origin(),
+                           client_ip=request.remote_addr), errors=True)
+    return r if str(r).startswith("{") else None
+
+
+# Time to add a security key after the second factor
+ADD_KEY_MINUTES = 5
+
+
+def code_accepted(name, offer_key=False):
+    """The second factor is right. offer_key: propose to use the security key
+       in the browser the next time"""
     if current_user.is_authenticated and current_user.id == name:
         # Asked again for a terminal: the session is not longer
         session.pop("pending", None)
         strong_now(name)
     else:
         open_session(name, strong=True)
+    if offer_key and not request.cookies.get("no_webkey") and \
+       key_question("mfa/web/key/add/start", name):
+        session["may_add_key"] = True
+        return redirect(url_for("login_add_key",
+                                next=request.args.get("next")))
     return next_page()
 
 
 def flash_error(answer):
     flash(str(answer or "ERROR: passhportd doesn't answer"
               ).replace("ERROR: ", "").capitalize(), "warning")
+
+
+@app.route('/login/key', methods=['POST'])
+def login_key():
+    """Second factor: answer of the security key"""
+    name = pending_name()
+    if not name:
+        return redirect(url_for("login", next=request.args.get("next")))
+    r = rf.post("mfa/web/key/verify", {
+        "name": name, "origin": this_origin(),
+        "credential": request.form.get("credential", ""),
+        "client_ip": request.remote_addr}, errors=True)
+    if r == "OK":
+        return code_accepted(name)
+    flash_error(r)
+    return redirect(url_for("login_code", next=request.args.get("next")))
+
+
+@app.route('/login/key/add', methods=['GET', 'POST'])
+def login_add_key():
+    """Add a security key: at the first login of a user without SSH key (or
+       their phone, as they want), or just after a web-login code"""
+    pending = session.get("pending") or {}
+    if pending.get("code"):
+        name = pending_name()
+    elif current_user.is_authenticated and strong_session(current_user.id) \
+         and session.get("may_add_key") \
+         and 0 <= time.time() - session.get("strong_at", 0) \
+             <= ADD_KEY_MINUTES * 60:
+        name = current_user.id
+    else:
+        return next_page()
+    if not name:
+        return redirect(url_for("login", next=request.args.get("next")))
+    first = bool(pending.get("code"))
+    code = pending.get("code", "")
+    if request.method == "POST":
+        r = rf.post("mfa/web/key/add/confirm", {
+            "name": name, "origin": this_origin(), "code": code,
+            "credential": request.form.get("credential", ""),
+            "client_ip": request.remote_addr}, errors=True)
+        if r == "OK":
+            session.pop("may_add_key", None)
+            return code_accepted(name) if first else next_page()
+        flash_error(r)
+    question = key_question("mfa/web/key/add/start", name, code=code)
+    if not question:
+        return redirect(url_for("login_phone", next=request.args.get("next"))
+                        ) if first else next_page()
+    next = request.args.get("next") or ""
+    page = app.make_response(render_template(
+        'pages/login_add_key.html', pagename = "Login", first = first,
+        question = question, form = f.CodeForm(),
+        phone = url_for("login_phone", next=request.args.get("next")),
+        next = next if is_safe_url(next) else "/index"))
+    page.headers["Cache-Control"] = "no-store"
+    return page
 
 
 @app.route('/login/phone', methods=['GET', 'POST'])
@@ -326,6 +410,8 @@ def login_code():
     status = mfa_status(name)
     totp = status.get("method") == "totp" and \
            status.get("state") == "enrolled"
+    question = key_question("mfa/web/key/start", name) \
+        if status.get("webkeys") and request.method == "GET" else None
     # No SSH key: no web-login, the code of the admin the first time
     web = bool(status.get("web")) and not totp
     form = f.CodeForm()
@@ -336,7 +422,10 @@ def login_code():
         if str(r).startswith("{"):
             session["pending"] = dict(session["pending"],
                                       code=form.code.data)
-            return redirect(url_for("login_phone",
+            # Phone or security key: they choose, if this site accepts keys
+            key = key_question("mfa/web/key/add/start", name,
+                               code=form.code.data)
+            return redirect(url_for("login_add_key" if key else "login_phone",
                                     next=request.args.get("next")))
         flash_error(r)
     elif form.validate_on_submit():
@@ -344,7 +433,7 @@ def login_code():
                                        "client_ip": request.remote_addr},
                     errors=True)
         if r == "OK":
-            return code_accepted(name)
+            return code_accepted(name, offer_key=not totp)
         flash_error(r)
 
     # The user types the code of their phone if they have one
@@ -352,6 +441,8 @@ def login_code():
                            form = form,
                            totp = totp,
                            web = web,
+                           question = question,
+                           next = request.args.get("next"),
                            web_only = bool(status.get("web")),
                            command = ssh_command("-t") + " web-login")
 
@@ -1023,7 +1114,8 @@ def amfa(action, name):
     """Reset (new enrollment) or unlock the MFA of a user, or forget one of
        their two phones"""
     paths = {"reset": "mfa/totp/reset", "unlock": "mfa/totp/unlock",
-             "removephone": "mfa/totp/phone/remove", "invite": ""}
+             "removephone": "mfa/totp/phone/remove", "invite": "",
+             "removekey": "mfa/web/key/remove"}
     if request.method != "POST" or action not in paths or \
        not is_superadmin():
         return "Not allowed", 403, \
@@ -1036,6 +1128,8 @@ def amfa(action, name):
     data = {"name": name}
     if action == "removephone":
         data["phone"] = request.form.get("phone", "")
+    if action == "removekey":
+        data["id"] = request.form.get("id", "")
     result = rf.post(paths[action], data, current_user.id)
     if result is None:
         return "ERROR: see the passhportd logs", 500, \

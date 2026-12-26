@@ -38,8 +38,8 @@ $(document).ready(function () {
         var last = $(this).attr('data-last');
         bootbox.confirm({message: (last ?
                                   "Remove the last key? No more SSH: this " +
-                                  "person will only use passhweb, with a " +
-                                  "code from their phone.<br>" :
+                                  "person will only use passhweb, with " +
+                                  "their phone or a security key.<br>" :
                                   "Remove this key? The user can't log in " +
                                   "with it any more.<br>") +
                                   text($(this).attr('data-comment')) +

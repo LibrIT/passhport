@@ -114,6 +114,7 @@ class User(db.Model):
                                        for k in self.extrakeys],
                         "sshkeys": self.show_sshkeys(),
                         "phones": self.show_phones(),
+                        "webkeys": self.show_webkeys(),
                         "comment": self.comment})
 
 
@@ -166,7 +167,8 @@ class User(db.Model):
 
     def is_web_account(self):
         """Return True if the user has no SSH key: they only use passhweb.
-           Their second factor is a phone (totp)"""
+           Their second factor is a phone (totp) or a security key in the
+           browser (fido2), choice before their first login"""
         return not self.sshkey
 
 
@@ -174,6 +176,12 @@ class User(db.Model):
         """Return the enrolled phones (TOTP), without any secret"""
         from app.models_mod import mfa
         return mfa.user_phones(self)
+
+
+    def show_webkeys(self):
+        """Return the security keys used in passhweb"""
+        from app.models_mod import mfa
+        return mfa.user_webkeys(self)
 
 
     def show_sshkeys(self):

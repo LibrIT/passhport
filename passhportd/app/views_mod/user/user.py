@@ -377,7 +377,7 @@ def web_account(form):
 def create_mfa_method(form):
     """Return the MFA method asked at user creation, or the default one"""
     if web_account(form):
-        return "totp"
+        return "choice" # phone or security key, at the first login
     if form.get("mfa_method"):
         return form["mfa_method"].strip().lower()
     return utils.default_mfa_method()
@@ -549,9 +549,11 @@ def check_user_editform(mandatory, request):
     if current.is_web_account() and form["new_sshkey"]:
         return utils.response("ERROR: this user has no SSH key: add it " + \
                               "with user addkey.", 417)
-    if current.is_web_account() and mfa_method != "totp":
-        return utils.response("ERROR: a user without SSH key needs the " + \
-                              "totp method.", 417)
+    if current.is_web_account():
+        # Its method changes with a new code (/mfa/web/invite)
+        return True if mfa_method == current.show_mfa_method() else \
+            utils.response("ERROR: a user without SSH key chooses their " + \
+                           "second factor in passhweb.", 417)
     # The additional classic keys of a fido2 user are disabled, except during
     # the grace time: see utils.grace_key_line()
     sshkey = form["new_sshkey"] or current.sshkey
@@ -794,6 +796,12 @@ def add_sshkey(u, sshkey, comment="", new=False):
         u.sshkey, u.sshkeyhash = utils.clean_sshkey(sshkey), hashkey
         u.sshkey_date = datetime.now()
         mfa.forget_code(u.id)
+        if u.show_mfa_method() != "totp" and \
+           not (u.show_mfa_method() == "fido2" and
+                utils.sshkey_is_sk(sshkey)):
+            # Second factor of SSH: to choose at the first connection
+            u.mfa_method = "choice"
+            u.mfa_enroll_before = mfa.enroll_deadline()
     else:
         u.extrakeys.append(user.UserSshkey(
                                        sshkey=utils.clean_sshkey(sshkey),
@@ -867,14 +875,18 @@ def remove_sshkey(u, sshkeyhash, web=False):
         # What the lost security key opened ends too
         mfa.end_grace(u.id)
     if extrakey is None:
-        # Web account: an enrolled phone is kept, else an admin gives a code
+        # Web account: the phone or the key of the browser is kept, else an
+        # admin gives a code
         u.sshkey, u.sshkeyhash = "", None
         if u.show_mfa_method() == "totp":
             mfa.forget_code(u.id)
+        elif u.show_webkeys():
+            mfa.forget_code(u.id)
+            u.mfa_method, u.mfa_enroll_before = "fido2", None
         else:
-            u.mfa_enroll_before = mfa.method_change(u.id, "totp") \
+            u.mfa_enroll_before = mfa.method_change(u.id, "choice") \
                                   ["mfa_enroll_before"]
-            u.mfa_method = "totp"
+            u.mfa_method = "choice"
     elif sshkey == u.sshkey:
         u.sshkey, u.sshkeyhash = extrakey.sshkey, extrakey.sshkeyhash
         u.sshkey_date = extrakey.created_at

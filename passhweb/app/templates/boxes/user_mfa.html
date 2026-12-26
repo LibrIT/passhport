@@ -5,13 +5,27 @@
     <div class="card-body">
         {% if elt[0]['sshkey'] == "" %}
         <p>New code: for the first login of this person in passhweb, or when
-           they change their phone. The current phone is forgotten.
+           they change their phone or their key. The current ones are
+           forgotten.
            Unlock: after too many wrong codes.</p>
         {% else %}
+        {% if elt[0]['mfa_method'] in ('totp', 'choice') %}
         <p>Reset: the TOTP secret is forgotten, the user enrolls again at
            their next interactive login (new enrollment window).
            Both phones are forgotten.
            Unlock: after too many wrong codes.</p>
+        {% endif %}
+        {% endif %}
+        {% if elt[0]['webkeys'] %}
+        <table class="table table-sm">
+            <thead><tr><th>Security key in passhweb</th><th>Added</th><th></th></tr></thead>
+            <tbody>
+            {% for key in elt[0]['webkeys'] %}
+                <tr><td>{{ loop.index }} <small class="text-muted">{{ key.site }}</small></td><td>{{ key.created }}</td>
+                    <td class="text-right"><button type="button" class="btn btn-default btn-sm webkeyremove" data-id="{{ key.id }}" data-text="Key {{ loop.index }}, added {{ key.created }}">Remove</button></td></tr>
+            {% endfor %}
+            </tbody>
+        </table>
         {% endif %}
         {% if elt[0]['phones'] %}
         <table class="table table-sm">
@@ -26,10 +40,10 @@
         {% endif %}
         <div class="card-footer bg-white">
             <div class="col text-center">
-                <button id="mfaunlock" type="button" class="btn btn-default">Unlock</button>
+                {% if elt[0]['mfa_method'] in ('totp', 'choice') %}<button id="mfaunlock" type="button" class="btn btn-default">Unlock</button>{% endif %}
                 {% if elt[0]['sshkey'] == "" %}
                 <button id="mfainvite" type="button" class="btn btn-warning float-right">New code</button>
-                {% else %}
+                {% elif elt[0]['mfa_method'] in ('totp', 'choice') %}
                 <button id="mfareset" type="button" class="btn btn-warning float-right">Reset MFA</button>
                 {% endif %}
             </div>

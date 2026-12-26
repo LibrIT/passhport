@@ -144,3 +144,123 @@ def test_admin_actions(client, server, monkeypatch):
     monkeypatch.setattr(config, "WEB_SSH", False)
     client.post("/ajax/user/sshkey/remove/alice", data=remove)
     assert "web" not in server.posts[-1][1]
+
+
+# Security key in the browser -------------------------------------------------
+
+QUESTION = json.dumps({"publicKey": {"challenge": "x\"'<b>"}})
+
+
+@pytest.fixture
+def keys(server, monkeypatch):
+    """The site accepts keys. server.webkeys: number of keys of the user"""
+    post, get = rf.post, rf.get
+    server.webkeys, server.answer = 0, "OK"
+
+    def fake(path, data, author=None, errors=False):
+        if not path.startswith("mfa/web/key/"):
+            return post(path, data, author, errors)
+        server.posts.append((path, dict(data)))
+        if path.endswith("add/start") and \
+           data["name"] == "alice" and data.get("code") != GOOD:
+            return "ERROR: invalid or expired code"
+        return QUESTION if path.endswith("start") else server.answer
+    monkeypatch.setattr(rf, "post", fake)
+    monkeypatch.setattr(rf, "get", lambda path: json.dumps(dict(
+        json.loads(get(path)), webkeys=server.webkeys))
+        if path.startswith("mfa/status/") else get(path))
+    monkeypatch.setattr(config, "WEB_MFA", "all")
+    return server
+
+
+def test_phone_or_key(client, keys):
+    r = password(client, query="?next=/list/target")
+    r = client.post(r.location, data={"code": GOOD})
+    assert "/login/key/add" in r.location and not is_in(client)
+    page = client.get(r.location).data.decode()
+    assert "Your phone or a security key?" in page and "/login/phone" in page
+    assert "<b>" not in page.split("data-question")[1].split(">")[0]
+    keys.answer = "ERROR: security key refused, try again"
+    client.post(r.location, data={"credential": "{}"})
+    assert not is_in(client)
+    keys.answer = "OK"
+    r = client.post(r.location, data={"credential": "{}"})
+    assert keys.posts[-1] == ("mfa/web/key/add/confirm", {
+        "name": "alice", "code": GOOD, "credential": "{}",
+        "origin": "http://localhost", "client_ip": "127.0.0.1"})
+    assert r.location.endswith("/list/target") and is_in(client)
+
+
+def test_login_with_a_key(client, keys):
+    keys.webkeys = 1
+    r = password(client, "bob", "?next=/list/target")
+    page = client.get(r.location).data.decode()
+    assert 'data-auto="1"' in page and "Another way" in page
+    assert "web-login" in page
+    keys.answer = "ERROR: security key refused, try again"
+    r = client.post("/login/key?next=/list/target", data={"credential": "{}"})
+    assert "/login/code" in r.location and not is_in(client)
+    keys.answer = "OK"
+    r = client.post("/login/key?next=/list/target", data={"credential": "{}"})
+    assert r.location.endswith("/list/target") and is_in(client)
+    with client.session_transaction() as s:
+        assert s["strong"] == "bob"
+
+
+def test_key_needs_the_password(client, keys):
+    assert "/login" in client.post("/login/key", data={"credential": "{}"}
+                                   ).location
+    assert not is_in(client)
+    assert not [p for p in keys.posts if "key" in p[0]]
+
+
+def test_proposed_after_web_login(client, keys):
+    r = password(client, "bob", "?next=/list/target")
+    r = client.post(r.location, data={"code": GOOD})
+    assert "/login/key/add" in r.location and is_in(client)
+    page = client.get(r.location).data.decode()
+    assert "Next time, just touch" in page and 'href="/list/target"' in page
+    r = client.post(r.location, data={"credential": "{}"})
+    assert keys.posts[-1][1]["name"] == "bob"
+    assert r.location.endswith("/list/target")
+    # Once: a session left open doesn't add keys
+    client.post("/login/key/add", data={"credential": "{}"})
+    assert len([p for p in keys.posts if p[0].endswith("confirm")]) == 1
+
+
+def test_not_proposed(client, keys, monkeypatch):
+    # Unsafe address: never followed
+    r = password(client, "bob", "?next=//evil.example")
+    r = client.post(r.location, data={"code": GOOD})
+    assert "evil" not in client.get(r.location).data.decode()
+    with client.session_transaction() as s:
+        s["strong_at"] = s["strong_at"] - 301
+    assert client.get("/login/key/add").location.endswith("/index")
+    client.get("/logout")
+    client.set_cookie("no_webkey", "1") # "No thanks"
+    r = password(client, "bob")
+    assert client.post(r.location, data={"code": GOOD}
+                       ).location.endswith("/index")
+    assert client.get("/login/key/add").location.endswith("/index")
+    client.get("/logout")
+    client.delete_cookie("no_webkey")
+    keys.state = "enrolled" # phone
+    r = password(client)
+    assert client.post(r.location, data={"code": "123456"}
+                       ).location.endswith("/index")
+
+
+def test_origin(client, keys):
+    keys.webkeys = 1
+    base = "https://bastion.example.com:8443"
+    client.post("/login", data={"email": "bob", "password": "x"},
+                base_url=base)
+    client.get("/login/code", base_url=base)
+    assert keys.posts[-1][1]["origin"] == base
+
+
+def test_remove_a_key(client, keys, monkeypatch):
+    monkeypatch.setattr(config, "WEB_MFA", "off")
+    login(client, "bob")
+    assert client.post("/ajax/user/mfa/removekey/alice", data={"id": "1"}
+                       ).status_code == 403

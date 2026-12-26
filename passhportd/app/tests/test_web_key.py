@@ -1,0 +1,267 @@
+# -*-coding:Utf-8 -*-
+"""Security keys in the browser (WebAuthn), with a key made in Python"""
+import base64
+import hashlib
+import json
+import os
+
+import pytest
+from cryptography.hazmat.primitives import hashes
+from cryptography.hazmat.primitives.asymmetric import ec
+
+from app import db
+from app.models_mod.mfa import WebChallenge, WebKey
+from app.views_mod.mfa import webkey
+
+from .test_mfa_totp import (SK, clock, create, enrolled,  # noqa: F401
+                            mfakey, post, status)
+from .test_web_account import IP, account, alice, invite, key_action, verify
+
+SITE = "https://bastion.example.com"
+
+
+def b64(data):
+    return base64.urlsafe_b64encode(data).decode().rstrip("=")
+
+
+class Key(object):
+    """Security key and browser"""
+    def __init__(self):
+        self.private = ec.generate_private_key(ec.SECP256R1())
+        self.id, self.counter, self.flags = os.urandom(32), 0, 0x01
+
+    def data(self, question, extra=b"", flags=0):
+        site = question.get("rpId") or question["rp"]["id"]
+        self.counter += 1
+        return hashlib.sha256(site.encode()).digest() + \
+            bytes([self.flags | flags]) + self.counter.to_bytes(4, "big") + \
+            extra
+
+    def answer(self, kind, question, origin, **response):
+        client = json.dumps(dict({"type": kind, "origin": origin,
+                                  "challenge": question["challenge"],
+                                  "crossOrigin": False},
+                                 **response.pop("client", {}))).encode()
+        return client, lambda **more: json.dumps({
+            "id": b64(self.id), "rawId": b64(self.id), "type": "public-key",
+            "clientExtensionResults": {},
+            "response": dict({"clientDataJSON": b64(client)}, **more)})
+
+    def create(self, question, origin=SITE, **more):
+        from fido2 import cbor
+        from fido2.cose import ES256
+        public = cbor.encode(ES256.from_cryptography_key(
+            self.private.public_key()))
+        data = self.data(question, bytes(16) +
+                         len(self.id).to_bytes(2, "big") + self.id + public,
+                         0x40)
+        _, answer = self.answer("webauthn.create", question, origin, **more)
+        return answer(attestationObject=b64(cbor.encode(
+            {"fmt": "none", "attStmt": {}, "authData": data})))
+
+    def get(self, question, origin=SITE, **more):
+        data = self.data(question)
+        client, answer = self.answer("webauthn.get", question, origin, **more)
+        return answer(authenticatorData=b64(data), signature=b64(
+            self.private.sign(data + hashlib.sha256(client).digest(),
+                              ec.ECDSA(hashes.SHA256()))))
+
+
+def call(client, path, name="alice", origin=SITE, **data):
+    return post(client, "/mfa/web/key/" + path, name, origin=origin,
+                client_ip=IP, **data)
+
+
+def question(client, path, **data):
+    r = call(client, path, **data)
+    assert r.status_code == 200, r.data
+    return json.loads(r.data)["publicKey"]
+
+
+def add(client, key, **data):
+    q = question(client, "add/start", **data)
+    return call(client, "add/confirm", credential=key.create(q), **data)
+
+
+def use(client, key, **more):
+    q = question(client, "start")
+    return call(client, "verify", credential=key.get(q, **more)).status_code
+
+
+@pytest.fixture
+def mine(client, key):
+    """alice, an SSH user, and her security key"""
+    create(client, "alice", key(), "none")
+    k = Key()
+    assert add(client, k).status_code == 200
+    return k
+
+
+def test_login(client, mine):
+    assert status(client, "alice")["webkeys"] == 1
+    assert status(client, "alice")["method"] == "none" # SSH doesn't change
+    q = question(client, "start")
+    assert [c["id"] for c in q["allowCredentials"]] == [b64(mine.id)]
+    answer = mine.get(q)
+    assert call(client, "verify", credential=answer).status_code == 200
+    assert call(client, "verify", credential=answer).status_code == 403
+    assert use(client, mine) == 200
+
+
+def test_refused(client, mine, key):
+    # Site of a thief between the user and the bastion
+    assert use(client, mine, origin="https://bastion.example.com.evil") == 403
+    assert use(client, mine, origin="https://evil.example.com") == 403
+    assert use(client, mine, client={"type": "webauthn.create"}) == 403
+    assert use(client, mine, client={"challenge": b64(b"x" * 32)}) == 403
+    assert use(client, mine, client={"crossOrigin": True}) == 403
+    other = Key()
+    assert use(client, other) == 403
+    other.id = mine.id
+    assert use(client, other) == 403
+    mine.flags = 0 # not touched
+    assert use(client, mine) == 403
+    mine.flags = 1
+    for wrong in ("", "{}", "[]", "x", '{"id": 1}', "null"):
+        question(client, "start")
+        assert call(client, "verify", credential=wrong).status_code == 403
+    mine.counter = 0 # copy of the key
+    assert use(client, mine) == 403
+    mine.counter = 50
+    assert use(client, mine) == 200
+
+
+def test_question_used_once_and_expires(client, mine, clock):
+    q = question(client, "start")
+    assert call(client, "verify", credential="{}").status_code == 403
+    assert call(client, "verify", credential=mine.get(q)).status_code == 403
+    q = question(client, "start")
+    clock.shift(minutes=webkey.CHALLENGE_MINUTES, seconds=1)
+    assert call(client, "verify", credential=mine.get(q)).status_code == 403
+    # Question for a new key, answer of a login
+    q = question(client, "add/start")
+    assert call(client, "verify", credential=mine.get(
+        dict(q, rpId=q["rp"]["id"]))).status_code == 403
+
+
+def test_key_of_somebody_else(client, mine, key):
+    create(client, "bob", key(), "none")
+    assert call(client, "start", "bob").status_code == 417
+    bobs = Key()
+    q = json.loads(call(client, "add/start", "bob").data)["publicKey"]
+    assert call(client, "add/confirm", "bob",
+                credential=bobs.create(q)).status_code == 200
+    q = json.loads(call(client, "start", "bob").data)["publicKey"]
+    assert call(client, "verify", "bob",
+                credential=mine.get(q)).status_code == 403
+
+
+@pytest.mark.parametrize("origin", [
+    "https://192.0.2.1", "https://[2001:db8::1]", "http://bastion.lan", "",
+    "https://", "null", "https://[x"])
+def test_site_without_keys(client, key, origin):
+    create(client, "alice", key(), "none")
+    assert call(client, "add/start", origin=origin).status_code == 417
+    assert call(client, "start", origin=origin).status_code == 417
+
+
+def test_other_name_of_the_bastion(client, mine):
+    assert call(client, "start", origin="https://other.lan"
+                ).status_code == 417
+    # Other port: same name
+    q = json.loads(call(client, "start", origin=SITE + ":8443"
+                        ).data)["publicKey"]
+    assert call(client, "verify", origin=SITE + ":8443", credential=mine.get(
+        q, origin=SITE + ":8443")).status_code == 200
+
+
+def test_no_pin(client, mine):
+    """Only a touch, the password is already typed"""
+    assert question(client, "start")["userVerification"] == "discouraged"
+
+
+def test_web_account(client, mfakey):
+    account(client)
+    k = Key()
+    assert call(client, "add/start").status_code == 403
+    assert call(client, "add/start", code="AAAA-AAAA").status_code == 403
+    value = invite(client)
+    q = question(client, "add/start", code=value)
+    assert call(client, "add/confirm", credential=k.create(q)
+                ).status_code == 403 # without the code
+    assert add(client, k, code=value).status_code == 200
+    s = status(client, "alice")
+    assert s["method"] == "fido2" and s["state"] == "enrolled" and s["web"]
+    assert use(client, k) == 200
+    # The code is used: neither another key nor a phone
+    assert call(client, "add/start", code=value).status_code == 403
+    assert post(client, "/mfa/web/enroll/start", "alice", code=value,
+                client_ip=IP).status_code == 403
+    assert verify(client, value).status_code == 403
+    # Lost key: a new code forgets it
+    invite(client)
+    assert WebKey.query.count() == 0
+    assert status(client, "alice")["state"] == "pending"
+
+
+@pytest.mark.parametrize("keytype, method", [("ssh-ed25519", "choice"),
+                                             (SK, "fido2")])
+def test_ssh_opened(client, key, authorized_keys, keytype, method):
+    account(client)
+    add(client, Key(), code=invite(client))
+    k = key(keytype)
+    assert key_action(client, "add", sshkey=k).status_code == 200
+    u = alice()
+    assert u.show_mfa_method() == method and k in authorized_keys()
+    assert (u.mfa_enroll_before is not None) == (method == "choice")
+
+
+def test_ssh_closed_keeps_the_key(client, mine):
+    key_action(client, "remove", sshkeyhash=alice().sshkeyhash, web="1")
+    s = status(client, "alice")
+    assert s["method"] == "fido2" and s["state"] == "enrolled"
+    assert use(client, mine) == 200
+
+
+def test_forgotten(client, mine, key):
+    """Lost security key removed from SSH, method changed, reset, user
+       deleted: not accepted in the browser any more"""
+    def count():
+        db.session.expire_all()
+        return WebKey.query.count() + WebChallenge.query.count()
+    key_action(client, "add", sshkey=key(SK))
+    sk = alice().extrakeys[0].sshkeyhash
+    key_action(client, "remove", sshkeyhash=sk)
+    assert count() == 0
+    add(client, mine)
+    client.post("/mfa/batch", data={"method": "totp", "names": "alice"})
+    assert count() == 0
+    add(client, mine)
+    post(client, "/mfa/totp/reset", "alice")
+    assert count() == 0
+    add(client, mine)
+    question(client, "start")
+    assert client.get("/user/delete/alice").status_code == 200
+    assert count() == 0
+
+
+def test_removed_by_an_admin(client, mine):
+    data = json.loads(client.get("/api/user/show/alice").data)
+    data = data[0] if isinstance(data, list) else data
+    number = data["webkeys"][0]["id"]
+    assert data["webkeys"][0]["site"] == "bastion.example.com"
+    account(client, "bob")
+    assert call(client, "remove", "bob", id=number).status_code == 417
+    assert call(client, "remove", id="x").status_code == 417
+    assert call(client, "remove", id=number).status_code == 200
+    assert call(client, "start").status_code == 417
+
+
+def test_last_key_of_a_web_account_removed(client):
+    account(client)
+    add(client, Key(), code=invite(client))
+    number = WebKey.query.first().id
+    assert call(client, "remove", id=number).status_code == 200
+    s = status(client, "alice")
+    assert s["method"] == "choice" and s["state"] == "pending"
+    assert call(client, "add/start").status_code == 403
