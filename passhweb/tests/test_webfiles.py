@@ -203,10 +203,14 @@ def test_folders(service, tmp_path):
         for path in ("/dev/zero", tmp_path / "pipe", tmp_path / "Zoo"):
             assert "not a file" in (await p.ask("get", path))["error"]
         assert (await p.ask("list", tmp_path))["files"] == home["files"]
-        (tmp_path / "Zoo" / "x").touch()
-        os.rename(tmp_path / "Zoo" / "x",
-                  os.fsencode(tmp_path / "Zoo") + b"/\xe9")
-        assert "UTF-8" in (await p.ask("list", tmp_path / "Zoo"))["error"]
+        # Name of an old file, not in UTF-8
+        with open(os.fsencode(tmp_path / "Zoo") + b"/\xe9", "wb") as f:
+            f.write(b"old")
+        old = (await p.ask("list", tmp_path / "Zoo"))["files"][0]["name"]
+        r = await p.get(str(tmp_path / "Zoo") + "/" + old)
+        assert r.body == b"old"
+        assert p.log.lines[0]["path"].endswith("Zoo/\ufffd")
+        assert "error" in await p.ask("list", "/\ud800")
         p.ws.write_message(json.dumps({"do": "list", "path": "relative"}))
         assert await p.read() is None # closed
     service(scenario)

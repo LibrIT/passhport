@@ -20,7 +20,7 @@ from concurrent.futures import ThreadPoolExecutor
 from urllib.parse import quote
 
 import requests
-from paramiko import SFTPClient, SSHException
+from paramiko import Message, SFTPClient, SSHException, sftp_client
 from tornado.iostream import StreamClosedError
 from tornado.web import HTTPError, RequestHandler, stream_request_body
 from tornado.websocket import WebSocketHandler
@@ -39,6 +39,21 @@ copies = {}
 
 # The script is over: page closed, session stopped by an admin, network...
 CUT = (EOFError, SSHException, ConnectionError)
+
+
+class Text(Message):
+    """The names of old files may not be in UTF-8: kept as they are, one of
+       them must not hide its folder"""
+    def get_text(self):
+        return self.get_string().decode("utf-8", "surrogateescape")
+
+
+sftp_client.Message = Text
+
+
+def raw(path):
+    """Name for the server"""
+    return path.encode("utf-8", "surrogateescape")
 
 
 class Refused(Exception):
@@ -77,7 +92,7 @@ def message(error):
     if isinstance(error, FileExistsError):
         return "This file already exists."
     if isinstance(error, UnicodeError):
-        return "A name is not in UTF-8 here: use scp for this folder."
+        return "Wrong name."
     if isinstance(error, CUT):
         return "The connection to the server is closed."
     text = {2: "No such file or folder.", 13: "Permission denied on the server."
@@ -192,15 +207,15 @@ class Files(WebSocketHandler):
         self.say(path=path, files=files, more=more)
 
     def read_folder(self, path):
-        path = self.sftp.normalize(path)
+        path = self.sftp.normalize(raw(path))
         found, links = [], 0
-        for a in self.sftp.listdir_attr(path):
+        for a in self.sftp.listdir_attr(raw(path)):
             mode, size = a.st_mode or 0, a.st_size
             if stat.S_ISLNK(mode) and links < MAX_LINKS:
                 links += 1
                 try:
-                    target = self.sftp.stat(path.rstrip("/") + "/" +
-                                            a.filename)
+                    target = self.sftp.stat(raw(path.rstrip("/") + "/" +
+                                                a.filename))
                     mode, size = target.st_mode or 0, target.st_size
                 except IOError: # broken link
                     pass
@@ -214,7 +229,7 @@ class Files(WebSocketHandler):
 
     async def prepare_get(self, path):
         def look():
-            a = self.sftp.stat(path)
+            a = self.sftp.stat(raw(path))
             # Never a device (/dev/zero has no end)
             if not stat.S_ISREG(a.st_mode or 0):
                 raise Refused("This is not a file.")
@@ -226,7 +241,7 @@ class Files(WebSocketHandler):
     async def prepare_put(self, path, size, overwrite):
         def look():
             try:
-                a = self.sftp.stat(path)
+                a = self.sftp.stat(raw(path))
             except IOError as e:
                 if getattr(e, "errno", None) == 2:
                     return False
@@ -250,7 +265,8 @@ class Files(WebSocketHandler):
                 verify=config.certificate_path, data={
                     "pid": self.process.pid, "user": username,
                     "target": target, "ip": address, "way": copy.way,
-                    "path": copy.path, "size": copy.size})
+                    "path": raw(copy.path).decode(errors="replace"),
+                    "size": copy.size})
         except requests.exceptions.RequestException:
             raise Refused("PaSSHport can't log this copy: refused.")
         if r.status_code != 200:
@@ -376,14 +392,14 @@ class Transfer(RequestHandler):
 
     def start_download(self):
         self.page.log(self.copy)
-        self.file = self.page.sftp.open(self.copy.path, "rb")
+        self.file = self.page.sftp.open(raw(self.copy.path), "rb")
         return self.page.read_part(self.file, 0, self.copy.size or None)
 
     # Upload
     def start_upload(self):
         self.page.log(self.copy)
         # x: never on a file which has just been created
-        self.file = self.page.sftp.open(self.copy.path,
+        self.file = self.page.sftp.open(raw(self.copy.path),
                                         "wb" if self.copy.overwrite else "wxb")
 
     async def data_received(self, chunk):
@@ -400,7 +416,7 @@ class Transfer(RequestHandler):
                 self.page.write_part(self.file, self.waiting)
             self.file.close()
             self.file = None
-            size = self.page.sftp.stat(self.copy.path).st_size
+            size = self.page.sftp.stat(raw(self.copy.path)).st_size
             if size != self.copy.size or self.received != self.copy.size:
                 raise Refused("The file is not complete, send it again.")
         await self.attempt(finish)
