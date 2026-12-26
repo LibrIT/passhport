@@ -43,7 +43,8 @@ class Logentry(db.Model):
 
     def simplejson(self):
         """Return a json of logentry infos"""
-        return to_json({"Start date": self.connectiondate,
+        return to_json({"ID": self.id,
+                        "Start date": self.connectiondate,
                         "End date": self.show_endsessiondate(),
                         "Command": self.connectioncmd,
                         "PID": self.pid,

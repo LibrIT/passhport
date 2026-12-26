@@ -1,0 +1,62 @@
+{% extends "skels/with_sidebar.html" %}
+
+
+{% block head %}
+    <link rel="stylesheet" href="/static/librit/dashboard.css">
+{% endblock %}
+
+
+{% block links %}
+    {{ links.sidebarlinks('/sessions', superadmin, managesomething, player) }}
+{% endblock links %}
+
+
+{% block headtitle %}
+    {{ header.header("Sessions", "Connections and their recordings") }}
+{% endblock %}
+
+
+{% block body %}
+<section class="content">
+    <div class="container-fluid dashboard">
+        <form class="toolbar" method="get" action="/sessions" id="filters">
+            <input class="form-control form-control-sm" type="search" name="user" value="{{ filters.user }}" placeholder="User" aria-label="User">
+            <input class="form-control form-control-sm" type="search" name="target" value="{{ filters.target }}" placeholder="Target" aria-label="Target">
+            <label>From <input class="form-control form-control-sm" type="date" name="from" value="{{ filters.from }}"></label>
+            <label>to <input class="form-control form-control-sm" type="date" name="to" value="{{ filters.to }}"></label>
+            <button class="btn btn-primary btn-sm" type="submit">Search</button>
+            <a class="btn btn-default btn-sm" href="/sessions">All</a>
+        </form>
+        {% if data is none %}
+        <div class="alert alert-warning">The sessions are not available: passhportd doesn't answer, or its version is older than passhweb.</div>
+        {% else %}
+        <div class="card">
+            <div class="card-body table-responsive p-0">
+                {% if data.sessions %}
+                <table class="table table-sm" id="sessions">
+                    <thead><tr><th>Start</th><th>Duration</th><th>User</th><th>Target</th><th></th></tr></thead>
+                    <tbody>
+                    {% for s in data.sessions %}
+                        <tr>
+                            <td class="num">{{ s.start | logdate }}</td>
+                            <td class="num">{% if s.end %}{{ s | sessionlength }}{% else %}<span class="badge badge-success">connected</span>{% endif %}</td>
+                            <td>{% if s.user_exists %}<a href="/edit/user/{{ s.user | urlencode }}">{{ s.user }}</a>{% else %}{{ s.user }}{% endif %}</td>
+                            <td>{% if s.target_exists %}<a href="/edit/target/{{ s.target | urlencode }}">{{ s.target }}</a>{% else %}{{ s.target }}{% endif %}</td>
+                            <td>{% if s.replay %}<a class="btn btn-default btn-xs text-nowrap" href="/sessions/{{ s.id }}"><i class="fa fa-play"></i> Replay</a>{% endif %}</td>
+                        </tr>
+                    {% endfor %}
+                    </tbody>
+                </table>
+                {% else %}
+                <p class="empty">No session.</p>
+                {% endif %}
+            </div>
+        </div>
+        <div class="toolbar">
+            {% if data.page > 1 %}<a class="btn btn-default btn-sm" href="{{ pagelink(data.page - 1) }}">More recent</a>{% endif %}
+            {% if data.more %}<a class="btn btn-default btn-sm" href="{{ pagelink(data.page + 1) }}">Older</a>{% endif %}
+        </div>
+        {% endif %}
+    </div>
+</section>
+{% endblock %}

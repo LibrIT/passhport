@@ -8,6 +8,7 @@ this repository (published on [docs.passhport.org](https://docs.passhport.org)).
 
 ### Added
 
+- **Replay of the sessions in passhweb** (page "Sessions", superadmins only): search by user, target and date, then play, go back and forward, change the speed and the size of the text, skip the idle times (more than 2 seconds): a session of several hours is often read in a few minutes, with its real time next to the player. No more `scriptreplay` on the bastion. Each reading is written in the log of passhportd, with the name of the reader. Player: [asciinema-player](https://github.com/asciinema/asciinema-player).
 - **Retention of the logs, for the GDPR** (`[MISC] LOG_RETENTION_DAYS`): the connections and the recordings of the sessions are deleted after 365 days on a new installation. An update asks, the default answer keeps everything. The date of the last connection of a user to each target is kept. The backups are not changed.
 
 ### Changed

@@ -238,8 +238,14 @@ fi
 
 ###############################################################################
 step "Python requirements"
+PACKAGES="$(as_passhport "'${VENV}/bin/pip' freeze" 2>/dev/null || true)"
 as_passhport "'${VENV}/bin/pip' install --quiet -r '${CODE}/requirements.txt'"
-DONE+=("Python requirements installed")
+if [ "${PACKAGES}" = "$(as_passhport "'${VENV}/bin/pip' freeze" 2>/dev/null || true)" ]
+then
+    CHECKED+=("Python packages")
+else
+    DONE+=("Python packages updated")
+fi
 
 ###############################################################################
 step "Database migrations"
@@ -263,12 +269,24 @@ fi
 
 ###############################################################################
 step "Version scripts"
+SCRIPT_OUTPUT="$(mktemp)"
 for script in "${CODE}"/tools/updates_scripts/update[0-9]*.sh
 do
     echo "$(basename "${script}"):"
-    bash "${script}" 2>&1 | sed 's/^/    /'
+    bash "${script}" 2>&1 | sed 's/^/    /' | tee -a "${SCRIPT_OUTPUT}"
 done
-DONE+=("version scripts run (authorized_keys: restrict,pty, no forwarding)")
+# Lines of authorized_keys without "restrict" (update202612.sh)
+RESTRICTED="$(sed -n 's/^ *\([0-9][0-9]* line(s) restricted .*\)/\1/p' "${SCRIPT_OUTPUT}")"
+if [ -n "${RESTRICTED}" ]
+then
+    DONE+=("SSH forwarding disabled: ${RESTRICTED}")
+elif grep -q "WARNING" "${SCRIPT_OUTPUT}"
+then
+    TODO+=("authorized_keys: $(sed -n 's/^ *WARNING: //p' "${SCRIPT_OUTPUT}" | head -1)")
+else
+    CHECKED+=("authorized_keys")
+fi
+rm -f "${SCRIPT_OUTPUT}"
 
 ###############################################################################
 step "Restart"

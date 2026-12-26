@@ -1,5 +1,5 @@
 <div class="card">
-    <div class="card-header"><h3 class="card-title">Last connections</h3></div>
+    <div class="card-header"><h3 class="card-title">{% if admin %}<a href="/sessions">Last connections</a>{% else %}Last connections{% endif %}</h3></div>
     <div class="card-body table-responsive p-0">
         {% if data.recent %}
         <table class="table table-sm">
@@ -7,7 +7,7 @@
             <tbody>
             {% for c in data.recent %}
                 <tr>
-                    <td class="num">{{ c.start | logdate }}</td>
+                    <td class="num">{% if admin and c.id %}<a href="/sessions/{{ c.id }}">{{ c.start | logdate }}</a>{% else %}{{ c.start | logdate }}{% endif %}</td>
                     {% if admin %}<td><a href="/edit/user/{{ c.user | urlencode }}">{{ c.user }}</a></td>{% endif %}
                     <td><a href="/edit/target/{{ c.target | urlencode }}">{{ c.target }}</a></td>
                     <td class="num">{% if c.end %}{{ (c.end | logdate)[11:] if c.end[:8] == c.start[:8] else (c.end | logdate)[5:] }}{% else %}<span class="badge badge-success">connected</span>{% endif %}</td>

@@ -11,6 +11,11 @@
                     <i class="fa fa-cog"></i> <p>Administration</p>
                 </a>
             </li>
+            <li{% if link == '/sessions' %} class="nav-item active"{% endif %}>
+                <a class="nav-link" href="/sessions">
+                    <i class="fa fa-film"></i> <p>Sessions</p>
+                </a>
+            </li>
         {% endif %}
     <li{% if link == '/list/user' %} class="nav-item active"{% endif %}>
         <a class="nav-link" href="/list/user">

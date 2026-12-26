@@ -67,6 +67,14 @@
 .dashboard .meter { width: 22%; vertical-align: middle; }
 .dashboard .meter span { display: block; height: 8px; background: var(--series); border-radius: 0 4px 4px 0; }
 
+/* Sessions */
+.dashboard #filters input[type="search"] { width: 200px; }
+.dashboard #filters label { display: flex; align-items: center; gap: 8px; margin: 0; }
+#replaybox { overflow-x: auto; }
+/* Larger than the page: the buttons stay in the visible part */
+#replaybox .ap-control-bar { left: var(--left, 0); width: var(--visible, 100%); }
+#replaybox :fullscreen .ap-control-bar { left: 0; width: 100%; }
+
 /* Guides */
 .guides .card-body { max-width: 900px; }
 .guides .cmd { display: flex; align-items: flex-start; gap: 8px; margin-bottom: 14px; }

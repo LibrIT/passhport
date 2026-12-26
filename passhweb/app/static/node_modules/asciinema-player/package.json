@@ -1,0 +1,76 @@
+{
+  "name": "asciinema-player",
+  "description": "Web player for terminal session recordings.",
+  "version": "3.19.0",
+  "author": "Marcin Kulik",
+  "homepage": "https://github.com/asciinema/asciinema-player",
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/asciinema/asciinema-player.git"
+  },
+  "license": "Apache-2.0",
+  "main": "dist/index.js",
+  "types": "./index.d.ts",
+  "exports": {
+    ".": {
+      "types": "./index.d.ts",
+      "import": "./dist/index.js",
+      "default": "./dist/index.js"
+    },
+    "./ui.js": "./dist/ui.js",
+    "./dist/bundle/asciinema-player.css": "./dist/bundle/asciinema-player.css",
+    "./dist/bundle/asciinema-player.min.js": "./dist/bundle/asciinema-player.min.js",
+    "./dist/bundle/asciinema-player-ui.min.js": "./dist/bundle/asciinema-player-ui.min.js",
+    "./dist/bundle/asciinema-player-worker.min.js": "./dist/bundle/asciinema-player-worker.min.js"
+  },
+  "files": [
+    "dist",
+    "index.d.ts"
+  ],
+  "type": "module",
+  "scripts": {
+    "build": "rollup -c --environment production && lessc src/less/asciinema-player.less >dist/bundle/asciinema-player.css",
+    "test": "playwright test",
+    "lint": "eslint src",
+    "format": "prettier \"src/**/*.js\" \"tests/**/*.spec.js\" --write"
+  },
+  "browserslist": [
+    "defaults and supports wasm"
+  ],
+  "prettier": {
+    "printWidth": 100
+  },
+  "dependencies": {
+    "solid-js": "^1.9.18"
+  },
+  "devDependencies": {
+    "@babel/core": "^7.29.7",
+    "@eslint/js": "^10.0.1",
+    "@playwright/test": "^1.64.1",
+    "@rollup/plugin-babel": "^7.1.0",
+    "@rollup/plugin-node-resolve": "^16.0.3",
+    "@rollup/plugin-terser": "^1.0.2",
+    "@wasm-tool/rollup-plugin-rust": "^3.1.6",
+    "babel-preset-solid": "^1.9.16",
+    "eslint": "^10.14.0",
+    "eslint-plugin-solid": "^0.18.1",
+    "globals": "^17.14.0",
+    "less": "^4.9.1",
+    "prettier": "3.9.10",
+    "rollup": "^4.67.5"
+  },
+  "overrides": {
+    "@wasm-tool/rollup-plugin-rust": {
+      "glob": "^14.0.3"
+    },
+    "@eslint/config-array": {
+      "minimatch": "^11.0.4"
+    },
+    "@typescript-eslint/typescript-estree": {
+      "minimatch": "^11.0.4"
+    },
+    "eslint": {
+      "minimatch": "^11.0.4"
+    }
+  }
+}

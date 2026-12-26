@@ -1,0 +1,61 @@
+{% extends "skels/with_sidebar.html" %}
+
+
+{% block head %}
+    <link rel="stylesheet" href="/static/librit/dashboard.css">
+    <link rel="stylesheet" href="/static/node_modules/asciinema-player/dist/bundle/asciinema-player.css">
+{% endblock %}
+
+
+{% block links %}
+    {{ links.sidebarlinks('/sessions', superadmin, managesomething, player) }}
+{% endblock links %}
+
+
+{% block headtitle %}
+    {{ header.header("Session " ~ s.id, s.user ~ " on " ~ s.target) }}
+{% endblock %}
+
+
+{% block body %}
+<section class="content">
+    <div class="container-fluid dashboard">
+        <p>
+            <span class="num">{{ s.start | logdate }}</span>{% if s.end %}, {{ s | sessionlength }}{% else %} <span class="badge badge-success">connected</span>{% if s.replay %} only what is recorded so far{% endif %}{% endif %}
+        </p>
+        {% if s.replay %}
+        <div class="toolbar">
+            <label>Speed
+                <select class="form-control form-control-sm d-inline-block w-auto" id="speed">
+                    {% for v in (1, 2, 5, 10) %}<option value="{{ v }}">x{{ v }}</option>{% endfor %}
+                </select>
+            </label>
+            <label>Text size
+                <select class="form-control form-control-sm d-inline-block w-auto" id="size">
+                    <option value="auto">Automatic</option>
+                    {% for v in (12, 14, 16, 18, 20, 24, 28, 36) %}<option value="{{ v }}">{{ v }}</option>{% endfor %}
+                </select>
+            </label>
+            <label><input type="checkbox" id="idle" checked> Skip the idle times</label>
+            <span class="num" id="clock" title="Time of the bastion"></span>
+        </div>
+        <div id="replaybox"><div id="replay" data-session="{{ s.id }}"></div></div>
+        <p class="empty">Space: play or pause. Arrows: 5 seconds back or forward. 0 to 9: jump in the session. f: full screen.</p>
+        {% elif s.other_node %}
+        <div class="alert alert-warning">This session is recorded on another bastion: open passhweb there.</div>
+        {% elif not s.end %}
+        <div class="alert alert-info">Nothing is recorded yet, the session has just started. Reload the page later.</div>
+        {% else %}
+        <div class="alert alert-warning">No recording: file transfer, or recording deleted.</div>
+        {% endif %}
+    </div>
+</section>
+{% endblock %}
+
+
+{% block script %}
+    {% if s.replay %}
+    <script src="/static/node_modules/asciinema-player/dist/bundle/asciinema-player.min.js"></script>
+    <script src="/static/librit/scripts/replay.js"></script>
+    {% endif %}
+{% endblock %}
