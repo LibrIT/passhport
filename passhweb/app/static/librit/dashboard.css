@@ -22,6 +22,8 @@
 .dashboard .table td:first-child, .dashboard .table th:first-child { padding-left: 20px; }
 .dashboard .table td:last-child, .dashboard .table th:last-child { padding-right: 20px; }
 .dashboard .table .num { overflow-wrap: normal; }
+/* Long names: on two lines rather than a scroll bar */
+.dashboard #superadmins td:first-child, .dashboard #inactiveusers td:first-child { overflow-wrap: anywhere; }
 .dashboard dt { font-weight: 600; margin-top: 10px; }
 .dashboard dt:first-child { margin-top: 0; }
 .dashboard dd { margin: 2px 0; }
