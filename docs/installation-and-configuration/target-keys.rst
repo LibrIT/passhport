@@ -59,7 +59,7 @@ Settings
 
 * **How often:** ``TARGET_KEY_DAYS`` in the ``[TARGETKEYS]`` section of ``passhportd.ini`` (default: 30 days,
   0: at the end of each session).
-* **For all the targets:** page *Administration* of passhweb, or ``TARGET_KEY_ROTATION`` in the
+* **For all the targets:** page *Targets* of passhweb, or ``TARGET_KEY_ROTATION`` in the
   ``[TARGETKEYS]`` section of ``passhportd.ini`` (default: ``True``). Switched off, the targets keep the key
   they have.
 * **For one target:** *Change the SSH key regularly* on its page, or

@@ -479,10 +479,17 @@ def genconfig():
 @login_required
 def listelement(element):
     """Return a listing page for the element type entered (target, user...)"""
+    targetkeys = None
+    if element == "target" and is_superadmin():
+        try:
+            targetkeys = json.loads(rf.get("api/targetkeys"))
+        except (TypeError, ValueError):
+            pass # older passhportd
     return render_template('pages/listelement.html', 
                            pagename = element + " list",
                            superadmin = is_superadmin(),
                            element = element,
+                           targetkeys = targetkeys,
                            userid = current_user.id,
                            managesomething = is_manager(),
                            player = player())
@@ -491,20 +498,8 @@ def listelement(element):
 @app.route("/admin")
 @login_required
 def adminindex():
-    """Return a page for administrator informations about paSShport"""
-    if not is_superadmin():
-        return redirect('/')
-
-    try:
-        targetkeys = json.loads(rf.get("api/targetkeys"))
-    except (TypeError, ValueError):
-        targetkeys = None # older passhportd
-    return render_template('pages/superadmin.html',
-                            pagename = "Administration",
-                            targetkeys = targetkeys,
-                            superadmin = is_superadmin(),
-                            DBP = config.DBP,
-                            userid = current_user.id)
+    """Old address: its content is now in /sessions and /list/target"""
+    return redirect('/sessions')
 
 
 @app.route('/edit/<element>', defaults={'name': None}, methods=['GET', 'POST'])
@@ -616,10 +611,14 @@ def sessions():
                                  urlencode(dict(filters, page=page))))
     except (TypeError, ValueError):
         data = None # older passhportd
+    # Not above the results of a search
+    live = None if any(filters.values()) or (data and data["page"] > 1) \
+        else rf.get_live_sessions()
     return render_template('pages/sessions.html',
                             pagename = "Sessions",
                             data = data,
                             filters = filters,
+                            live = live,
                             pagelink = pagelink,
                             userid = current_user.id,
                             superadmin = True)
@@ -948,26 +947,6 @@ def atargetlastconnections(name):
         return str(lastconnections)
     return "Not allowed", 403, \
                {"content-type": "text/plain; charset=utf-8"}
-
-
-@app.route('/ajax/connection/ssh/current')
-@login_required
-def acurrentsshconnections():
-    """Return a datable list of current SSH connections"""
-    if not is_superadmin():
-        return "Not allowed", 403, \
-               {"content-type": "text/plain; charset=utf-8"}
-    return str(rf.get_current_ssh_connections())
-
-
-@app.route('/ajax/connection/db/current')
-@login_required
-def acurrentdbconnections():
-    """Return a datable list of current databases connections"""
-    if not is_superadmin():
-        return "Not allowed", 403, \
-               {"content-type": "text/plain; charset=utf-8"}
-    return str(rf.get_current_db_connections())
 
 
 @app.route('/ajax/connection/ssh/disconnect/<pid>', methods=["POST"])

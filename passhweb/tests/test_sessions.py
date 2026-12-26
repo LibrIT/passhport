@@ -106,3 +106,51 @@ def test_links_of_the_target_page(client, calls, monkeypatch):
     login(client, "bob")
     text = client.get("/ajax/target/lastconnections/web01").data.decode()
     assert "/sessions/7" not in text and "/var/log" in text
+
+
+LIVE = [{"Email": "bob (deleted)", "Target": "root@<b>", "PID": "41",
+         "Date": "0h01min"}]
+
+
+@pytest.fixture
+def live(calls, monkeypatch):
+    get = rf.get
+    monkeypatch.setattr(rf, "get", lambda path: json.dumps(LIVE) if path in (
+        "connection/ssh/current", "connection/db/current") else get(path))
+
+
+def test_connected_now(client, calls, live, monkeypatch):
+    login(client, "admin")
+    monkeypatch.setattr(config, "DBP", False)
+    text = client.get("/sessions?user=bob").data.decode()
+    assert "Connected now" not in text # results of a search
+    first = json.dumps({"page": 1, "more": False, "sessions": []})
+    get = rf.get
+    monkeypatch.setattr(rf, "get", lambda path: first if path.startswith(
+        "api/session/list") else get(path))
+    text = client.get("/sessions").data.decode()
+    assert "Connected now: 1" in text and "root@<b>" not in text
+    assert 'data-url="/ajax/connection/ssh/disconnect/41"' in text
+    assert "/edit/user/bob" not in text and "/edit/target/root%40" in text
+    monkeypatch.setattr(config, "DBP", True)
+    text = client.get("/sessions").data.decode()
+    assert "Connected now: 2" in text and "(database)" in text
+    assert "/ajax/user/database/access/close/root%40%3Cb%3E/" in text
+
+
+def test_menu(client, calls):
+    def menu(user):
+        login(client, user)
+        text = client.get("/list/target").data.decode()
+        return text.split("nav-sidebar", 1)[1].split("</nav>")[0]
+    text = menu("admin")
+    for page in ("/index", "/sessions", "/list/user", "/list/usergroup",
+                 "/list/target", "/list/targetgroup", "/guides"):
+        assert 'href="' + page + '"' in text
+    assert "SERVERS" in text and "Administration" not in text
+    assert client.get("/admin").headers["Location"] == "/sessions"
+    text = menu("mgr")
+    assert "SERVERS" in text and "/sessions" not in text
+    text = menu("bob")
+    assert "nav-header" not in text and "/list/user" not in text
+    assert "/list/target" in text and "/guides" in text

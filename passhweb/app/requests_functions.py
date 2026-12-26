@@ -579,48 +579,14 @@ def get_attachedtargetgroups_datatable(element, name):
     return output
 
 
-def get_current_ssh_connections():
-    """Return a datatable compatible list of current ssh connections"""
-    output = "{\"data\":[]}"
-    r = check_list(get("connection/ssh/current"))
-    if r:
-        output = '{"data":['
-        for data in r:
-            output = output + "\n["
-            output = output + "\"" + data["Date"] + "\","
-            output = output + "\"" + loglink("user", data["Email"]) + "\","
-            output = output + "\"" + \
-                     loglink("target", data["Target"]) + "\","
-            output = output + "\"" + data["PID"] + "\","
-            output = output + "\""+ htmldelbutton("user", "ssh connection") + "\""
-            output = output + "],"
-        output = output[:-1] + "]}"""
-
-    return output
-
-
-def get_current_db_connections():
-    """Return a datatable compatible list of current db connections"""
-    output = "{\"data\":[]}"
-    r = check_list(get("connection/db/current"))
-    if r:
-        output = '{"data":['
-        for data in r:
-            output = output + "\n["
-            output = output + "\"" + data["Date"] + "\","
-            output = output + "\"" + \
-                     htmllink("/edit/user/" + data["Email"], 
-                                         data["Email"]) + "\","
-            output = output + "\"" + \
-                     htmllink("/edit/target/" + \
-                     data["Target"], data["Target"]) + "\","
-            output = output + "\"" + data["PID"] + "\","
-            output = output + "\""+ htmldbcloseaccess("user",
-                                         "db connection", False) + "\""
-            output = output + "],"
-        output = output[:-1] + "]}"""
-
-    return output
+def get_live_sessions():
+    """Open sessions, the ones to the databases included. Not escaped: Jinja
+       does it."""
+    live = check_list(get("connection/ssh/current"), escaped=False) or []
+    if config.DBP:
+        live += [dict(c, db=True) for c in check_list(
+                     get("connection/db/current"), escaped=False) or []]
+    return live
 
 
 def get_accessible_database_datatable(user):

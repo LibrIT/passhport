@@ -39,7 +39,7 @@
 
 <div class="row">
     {% for value, label, note, link in (
-        (data.live, "Sessions open now", "", "/admin"),
+        (data.live, "Sessions open now", "", "/sessions"),
         (data.connections, "Connections", "last " ~ data.days ~ " days", ""),
         (data.active_users, "Active users", "out of " ~ data.users, "/list/user"),
         (data.used_targets, "Targets used", "out of " ~ data.targets, "/list/target")) %}

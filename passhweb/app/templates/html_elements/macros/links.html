@@ -1,57 +1,25 @@
-{% macro sidebarlinks(link='', superadmin='', manager='', player='') -%}
-    <li{% if link == '/index' %} class="nav-item nav-item active"{% endif %}>
-        <a href="/index" class="nav-link">
-            <i class="fa fa-home"></i> <p>Dashboard</p>
+{% macro entry(link, page, icon, name) -%}
+    <li class="nav-item{% if link == page %} active{% endif %}">
+        <a class="nav-link" href="{{ page }}">
+            <i class="fa fa-{{ icon }}"></i> <p>{{ name }}</p>
         </a>
     </li>
-    {% if manager or superadmin %}
-        {% if superadmin %}
-            <li{% if link == '/admin' %} class="nav-item active"{% endif %}>
-                <a class="nav-link" href="/admin">
-                    <i class="fa fa-cog"></i> <p>Administration</p>
-                </a>
-            </li>
-            <li{% if link == '/sessions' %} class="nav-item active"{% endif %}>
-                <a class="nav-link" href="/sessions">
-                    <i class="fa fa-film"></i> <p>Sessions</p>
-                </a>
-            </li>
-        {% endif %}
-    <li{% if link == '/list/user' %} class="nav-item active"{% endif %}>
-        <a class="nav-link" href="/list/user">
-            <i class="fa fa-user"></i> <p>Users</p>
-        </a>
-    </li>
-    <li{% if link == '/list/usergroup' %} class="nav-item active"{% endif %}>
-        <a class="nav-link" href="/list/usergroup">
-            <i class="fa fa-users"></i> <p>Usergroups</p>
-        </a>
-    </li>
-    {% endif %}
-    <li{% if link == '/list/target' %} class="nav-item active"{% endif %}>
-        <a class="nav-link" href="/list/target">
-            <i class="fa fa-desktop"></i> <p>Targets</p>
-        </a>
-    </li>
-    {% if manager or superadmin %}
-    <li{% if link == '/list/targetgroup' %} class="nav-item active"{% endif %}>
-        <a class="nav-link" href="/list/targetgroup">
-            <i class="fa fa-server"></i> <p>Targetgroups</p>
-        </a>
-    </li>
-    {% endif %}
-    <li{% if link == '/guides' %} class="nav-item active"{% endif %}>
-        <a class="nav-link" href="/guides">
-            <i class="fa fa-book"></i> <p>Guides</p>
-        </a>
-    </li>
-    {% if player %}
-    <li{% if link == '/list/player' %} class="nav-item active"{% endif %}>
-        <a class="nav-link" href="/list/player">
-            <i class="fa fa-paper-plane"></i> <p>Players</p>
-        </a>
-    </li>
-    {% endif %}
 {%- endmacro %}
 
-
+{# The titles would be useless for the few pages of a simple user #}
+{% macro sidebarlinks(link='', superadmin='', manager='', player='') -%}
+    {% set all = manager or superadmin %}
+    {{ entry(link, '/index', 'home', 'Dashboard') }}
+    {% if superadmin %}{{ entry(link, '/sessions', 'film', 'Sessions') }}{% endif %}
+    {% if all %}
+    <li class="nav-header">PEOPLE</li>
+    {{ entry(link, '/list/user', 'user', 'Users') }}
+    {{ entry(link, '/list/usergroup', 'users', 'Usergroups') }}
+    <li class="nav-header">SERVERS</li>
+    {% endif %}
+    {{ entry(link, '/list/target', 'desktop', 'Targets') }}
+    {% if all %}{{ entry(link, '/list/targetgroup', 'server', 'Targetgroups') }}{% endif %}
+    {% if player %}{{ entry(link, '/list/player', 'paper-plane', 'Players') }}{% endif %}
+    {% if all %}<li class="nav-header">HELP</li>{% endif %}
+    {{ entry(link, '/guides', 'book', 'Guides') }}
+{%- endmacro %}
