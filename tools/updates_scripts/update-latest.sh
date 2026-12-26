@@ -403,6 +403,27 @@ then
     fi
 fi
 
+# --- Files in the browser: only with SSH in the browser -----------------------
+if [ -f "${WEB_INI}" ] && is_true "$(ini_get "${WEB_INI}" WEB_SSH)" && \
+   is_new "${WEB_INI}" WEB_FILES && [ "${YES}" -ne 1 ]
+then
+    echo
+    explain "NEW - Files from the browser: a page to open the folders of a server, download and send"
+    explain "files. Same second factor as the terminal, each copy is written in the sessions."
+    if ask "Allow it? [y/N]" n
+    then
+        if bash "${WEBSSH}" files on
+        then
+            DONE+=("passhweb: page Files. To stop it: ${SUDO}${WEBSSH} files off${AS_ROOT}")
+        else
+            TODO+=("the page Files is not started: ${SUDO}${WEBSSH} files on${AS_ROOT}")
+        fi
+    else
+        helper ini-set "${WEB_INI}" Modules WEB_FILES False
+        ADVICE+=("not enabled: files from the browser (${SUDO}${WEBSSH} files on${AS_ROOT})")
+    fi
+fi
+
 # --- MFA: settings ------------------------------------------------------------
 if is_new "${INI}" FIDO2_GRACE_MINUTES && [ "${YES}" -ne 1 ]
 then

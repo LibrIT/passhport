@@ -369,10 +369,15 @@ def get_player_datatable(name=None):
 
 
 def htmlconnect(name):
-    """Button which opens a terminal in a new tab (name already escaped)"""
-    return "<a class='btn btn-primary btn-xs' target='_blank' " + \
-           "rel='noopener' href='/terminal/" + quote(html.unescape(name), safe="") + \
-           "'>Connect</a>"
+    """Buttons which open a terminal and the files in a new tab (name already
+       escaped)"""
+    link = "<a class='btn btn-%s btn-xs' target='_blank' rel='noopener' " + \
+           "href='/%s/" + quote(html.unescape(name), safe="").replace(
+               "%", "%%") + "'>%s</a>"
+    button = link % ("primary", "terminal", "Connect")
+    if config.WEB_FILES:
+        button = button + " " + link % ("default", "files", "Files")
+    return button
 
 
 def get_targets_datatable(username=None):

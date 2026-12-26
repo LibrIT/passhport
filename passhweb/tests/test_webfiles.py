@@ -1,0 +1,362 @@
+# -*-coding:Utf-8 -*-
+"""Page Files: who can open it, and copies with a real SFTP server"""
+import asyncio
+import json
+import os
+import time
+
+import pytest
+
+import config
+import tickets
+from app import requests_functions as rf
+from test_security import api, client, login  # noqa: F401 (fixtures)
+from test_web_mfa import server  # noqa: F401
+from test_webssh import TARGET, code, older, on, ticket  # noqa: F401
+
+SFTP = "/usr/lib/openssh/sftp-server"
+
+
+@pytest.fixture
+def files_on(on, monkeypatch):
+    monkeypatch.setattr(config, "WEB_FILES", True)
+    return on
+
+
+def files_ticket(client, target=TARGET):
+    return client.post("/ajax/webfiles/" + target)
+
+
+def test_the_password_is_not_enough(client, files_on):
+    login(client, "bob")
+    assert files_ticket(client).status_code == 401
+    r = client.get("/files/" + TARGET)
+    assert "/login/code" in r.location
+    r = client.post(r.location, data={"code": "K7QM-2XRD"})
+    assert r.location.endswith("/files/root%40web01")
+    page = client.get("/files/" + TARGET)
+    assert page.status_code == 200 and b"files.js" in page.data
+    assert "frame-ancestors 'none'" in page.headers["Content-Security-Policy"]
+    r = files_ticket(client)
+    assert r.status_code == 200 and r.headers["Cache-Control"] == "no-store"
+    given = r.data.decode()
+    assert tickets.read_ticket(given) is None # never for a terminal
+    assert tickets.read_ticket(files_ticket(client).data.decode(),
+                               "files") == ("bob", TARGET, "127.0.0.1")
+    assert tickets.read_ticket(ticket(client).data.decode(), "files") is None
+    older(client, 3700)
+    assert files_ticket(client).status_code == 401
+
+
+def test_refused(client, files_on, monkeypatch):
+    assert files_ticket(client).status_code == 401
+    login(client, "bob")
+    code(client)
+    assert files_ticket(client, "root@db").status_code == 403
+    assert client.get("/files/root@db").location == "/"
+    monkeypatch.setattr(config, "WEB_FILES", False)
+    assert files_ticket(client).status_code == 403
+    assert client.get("/files/" + TARGET).location == "/"
+
+
+def test_old_download(client, on, monkeypatch):
+    """Without the page Files: second factor too, and the user is logged"""
+    sent = []
+    post = rf.post
+    monkeypatch.setattr(rf, "post", lambda path, data, **more:
+                        post(path, data, **more) if path != "prepdownload"
+                        else sent.append(data) or "OK")
+
+    class Answer(object):
+        status_code = 200
+
+        def iter_content(self, chunk_size):
+            return iter([b"content"])
+    monkeypatch.setattr(rf, "proxypost", lambda path, data:
+                        sent.append(data) or Answer())
+    form = {"targetname": TARGET, "filename": "/etc/x"}
+    login(client, "bob")
+    assert "/login/code" in client.get("/login/again?next=/x").location
+    for url in ("/download", "/ajax/prepdownload"):
+        assert client.post(url, data=form).status_code == 401
+        assert client.post(url, data=dict(form, targetname="root@db")
+                           ).status_code == 403
+    assert sent == []
+    code(client)
+    assert client.post("/ajax/prepdownload", data=form).data == b"OK"
+    assert client.post("/download", data=form).data == b"content"
+    assert [d["user"] for d in sent] == ["bob", "bob"]
+    assert sent[1]["ip"] == "127.0.0.1"
+
+
+# The service -----------------------------------------------------------------
+
+@pytest.fixture
+def service(monkeypatch, tmp_path):
+    if not os.path.exists(SFTP):
+        pytest.skip("no SFTP server")
+    import webfiles
+    import webssh
+    from tornado.httpclient import AsyncHTTPClient, HTTPRequest
+    from tornado.httpserver import HTTPServer
+    from tornado.testing import bind_unused_port
+    from tornado.websocket import websocket_connect
+
+    monkeypatch.setattr(config, "WEB_FILES", True)
+
+    class Log(object):
+        """passhportd"""
+        status_code, text, lines = 200, "OK", []
+    log = Log()
+    log.lines = []
+
+    def post(url, data, **more):
+        assert url.endswith("logentry/file")
+        log.lines.append(data)
+        return log
+    monkeypatch.setattr(webfiles.requests, "post", post)
+
+    class Page(object):
+        def __init__(self, port):
+            self.host = "http://127.0.0.1:%d" % port
+            self.log = log
+
+        async def open(self, command="cd '%s' && exec %s" % (tmp_path, SFTP),
+                       given=None):
+            monkeypatch.setattr(webssh, "COMMAND",
+                                ["/bin/sh", "-c", command, "sh"])
+            given = given or tickets.new_ticket("bob", TARGET, "192.0.2.1",
+                                                "files")
+            self.ws = await websocket_connect(HTTPRequest(
+                self.host.replace("http", "ws") + "/webssh/files/" + given,
+                headers={"Origin": self.host}), max_message_size=10**8)
+            return await self.read()
+
+        async def read(self):
+            message = await self.ws.read_message()
+            return message and json.loads(message)
+
+        async def ask(self, action, path, **more):
+            self.ws.write_message(json.dumps(dict(more, do=action,
+                                                  path=str(path))))
+            return await self.read()
+
+        async def fetch(self, address, method="GET", body=None):
+            return await AsyncHTTPClient(
+                max_body_size=10**9, force_instance=True).fetch(HTTPRequest(
+                    self.host + address, method=method, body=body,
+                    request_timeout=30), raise_error=False)
+
+        async def put(self, path, content, **more):
+            message = await self.ask("put", path, size=len(content), **more)
+            if "put" not in message:
+                return message
+            return await self.fetch(message["put"], "PUT", content)
+
+        async def get(self, path):
+            message = await self.ask("get", path)
+            if "get" not in message:
+                return message
+            return await self.fetch(message["get"])
+
+    def run(test):
+        async def main():
+            monkeypatch.setattr(webssh, "COMMAND", [])
+            sock, port = bind_unused_port()
+            # The command is read when the page is opened
+            original = webfiles.Files.connect
+
+            def connect(self):
+                self.command = webssh.COMMAND
+                return original(self)
+            monkeypatch.setattr(webfiles.Files, "connect", connect)
+            http = HTTPServer(webssh.application())
+            http.add_socket(sock)
+            try:
+                await asyncio.wait_for(test(lambda: Page(port)), 60)
+            finally:
+                http.stop()
+        asyncio.run(main())
+    return run
+
+
+def test_folders(service, tmp_path):
+    (tmp_path / "Zoo").mkdir()
+    (tmp_path / "a <b>\u00e9").write_bytes(b"12345")
+    (tmp_path / "to_zoo").symlink_to(tmp_path / "Zoo")
+    (tmp_path / "broken").symlink_to("/nowhere")
+    os.mkfifo(tmp_path / "pipe")
+
+    async def scenario(page):
+        p = page()
+        home = await p.open()
+        assert "error" not in home, home
+        assert home["path"] == str(tmp_path) and home["more"] is False
+        assert [(f["name"], f["kind"], f["size"]) for f in home["files"]] == [
+            ("to_zoo", "folder", None), ("Zoo", "folder", None),
+            ("a <b>\u00e9", "file", 5), ("broken", "other", None),
+            ("pipe", "other", None)]
+        # The real path, so that the names above it are right
+        assert (await p.ask("list", tmp_path / "to_zoo"))["path"] == \
+            str(tmp_path / "Zoo")
+        assert "No such" in (await p.ask("list", "/nowhere"))["error"]
+        for path in ("/dev/zero", tmp_path / "pipe", tmp_path / "Zoo"):
+            assert "not a file" in (await p.ask("get", path))["error"]
+        assert (await p.ask("list", tmp_path))["files"] == home["files"]
+        (tmp_path / "Zoo" / "x").touch()
+        os.rename(tmp_path / "Zoo" / "x",
+                  os.fsencode(tmp_path / "Zoo") + b"/\xe9")
+        assert "UTF-8" in (await p.ask("list", tmp_path / "Zoo"))["error"]
+        p.ws.write_message(json.dumps({"do": "list", "path": "relative"}))
+        assert await p.read() is None # closed
+    service(scenario)
+
+
+def test_copies(service, tmp_path):
+    big = os.urandom(9 * 1024 * 1024 + 123)
+    (tmp_path / "big <\u00e9>.html").write_bytes(big)
+
+    async def scenario(page):
+        p = page()
+        await p.open()
+        r = await p.get(tmp_path / "big <\u00e9>.html")
+        assert r.code == 200 and r.body == big
+        assert r.headers["Content-Type"] == "application/octet-stream"
+        assert r.headers["Content-Disposition"] == \
+            "attachment; filename=\"big____.html\"; " \
+            "filename*=UTF-8''big%20%3C%C3%A9%3E.html"
+        assert r.headers["Content-Security-Policy"].startswith("sandbox")
+        r = await p.get("/proc/self/status") # its size is 0
+        assert b"sftp-server" in r.body
+        for size in (0, 1, 32768, 32769, 2097152, len(big)):
+            path = tmp_path / ("new%d" % size)
+            r = await p.put(path, big[:size])
+            assert r.code == 200, r.body
+            assert path.read_bytes() == big[:size]
+        assert (await p.get(tmp_path / "new0")).body == b""
+        log = p.log.lines
+        assert [l["way"] for l in log] == ["download"] * 2 + \
+            ["upload"] * 6 + ["download"]
+        assert log[0]["path"].endswith("big <\u00e9>.html") and \
+            log[0]["size"] == len(big) and log[0]["user"] == "bob" and \
+            log[0]["target"] == TARGET and log[0]["ip"] == "192.0.2.1"
+    service(scenario)
+
+
+def test_replace_only_if_asked(service, tmp_path):
+    (tmp_path / "x").write_bytes(b"before, longer")
+
+    async def scenario(page):
+        p = page()
+        await p.open()
+        assert await p.put(tmp_path / "x", b"new") == \
+            {"exists": str(tmp_path / "x")}
+        assert (await p.put(tmp_path / "x", b"new", overwrite=True)
+                ).body == b"OK"
+        assert (tmp_path / "x").read_bytes() == b"new"
+        # Created by somebody else in between
+        address = (await p.ask("put", tmp_path / "y", size=3))["put"]
+        (tmp_path / "y").write_bytes(b"other")
+        assert (await p.fetch(address, "PUT", b"new")).code == 409
+        assert (tmp_path / "y").read_bytes() == b"other"
+        assert "something else" in (await p.put(tmp_path, b"x",
+                                                overwrite=True))["error"]
+    service(scenario)
+
+
+def test_folder_opened_during_the_copies(service, tmp_path):
+    content = os.urandom(20 * 1024 * 1024)
+    (tmp_path / "x").write_bytes(content)
+
+    async def scenario(page):
+        p = page()
+        await p.open()
+        get = (await p.ask("get", tmp_path / "x"))["get"]
+        put = (await p.ask("put", tmp_path / "y", size=len(content)))["put"]
+        copies = asyncio.gather(p.fetch(get), p.fetch(put, "PUT", content))
+        for _ in range(30):
+            assert "files" in await p.ask("list", tmp_path)
+        a, b = await copies
+        assert a.body == content and b.code == 200
+        assert (tmp_path / "y").read_bytes() == content
+    service(scenario)
+
+
+def test_no_copy_without_log(service, tmp_path):
+    (tmp_path / "x").write_bytes(b"secret")
+
+    async def scenario(page):
+        p = page()
+        await p.open()
+        p.log.status_code = 403
+        p.log.text = "ERROR: no access to this target any more"
+        address = (await p.ask("get", tmp_path / "x"))["get"]
+        r = await p.fetch(address)
+        assert r.code == 409 and b"secret" not in r.body
+        assert "no access" in (await p.read())["error"]
+        r = await p.put(tmp_path / "y", b"z" * 5000000)
+        assert r.code == 409 and b"no access" in r.body
+        assert not (tmp_path / "y").exists()
+    service(scenario)
+
+
+def test_links(service, tmp_path):
+    """One link for one copy, of a page still open"""
+    (tmp_path / "x").write_bytes(b"content")
+
+    async def scenario(page):
+        p = page()
+        await p.open()
+        address = (await p.ask("get", tmp_path / "x"))["get"]
+        assert (await p.fetch(address, "PUT", b"")).code == 404
+        assert (await p.fetch(address)).body == b"content"
+        assert (await p.fetch(address)).code == 404
+        assert (await p.fetch("/webfiles/unknown")).code == 404
+        assert (await p.fetch(address, "POST", b"")).code == 405
+        address = (await p.ask("put", tmp_path / "y", size=3))["put"]
+        assert (await p.fetch(address, "PUT", b"12345")).code != 200
+        address = (await p.ask("get", tmp_path / "x"))["get"]
+        p.ws.close()
+        await asyncio.sleep(0.5)
+        assert (await p.fetch(address)).code == 404
+    service(scenario)
+
+
+def test_the_command_ends_with_the_page(service, tmp_path):
+    import subprocess
+    from tornado.simple_httpclient import HTTPStreamClosedError
+
+    def running():
+        return subprocess.run(["pgrep", "-f", "marker_" + tmp_path.name],
+                              stdout=subprocess.PIPE).stdout.split()
+
+    async def scenario(page):
+        (tmp_path / "x").write_bytes(b"x" * 50000000)
+        p = page()
+        command = "cd '%s'; : marker_%s; %s; exit" % (tmp_path, tmp_path.name,
+                                                      SFTP)
+        await p.open(command)
+        assert running()
+        address = (await p.ask("get", tmp_path / "x"))["get"]
+        copy = asyncio.ensure_future(p.fetch(address))
+        await asyncio.sleep(0.05)
+        p.ws.close()
+        with pytest.raises(HTTPStreamClosedError):
+            await copy
+        end = time.time() + 8
+        while running() and time.time() < end:
+            await asyncio.sleep(0.1)
+        assert not running()
+    service(scenario)
+
+
+def test_refusal_of_the_script(service):
+    async def scenario(page):
+        r = await page().open("echo 'PaSSHport: not in your access list' >&2;"
+                              " exit 1")
+        assert r["error"] == "PaSSHport: not in your access list"
+        r = await page().open("exit 1")
+        assert "file copies" in r["error"]
+        for given in ("x", tickets.new_ticket("bob", TARGET, "::1")):
+            assert await page().open(given=given) is None
+    service(scenario)

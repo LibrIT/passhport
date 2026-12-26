@@ -1,0 +1,47 @@
+<!DOCTYPE html>
+<html>
+<head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <title>Files of {{ target }} - PaSSHport</title>
+    <meta name="csrf-token" content="{{ csrf_token() }}">
+    <link rel="stylesheet" href="/static/node_modules/font-awesome/css/font-awesome.min.css">
+    <style>
+        body { font: 15px sans-serif; color: #212529; background: #f4f6f9; margin: 0 }
+        main { max-width: 820px; margin: 24px auto; padding: 16px 20px; background: #fff; border: 1px solid #dee2e6; border-radius: 4px }
+        main.over { outline: 3px dashed #007bff }
+        header { display: flex; justify-content: space-between; align-items: center }
+        h1 { font-size: 20px; margin: 0; overflow-wrap: anywhere }
+        button { font: inherit; cursor: pointer }
+        .main { color: #fff; background: #007bff; border: 0; border-radius: 3px; padding: 7px 14px }
+        .main:disabled { opacity: .5 }
+        .link { border: 0; background: none; padding: 0; color: #0062cc; text-align: left; overflow-wrap: anywhere }
+        .link:hover { text-decoration: underline }
+        #path { margin: 16px 0 8px }
+        #path .link { margin: 0 3px }
+        table { width: 100%; border-collapse: collapse }
+        td { padding: 5px 6px; border-top: 1px solid #e9ecef }
+        td.num { text-align: right; white-space: nowrap; color: #495057 }
+        .fa { width: 20px; color: #6c757d }
+        #message { display: none; margin: 12px 0; padding: 8px 12px; background: #fff3cd; border: 1px solid #ffe08a; border-radius: 3px; overflow-wrap: anywhere }
+        #message button { margin-left: 8px }
+        #sending div { margin: 6px 0; overflow-wrap: anywhere }
+        progress { width: 160px; margin-left: 8px; vertical-align: middle }
+        .note { color: #6c757d; font-size: 13px }
+    </style>
+</head>
+<body>
+    <main data-target="{{ target }}">
+        <header><h1>{{ target }}</h1><button type="button" class="main" id="send" disabled>Send files</button></header>
+        <input type="file" id="chosen" multiple hidden>
+        <div id="path">Connecting...</div>
+        <div id="message" role="alert"><span></span></div>
+        <div id="sending"></div>
+        <table><tbody id="files"></tbody></table>
+        <p class="note" id="note"></p>
+        <p class="note">Files can be dropped on this page. Each copy is logged.</p>
+    </main>
+    <script src="/static/node_modules/jquery/dist/jquery.min.js"></script>
+    <script src="/static/librit/scripts/files.js"></script>
+</body>
+</html>

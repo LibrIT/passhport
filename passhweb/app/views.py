@@ -558,6 +558,7 @@ def index():
                             admin = admin,
                             data = data,
                             webssh = config.WEB_SSH,
+                            webfiles = config.WEB_FILES,
                             DBP = config.DBP)
 
 
@@ -810,6 +811,7 @@ def edit_element(element, name):
                                player = player(),
                                DBP = config.DBP,
                                webssh = config.WEB_SSH,
+                               webfiles = config.WEB_FILES,
                                servernow = datetime.now().strftime(
                                            "%Y-%m-%dT%H:%M:%S"))
     # Else print an empty form
@@ -853,29 +855,30 @@ def sessions():
                             superadmin = True)
 
 
-@app.route('/terminal/<target>')
-@login_required
-def terminal(target):
-    """SSH in the browser"""
+def ask_again(page):
+    """Second factor asked again, then back to the page"""
+    session["pending"] = {"name": current_user.id, "at": int(time.time())}
+    return redirect(url_for("login_code", next=page))
+
+
+def server_page(target, page):
+    """Page terminal or files of this target, once the second factor is
+       given"""
     if not can_open_terminal(target):
         return redirect('/')
     if not fresh_code():
-        session["pending"] = {"name": current_user.id,
-                              "at": int(time.time())}
-        return redirect(url_for("login_code",
-                                next="/terminal/" + quote(target, safe="")))
-    page = app.make_response(render_template('pages/terminal.html',
-                                             target = target))
+        return ask_again("/" + page + "/" + quote(target, safe=""))
+    answer = app.make_response(render_template('pages/' + page + '.html',
+                                               target = target))
     # Never inside the page of another site
-    page.headers["Content-Security-Policy"] = "default-src 'self'; " + \
+    answer.headers["Content-Security-Policy"] = "default-src 'self'; " + \
         "style-src 'self' 'unsafe-inline'; frame-ancestors 'none'"
-    page.headers["Cache-Control"] = "no-store"
-    return page
+    answer.headers["Cache-Control"] = "no-store"
+    return answer
 
 
-@app.route('/ajax/webssh/<target>', methods=["POST"])
-def awebssh(target):
-    """Ticket for the terminal service (webssh.py)"""
+def server_ticket(target, use):
+    """Ticket for the service (webssh.py)"""
     text = {"content-type": "text/plain; charset=utf-8",
             "Cache-Control": "no-store"}
     if not current_user.is_authenticated:
@@ -885,8 +888,35 @@ def awebssh(target):
     if not fresh_code():
         return "Second factor needed", 401, text
     session["code_used"] = True
-    return tickets.new_ticket(current_user.id, target, request.remote_addr), \
-           200, text
+    return tickets.new_ticket(current_user.id, target, request.remote_addr,
+                              use), 200, text
+
+
+@app.route('/terminal/<target>')
+@login_required
+def terminal(target):
+    """SSH in the browser"""
+    return server_page(target, "terminal")
+
+
+@app.route('/ajax/webssh/<target>', methods=["POST"])
+def awebssh(target):
+    return server_ticket(target, "terminal")
+
+
+@app.route('/files/<target>')
+@login_required
+def files(target):
+    """Folders and files of a target"""
+    return server_page(target, "files") if config.WEB_FILES else redirect('/')
+
+
+@app.route('/ajax/webfiles/<target>', methods=["POST"])
+def awebfiles(target):
+    if not config.WEB_FILES:
+        return "Not allowed", 403, \
+               {"content-type": "text/plain; charset=utf-8"}
+    return server_ticket(target, "files")
 
 
 @app.route('/sessions/<int:number>')
@@ -965,9 +995,7 @@ def download_data():
 @app.route('/login/again')
 @login_required
 def login_again():
-    """Second factor asked again, then back to the page"""
-    session["pending"] = {"name": current_user.id, "at": int(time.time())}
-    return redirect(url_for("login_code", next=request.args.get("next")))
+    return ask_again(request.args.get("next"))
 
 
 @app.route('/download',  methods=['POST'])
