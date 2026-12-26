@@ -1,7 +1,7 @@
 $(document).ready(function () {
     var box = $('#terminal')
     var socket = null
-    var term = new Terminal({cursorBlink: true, scrollback: 5000, fontSize: 15,
+    var term = new Terminal({cursorBlink: true, scrollback: 5000, fontSize: 15, theme: {background: '#121314'},
                              fontFamily: 'Consolas, Menlo, "DejaVu Sans Mono", monospace'})
     var fit = new FitAddon.FitAddon()
     term.loadAddon(fit)

@@ -21,6 +21,21 @@ COMMAND = [HOME + "/passhport-run-env/bin/python3",
            HOME + "/passhport/passhport/passhport"]
 
 
+class Terminals(UniqueTermManager):
+    """One terminal per page, killed when the page is closed"""
+
+    def get_terminal(self, wanted):
+        username, target, address = wanted
+        # "web": passhweb checked the second factor. As the user name, it is
+        # an argument of the command: the client can't give it
+        terminal = self.new_terminal(
+            shell_command=COMMAND + [username, "web"],
+            extra_env={"SSH_ORIGINAL_COMMAND": target,
+                       "SSH_CONNECTION": address + " 0 127.0.0.1 443"})
+        self.start_reading(terminal)
+        return terminal
+
+
 class Terminal(TermSocket):
     """The origin of the page is checked by tornado (same host)"""
 
@@ -30,16 +45,8 @@ class Terminal(TermSocket):
             logging.warning("webssh: ticket refused")
             self.close(4403, "ticket refused")
             return
-        username, target, address = wanted
-        logging.warning("webssh: %s on %s from %s", username, target, address)
-        # "web": passhweb checked the second factor. As the user name, it is
-        # an argument of the command: the client can't give it
-        self.term_manager.term_settings = {
-            "type": "xterm-256color",
-            "shell_command": COMMAND + [username, "web"],
-            "extra_env": {"SSH_ORIGINAL_COMMAND": target,
-                          "SSH_CONNECTION": address + " 0 127.0.0.1 443"}}
-        super().open(None)
+        logging.warning("webssh: %s on %s from %s", *wanted)
+        super().open(wanted)
 
     def on_message(self, message):
         if self.terminal is not None:
@@ -52,7 +59,7 @@ def main():
     for name in set(os.environ) - {"PATH", "HOME", "USER", "LOGNAME", "LANG"}:
         del os.environ[name]
     os.chdir(HOME)
-    manager = UniqueTermManager(shell_command=COMMAND)
+    manager = Terminals(shell_command=COMMAND)
     tornado.web.Application(
         [(r"/webssh/([\w.-]{1,1000})", Terminal, {"term_manager": manager})],
         websocket_ping_interval=20,
