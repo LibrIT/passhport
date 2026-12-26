@@ -263,6 +263,7 @@ def api_dashboard_user(name):
         t, expires_at = entry["target"], entry["expires_at"]
         accesses.append({
             "name": t.name, "hostname": t.hostname,
+            "type": t.show_targettype(),
             "comment": (t.comment or "").strip(),
             "expires": expires_at.strftime(LOG_DATE) if expires_at else "",
             "last": last.get(t.id, "")})

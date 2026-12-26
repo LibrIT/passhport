@@ -3,6 +3,7 @@
 """Contains functions which make requests to the passhportd server"""
 import sys, locale, requests, ast, html, json, re
 from datetime import datetime, timedelta
+from urllib.parse import quote
 from flask import jsonify
 from app import app
 import config
@@ -366,9 +367,21 @@ def get_player_datatable(name=None):
     return output
 
 
-def get_targets_datatable():
-    """Return a list compatible with datatable"""
+def htmlconnect(name):
+    """Button which opens a terminal in a new tab (name already escaped)"""
+    return "<a class='btn btn-primary btn-xs' target='_blank' " + \
+           "rel='noopener' href='/terminal/" + quote(html.unescape(name), safe="") + \
+           "'>Connect</a>"
+
+
+def get_targets_datatable(username=None):
+    """Return a list compatible with datatable. username: last column with
+       the terminal of the targets this user can access"""
     output = "{\"data\":[]}"
+    data = get_dashboard("user/" + quote(username, safe="")) if username \
+        else None
+    ssh = [str(escape(a["name"])) for a in (data or {}).get("accesses", [])
+           if a.get("type") == "ssh"]
     r = get_dict("target")
     if r:
         output = '{"data":['
@@ -384,6 +397,9 @@ def get_targets_datatable():
                 output = output + "\""+ data["Login"] + "\","
             output = output + "\""+ data["Port"] + "\","
             output = output + "\""+ data["Comment"] + "\""
+            if username:
+                output = output + ",\"" + (htmlconnect(data["Name"])
+                         if data["Name"] in ssh else "") + "\""
             output = output + "],"
         output = output[:-1] + "]}"
 

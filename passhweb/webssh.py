@@ -2,15 +2,17 @@
 """SSH in the browser: live link between the terminal of the page (xterm.js)
 and the passhport script, started as sshd does for "ssh bastion target".
 
-A separate service: a terminal stays open for hours, passhweb has few threads.
-It only listens on the bastion, behind Apache. It trusts nobody: passhweb
-gives a signed ticket, valid once and for a few seconds."""
+A separate service (tools/bin/passhport-webssh.sh): a terminal stays open for
+hours, passhweb has few threads. It only listens on the bastion, behind
+Apache. It trusts nobody: passhweb gives a signed ticket, valid once and for a
+few seconds (tickets.py)."""
+import json
 import logging
 import os
-import sys
+from concurrent.futures import ThreadPoolExecutor
 
-import tornado.ioloop
-import tornado.web
+from tornado.ioloop import IOLoop
+from tornado.web import Application
 from terminado import TermSocket, UniqueTermManager
 
 import tickets
@@ -19,10 +21,12 @@ PORT = 5002
 HOME = "/home/passhport"
 COMMAND = [HOME + "/passhport-run-env/bin/python3",
            HOME + "/passhport/passhport/passhport"]
+# Text not received yet by the browser: above, the command waits
+MAX_WAITING = 1000000
 
 
 class Terminals(UniqueTermManager):
-    """One terminal per page, killed when the page is closed"""
+    """One terminal per page, stopped when the page is closed"""
 
     def get_terminal(self, wanted):
         username, target, address = wanted
@@ -39,6 +43,14 @@ class Terminals(UniqueTermManager):
 class Terminal(TermSocket):
     """The origin of the page is checked by tornado (same host)"""
 
+    def initialize(self, term_manager):
+        super().initialize(term_manager)
+        # Not the thread shared by all the terminals: a program which doesn't
+        # read what is typed would block everybody
+        self._blocking_io_executor = ThreadPoolExecutor(max_workers=1)
+        self.waiting = 0
+        self.paused = False
+
     def open(self, ticket):
         wanted = tickets.read_ticket(ticket)
         if not wanted:
@@ -52,21 +64,53 @@ class Terminal(TermSocket):
         if self.terminal is not None:
             return super().on_message(message)
 
+    def send_json_message(self, content):
+        """An endless output (yes) must not fill the memory"""
+        size = len(content[1]) if content[0] == "stdout" else 0
+        text = json.dumps(content)
+        self.waiting += size
+        sent = self.write_message(text)
+        IOLoop.current().add_future(sent, lambda f: self.sent(f, size))
+        if self.waiting > MAX_WAITING and not self.paused:
+            self.paused = True
+            IOLoop.current().remove_handler(self.terminal.ptyproc.fd)
+
+    def sent(self, future, size):
+        future.exception() # closed page: nothing to do
+        self.waiting -= size
+        if self.paused and self.waiting < MAX_WAITING / 2:
+            self.resume()
+
+    def resume(self):
+        if self.paused and self.terminal and \
+           not self.terminal.ptyproc.closed:
+            IOLoop.current().add_handler(
+                self.terminal.ptyproc.fd, self.term_manager.pty_read,
+                IOLoop.READ)
+        self.paused = False
+
+    def on_close(self):
+        self.resume() # the end of the command must be read
+        super().on_close()
+        self._blocking_io_executor.shutdown(wait=False)
+
+
+def application():
+    return Application(
+        [(r"/webssh/([\w.-]{1,2000})", Terminal,
+          {"term_manager": Terminals(shell_command=COMMAND)})],
+        websocket_ping_interval=20, log_function=lambda handler: None)
+
 
 def main():
     logging.basicConfig(format="%(message)s")
-    # Nothing else from the environment of the service
+    # The commands get nothing else from the environment of the service
     for name in set(os.environ) - {"PATH", "HOME", "USER", "LOGNAME", "LANG"}:
         del os.environ[name]
     os.chdir(HOME)
-    manager = Terminals(shell_command=COMMAND)
-    tornado.web.Application(
-        [(r"/webssh/([\w.-]{1,1000})", Terminal, {"term_manager": manager})],
-        websocket_ping_interval=20,
-        log_function=lambda handler: None) \
-        .listen(PORT, "127.0.0.1")
-    tornado.ioloop.IOLoop.current().start()
+    application().listen(PORT, "127.0.0.1")
+    IOLoop.current().start()
 
 
 if __name__ == "__main__":
-    sys.exit(main())
+    main()

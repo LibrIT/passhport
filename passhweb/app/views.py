@@ -110,6 +110,36 @@ def strong_session(name):
     return session.get("strong") == name
 
 
+def fresh_code():
+    """Return true if the second factor is recent enough to open a terminal,
+       from the same address: same delays as scp after "ssh bastion" (0: a
+       code for each terminal)"""
+    if not strong_session(current_user.id) or \
+       session.get("strong_ip") != request.remote_addr:
+        return False
+    try:
+        status = json.loads(rf.get("mfa/status/" +
+                                   quote(current_user.id, safe="")))
+        minutes = int(status["fido2_grace_minutes"
+                             if status["method"] == "fido2"
+                             else "grace_minutes"])
+    except (KeyError, TypeError, ValueError):
+        return False
+    if minutes <= 0 and session.get("code_used"):
+        return False
+    age = time.time() - session.get("strong_at", 0)
+    return 0 <= age <= (minutes if minutes > 0 else 2) * 60
+
+
+def can_open_terminal(target):
+    """SSH in the browser: switched on, and this user can access this target.
+       The name becomes the command of the passhport script: no space"""
+    return config.WEB_SSH and \
+        re.fullmatch(r"[^\s/\x00-\x1f\x7f]+", target) is not None and \
+        rf.get("user/accessible_target/" + quote(current_user.id, safe="") +
+               "/" + quote(target, safe="")) == "True"
+
+
 def player():
     """ Return true if the user has access to a "jcd" player"""
     targetlist = rf.get("user/access/" + current_user.id)
@@ -186,8 +216,16 @@ def open_session(name, strong=False):
     session.pop("strong", None)
     session["login_at"] = int(time.time())
     if strong:
-        session["strong"] = name
+        strong_now(name)
     login_user(User(name))
+
+
+def strong_now(name):
+    """This user has just given their second factor"""
+    session["strong"] = name
+    session["strong_at"] = int(time.time())
+    session["strong_ip"] = request.remote_addr
+    session.pop("code_used", None)
 
 
 def next_page():
@@ -214,7 +252,12 @@ def login_code():
                                        "client_ip": request.remote_addr},
                     errors=True)
         if r == "OK":
-            open_session(name, strong=True)
+            if current_user.is_authenticated and current_user.id == name:
+                # Asked again for a terminal: the session is not longer
+                session.pop("pending", None)
+                strong_now(name)
+            else:
+                open_session(name, strong=True)
             return next_page()
         flash(str(r or "ERROR: passhportd doesn't answer"
                   ).replace("ERROR: ", "").capitalize(), "warning")
@@ -339,6 +382,7 @@ def index():
                             player = player(),
                             admin = admin,
                             data = data,
+                            webssh = config.WEB_SSH,
                             DBP = config.DBP)
 
 
@@ -481,6 +525,7 @@ def genconfig():
 @login_required
 def listelement(element):
     """Return a listing page for the element type entered (target, user...)"""
+    connect = config.WEB_SSH and element == "target"
     targetkeys = None
     if element == "target" and is_superadmin():
         try:
@@ -492,6 +537,7 @@ def listelement(element):
                            superadmin = is_superadmin(),
                            element = element,
                            targetkeys = targetkeys,
+                           connect = connect,
                            userid = current_user.id,
                            managesomething = is_manager(),
                            player = player())
@@ -626,34 +672,40 @@ def sessions():
                             superadmin = True)
 
 
-def can_open_terminal(target):
-    """Second factor given to passhweb, and access to this target. The name
-       becomes the command of the passhport script: never with a space"""
-    return strong_session(current_user.id) and \
-        re.fullmatch(r"[^\s/\x00-\x1f]+", target) and \
-        rf.get("user/accessible_target/" + quote(current_user.id) + "/" +
-               quote(target)) == "True"
-
-
 @app.route('/terminal/<target>')
 @login_required
 def terminal(target):
     """SSH in the browser"""
     if not can_open_terminal(target):
         return redirect('/')
-    return render_template('pages/terminal.html', target = target)
+    if not fresh_code():
+        session["pending"] = {"name": current_user.id,
+                              "at": int(time.time())}
+        return redirect(url_for("login_code",
+                                next="/terminal/" + quote(target, safe="")))
+    page = app.make_response(render_template('pages/terminal.html',
+                                             target = target))
+    # Never inside the page of another site
+    page.headers["Content-Security-Policy"] = "default-src 'self'; " + \
+        "style-src 'self' 'unsafe-inline'; frame-ancestors 'none'"
+    page.headers["Cache-Control"] = "no-store"
+    return page
 
 
 @app.route('/ajax/webssh/<target>', methods=["POST"])
-@login_required
 def awebssh(target):
-    """Ticket for webssh.py"""
+    """Ticket for the terminal service (webssh.py)"""
+    text = {"content-type": "text/plain; charset=utf-8",
+            "Cache-Control": "no-store"}
+    if not current_user.is_authenticated:
+        return "Log in again", 401, text
     if not can_open_terminal(target):
-        return "Not allowed", 403, \
-               {"content-type": "text/plain; charset=utf-8"}
+        return "Not allowed", 403, text
+    if not fresh_code():
+        return "Second factor needed", 401, text
+    session["code_used"] = True
     return tickets.new_ticket(current_user.id, target, request.remote_addr), \
-           200, {"content-type": "text/plain; charset=utf-8",
-                 "Cache-Control": "no-store"}
+           200, text
 
 
 @app.route('/sessions/<int:number>')
@@ -771,7 +823,9 @@ def aprepdownload():
 @app.route('/ajax/list/<element>/<name>')
 @login_required
 def alistelement(element, name):
-    if name and element != "player":
+    if element == "targets" and config.WEB_SSH:
+        elements = rf.get_targets_datatable(current_user.id)
+    elif name and element != "player":
         elements = getattr(rf, "get_" + element +"_datatable")(name)
     elif element == "player":
         # need the username

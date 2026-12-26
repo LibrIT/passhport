@@ -22,6 +22,21 @@ $(document).ready(function () {
         $('#ended').show()
     }
 
+    // Ctrl-C copies when some text is selected, else it interrupts. Ctrl-V
+    // pastes. With Shift too, as in the other terminals
+    term.attachCustomKeyEventHandler(function (event) {
+        if (event.type !== 'keydown' || !event.ctrlKey || event.altKey) return true
+        var key = event.key.toLowerCase()
+        if (key === 'c' && term.hasSelection()) {
+            document.execCommand('copy')
+            term.clearSelection()
+            event.preventDefault()
+            return false
+        }
+        if (key === 'c' && event.shiftKey) event.preventDefault()
+        return !(key === 'v' || key === 'c' && event.shiftKey)
+    })
+
     // The ticket is asked at the last moment: it works once, for a few seconds
     function connect() {
         $('#ended').hide()
@@ -29,16 +44,22 @@ $(document).ready(function () {
         $.post({url: '/ajax/webssh/' + encodeURIComponent(box.data('target')),
                 headers: {'X-CSRFToken': $('meta[name=csrf-token]').attr('content')}})
         .done(function (ticket) {
-            var opened = new WebSocket(location.origin.replace(/^http/, 'ws') + '/webssh/' + ticket)
-            socket = opened
-            opened.onmessage = function (event) {
+            socket = new WebSocket(location.origin.replace(/^http/, 'ws') + '/webssh/' + ticket)
+            var opened = false
+            socket.onmessage = function (event) {
                 var message = JSON.parse(event.data)
-                if (message[0] === 'setup') { resize(); term.focus() }
+                if (message[0] === 'setup') { opened = true; resize(); term.focus() }
                 if (message[0] === 'stdout') term.write(message[1])
             }
-            opened.onclose = function () { ended('Session closed.') }
+            socket.onclose = function () {
+                ended(opened ? 'Session closed.' : 'The terminal service doesn\'t answer.')
+            }
         })
-        .fail(function (request) { ended(request.responseText.slice(0, 200) || 'passhweb doesn\'t answer.') })
+        .fail(function (request) {
+            // Second factor too old, or session of passhweb closed: this page asks for it
+            if (request.status === 401) window.location.reload()
+            else ended(request.status === 403 ? 'You can\'t access this server.' : 'passhweb doesn\'t answer.')
+        })
     }
 
     term.onData(function (data) { send(['stdin', data]) })

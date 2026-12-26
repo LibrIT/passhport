@@ -431,3 +431,12 @@ def test_first_enrollment_tells_about_the_second_phone():
         "mfa/totp/enroll/confirm": (200, "OK")})
     result, printed = run(api, inputs=["123456"])
     assert result == mfa.ACCEPTED and "add-phone" in "\n".join(printed)
+
+
+# Terminal of passhweb ########################################################
+@pytest.mark.parametrize("method", ["totp", "choice", "fido2", "none"])
+def test_web_terminal(method):
+    """passhweb checked the second factor: nothing is asked"""
+    api = FakeApi(status(method))
+    m = mfa.Mfa("alice", api, "n1", {}, 1, None, None, None, origin=mfa.WEB)
+    assert m.check(False) == mfa.ACCEPTED and api.paths() == []
