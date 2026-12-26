@@ -23,8 +23,8 @@
         td { padding: 5px 6px; border-top: 1px solid #e9ecef }
         td.num { text-align: right; white-space: nowrap; color: #495057 }
         .fa { width: 20px; color: #6c757d }
-        #message { display: none; margin: 12px 0; padding: 8px 12px; background: #fff3cd; border: 1px solid #ffe08a; border-radius: 3px; overflow-wrap: anywhere }
-        #message button { margin-left: 8px }
+        .tell { display: none; margin: 12px 0; padding: 8px 12px; background: #fff3cd; border: 1px solid #ffe08a; border-radius: 3px; overflow-wrap: anywhere }
+        .tell button { margin-left: 8px }
         #sending div { margin: 6px 0; overflow-wrap: anywhere }
         progress { width: 160px; margin-left: 8px; vertical-align: middle }
         .note { color: #6c757d; font-size: 13px }
@@ -35,7 +35,8 @@
         <header><h1>{{ target }}</h1><button type="button" class="main" id="send" disabled>Send files</button></header>
         <input type="file" id="chosen" multiple hidden>
         <div id="path">Connecting...</div>
-        <div id="message" role="alert"><span></span></div>
+        <div class="tell" id="message" role="alert"></div>
+        <div class="tell" id="question" role="alert"></div>
         <div id="sending"></div>
         <table><tbody id="files"></tbody></table>
         <p class="note" id="note"></p>

@@ -1,7 +1,7 @@
 // Names of files come from the server: always put as text, never as HTML
 $(document).ready(function () {
     var page = $('main'), socket = null, folder = null
-    var queue = [], current = null
+    var queue = [], current = null, request = null
 
     function send(message) {
         if (socket && socket.readyState === WebSocket.OPEN) socket.send(JSON.stringify(message))
@@ -9,9 +9,10 @@ $(document).ready(function () {
 
     function inside(name) { return folder.replace(/\/$/, '') + '/' + name }
 
-    // buttons: {text: function}
-    function tell(text, buttons) {
-        var box = $('#message').empty().append($('<span>').text(text))
+    // buttons: {text: function}. The question about a copy has its own box: a
+    // message must not replace it
+    function tell(text, buttons, place) {
+        var box = $(place || '#message').empty().append($('<span>').text(text))
         $.each(buttons || {'OK': function () {}}, function (label, action) {
             box.append($('<button type="button">').text(label).click(function () { box.hide(); action() }))
         })
@@ -28,7 +29,7 @@ $(document).ready(function () {
 
     function open(path) {
         return function () {
-            if (!current) $('#message').hide() // it may ask about a copy
+            $('#message').hide()
             send({do: 'list', path: path})
         }
     }
@@ -73,17 +74,19 @@ $(document).ready(function () {
 
     function over(refresh) {
         if (current) current.line.remove()
-        current = null
+        current = request = null
+        $('#question').hide()
         if (refresh && folder) send({do: 'list', path: folder})
         next()
     }
 
     function upload(address) {
-        var request = new XMLHttpRequest(), copy = current
+        var copy = current
+        request = new XMLHttpRequest()
         request.open('PUT', address)
         request.upload.onprogress = function (event) { copy.line.find('progress').val(event.loaded) }
         request.onload = function () {
-            if (request.status !== 200) tell(copy.file.name + ': ' + request.responseText.slice(0, 300))
+            if (this.status !== 200) tell(copy.file.name + ': ' + this.responseText.slice(0, 300))
             over(true)
         }
         // A folder dropped on the page arrives here too
@@ -94,10 +97,10 @@ $(document).ready(function () {
     function received(message) {
         if (message.files) show(message)
         else if (message.get) $('<a download>').attr('href', message.get)[0].click()
-        else if (message.put) upload(message.put)
+        else if (message.put) { if (current && !request && message.path === current.path) upload(message.put) }
         else if (message.exists) tell(message.exists + ' already exists.', {
             'Replace': function () { send({do: 'put', path: current.path, size: current.file.size, overwrite: true}) },
-            'Keep it': function () { over(false) }})
+            'Keep it': function () { over(false) }}, '#question')
         else if (message.error) {
             tell(message.error)
             // Refused before the upload: it is not for a download
@@ -106,8 +109,10 @@ $(document).ready(function () {
     }
 
     function ended(text) {
-        socket = null
+        if (request) { request.onload = request.onerror = null; request.abort() }
+        socket = request = null
         folder = current = null
+        $('#question').hide()
         queue = []
         $('#sending, #files, #path, #note').empty()
         $('#send').prop('disabled', true)

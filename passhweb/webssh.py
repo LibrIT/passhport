@@ -18,6 +18,7 @@ import config
 import tickets
 
 PORT = 5002
+PING = 20 # seconds
 HOME = "/home/passhport"
 COMMAND = [HOME + "/passhport-run-env/bin/python3",
            HOME + "/passhport/passhport/passhport"]
@@ -127,7 +128,7 @@ def application():
                   (r"/webfiles/([\w-]{1,100})", Transfer)]
     return Application(
         pages,
-        websocket_ping_interval=20, log_function=lambda handler: None)
+        websocket_ping_interval=PING, log_function=lambda handler: None)
 
 
 def main():

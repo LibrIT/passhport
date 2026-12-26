@@ -247,6 +247,64 @@ def test_copies(service, tmp_path):
     service(scenario)
 
 
+def test_big_folder(service, tmp_path, monkeypatch):
+    import webfiles
+    for i in range(300):
+        (tmp_path / str(i)).touch()
+
+    async def scenario(page):
+        p = page()
+        home = await p.open()
+        assert len(home["files"]) == 300 and home["more"] is False
+        monkeypatch.setattr(webfiles, "MAX_FILES", 5)
+        r = await p.ask("list", tmp_path)
+        assert len(r["files"]) == 5 and r["more"] is True
+        monkeypatch.setattr(webfiles, "MAX_FILES", 5000)
+        monkeypatch.setattr(webfiles, "MAX_NAMES", 1)
+        r = await p.ask("list", tmp_path)
+        assert 0 < len(r["files"]) < 300 and r["more"] is True
+    service(scenario)
+
+
+def test_slow_server(service, tmp_path, monkeypatch):
+    import webssh
+    monkeypatch.setattr(webssh, "PING", 0.5)
+
+    async def scenario(page):
+        p = page()
+        home = await p.open("sleep 3; cd '%s'; exec %s" % (tmp_path, SFTP))
+        assert home["path"] == str(tmp_path)
+        for _ in range(100): # too many at once
+            try:
+                p.ws.write_message(json.dumps({"do": "list", "path": "/"}))
+            except Exception:
+                break
+        while await p.read():
+            pass
+        assert p.ws.close_code == 4413
+    service(scenario)
+
+
+def test_memory(service, tmp_path, monkeypatch):
+    """Nothing is kept from one part of a file to the next"""
+    import webfiles
+    (tmp_path / "x").write_bytes(b"x" * 60000000)
+    kept, read = [], webfiles.Files.read_part
+
+    def read_part(file, start, size):
+        data = read(file, start, size)
+        kept.append(sum(len(d) for d in file._prefetch_data.values()))
+        return data
+    monkeypatch.setattr(webfiles.Files, "read_part", staticmethod(read_part))
+
+    async def scenario(page):
+        p = page()
+        await p.open()
+        assert len((await p.get(tmp_path / "x")).body) == 60000000
+        assert len(kept) > 20 and max(kept) <= 2 * webfiles.WINDOW
+    service(scenario)
+
+
 def test_replace_only_if_asked(service, tmp_path):
     (tmp_path / "x").write_bytes(b"before, longer")
 

@@ -20,7 +20,10 @@ from concurrent.futures import ThreadPoolExecutor
 from urllib.parse import quote
 
 import requests
-from paramiko import Message, SFTPClient, SSHException, sftp_client
+from paramiko import (Message, SFTPAttributes, SFTPClient, SSHException,
+                      sftp_client)
+from paramiko.sftp import (CMD_CLOSE, CMD_HANDLE, CMD_NAME, CMD_OPENDIR,
+                           CMD_READDIR)
 from tornado.iostream import StreamClosedError
 from tornado.web import HTTPError, RequestHandler, stream_request_body
 from tornado.websocket import WebSocketHandler
@@ -30,7 +33,9 @@ import tickets
 
 WINDOW = 2097152 # asked or sent at once: the network delay counts once
 LAST = 32768
-MAX_FILES = 5000 # shown in a folder
+MAX_FILES = 5000 # read in a folder
+MAX_NAMES = 4000000 # and size of their names
+MAX_WANTED = 20 # commands of a page waiting for the server
 MAX_LINKS = 500 # followed in a folder, to know if they are folders
 LINK_SECONDS = 60 # to start a copy, once it is accepted
 # Copies accepted, not started yet: {token: Copy}
@@ -118,6 +123,8 @@ class Files(WebSocketHandler):
     def initialize(self):
         self.sftp = self.process = self.wanted = self.socket = None
         self.closed = False
+        self.commands = asyncio.Queue(MAX_WANTED)
+        self.task = None
         self.worker = ThreadPoolExecutor(max_workers=1)
 
     def run(self, function, *args):
@@ -131,12 +138,21 @@ class Files(WebSocketHandler):
             self.close(4403, "ticket refused")
             return
         logging.warning("webfiles: %s on %s from %s", *self.wanted)
+        # tornado reads nothing else, answers to its pings included, while
+        # open() and on_message() run: a slow server would close the page
+        self.task = asyncio.ensure_future(self.work())
+
+    async def work(self):
+        """Connection, then the commands of the page, one by one"""
         try:
             home = await self.run(self.connect)
             await self.show(home)
         except Exception as e:
             self.say(error=message(e))
             self.close(1000)
+            return
+        while not self.closed:
+            await self.obey(*await self.commands.get())
 
     def connect(self):
         """Return the folder of the login"""
@@ -174,18 +190,21 @@ class Files(WebSocketHandler):
         except Exception: # closed page
             pass
 
-    async def on_message(self, text):
-        if self.sftp is None:
-            return
+    def on_message(self, text):
         try:
             wanted = json.loads(text)
             action, path = wanted["do"], wanted["path"]
             size = int(wanted.get("size", 0))
             if not path.startswith("/") or size < 0:
                 raise ValueError
+            self.commands.put_nowait((action, path, size,
+                                      wanted.get("overwrite") is True))
         except (AttributeError, KeyError, TypeError, ValueError):
             self.close(4400, "wrong request")
-            return
+        except asyncio.QueueFull:
+            self.close(4413, "too many requests")
+
+    async def obey(self, action, path, size, overwrite):
         try:
             if "\0" in path or len(path) > 4096:
                 raise Refused("Wrong path.")
@@ -194,8 +213,7 @@ class Files(WebSocketHandler):
             elif action == "get":
                 await self.prepare_get(path)
             elif action == "put":
-                await self.prepare_put(path, size,
-                                       wanted.get("overwrite") is True)
+                await self.prepare_put(path, size, overwrite)
         except CUT:
             self.close(1000) # the page proposes to connect again
         except Exception as e:
@@ -206,10 +224,36 @@ class Files(WebSocketHandler):
         path, files, more = await self.run(self.read_folder, path)
         self.say(path=path, files=files, more=more)
 
+    def entries(self, path):
+        """As listdir_attr(), which has no limit: a wrong server could fill
+           the memory. Return (entries, True if there are more)"""
+        kind, answer = self.sftp._request(CMD_OPENDIR, raw(path))
+        if kind != CMD_HANDLE:
+            raise SSHException("no folder")
+        handle = answer.get_binary()
+        found, names = [], 0
+        try:
+            while len(found) <= MAX_FILES and names < MAX_NAMES:
+                kind, answer = self.sftp._request(CMD_READDIR, handle)
+                if kind != CMD_NAME:
+                    raise SSHException("no list")
+                names += len(answer.asbytes()) + 100
+                for _ in range(min(answer.get_int(), MAX_FILES + 1)):
+                    name, text = answer.get_text(), answer.get_text()
+                    a = SFTPAttributes._from_msg(answer, name, text)
+                    if name not in (".", ".."):
+                        found.append(a)
+            more = True
+        except EOFError: # end of the folder
+            more = False
+        self.sftp._request(CMD_CLOSE, handle)
+        return found[:MAX_FILES], more
+
     def read_folder(self, path):
         path = self.sftp.normalize(raw(path))
         found, links = [], 0
-        for a in self.sftp.listdir_attr(raw(path)):
+        entries, more = self.entries(path)
+        for a in entries:
             mode, size = a.st_mode or 0, a.st_size
             if stat.S_ISLNK(mode) and links < MAX_LINKS:
                 links += 1
@@ -225,7 +269,7 @@ class Files(WebSocketHandler):
                           "size": size if kind == "file" else None,
                           "date": a.st_mtime})
         found.sort(key=lambda f: (f["kind"] != "folder", f["name"].lower()))
-        return path, found[:MAX_FILES], len(found) > MAX_FILES
+        return path, found, more
 
     async def prepare_get(self, path):
         def look():
@@ -276,6 +320,8 @@ class Files(WebSocketHandler):
     def on_close(self):
         self.sftp = None
         self.closed = True
+        if self.task:
+            self.task.cancel()
         try:
             if self.socket:
                 self.socket.shutdown(socket.SHUT_RDWR) # wakes the thread up
@@ -291,6 +337,8 @@ class Files(WebSocketHandler):
         """Part of a file. size None: unknown (/proc)"""
         if size is None:
             return file.read(WINDOW)
+        # paramiko keeps there the answers it received too late, for ever
+        file._prefetch_data.clear()
         size = min(WINDOW, size - start)
         return b"".join(file.readv([(start, size)])) if size else b""
 
