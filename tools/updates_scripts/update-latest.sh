@@ -112,8 +112,6 @@ previous_file() {
         as_passhport "git -C '${CODE}' show '${UPDATE_FROM}:$1'" 2>/dev/null
 }
 DONE=()
-# Already right before this update: names only, on one line of the summary
-CHECKED=()
 TODO=()
 ADVICE=()
 RESTART_NEEDED=0
@@ -126,11 +124,6 @@ summary() {
     then
         echo -e "\n\033[0;32mDone:\033[0m"
         for line in "${DONE[@]}"; do echo -e "  - ${line}"; done
-    fi
-    if [ "${#CHECKED[@]}" -gt 0 ]
-    then
-        line="$(printf ', %s' "${CHECKED[@]}")"
-        echo -e "\nChecked, nothing to do: ${line#, }"
     fi
     if [ "${#TODO[@]}" -gt 0 ]
     then
@@ -240,10 +233,8 @@ fi
 step "Python requirements"
 PACKAGES="$(as_passhport "'${VENV}/bin/pip' freeze" 2>/dev/null || true)"
 as_passhport "'${VENV}/bin/pip' install --quiet -r '${CODE}/requirements.txt'"
-if [ "${PACKAGES}" = "$(as_passhport "'${VENV}/bin/pip' freeze" 2>/dev/null || true)" ]
+if [ "${PACKAGES}" != "$(as_passhport "'${VENV}/bin/pip' freeze" 2>/dev/null || true)" ]
 then
-    CHECKED+=("Python packages")
-else
     DONE+=("Python packages updated")
 fi
 
@@ -260,10 +251,8 @@ as_passhport "cd '${CODE}/passhportd' && '${PYTHON}' -c \
     'from app import app; from flask_migrate import upgrade; \
      app.app_context().push(); upgrade(directory=\"migrations\")'"
 NEW_REVISION="$(db_revision)"
-if [ "${NEW_REVISION}" = "${REVISION}" ]
+if [ "${NEW_REVISION}" != "${REVISION}" ]
 then
-    CHECKED+=("database")
-else
     DONE+=("database migrated: ${REVISION} -> ${NEW_REVISION}")
 fi
 
@@ -273,7 +262,7 @@ SCRIPT_OUTPUT="$(mktemp)"
 for script in "${CODE}"/tools/updates_scripts/update[0-9]*.sh
 do
     echo "$(basename "${script}"):"
-    bash "${script}" 2>&1 | sed 's/^/    /' | tee -a "${SCRIPT_OUTPUT}"
+    bash "${script}" 2>&1 | sed '/^Nothing to do/d; s/^/    /' | tee -a "${SCRIPT_OUTPUT}"
 done
 # Lines of authorized_keys without "restrict" (update202612.sh)
 RESTRICTED="$(sed -n 's/^ *\([0-9][0-9]* line(s) restricted .*\)/\1/p' "${SCRIPT_OUTPUT}")"
@@ -283,8 +272,6 @@ then
 elif grep -q "WARNING" "${SCRIPT_OUTPUT}"
 then
     TODO+=("authorized_keys: $(sed -n 's/^ *WARNING: //p' "${SCRIPT_OUTPUT}" | head -1)")
-else
-    CHECKED+=("authorized_keys")
 fi
 rm -f "${SCRIPT_OUTPUT}"
 
@@ -312,7 +299,7 @@ then
     WEB_ANON="$(ini_get "${WEB_INI}" ANONYMOUS_ADMIN)"
     if is_true "${WEB_LDAP}"
     then
-        CHECKED+=("passhweb login")
+        : # nothing to say
     elif is_true "${WEB_ANON}"
     then
         ADVICE+=("passhweb: ANONYMOUS_ADMIN = True gives superadmin rights to every visitor: configure LDAP or an htaccess file (docs: installation-on-debian.rst, 'Web interface login')")
@@ -466,10 +453,8 @@ fi
 add_section TARGETKEYS
 KEY_DAYS="$(ini_value TARGET_KEY_DAYS)"
 KEY_DAYS="replaced after ${KEY_DAYS:-30} days (TARGET_KEY_DAYS in ${INI})"
-if [ -s "${HOME_DIR:-/home/passhport}/.ssh/rescue.pub" ]
+if [ ! -s "${HOME_DIR:-/home/passhport}/.ssh/rescue.pub" ]
 then
-    CHECKED+=("rescue key")
-else
     if [ "${YES}" -ne 1 ]
     then
         echo
@@ -494,11 +479,8 @@ then
     if [ -z "${SSHD_EFFECTIVE}" ]
     then
         ADVICE+=("sshd configuration not readable by this script: check that forwarding is disabled for passhport: ${SUDO}sshd -T -C user=passhport,host=localhost,addr=127.0.0.1 | grep -i forwarding${AS_ROOT}")
-    elif echo "${SSHD_EFFECTIVE}" | grep -qi '^disableforwarding yes' || \
-         echo "${SSHD_EFFECTIVE}" | grep -qi '^allowtcpforwarding no'
+    elif ! echo "${SSHD_EFFECTIVE}" | grep -qiE '^(disableforwarding yes|allowtcpforwarding no)'
     then
-        CHECKED+=("sshd forwarding")
-    else
         echo
         explain "sshd allows TCP forwarding to the passhport account. The PaSSHport lines of"
         explain "authorized_keys now refuse it (restrict), but a line added by hand would let"
@@ -529,10 +511,8 @@ fi
 # --- MFA: TOTP key file -------------------------------------------------------
 KEY_FILE="$(ini_value TOTP_KEY_FILE)"
 KEY_FILE="${KEY_FILE:-${CONF_DIR}/mfa.key}"
-if [ -f "${KEY_FILE}" ]
+if [ ! -f "${KEY_FILE}" ]
 then
-    CHECKED+=("TOTP key file")
-else
     if [ "${CREATE_KEY}" -ne 1 ]
     then
         echo
@@ -591,23 +571,16 @@ fi
 step "Checks"
 
 # Certificate of passhportd (checked by passhweb and the passhport script)
-if CERT_MSG="$(helper cert-check 2>&1)"
+if ! CERT_MSG="$(helper cert-check 2>&1)"
 then
-    case "${CERT_MSG}" in
-        certificate*) CHECKED+=("certificate of passhportd") ;;
-        *) CHECKED+=("${CERT_MSG}") ;;
-    esac
-else
     TODO+=("${CERT_MSG}. passhweb now checks it: the certificate must name PASSHPORTD_HOSTNAME (docs: renew-certificate.rst)")
 fi
 
 # LDAP: STARTTLS by default
 if is_true "$(ini_get "${WEB_INI}" LDAP)"
 then
-    if LDAP_MSG="$(helper ldap-check 2>&1)"
+    if ! LDAP_MSG="$(helper ldap-check 2>&1)"
     then
-        [ "${LDAP_MSG}" = "disabled" ] || CHECKED+=("LDAP")
-    else
         TODO+=("${LDAP_MSG}. LDAP connections now start with STARTTLS: set LDAP_TLS = ldaps (port 636) or, if the server has no TLS at all, none (passwords in clear) in [LDAP] of ${INI}")
     fi
 fi
@@ -618,13 +591,10 @@ SALT_FILE="$(ini_value SALT_FILE)"
 SALT_FILE="${SALT_FILE:-$(ini_value SQLALCHEMY_DATABASE_DIR)/passhportd.salt}"
 case "${SALT}" in
     thepasshportsafeandsecuresalt|"")
-        if [ -f "${SALT_FILE}" ]
+        if [ ! -f "${SALT_FILE}" ]
         then
-            CHECKED+=("SALT")
-        else
             ADVICE+=("SALT: the stored target passwords are protected by the public default SALT (see upgrade.rst, 'SALT')")
         fi ;;
-    *)  CHECKED+=("SALT") ;;
 esac
 if [ "$(as_passhport "cd '${CODE}/passhportd' && '${PYTHON}' '${HELPER}' other-nodes" 2>/dev/null | tail -1)" = "True" ]
 then
