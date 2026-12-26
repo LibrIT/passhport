@@ -14,7 +14,7 @@ from app.models import User_Log, Target_Log
 from app.models_mod.logentry import Logentry
 from app.models_mod.target import Target
 from app.models_mod.user import User
-from . import utilities as utils
+from . import filecopy, utilities as utils
 
 PAGE = 50
 # Files of a recording: suffix of the log file
@@ -114,8 +114,12 @@ def api_session_list():
                           Logentry.connectiondate.desc(),
                           Logentry.id.desc()) \
         .limit(PAGE + 1).offset((page - 1) * PAGE).all()
+    found = [summary(*row) for row in rows[:PAGE]]
+    copies = filecopy.of_sessions([s["id"] for s in found])
+    for s in found:
+        s["files"] = copies.get(s["id"], [])
     return answer({"page": page, "more": len(rows) > PAGE,
-                   "sessions": [summary(*row) for row in rows[:PAGE]]})
+                   "sessions": found})
 
 
 @app.route("/api/session/show/<int:number>")

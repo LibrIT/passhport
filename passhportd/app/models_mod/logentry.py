@@ -103,3 +103,16 @@ class Logentry(db.Model):
         if not self.endsessiondate:
             return "20180609T000000"
         return self.endsessiondate
+
+
+class FileCopy(db.Model):
+    """File copied during a session, with passhweb"""
+    __tablename__ = "file_copy"
+    id          = db.Column(db.Integer, primary_key=True)
+    logentry_id = db.Column(db.Integer,
+                           db.ForeignKey("logentry.id", ondelete="CASCADE"),
+                           index=True, nullable=False)
+    date        = db.Column(db.String(20), nullable=False)
+    way         = db.Column(db.String(10), nullable=False)
+    path        = db.Column(db.String(5000), nullable=False)
+    size        = db.Column(db.BigInteger)

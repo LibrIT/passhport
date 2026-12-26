@@ -22,6 +22,7 @@ from .views_mod import mfa
 from .views_mod import dashboard
 from .views_mod import keyage
 from .views_mod import sessions
+from .views_mod import filecopy
 from .views_mod import utils
 from .models_mod import logentry
 from .models_mod import user
@@ -468,6 +469,12 @@ def directdownload():
     if not isinstance(req, list):
         return req
     t, command, filename = req
+
+    # In the log first: no copy without trace
+    res = filecopy.download_session(t, request.form["filename"],
+                                    request.form.get("player") or "")
+    if res is not True:
+        return res
 
     try:
         p = subprocess.Popen(command + ["cat -- " + filename],

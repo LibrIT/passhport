@@ -941,33 +941,52 @@ def show_player(name):
                             player = player())
 
 
+def download_data():
+    """Return (data for passhportd, None) or (None, refusal): the user can
+       access this target (and this player), and gave their second factor as
+       for a terminal"""
+    text = {"content-type": "text/plain; charset=utf-8"}
+    target = request.form["targetname"]
+    data = {"filename": request.form["filename"], "target": target,
+            "user": current_user.id, "ip": request.remote_addr}
+    if "player" in request.form:
+        data["player"] = request.form["player"]
+    if not rf.get("user/accessible_target/" + quote(current_user.id, safe="")
+                  + "/" + quote(target, safe="")) == "True" or \
+       not data["filename"] or \
+       ("player" in data and data["player"] not in (player() or [])):
+        return None, ("Not allowed", 403, text)
+    # Without login (ANONYMOUS_ADMIN), nobody has a second factor
+    if config.LDAP and not fresh_code():
+        return None, ("Second factor needed", 401, text)
+    return data, None
+
+
+@app.route('/login/again')
+@login_required
+def login_again():
+    """Second factor asked again, then back to the page"""
+    session["pending"] = {"name": current_user.id, "at": int(time.time())}
+    return redirect(url_for("login_code", next=request.args.get("next")))
+
+
 @app.route('/download',  methods=['POST'])
 @login_required
 def indirectdownload():
     """Proxy the download from passhportd server"""
-    target = request.form["targetname"]
-    filename = request.form["filename"]
-    data = {"filename" : filename,
-             "target" : target}
-    if 'player' in request.form:
-        data = {"filename" : filename,
-                "target" : target,
-                "player" : request.form["player"]}
-
-    #First check user rights on this target (and on the player)
-    if not is_allowed(target) or not filename or \
-       ("player" in data and data["player"] not in (player() or [])):
-        return render_template('pages/404.html',
-                           pagename = "403",
-                          userid = current_user.id)
-
+    data, refusal = download_data()
+    if refusal:
+        return refusal
+    session["code_used"] = True
     req = rf.proxypost("download", data = data)
-    print("==> Retrive a file in streaming: " + target + ": " + filename)
+    if req.status_code != 200:
+        return "ERROR: the file can't be read", 502, \
+               {"content-type": "text/plain; charset=utf-8"}
     resp = Response(stream_with_context(req.iter_content(chunk_size=1024)), 
                     content_type = "application/octet-stream") 
     # Renaming the filename to be the same than the real
     resp.headers['Content-Disposition'] = 'attachment; filename="' + \
-        re.sub(r'[^A-Za-z0-9._-]', '_', filename.split("/")[-1]) + '"'
+        re.sub(r'[^A-Za-z0-9._-]', '_', data["filename"].split("/")[-1]) + '"'
     return resp
     
 
@@ -976,27 +995,11 @@ def indirectdownload():
 @login_required
 def aprepdownload():
     """Check if the file exist before launching a proper download"""
-    target = request.form["targetname"]
-    filename = request.form["filename"]   
-    data = {"filename" : filename,
-             "target" : target}
-    if 'player' in request.form:
-        data = {"filename" : filename,
-                "target" : target,
-                "player" : request.form["player"]}
-
-    #First check user rights on this target (and on the player)
-    if not is_allowed(target) or not filename or \
-       ("player" in data and data["player"] not in (player() or [])):
-        return render_template('pages/404.html',
-                               pagename = "403",
-                               userid = current_user.id)
-    
-    req = rf.post("prepdownload", data = data)
-
-    if req:
-        if req == "OK":
-            return "OK", 200, {"content-type": "text/plain; charset=utf-8"}
+    data, refusal = download_data()
+    if refusal:
+        return refusal
+    if rf.post("prepdownload", data = data) == "OK":
+        return "OK", 200, {"content-type": "text/plain; charset=utf-8"}
     return "KO", 404, {"content-type": "text/plain; charset=utf-8"}
 
 
