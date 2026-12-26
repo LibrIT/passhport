@@ -8,11 +8,12 @@ this repository (published on [docs.passhport.org](https://docs.passhport.org)).
 
 ### Added
 
-- **Replay of the sessions in passhweb** (page "Sessions", superadmins only): search by user, target and date, then play, go back and forward, change the speed and the size of the text, skip the idle times (more than 2 seconds): a session of several hours is often read in a few minutes, with its real time next to the player. No more `scriptreplay` on the bastion. Each reading is written in the log of passhportd, with the name of the reader. Player: [asciinema-player](https://github.com/asciinema/asciinema-player).
+- **Replay of the sessions in passhweb** (page "Sessions", superadmins only): search by user, target and date, then play, go back and forward, change the speed and the size of the text, skip the idle times (more than 2 seconds): a session of several hours is often read in a few minutes, with its real time next to the player. An open session can be read too: the recordings are now written at once. No more `scriptreplay` on the bastion. Each reading is written in the log of passhportd, with the name of the reader. Player: [asciinema-player](https://github.com/asciinema/asciinema-player).
 - **Retention of the logs, for the GDPR** (`[MISC] LOG_RETENTION_DAYS`): the connections and the recordings of the sessions are deleted after 365 days on a new installation. An update asks, the default answer keeps everything. The date of the last connection of a user to each target is kept. The backups are not changed.
 
 ### Changed
 
+- **Menu of passhweb:** in groups (people, servers, help). The page "Administration" is removed: the open sessions are at the top of the list in "Sessions", with "Replay" and "Disconnect", the SSH keys of the targets in "Targets".
 - **Home page of passhweb:** a box lists the users not connected for more than 30 days, with the number of days, the longest first. It replaces the line "Users not connected for 90 days".
 
 ### Fixed

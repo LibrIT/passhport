@@ -20,20 +20,25 @@ def state(api, monkeypatch):
     return s
 
 
-def test_admin_page(client, state):
+def test_page_of_the_targets(client, state):
     login(client, "admin")
-    page = client.get("/admin").data.decode()
-    assert "<strong>1</strong> out of 3" in page
+    page = client.get("/list/target").data.decode()
+    assert "1 out of 3" in page and "1 failed" in page
+    assert '<details class="card-body" open>' in page
     assert "can&#39;t connect" in page and "<b>x</b>" not in page
     assert "no rescue key" not in page and 'data-enabled="False"' in page
-    state.update(rescue=False, enabled=False)
-    page = client.get("/admin").data.decode()
+    state.update(rescue=False, enabled=False, errors=[])
+    page = client.get("/list/target").data.decode()
     assert "passhport-rescue-key.sh" in page and 'data-enabled="True"' in page
+    assert '<details class="card-body">' in page
+    assert "targetkeysswitch" not in client.get("/list/user").data.decode()
+    login(client, "mgr")
+    assert "targetkeysswitch" not in client.get("/list/target").data.decode()
 
 
 def test_older_passhportd(client, api):
     login(client, "admin")
-    r = client.get("/admin")
+    r = client.get("/list/target")
     assert r.status_code == 200 and b"targetkeysswitch" not in r.data
 
 

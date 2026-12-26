@@ -481,7 +481,7 @@ else
     if ask "Create the rescue key now (have your password manager ready)? [y/N]" n && \
        "${CODE}/tools/bin/passhport-rescue-key.sh" < /dev/tty
     then
-        DONE+=("targets: rescue key created. Each target gets its own SSH key at the end of its next session, ${KEY_DAYS}. To stop it: passhweb, Administration")
+        DONE+=("targets: rescue key created. Each target gets its own SSH key at the end of its next session, ${KEY_DAYS}. To stop it: passhweb, Targets")
     else
         ADVICE+=("targets: they all share the key of the bastion. For one key per target, create the rescue key: ${SUDO}${CODE}/tools/bin/passhport-rescue-key.sh${AS_ROOT}")
     fi

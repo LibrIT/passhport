@@ -88,7 +88,8 @@ PY
 fi
 
 ###### SSH CONNECTION ########
-script -q --timing="${FILELOG}.timing" "${FILELOG}" -c "ssh -t -p $(quote "${PORT}") $(quote "${LOGIN}@${TARGET}") ${OPTIONS}"
+# --flush: written at once, the open sessions can be replayed
+script -q --flush --timing="${FILELOG}.timing" "${FILELOG}" -c "ssh -t -p $(quote "${PORT}") $(quote "${LOGIN}@${TARGET}") ${OPTIONS}"
 ###### CALL PASSHPORTD TO END SESSION ######
 call_passhportd "connection/ssh/endsession/${PID}"
 call_passhportd "target/changepassword/${TARGETNAME}"

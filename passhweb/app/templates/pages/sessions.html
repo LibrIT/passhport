@@ -12,8 +12,11 @@
 
 
 {% block headtitle %}
-    {{ header.header("Sessions", "Connections and their recordings") }}
+    {{ header.header("Sessions", "Who is connected, and the recordings") }}
 {% endblock %}
+
+
+{% macro disconnect(user, target, url) %}<button type="button" class="btn btn-danger btn-xs disconnect" data-name="{{ user }} on {{ target }}" data-url="{{ url }}">Disconnect</button>{% endmacro %}
 
 
 {% block body %}
@@ -32,17 +35,27 @@
         {% else %}
         <div class="card">
             <div class="card-body table-responsive p-0">
-                {% if data.sessions %}
+                {% if data.sessions or databases %}
                 <table class="table table-sm" id="sessions">
                     <thead><tr><th>Start</th><th>Duration</th><th>User</th><th>Target</th><th></th></tr></thead>
                     <tbody>
+                    {% for d in databases %}
+                        <tr>
+                            <td></td>
+                            <td class="num"><span class="badge badge-success">connected</span> {{ d.Date }}</td>
+                            <td>{{ d.Email }}</td>
+                            <td>{{ d.Target }} (database)</td>
+                            <td>{{ disconnect(d.Email, d.Target, "/ajax/user/database/access/close/" + (d.Target | urlencode) + "/" + (d.Email | urlencode)) }}</td>
+                        </tr>
+                    {% endfor %}
                     {% for s in data.sessions %}
                         <tr>
                             <td class="num">{{ s.start | logdate }}</td>
-                            <td class="num">{% if s.end %}{{ s | sessionlength }}{% else %}<span class="badge badge-success">connected</span>{% endif %}</td>
+                            <td class="num">{% if s.open %}<span class="badge badge-success">connected</span> {% endif %}{{ s | sessionlength }}</td>
                             <td>{% if s.user_exists %}<a href="/edit/user/{{ s.user | urlencode }}">{{ s.user }}</a>{% else %}{{ s.user }}{% endif %}</td>
                             <td>{% if s.target_exists %}<a href="/edit/target/{{ s.target | urlencode }}">{{ s.target }}</a>{% else %}{{ s.target }}{% endif %}</td>
-                            <td>{% if s.replay %}<a class="btn btn-default btn-xs text-nowrap" href="/sessions/{{ s.id }}"><i class="fa fa-play"></i> Replay</a>{% endif %}</td>
+                            <td>{% if s.replay %}<a class="btn btn-default btn-xs text-nowrap" href="/sessions/{{ s.id }}"><i class="fa fa-play"></i> Replay</a>{% endif %}
+                                {% if s.pid %}{{ disconnect(s.user, s.target, "/ajax/connection/ssh/disconnect/" ~ s.pid) }}{% endif %}</td>
                         </tr>
                     {% endfor %}
                     </tbody>
@@ -59,4 +72,9 @@
         {% endif %}
     </div>
 </section>
+{% endblock %}
+
+
+{% block script %}
+    <script src="/static/librit/scripts/sessions.js"></script>
 {% endblock %}

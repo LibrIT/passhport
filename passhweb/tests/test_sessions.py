@@ -106,3 +106,44 @@ def test_links_of_the_target_page(client, calls, monkeypatch):
     login(client, "bob")
     text = client.get("/ajax/target/lastconnections/web01").data.decode()
     assert "/sessions/7" not in text and "/var/log" in text
+
+
+def test_open_sessions(client, calls, monkeypatch):
+    rows = [dict(SESSION, id=3, end="", open=True, pid=41, user="root@<b>"),
+            dict(SESSION, id=4, end="", open=True, pid=None)] # other node
+    dbs = [{"Email": "bob", "Target": "db<b>", "PID": "9", "Date": "0h01min"}]
+    get = rf.get
+    monkeypatch.setattr(rf, "get", lambda path: json.dumps(
+        {"page": 1, "more": False, "sessions": rows}) if path.startswith(
+        "api/session/list") else json.dumps(dbs) if path ==
+        "connection/db/current" else get(path))
+    login(client, "admin")
+    monkeypatch.setattr(config, "DBP", False)
+    text = client.get("/sessions").data.decode()
+    assert text.count(">connected<") == 2
+    assert text.count(">Disconnect<") == 1
+    assert 'data-url="/ajax/connection/ssh/disconnect/41"' in text
+    assert "root@<b>" not in text and "(database)" not in text
+    monkeypatch.setattr(config, "DBP", True)
+    text = client.get("/sessions").data.decode()
+    assert "(database)" in text
+    assert "/ajax/user/database/access/close/db%3Cb%3E/bob" in text
+    assert "(database)" not in client.get("/sessions?user=x").data.decode()
+
+
+def test_menu(client, calls):
+    def menu(user):
+        login(client, user)
+        text = client.get("/list/target").data.decode()
+        return text.split("nav-sidebar", 1)[1].split("</nav>")[0]
+    text = menu("admin")
+    for page in ("/index", "/sessions", "/list/user", "/list/usergroup",
+                 "/list/target", "/list/targetgroup", "/guides"):
+        assert 'href="' + page + '"' in text
+    assert "SERVERS" in text and "Administration" not in text
+    assert client.get("/admin").headers["Location"] == "/sessions"
+    text = menu("mgr")
+    assert "SERVERS" in text and "/sessions" not in text
+    text = menu("bob")
+    assert "nav-header" not in text and "/list/user" not in text
+    assert "/list/target" in text and "/guides" in text
