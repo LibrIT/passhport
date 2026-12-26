@@ -67,6 +67,17 @@ def test_the_password_is_not_enough(client, on):
                                                     "127.0.0.1")
 
 
+def test_the_code_of_the_login_is_enough(client, on, monkeypatch):
+    """Second factor given to log in: not asked again by "Connect" """
+    monkeypatch.setattr(config, "WEB_MFA", "all")
+    r = client.post("/login", data={"email": "bob", "password": "good"})
+    client.post(r.location, data={"code": "K7QM-2XRD"})
+    assert client.get("/terminal/" + TARGET).status_code == 200
+    assert ticket(client).status_code == 200
+    older(client, 3700) # the grace time is over
+    assert "/login/code" in client.get("/terminal/" + TARGET).location
+
+
 def test_the_code_is_asked_again(client, on):
     login(client, "bob")
     code(client)
