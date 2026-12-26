@@ -41,7 +41,7 @@ class Key(object):
         client = json.dumps(dict({"type": kind, "origin": origin,
                                   "challenge": question["challenge"],
                                   "crossOrigin": False},
-                                 **response.pop("client", {}))).encode()
+                                 **response.pop("changed", {}))).encode()
         return client, lambda **more: json.dumps({
             "id": b64(self.id), "rawId": b64(self.id), "type": "public-key",
             "clientExtensionResults": {},
@@ -112,9 +112,9 @@ def test_refused(client, mine, key):
     # Site of a thief between the user and the bastion
     assert use(client, mine, origin="https://bastion.example.com.evil") == 403
     assert use(client, mine, origin="https://evil.example.com") == 403
-    assert use(client, mine, client={"type": "webauthn.create"}) == 403
-    assert use(client, mine, client={"challenge": b64(b"x" * 32)}) == 403
-    assert use(client, mine, client={"crossOrigin": True}) == 403
+    assert use(client, mine, changed={"type": "webauthn.create"}) == 403
+    assert use(client, mine, changed={"challenge": b64(b"x" * 32)}) == 403
+    assert use(client, mine, changed={"crossOrigin": True}) == 403
     other = Key()
     assert use(client, other) == 403
     other.id = mine.id

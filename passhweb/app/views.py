@@ -256,7 +256,8 @@ def strong_now(name):
 def next_page():
     """Page asked before the login"""
     next = request.args.get('next')
-    if not next or not is_safe_url(next):
+    # /logout: "log out" clicked once the session was over
+    if not next or not is_safe_url(next) or next == "/logout":
         return redirect(url_for('index'))
     return redirect(next)
 

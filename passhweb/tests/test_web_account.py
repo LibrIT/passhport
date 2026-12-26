@@ -90,6 +90,12 @@ def test_next_logins(client, server):
     assert server.posts[-1][0] == "mfa/web/verify" and is_in(client)
 
 
+def test_never_back_to_logout(client, server):
+    """"Log out" clicked once the session was over, then a login"""
+    assert password(client, "bob", "?next=/logout"
+                    ).location.endswith("/index")
+
+
 def test_phone_page_needs_the_code(client, server):
     assert "/login" in client.get("/login/phone").location
     password(client)
