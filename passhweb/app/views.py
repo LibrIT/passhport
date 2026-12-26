@@ -2,7 +2,7 @@ from flask import render_template, flash, redirect, session, url_for
 from flask_login import LoginManager, login_user, logout_user, current_user, login_required, mixins
 from app import app, models, forms as f, requests_functions as rf, login_manager
 from .models import User
-from urllib.parse import urlparse, urljoin, quote
+from urllib.parse import urlparse, urljoin, quote, urlencode
 from flask import request, url_for, stream_with_context, Response
 import requests
 import json
@@ -298,6 +298,22 @@ def logdate(value):
         return ""
 
 
+@app.template_filter("sessionlength")
+def sessionlength(s):
+    """Duration of a session: 45 s, 12 min, 3 h 05"""
+    try:
+        start, end = (datetime.strptime(s[d], "%Y%m%dT%H%M%S")
+                      for d in ("start", "end"))
+    except (TypeError, ValueError):
+        return ""
+    seconds = max(int((end - start).total_seconds()), 0)
+    if seconds < 60:
+        return "%d s" % seconds
+    if seconds < 3600:
+        return "%d min" % (seconds // 60)
+    return "%d h %02d" % (seconds // 3600, seconds % 3600 // 60)
+
+
 @app.route('/')
 @app.route('/index')
 @login_required
@@ -583,6 +599,68 @@ def edit_element(element, name):
                             DBP = config.DBP)
 
 
+@app.route('/sessions')
+@login_required
+def sessions():
+    """List of the sessions, for the superadmins"""
+    if not is_superadmin():
+        return redirect('/')
+    filters = {name: request.args.get(name, "").strip()
+               for name in ("user", "target", "from", "to")}
+    page = request.args.get("page", "1")
+
+    def pagelink(number):
+        return "/sessions?" + urlencode(dict(filters, page=number))
+    try:
+        data = json.loads(rf.get("api/session/list?" +
+                                 urlencode(dict(filters, page=page))))
+    except (TypeError, ValueError):
+        data = None # older passhportd
+    return render_template('pages/sessions.html',
+                            pagename = "Sessions",
+                            data = data,
+                            filters = filters,
+                            pagelink = pagelink,
+                            userid = current_user.id,
+                            superadmin = True)
+
+
+@app.route('/sessions/<int:number>')
+@login_required
+def show_session(number):
+    """Replay of a session, for the superadmins"""
+    if not is_superadmin():
+        return redirect('/')
+    try:
+        s = json.loads(rf.get("api/session/show/" + str(number)))
+    except (TypeError, ValueError):
+        return redirect('/sessions')
+    return render_template('pages/session.html',
+                            pagename = "Session " + str(number),
+                            s = s,
+                            userid = current_user.id,
+                            superadmin = True)
+
+
+@app.route('/sessions/<int:number>/<any(output, timing):part>')
+@login_required
+def session_file(number, part):
+    """File of a recording, read by the player of the page"""
+    if not is_superadmin():
+        return "Not allowed", 403, \
+               {"content-type": "text/plain; charset=utf-8"}
+    r = rf.stream("api/session/file/" + str(number) + "/" + part + "?" +
+                  urlencode({"by": current_user.id}))
+    if r is None:
+        return "No recording", 404, \
+               {"content-type": "text/plain; charset=utf-8"}
+    # What was on the screen may be secret: never kept by the browser
+    return Response(r.iter_content(chunk_size=65536),
+                    content_type="application/octet-stream",
+                    headers={"Cache-Control": "no-store",
+                             "X-Content-Type-Options": "nosniff"})
+
+
 @app.route('/show/player/<name>', methods=['GET'])
 @login_required
 def show_player(name):
@@ -865,7 +943,8 @@ def amemberof(element, obj, name):
 def atargetlastconnections(name):
     """Return a datatable list of las logs dates and users for this target"""
     if is_superadmin() or  is_allowed(name):
-        lastconnections = rf.get_target_lastconnections_datatable(name)
+        lastconnections = rf.get_target_lastconnections_datatable(
+                              name, is_superadmin())
         return str(lastconnections)
     return "Not allowed", 403, \
                {"content-type": "text/plain; charset=utf-8"}

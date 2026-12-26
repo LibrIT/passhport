@@ -117,7 +117,7 @@ def recent_connections(user_id=None):
         .join(Target, Target.id == Target_Log.target_id)
     if user_id is not None:
         query = query.filter(User.id == user_id)
-    return [{"start": entry.connectiondate, "end": entry.endsessiondate or "",
+    return [{"id": entry.id, "start": entry.connectiondate, "end": entry.endsessiondate or "",
              "user": user, "target": target}
             for entry, user, target in query.order_by(
                 Logentry.connectiondate.desc(), Logentry.id.desc()).limit(TOP)]

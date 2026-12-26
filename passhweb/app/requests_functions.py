@@ -79,6 +79,20 @@ def post(path, data, author = None, errors = False):
     return None
 
 
+def stream(path):
+    """GET of a file, not loaded in memory. None if it is refused"""
+    try:
+        r = requests.get(config.url_passhportd + path, stream=True,
+                         verify=config.certificate_path)
+    except requests.RequestException as e:
+        app.logger.error("ERROR connecting to PaSSHportd: " + str(e))
+        return None
+    if r.status_code != requests.codes.ok:
+        r.close()
+        return None
+    return r
+
+
 def proxypost(path, data):
     """Return a streaming object"""
     url = config.url_passhportd + path
@@ -384,8 +398,9 @@ def loglink(element, name):
     return htmllink("/edit/" + element + "/" + name, name)
 
 
-def get_target_lastconnections_datatable(name):
-    """Return a list of logfile compatible with datatable"""
+def get_target_lastconnections_datatable(name, replay=False):
+    """Return a list of logfile compatible with datatable. replay: links to
+       the sessions instead of the names of the files"""
     output = '{"data":[ '
     r = check_list(get("target/lastlog/" + name))
     if not r or r == []:
@@ -400,7 +415,10 @@ def get_target_lastconnections_datatable(name):
             output = output + "\"Still connected\","
         output = output + "\"" + \
                 loglink("user", r[data]["User"]) + "\","
-        output = output + "\""+ r[data]["Logfile"] + "\""
+        logfile = r[data]["Logfile"]
+        if replay and logfile and r[data].get("ID"):
+            logfile = htmllink("/sessions/" + str(r[data]["ID"]), "Replay")
+        output = output + "\""+ logfile + "\""
         output = output + "],"
     output = output[:-1] + "]}"
 
