@@ -32,6 +32,7 @@ def _write_test_config():
     # Values of an updated bastion, whose file doesn't have these settings
     conf.remove_option("MFA", "DEFAULT_MFA_METHOD")
     conf.remove_option("MFA", "FIDO2_GRACE_MINUTES")
+    conf.remove_option("MISC", "LOG_RETENTION_DAYS")
     conf.set("NOTIFICATIONS", "NOTIF_LOG_TYPE", "None")
     path = os.path.join(TEST_DIR, "passhportd.ini")
     with open(path, "w") as f:

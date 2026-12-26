@@ -48,20 +48,21 @@ def old_keys(user_id=None):
     return [k[2] for k in sorted(old, key=lambda k: k[:2])], unknown
 
 
-def mail_is_due():
-    """True once every MAIL_DAYS, for one process of one node only"""
+def once_every(days, name, needed=lambda: True):
+    """True once every <days>, for one process only (its day is stored under
+       this name), if needed() at this moment"""
     today = date.today()
-    s = Setting.query.filter_by(name=MAIL).first()
-    if s and today - date.fromisoformat(s.value) < timedelta(days=MAIL_DAYS):
+    s = Setting.query.filter_by(name=name).first()
+    if s and today - date.fromisoformat(s.value) < timedelta(days=days):
         return False
-    if not old_keys()[0]:
+    if not needed():
         return False
     try:
         if s:
-            done = Setting.query.filter_by(name=MAIL, value=s.value).update(
+            done = Setting.query.filter_by(name=name, value=s.value).update(
                 {"value": today.isoformat()})
         else:
-            db.session.add(Setting(name=MAIL, value=today.isoformat()))
+            db.session.add(Setting(name=name, value=today.isoformat()))
             done = 1
         db.session.commit()
     except exc.SQLAlchemyError:
@@ -73,6 +74,11 @@ def mail_is_due():
 def in_background(function, *args):
     """The user who logs in doesn't wait for the mail server"""
     threading.Thread(target=function, args=args, daemon=True).start()
+
+
+def mail_is_due():
+    """True once every MAIL_DAYS, if there are old keys"""
+    return once_every(MAIL_DAYS, MAIL, lambda: old_keys()[0])
 
 
 def mail_admins():

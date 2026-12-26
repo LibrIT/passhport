@@ -6,6 +6,10 @@ this repository (published on [docs.passhport.org](https://docs.passhport.org)).
 
 ## [Unreleased]
 
+### Added
+
+- **Retention of the logs, for the GDPR** (`[MISC] LOG_RETENTION_DAYS`): the connections and the recordings of the sessions are deleted after 365 days on a new installation. An update asks, the default answer keeps everything. The date of the last connection of a user to each target is kept. The backups are not changed.
+
 ### Fixed
 
 - **Summary of the update:** "Done" only lists what the update did. What was already right is on one line, "Checked, nothing to do".
