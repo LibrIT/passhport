@@ -26,7 +26,12 @@ $(document).ready(function () {
 
     function link(text, action) { return $('<button type="button" class="link">').text(text).click(action) }
 
-    function open(path) { return function () { send({do: 'list', path: path}) } }
+    function open(path) {
+        return function () {
+            if (!current) $('#message').hide() // it may ask about a copy
+            send({do: 'list', path: path})
+        }
+    }
 
     function show(message) {
         folder = message.path
