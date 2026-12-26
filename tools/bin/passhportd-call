@@ -1,11 +1,12 @@
 #!/home/passhport/passhport-run-env/bin/python3
 # -*- coding:Utf-8 -*-
-"""GET a passhportd path and print the answer, for the shell scripts and
+"""Call a passhportd path (GET) and print the answer, for the shell scripts and
 crons of PaSSHport. Uses the python and requests of PaSSHport: neither wget
 nor curl is installed by the installers.
 
     passhportd-call connection/ssh/checkandterminate
     passhportd-call --url https://localhost:5000/ --cert /path/cert.pem PATH
+    passhportd-call --stdin content target/system/web < file   (POST)
 
 Without --url, passhportd is found in passhport.ini (/etc/passhport, else the
 copy of the repository): [Network] PASSHPORTD_HOSTNAME and PORT, [SSL] SSL
@@ -55,13 +56,15 @@ def verify_value(cert, insecure):
     return cert
 
 
-def main(argv=None, get=None):
+def main(argv=None, get=None, post=None):
     parser = argparse.ArgumentParser(description="GET a passhportd path")
     parser.add_argument("path", help="e.g. connection/ssh/checkandterminate")
     parser.add_argument("--url", help="base URL of passhportd")
     parser.add_argument("--cert", help="certificate of passhportd")
     parser.add_argument("--insecure", action="store_true",
                         help="don't check the certificate")
+    parser.add_argument("--stdin", metavar="FIELD",
+                        help="POST the standard input in this field")
     parser.add_argument("--timeout", type=int, default=120)
     args = parser.parse_args(argv)
 
@@ -77,8 +80,14 @@ def main(argv=None, get=None):
     get = get or requests.get
     url = build_url(base, args.path)
     try:
-        r = get(url, verify=verify_value(cert, args.insecure),
-                timeout=args.timeout)
+        options = {"verify": verify_value(cert, args.insecure),
+                   "timeout": args.timeout}
+        if args.stdin:
+            content = sys.stdin.buffer.read().decode("utf-8", "replace")
+            r = (post or requests.post)(url, data={args.stdin: content},
+                                        **options)
+        else:
+            r = get(url, **options)
     except requests.RequestException as e:
         print("passhportd-call: " + url + ": " + str(e), file=sys.stderr)
         return 1

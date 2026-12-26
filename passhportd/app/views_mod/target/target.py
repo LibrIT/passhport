@@ -340,8 +340,10 @@ def target_edit():
         to_update.update({"port": new_port})
 
     if new_hostname:
+        # Maybe another server: its system and its fingerprint are read again
+        to_update.filter(target.Target.hostname != new_hostname).update(
+            {"os_name": None})
         to_update.update({"hostname": new_hostname})
-        # Maybe another server: its fingerprint is read again
         to_update.update({"hostkey": None})
 
     if new_name:

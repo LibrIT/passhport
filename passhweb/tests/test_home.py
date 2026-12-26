@@ -27,6 +27,10 @@ ADMIN = {"days": 30, "live": 1, "connections": 5, "users": 4,
                            [{"name": "u%d" % i, "days": 400 - i}
                             for i in range(33)] +
                            [{"name": "ghost", "days": None}],
+         "systems": [{"name": "<b>Debian</b> 9", "end": "2022-07-01",
+                      "state": "over", "targets": ["root@web01"]},
+                     {"name": "Arch", "end": "", "state": "",
+                      "targets": ["arch"]}], "unread_systems": 4,
          "unused_targets": [], "expires_soon_days": 7,
          "expiring": [{"expires": "20261224T100000", "who_type": "usergroup",
                        "who": "audit", "what_type": "target",
@@ -163,3 +167,14 @@ def test_guide_of_the_phone(client, paths, monkeypatch, method, state, wanted,
 
 def test_admin_guide_gives_a_second_factor(client, paths):
     assert "MFA: user's choice" in page(client, "admin", "/guides/admin")
+
+
+def test_systems(client, paths, monkeypatch):
+    text = page(client, "admin")
+    box = text[text.index('id="systems"'):].split("</table>")[0]
+    assert "&lt;b&gt;Debian" in box and "2022-07-01" in box
+    assert "badge-danger" in box and "unknown" in box
+    assert "/edit/target/root%40web01" in box
+    assert "Not known yet: 4" in text
+    monkeypatch.delitem(ADMIN, "systems") # older passhportd
+    assert 'id="systems"' not in page(client, "admin")

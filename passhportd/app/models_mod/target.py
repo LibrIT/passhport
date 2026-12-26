@@ -34,6 +34,13 @@ class Target(db.Model):
     # Fingerprint of the server: the same one may have several names
     hostkey    = db.Column(db.String(100), nullable=True)
 
+    # Distribution, read at the end of the sessions (views_mod/target/system.py):
+    # "Debian GNU/Linux 12", "debian 12", end of support if the target gives it
+    os_name    = db.Column(db.String(150), nullable=True)
+    os_release = db.Column(db.String(100), nullable=True)
+    os_end     = db.Column(db.String(10), nullable=True)
+    os_date    = db.Column(db.DateTime, nullable=True)
+
     # This is true if the target has been deleted #TODO
     deleted    = db.Column(db.Boolean, unique=False, default=False)
     
@@ -105,8 +112,10 @@ class Target(db.Model):
 
     def simplejson(self):
         """Return a simplified data of the target as json but not all the data"""
+        from app.views_mod.target.system import describe
         return to_json({"Name": self.name,
                         "Hostname": self.hostname,
+                        "System": describe(self),
                         "Target type": self.show_targettype(),
                         "Login": self.login,
                         "Port": self.port,
