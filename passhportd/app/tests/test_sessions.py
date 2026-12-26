@@ -5,7 +5,9 @@ import json
 import pytest
 
 import config
+from app.models_mod import apitoken
 from app.models_mod.logentry import Logentry
+from app.models_mod.user import User
 from app import db
 
 
@@ -123,3 +125,22 @@ def test_never_out_of_the_directory(client, connect, tmp_path, monkeypatch,
     n = connect("alice", "web", "20261201T080000", logfilepath=path,
                 logfilename=name)
     assert client.get("/api/session/file/%d/output" % n).status_code == 417
+
+
+def test_reader_with_a_token(client, connect, monkeypatch, caplog):
+    """The owner of the token can't write another name in the log"""
+    n = connect("alice", "web", "20261201T080000")
+    client.get("/user/togglesuperadmin/bob")
+    monkeypatch.setattr(config, "API_AUTH", "token")
+    path = "/api/session/file/%d/output?by=alice" % n
+    remote = {"REMOTE_ADDR": "192.0.2.10"}
+    assert client.get(path, environ_base=remote).status_code == 401
+    token = apitoken.new_token(User.query.filter_by(name="bob").first().id,
+                               1)
+    db.session.add(token[0])
+    db.session.commit()
+    caplog.clear()
+    r = client.get(path, environ_base=remote,
+                   headers={"Authorization": "Bearer " + token[1]})
+    assert r.status_code == 200
+    assert ") by bob" in caplog.text and ") by alice" not in caplog.text

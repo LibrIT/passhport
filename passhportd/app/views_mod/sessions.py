@@ -6,7 +6,7 @@ import json
 import os
 from datetime import datetime
 
-from flask import request, send_file
+from flask import g, request, send_file
 
 import config
 from app import app, db
@@ -112,14 +112,16 @@ def api_session_show(number):
 
 @app.route("/api/session/file/<int:number>/<part>")
 def api_session_file(number, part):
-    """A file of a recording. ?by=: who reads it, for the log"""
+    """A file of a recording. The reader is written in the log: the owner of
+       the API token, else ?by= given by passhweb"""
     row = sessions().filter(Logentry.id == number).first()
     path = recording(row[0], part) if row and part in PARTS else None
     if not path:
         return utils.response("ERROR: no recording of the session " +
                               str(number) + " on this node", 417)
     if part == "output":
-        by = "".join(c for c in request.args.get("by", "") if c.isprintable())
+        by = g.get("api_user") or request.args.get("by", "")
+        by = "".join(c for c in by if c.isprintable())
         app.logger.warning(
             "SESSION READ " + str(number) + " (" + str(row[1]) + " on " +
             str(row[2]) + ", " + row[0].connectiondate + ") by " +
