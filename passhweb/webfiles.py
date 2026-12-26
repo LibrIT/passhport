@@ -37,6 +37,10 @@ LINK_SECONDS = 60 # to start a copy, once it is accepted
 copies = {}
 
 
+# The script is over: page closed, session stopped by an admin, network...
+CUT = (EOFError, SSHException, ConnectionError)
+
+
 class Refused(Exception):
     """Message for the user"""
 
@@ -74,7 +78,7 @@ def message(error):
         return "This file already exists."
     if isinstance(error, UnicodeError):
         return "A name is not in UTF-8 here: use scp for this folder."
-    if isinstance(error, (EOFError, SSHException)):
+    if isinstance(error, CUT):
         return "The connection to the server is closed."
     text = {2: "No such file or folder.", 13: "Permission denied on the server."
             }.get(getattr(error, "errno", None))
@@ -97,7 +101,8 @@ class Files(WebSocketHandler):
     command = []
 
     def initialize(self):
-        self.sftp = self.process = self.wanted = None
+        self.sftp = self.process = self.wanted = self.socket = None
+        self.closed = False
         self.worker = ThreadPoolExecutor(max_workers=1)
 
     def run(self, function, *args):
@@ -122,6 +127,10 @@ class Files(WebSocketHandler):
         """Return the folder of the login"""
         username, target, address = self.wanted
         ours, theirs = socket.socketpair()
+        self.socket = ours
+        if self.closed: # on_close() may have seen no socket yet
+            theirs.close()
+            raise EOFError
         errors = tempfile.TemporaryFile()
         environment = dict(os.environ, PASSHPORT_TARGET=target,
                            SSH_ORIGINAL_COMMAND="internal-sftp",
@@ -130,7 +139,6 @@ class Files(WebSocketHandler):
             self.command + [username, "web"], stdin=theirs, stdout=theirs,
             stderr=errors, env=environment, start_new_session=True)
         theirs.close()
-        self.socket = ours
         try:
             sftp = SFTPClient(Wire(ours))
             home = sftp.normalize(".")
@@ -142,7 +150,7 @@ class Files(WebSocketHandler):
             raise Refused(text or "The server doesn't accept file copies.")
         finally:
             errors.close()
-        self.sftp = sftp
+        self.sftp = None if self.closed else sftp
         return home
 
     def say(self, **content):
@@ -173,6 +181,8 @@ class Files(WebSocketHandler):
             elif action == "put":
                 await self.prepare_put(path, size,
                                        wanted.get("overwrite") is True)
+        except CUT:
+            self.close(1000) # the page proposes to connect again
         except Exception as e:
             self.say(error=message(e),
                      path=path if action == "put" else None)
@@ -249,11 +259,10 @@ class Files(WebSocketHandler):
 
     def on_close(self):
         self.sftp = None
-        if self.process is None:
-            self.worker.shutdown(wait=False)
-            return
+        self.closed = True
         try:
-            self.socket.shutdown(socket.SHUT_RDWR) # wakes the thread up
+            if self.socket:
+                self.socket.shutdown(socket.SHUT_RDWR) # wakes the thread up
         except OSError:
             pass
         self.worker.submit(self.end)
@@ -279,7 +288,10 @@ class Files(WebSocketHandler):
 
     def end(self):
         """The script ends by itself and writes the end of the session"""
-        self.socket.close()
+        if self.socket:
+            self.socket.close()
+        if self.process is None:
+            return
         try:
             self.process.wait(10)
         except subprocess.TimeoutExpired:

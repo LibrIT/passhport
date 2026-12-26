@@ -347,6 +347,31 @@ def test_the_command_ends_with_the_page(service, tmp_path):
         while running() and time.time() < end:
             await asyncio.sleep(0.1)
         assert not running()
+        # Closed while the connection opens
+        from tornado.httpclient import HTTPRequest
+        from tornado.websocket import websocket_connect
+        for wait in (0, 0.01, 0.1):
+            ws = await websocket_connect(HTTPRequest(
+                p.host.replace("http", "ws") + "/webssh/files/" +
+                tickets.new_ticket("bob", TARGET, "::1", "files"),
+                headers={"Origin": p.host}))
+            await asyncio.sleep(wait)
+            ws.close()
+        await asyncio.sleep(1)
+        assert not running()
+    service(scenario)
+
+
+def test_session_stopped_by_an_admin(service, tmp_path):
+    import subprocess
+
+    async def scenario(page):
+        p = page()
+        await p.open("cd '%s'; : marker_%s; exec %s -d '%s'" % (
+            tmp_path, tmp_path.name, SFTP, tmp_path))
+        subprocess.run(["pkill", "-f", "sftp-server -d " + str(tmp_path)])
+        await asyncio.sleep(0.3)
+        assert await p.ask("list", tmp_path) is None # closed
     service(scenario)
 
 
