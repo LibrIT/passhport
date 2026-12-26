@@ -10,7 +10,9 @@
             <div class="card-body">
                 <p><strong>One more step: prove it's you</strong></p>
                 {% if totp %}
-                <p>Type the code of your phone, the same as for SSH.</p>
+                <p>Type the code of your phone{% if not web_only %}, the same as for SSH{% endif %}.</p>
+                {% elif web %}
+                <p>First login: type the code given by your PaSSHport admin.</p>
                 {% else %}
                 <p><strong>1.</strong> Paste this in PowerShell or a terminal:</p>
                 {{ cmd(command) }}
@@ -25,7 +27,9 @@
                     <a href="/login">Back</a>
                     <button type="submit" class="btn btn-primary float-right">Continue</button>
                 </form>
-                {% if not totp %}
+                {% if web %}
+                <p class="text-muted small" style="clear: both; padding-top: 12px">No code, or a new phone? Ask your admin for a new code.</p>
+                {% elif not totp %}
                 <p class="text-muted small" style="clear: both; padding-top: 12px"><code>Permission denied</code>? PaSSHport doesn't know your SSH key: send the public one to your admin.</p>
                 {% endif %}
             </div>

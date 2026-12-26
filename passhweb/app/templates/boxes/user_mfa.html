@@ -3,10 +3,16 @@
         <h3 class="card-title">MFA</h3>
     </div>
     <div class="card-body">
+        {% if elt[0]['sshkey'] == "" %}
+        <p>New code: for the first login of this person in passhweb, or when
+           they change their phone. The current phone is forgotten.
+           Unlock: after too many wrong codes.</p>
+        {% else %}
         <p>Reset: the TOTP secret is forgotten, the user enrolls again at
            their next interactive login (new enrollment window).
            Both phones are forgotten.
            Unlock: after too many wrong codes.</p>
+        {% endif %}
         {% if elt[0]['phones'] %}
         <table class="table table-sm">
             <thead><tr><th>Phone</th><th>Added</th><th></th></tr></thead>
@@ -21,7 +27,11 @@
         <div class="card-footer bg-white">
             <div class="col text-center">
                 <button id="mfaunlock" type="button" class="btn btn-default">Unlock</button>
+                {% if elt[0]['sshkey'] == "" %}
+                <button id="mfainvite" type="button" class="btn btn-warning float-right">New code</button>
+                {% else %}
                 <button id="mfareset" type="button" class="btn btn-warning float-right">Reset MFA</button>
+                {% endif %}
             </div>
         </div>
     </div>

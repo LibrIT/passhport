@@ -10,7 +10,7 @@ $(document).ready(function () {
             success: function(answer) {
                 bootbox.alert({message: $('<div>').text(answer).html(),
                                callback: function() {
-                                   if (action === 'removephone') {
+                                   if (action === 'removephone' || action === 'invite') {
                                        window.location.reload();
                                    }
                                }});
@@ -30,6 +30,16 @@ $(document).ready(function () {
                          callback: function(answer) {
                             if (answer) {
                                 mfacall('reset');
+                            }
+                        }});
+    });
+
+    $(document).on( 'click', '#mfainvite', function () {
+        bootbox.confirm({message: "Give a new code to this person? Their " +
+                                  "current phone is forgotten at once.",
+                         callback: function(answer) {
+                            if (answer) {
+                                mfacall('invite');
                             }
                         }});
     });

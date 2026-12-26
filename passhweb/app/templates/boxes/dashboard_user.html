@@ -16,7 +16,7 @@
                     <td>{{ a.comment }}</td>
                     <td class="num">{{ (a.expires | logdate) or "no limit" }}</td>
                     <td class="num">{{ (a.last | logdate) or "never" }}</td>
-                    <td class="text-nowrap">{% if webssh and a.type == "ssh" %}<a class="btn btn-primary btn-xs" target="_blank" rel="noopener" href="/terminal/{{ a.name | urlencode }}">Connect</a> {% endif %}<a href="/guides?target={{ a.name | urlencode }}">How to connect</a></td>
+                    <td class="text-nowrap">{% if webssh and a.type == "ssh" %}<a class="btn btn-primary btn-xs" target="_blank" rel="noopener" href="/terminal/{{ a.name | urlencode }}">Connect</a> {% endif %}{% if data["keys"] %}<a href="/guides?target={{ a.name | urlencode }}">How to connect</a>{% endif %}</td>
                 </tr>
             {% endfor %}
             </tbody>
@@ -33,7 +33,7 @@
         <div class="card">
             <div class="card-header"><h3 class="card-title">Your account</h3></div>
             <div class="card-body">
-                <p><strong>{{ userid }}</strong>, <a href="/edit/user/{{ userid | urlencode }}#sshkeys">{{ data["keys"] }} SSH key{{ "s" if data["keys"] > 1 }}</a></p>
+                <p><strong>{{ userid }}</strong>{% if data["keys"] %}, <a href="/edit/user/{{ userid | urlencode }}#sshkeys">{{ data["keys"] }} SSH key{{ "s" if data["keys"] > 1 }}</a>{% endif %}</p>
                 <p>Second factor:
                 {% if data.mfa_method == "totp" %}code from your phone ({{ data.mfa_state }})
                 {% elif data.mfa_method == "fido2" %}security key

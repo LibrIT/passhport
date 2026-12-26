@@ -63,7 +63,9 @@ def edit_form(element, form, name=None):
                 formated["new_logfilesize"] = form.logfilesize.data
         else:
             formated["sshkey"] = form.sshkey.data
-            if form.mfa_method.data:
+            if config.WEB_SSH and not (form.sshkey.data or "").strip():
+                formated["web"] = "1" # no SSH, see give_code()
+            elif form.mfa_method.data:
                 formated["mfa_method"] = form.mfa_method.data
             if not form.logfilesize.data and form.logfilesize.data != 0 :
                 formated["logfilesize"] = "Default"
@@ -110,6 +112,28 @@ def strong_session(name):
     return session.get("strong") == name
 
 
+def mfa_status(name):
+    """Second factor of this user, {} if passhportd doesn't answer"""
+    try:
+        return json.loads(rf.get("mfa/status/" + quote(name, safe="")))
+    except (TypeError, ValueError):
+        return {}
+
+
+def give_code(name):
+    """Code for the first login of a user without SSH key. Return a message
+       for the admin"""
+    r = rf.post("mfa/web/invite", {"name": name}, current_user.id,
+                errors=True)
+    try:
+        r = json.loads(r)
+    except (TypeError, ValueError):
+        return str(r or "ERROR: passhportd doesn't answer"), False
+    return "Code for " + name + ": " + r["code"] + " (works once, for " + \
+           str(r["hours"]) + " hours). They log in here with their " + \
+           "password, type this code, then add their phone.", True
+
+
 def fresh_code():
     """Return true if the second factor is recent enough to open a terminal,
        from the same address: same delays as scp after "ssh bastion" (0: a
@@ -118,8 +142,7 @@ def fresh_code():
        session.get("strong_ip") != request.remote_addr:
         return False
     try:
-        status = json.loads(rf.get("mfa/status/" +
-                                   quote(current_user.id, safe="")))
+        status = mfa_status(current_user.id)
         minutes = int(status["fido2_grace_minutes"
                              if status["method"] == "fido2"
                              else "grace_minutes"])
@@ -236,41 +259,100 @@ def next_page():
     return redirect(next)
 
 
+def pending_name():
+    """User whose password is accepted, None if it was too long ago"""
+    pending = session.get("pending") or {}
+    if pending.get("name") and \
+       time.time() - pending.get("at", 0) <= PENDING_MINUTES * 60:
+        return pending["name"]
+    session.pop("pending", None)
+    flash("Log in again.", "warning")
+    return None
+
+
+def code_accepted(name):
+    """The second factor is right"""
+    if current_user.is_authenticated and current_user.id == name:
+        # Asked again for a terminal: the session is not longer
+        session.pop("pending", None)
+        strong_now(name)
+    else:
+        open_session(name, strong=True)
+    return next_page()
+
+
+def flash_error(answer):
+    flash(str(answer or "ERROR: passhportd doesn't answer"
+              ).replace("ERROR: ", "").capitalize(), "warning")
+
+
+@app.route('/login/phone', methods=['GET', 'POST'])
+def login_phone():
+    """First login of a user without SSH key: they add their phone, with the
+       code of the admin"""
+    name = pending_name()
+    if not name:
+        return redirect(url_for("login", next=request.args.get("next")))
+    data = {"name": name, "client_ip": request.remote_addr,
+            "code": session["pending"].get("code", "")}
+    form = f.CodeForm()
+    if form.validate_on_submit():
+        r = rf.post("mfa/web/enroll/confirm",
+                    dict(data, phone_code=form.code.data), errors=True)
+        if r == "OK":
+            return code_accepted(name)
+        flash_error(r)
+    try:
+        r = rf.post("mfa/web/enroll/start", data, errors=True)
+        phone = json.loads(r)
+    except (TypeError, ValueError):
+        flash_error(r)
+        return redirect(url_for("login_code", next=request.args.get("next")))
+    page = app.make_response(render_template('pages/login_phone.html',
+                                             pagename = "Login", form = form,
+                                             qr = phone["qr"],
+                                             secret = phone["secret"]))
+    page.headers["Cache-Control"] = "no-store"
+    return page
+
+
 @app.route('/login/code', methods=['GET', 'POST'])
 def login_code():
     """Second factor (WEB_MFA), once the password is accepted"""
-    pending = session.get("pending") or {}
-    name = pending.get("name")
-    if not name or time.time() - pending.get("at", 0) > PENDING_MINUTES * 60:
-        session.pop("pending", None)
-        flash("Log in again.", "warning")
+    name = pending_name()
+    if not name:
         return redirect(url_for("login", next=request.args.get("next")))
 
+    status = mfa_status(name)
+    totp = status.get("method") == "totp" and \
+           status.get("state") == "enrolled"
+    # No SSH key: no web-login, the code of the admin the first time
+    web = bool(status.get("web")) and not totp
     form = f.CodeForm()
-    if form.validate_on_submit():
+    if web and form.validate_on_submit():
+        r = rf.post("mfa/web/enroll/start",
+                    {"name": name, "code": form.code.data,
+                     "client_ip": request.remote_addr}, errors=True)
+        if str(r).startswith("{"):
+            session["pending"] = dict(session["pending"],
+                                      code=form.code.data)
+            return redirect(url_for("login_phone",
+                                    next=request.args.get("next")))
+        flash_error(r)
+    elif form.validate_on_submit():
         r = rf.post("mfa/web/verify", {"name": name, "code": form.code.data,
                                        "client_ip": request.remote_addr},
                     errors=True)
         if r == "OK":
-            if current_user.is_authenticated and current_user.id == name:
-                # Asked again for a terminal: the session is not longer
-                session.pop("pending", None)
-                strong_now(name)
-            else:
-                open_session(name, strong=True)
-            return next_page()
-        flash(str(r or "ERROR: passhportd doesn't answer"
-                  ).replace("ERROR: ", "").capitalize(), "warning")
+            return code_accepted(name)
+        flash_error(r)
 
     # The user types the code of their phone if they have one
-    try:
-        status = json.loads(rf.get("mfa/status/" + quote(name, safe="")))
-    except (TypeError, ValueError):
-        status = {}
     return render_template('pages/login_code.html', pagename = "Login",
                            form = form,
-                           totp = status.get("method") == "totp" and
-                                  status.get("state") == "enrolled",
+                           totp = totp,
+                           web = web,
+                           web_only = bool(status.get("web")),
                            command = ssh_command("-t") + " web-login")
 
 
@@ -300,6 +382,7 @@ def login():
             name = form.email.data
             # Without a clear answer of passhportd, the code is asked
             if config.WEB_MFA == "all" or \
+               mfa_status(name).get("web") or \
                config.WEB_MFA == "superadmins" and \
                rf.get("user/issuperadmin/" + name) != "False":
                 logout_user()
@@ -586,7 +669,11 @@ def edit_element(element, name):
             r = rf.post(element + "/edit", data)
         else:
             print("Creation of " + element +": " + form.name.data)
-            r = rf.post(element + "/create", edit_form(element, form))
+            data = edit_form(element, form)
+            r = rf.post(element + "/create", data)
+            if data.get("web") and str(r).startswith("OK:"):
+                message, given = give_code(form.name.data)
+                flash(message, "info" if given else "danger")
 
         if bool(re.search("^OK:", str(r))):
             # We need to reload the page if the name changed
@@ -630,6 +717,7 @@ def edit_element(element, name):
                                is_allowed = is_allowed(name),
                                player = player(),
                                DBP = config.DBP,
+                               webssh = config.WEB_SSH,
                                servernow = datetime.now().strftime(
                                            "%Y-%m-%dT%H:%M:%S"))
     # Else print an empty form
@@ -639,6 +727,7 @@ def edit_element(element, name):
                             superadmin =  is_superadmin(),
                             form = form,
                             player = player(),
+                            webssh = config.WEB_SSH,
                             DBP = config.DBP)
 
 
@@ -934,11 +1023,16 @@ def amfa(action, name):
     """Reset (new enrollment) or unlock the MFA of a user, or forget one of
        their two phones"""
     paths = {"reset": "mfa/totp/reset", "unlock": "mfa/totp/unlock",
-             "removephone": "mfa/totp/phone/remove"}
+             "removephone": "mfa/totp/phone/remove", "invite": ""}
     if request.method != "POST" or action not in paths or \
        not is_superadmin():
         return "Not allowed", 403, \
                {"content-type": "text/plain; charset=utf-8"}
+    if action == "invite":
+        message, given = give_code(name)
+        return message, 200 if given else 400, \
+               {"content-type": "text/plain; charset=utf-8",
+                "Cache-Control": "no-store"}
     data = {"name": name}
     if action == "removephone":
         data["phone"] = request.form.get("phone", "")
@@ -961,6 +1055,8 @@ def asshkey(action, name):
     data = {field: request.form.get(field, "").strip()
             for field in fields[action]}
     data["name"] = name
+    if action == "remove" and config.WEB_SSH and request.form.get("web"):
+        data["web"] = "1" # last key: only passhweb afterwards
     result = rf.post("user/sshkey/" + action, data, current_user.id,
                      errors=True)
     ok = str(result).startswith("OK")

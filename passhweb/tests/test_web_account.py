@@ -1,0 +1,146 @@
+# -*-coding:Utf-8 -*-
+"""Users without SSH key: created by an admin, first login with a code"""
+import json
+
+import pytest
+
+import config
+from app import requests_functions as rf
+from test_security import api, client, login  # noqa: F401 (fixtures)
+
+GOOD = "K7QM-2XRD"
+
+
+@pytest.fixture
+def server(api, monkeypatch):
+    """Fake passhportd: alice has no SSH key, her code is GOOD"""
+    class Server(object):
+        state = "pending"
+        posts = []
+    s, get = Server(), rf.get
+    s.posts = []
+
+    def fake_get(path):
+        if path == "mfa/status/alice":
+            return json.dumps({"method": "totp", "state": s.state,
+                               "web": True, "grace_minutes": 60})
+        if path.startswith("mfa/status/"):
+            return json.dumps({"method": "none", "state": "none",
+                               "web": False})
+        return get(path)
+
+    def post(path, data, author=None, errors=False):
+        s.posts.append((path, dict(data)))
+        if path == "user/login":
+            return "Authorized"
+        if path == "mfa/web/invite":
+            return json.dumps({"code": GOOD, "hours": 72})
+        if path.startswith("mfa/web/enroll/"):
+            if data["code"] != GOOD:
+                return "ERROR: invalid or expired code"
+            if path.endswith("start"):
+                return json.dumps({"qr": "<svg>qr</svg>", "secret": "ABCD"})
+            return "OK" if data["phone_code"] == "123456" else \
+                "ERROR: invalid code"
+        return "OK" if path == "mfa/web/verify" else "OK: done"
+    monkeypatch.setattr(rf, "get", fake_get)
+    monkeypatch.setattr(rf, "post", post)
+    monkeypatch.setattr(config, "WEB_SSH", True)
+    return s
+
+
+def password(client, name="alice", query=""):
+    return client.post("/login" + query, data={"email": name,
+                                               "password": "x"})
+
+
+def is_in(client):
+    return client.get("/guides").status_code == 200
+
+
+def test_first_login(client, server):
+    # WEB_MFA is off: the password alone is never enough for this account
+    assert config.WEB_MFA == "off"
+    r = password(client, query="?next=/list/target")
+    assert "/login/code" in r.location and not is_in(client)
+    page = client.get(r.location).data.decode()
+    assert "given by your PaSSHport admin" in page and "web-login" not in page
+
+    wrong = client.post(r.location, data={"code": "AAAA-AAAA"})
+    assert "Invalid or expired code" in wrong.data.decode()
+    r = client.post(r.location, data={"code": GOOD})
+    assert "/login/phone" in r.location and not is_in(client)
+    page = client.get(r.location)
+    assert b"<svg>qr</svg>" in page.data and b"ABCD" in page.data
+    assert page.headers["Cache-Control"] == "no-store"
+    wrong = client.post(r.location, data={"code": "000000"})
+    assert b"Invalid code" in wrong.data and not is_in(client)
+    r = client.post(r.location, data={"code": "123456"})
+    assert r.location.endswith("/list/target") and is_in(client)
+    with client.session_transaction() as s:
+        assert "pending" not in s and s["strong"] == "alice"
+
+
+def test_next_logins(client, server):
+    server.state = "enrolled"
+    r = password(client)
+    page = client.get(r.location).data.decode()
+    assert "code of your phone" in page and "as for SSH" not in page
+    client.post(r.location, data={"code": "123456"})
+    assert server.posts[-1][0] == "mfa/web/verify" and is_in(client)
+
+
+def test_phone_page_needs_the_code(client, server):
+    assert "/login" in client.get("/login/phone").location
+    password(client)
+    r = client.get("/login/phone")
+    assert "/login/code" in r.location and not is_in(client)
+    client.post("/login/phone", data={"code": "123456"})
+    assert not is_in(client)
+
+
+def test_other_users_dont_change(client, server, monkeypatch):
+    assert password(client, "bob").location.endswith("/index")
+    client.get("/logout")
+    monkeypatch.setattr(config, "WEB_SSH", False)
+    assert "/login/code" in password(client).location # still needed
+
+
+def create(client, key=""):
+    return client.post("/edit/user", data={
+        "name": "alice", "sshkey": key, "comment": "", "mfa_method": "none"})
+
+
+def test_creation(client, server, monkeypatch):
+    login(client, "admin")
+    assert "leave it empty" in client.get("/edit/user").data.decode().lower()
+    create(client)
+    (path, data), invited = server.posts[-2:]
+    assert path == "user/create" and data["web"] == "1"
+    assert "mfa_method" not in data and invited[0] == "mfa/web/invite"
+    with client.session_transaction() as s:
+        assert any(GOOD in message for _, message in s["_flashes"])
+    create(client, "ssh-ed25519 AAAA")
+    assert server.posts[-1][0] == "user/create"
+    assert "web" not in server.posts[-1][1]
+    monkeypatch.setattr(config, "WEB_SSH", False)
+    create(client)
+    assert "web" not in server.posts[-1][1]
+    assert "leave it empty" not in \
+        client.get("/edit/user").data.decode().lower()
+
+
+def test_admin_actions(client, server, monkeypatch):
+    login(client, "bob")
+    assert client.post("/ajax/user/mfa/invite/alice").status_code == 403
+    assert create(client).status_code == 403
+    assert not [p for p in server.posts if p[0] == "mfa/web/invite"]
+    login(client, "admin")
+    r = client.post("/ajax/user/mfa/invite/alice")
+    assert r.status_code == 200 and GOOD in r.data.decode()
+    remove = {"sshkeyhash": "h", "web": "1"}
+    client.post("/ajax/user/sshkey/remove/alice", data=remove)
+    assert server.posts[-1][1]["web"] == "1"
+    monkeypatch.setattr(config, "WEB_SSH", False)
+    client.post("/ajax/user/sshkey/remove/alice", data=remove)
+    assert "web" not in server.posts[-1][1]

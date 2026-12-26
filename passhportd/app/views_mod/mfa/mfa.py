@@ -98,6 +98,12 @@ def delete_phones(user_id):
     MfaTotp.query.filter_by(user_id=user_id).delete()
 
 
+def forget_code(user_id):
+    """Forget the passhweb code (web-login or first login). The caller
+       commits."""
+    WebCode.query.filter_by(user_id=user_id).delete()
+
+
 def end_grace(user_id):
     """A security key is removed: the grace time it opened and the passhweb
        code end. The sessions are kept, so that a connection which is still
@@ -140,6 +146,7 @@ def mfa_status(u):
     """Return the MFA status of a user as a dict (no secret)"""
     method = u.show_mfa_method()
     status = {"method": method, "state": "none", "locked": False,
+              "web": u.is_web_account(),
               "locked_until": "", "enroll_before": "",
               "grace_minutes": config.GRACE_MINUTES,
               "fido2_grace_minutes": config.FIDO2_GRACE_MINUTES}
@@ -277,6 +284,12 @@ def mfa_totp_enroll_start():
     if u.show_mfa_method() not in ENROLL_METHODS:
         return utils.response("ERROR: TOTP is not the MFA method of " +
                               u.name, 403)
+    return new_phone(u, client_ip(request.form.get("ssh_connection")))
+
+
+def new_phone(u, ip, keep=False):
+    """Secret of the first phone of this user and its QR code. keep: the same
+       one until its confirmation"""
     t = get_totp(u)
     if t is not None and t.confirmed:
         return utils.response("ERROR: TOTP already enrolled, an admin " +
@@ -288,8 +301,11 @@ def mfa_totp_enroll_start():
         return utils.response("ERROR: the enrollment window expired, " +
                               "contact an admin", 403)
 
-    secret = totp.new_secret()
     try:
+        if keep and t is not None:
+            secret = totp.decrypt_secret(t.secret)
+        else:
+            secret = totp.new_secret()
         encrypted = totp.encrypt_secret(secret)
     except totp.MfaKeyError as e:
         return key_error(u.name, e)
@@ -304,10 +320,11 @@ def mfa_totp_enroll_start():
     if res is not True:
         return res
 
-    log("enroll_start", u.name, client_ip(request.form.get("ssh_connection")))
+    log("enroll_start", u.name, ip)
     uri = totp.provisioning_uri(secret, u.name)
-    return json_response({"qr": totp.ascii_qr(uri), "secret": secret,
-                          "uri": uri})
+    return json_response({"qr": totp.svg_qr(uri) if keep else
+                                totp.ascii_qr(uri),
+                          "secret": secret, "uri": uri})
 
 
 @app.route("/mfa/totp/enroll/confirm", methods=["POST"])
@@ -321,6 +338,12 @@ def mfa_totp_enroll_confirm():
     if fields is None:
         return utils.response("ERROR: ssh_connection, pid and node are " +
                               "required", 417)
+    return confirm_phone(u, request.form.get("code", ""), fields[1],
+                         fields[3], lambda: new_session(u, fields))
+
+
+def confirm_phone(u, code, ip, node, confirmed):
+    """First code of the new phone. confirmed: called before the commit"""
     t = get_totp(u)
     if u.show_mfa_method() not in ENROLL_METHODS or t is None or \
        t.confirmed:
@@ -333,12 +356,11 @@ def mfa_totp_enroll_confirm():
                               "contact an admin", 403)
 
     try:
-        counter = totp.match_counter(totp.decrypt_secret(t.secret),
-                                     request.form.get("code", ""))
+        counter = totp.match_counter(totp.decrypt_secret(t.secret), code)
     except totp.MfaKeyError as e:
         return key_error(u.name, e)
     if counter is None:
-        return failure(u, t, "enroll_fail", fields[1])
+        return failure(u, t, "enroll_fail", ip)
 
     t.confirmed = True
     t.confirmed_at = now()
@@ -347,13 +369,13 @@ def mfa_totp_enroll_confirm():
     old_method = u.show_mfa_method()
     u.mfa_method = "totp"
     u.mfa_enroll_before = None
-    new_session(u, fields)
+    confirmed()
     res = commit()
     if res is not True:
         return res
 
     detail = "choice->totp" if old_method == "choice" else ""
-    msg = log("enroll_ok", u.name, fields[1], fields[3], detail)
+    msg = log("enroll_ok", u.name, ip, node, detail)
     utils.notif(msg, "PaSSHport MFA: TOTP enrolled")
     return utils.response("OK", 200)
 
@@ -791,10 +813,12 @@ def mfa_batch():
         return error
     dryrun = request.form.get("dryrun", "") in ("1", "true", "yes")
 
-    changed, unchanged, skipped = [], [], []
+    changed, unchanged, skipped, web = [], [], [], []
     for u in users:
         if u.show_mfa_method() == method:
             unchanged.append(u)
+        elif u.is_web_account():
+            web.append(u)
         elif method == "fido2" and \
              not any(utils.sshkey_is_sk(k) for k in u.all_sshkeys()):
             skipped.append(u)
@@ -840,6 +864,9 @@ def mfa_batch():
     if skipped:
         output = output + "\nSkipped (no security key): " + \
                  ", ".join(u.name for u in skipped)
+    if web:
+        output = output + "\nSkipped (no SSH key, totp only): " + \
+                 ", ".join(u.name for u in web)
     if errors:
         output = output + "\nWARNING authorized_keys: " + "; ".join(errors)
     if changed and not dryrun:
