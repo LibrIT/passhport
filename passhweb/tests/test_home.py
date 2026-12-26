@@ -27,10 +27,10 @@ ADMIN = {"days": 30, "live": 1, "connections": 5, "users": 4,
                            [{"name": "u%d" % i, "days": 400 - i}
                             for i in range(33)] +
                            [{"name": "ghost", "days": None}],
-         "systems": [{"name": "<b>Debian</b> 9", "end": "2022-07-01",
-                      "state": "over", "targets": ["root@web01"]},
-                     {"name": "Arch", "end": "", "state": "",
-                      "targets": ["arch"]}], "unread_systems": 4,
+         "targets_state": {"total": 300, "others": 1, "down": 30,
+                           "unknown": 1, "unread": 0, "check": None,
+                           "systems": [{"name": "<b>Debian</b> 13",
+                                        "count": 269}]},
          "unused_targets": [], "expires_soon_days": 7,
          "expiring": [{"expires": "20261224T100000", "who_type": "usergroup",
                        "who": "audit", "what_type": "target",
@@ -169,12 +169,43 @@ def test_admin_guide_gives_a_second_factor(client, paths):
     assert "MFA: user's choice" in page(client, "admin", "/guides/admin")
 
 
-def test_systems(client, paths, monkeypatch):
+def test_targets_state(client, paths, monkeypatch):
     text = page(client, "admin")
-    box = text[text.index('id="systems"'):].split("</table>")[0]
-    assert "&lt;b&gt;Debian" in box and "2022-07-01" in box
-    assert "badge-danger" in box and "unknown" in box
-    assert "/edit/target/root%40web01" in box
-    assert "Not known yet: 4" in text
-    monkeypatch.delitem(ADMIN, "systems") # older passhportd
-    assert 'id="systems"' not in page(client, "admin")
+    box = text[text.index('id="targetsstate"'):].split("</table>")[0]
+    assert "Targets: 300" in box and ">10 %<" in box and ">90 %<" in box
+    assert "&lt; 1 %" in box or "< 1 %" in box
+    assert box.index("Unreachable") < box.index("&lt;b&gt;Debian")
+    assert "/targets/system?name=%3Cb%3EDebian" in box
+    assert "Not checked yet" not in box and "Check all the targets" in text
+    monkeypatch.setitem(ADMIN["targets_state"], "check", {
+        "running": True, "done": 12, "total": 300, "end": 0, "date": ""})
+    assert "Check in progress: 12 out of 300" in page(client, "admin")
+    monkeypatch.delitem(ADMIN, "targets_state") # older passhportd
+    assert 'id="targetsstate"' not in page(client, "admin")
+
+
+def test_targets_list(client, paths, monkeypatch):
+    get, asked = rf.get, []
+    data = {"check": None, "targets": [
+        {"name": "root@x", "login": "root", "hostname": "<i>x</i>",
+         "port": 2222, "system": "", "error": "Connection timed out",
+         "since": "2026-12-01", "last": "20250102T100000"}]}
+
+    def fake(path):
+        if not path.startswith("api/targets/state/"):
+            return get(path)
+        asked.append(path)
+        return json.dumps(data)
+    monkeypatch.setattr(rf, "get", fake)
+    login(client, "bob")
+    assert client.get("/targets/down").location == "/"
+    assert client.post("/ajax/targets/check").status_code == 403
+    assert asked == []
+    client.get("/logout")
+    login(client, "admin")
+    text = client.get("/targets/down").data.decode()
+    assert "/edit/target/root%40x" in text and "<i>x" not in text
+    assert ":2222" in text and "2025-01-02" in text and "2026-12-01" in text
+    assert client.get("/targets/system?name=A+%26+B").status_code == 200
+    assert asked[-1].endswith("system?name=A+%26+B")
+    assert client.get("/targets/other").location == "/"

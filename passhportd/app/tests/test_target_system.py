@@ -1,24 +1,25 @@
 # -*-coding:Utf-8 -*-
-"""Distribution of the targets: /etc/os-release, end of support, dashboard"""
+"""State of the targets: distribution, unreachable ones, dashboard"""
 import json
-from datetime import date
+import subprocess
+from datetime import datetime
 
 import pytest
 
+import config
 from app import db
 from app.models_mod.target import Target
-from app.views_mod.target import system
+from app.views_mod.target import keys, system
 
 DEBIAN = '''PRETTY_NAME="Debian GNU/Linux 12 (bookworm)"
 NAME="Debian GNU/Linux"
 VERSION_ID="12"
 ID=debian
-HOME_URL="https://www.debian.org/"
 '''
 
 
 def create(client, name="web", **extra):
-    data = {"name": name, "hostname": "web.lan", "targettype": "ssh",
+    data = {"name": name, "hostname": name + ".lan", "targettype": "ssh",
             "login": "root", "port": "22", "sshoptions": "", "comment": "",
             "changepwd": "", "sessiondur": "0"}
     data.update(extra)
@@ -35,69 +36,44 @@ def shown(client, name="web"):
     return json.loads(client.get("/api/target/show/" + name).data)[0]["System"]
 
 
+def state(client):
+    return json.loads(client.get("/api/dashboard/admin").data)["targets_state"]
+
+
+def names(client, which, name=""):
+    return [t["name"] for t in json.loads(client.get(
+        "/api/targets/state/" + which, query_string={"name": name}
+        ).data)["targets"]]
+
+
 @pytest.mark.parametrize("text, expected", [
-    (DEBIAN, ("Debian GNU/Linux 12", "debian 12", "")),
-    ("NAME=Fedora\nVERSION_ID=42\nID='fedora'\nSUPPORT_END=2026-05-13\r\n",
-     ("Fedora 42", "fedora 42", "2026-05-13")),
-    ('ID=arch\nPRETTY_NAME="Arch Linux"', ("Arch Linux", "arch", "")),
-    ("ID=debian\nSUPPORT_END=soon\nVERSION_ID=\"12\nNAME=\x1b[31mX",
-     ("[31mX", "debian", "")),
-    ("Invalid command: cat", None), ("", None), ("ID=<script>", None),
-    ("ID=" + "a" * 41, None)])
+    (DEBIAN, "Debian GNU/Linux 12"),
+    ("NAME=Fedora\nVERSION_ID=42\r\nID='fedora'", "Fedora 42"),
+    ('ID=arch\nPRETTY_NAME="Arch Linux"', "Arch Linux"),
+    ("ID=debian\nVERSION_ID=\"12\nNAME=\x1b[31mX", "[31mX"),
+    ("ID=x\nNAME=" + "n" * 200 + "\nVERSION_ID=" + "1" * 200,
+     "n" * 100 + " " + "1" * 40),
+    ("Invalid command: cat", ""), ("", ""), ("ID=<script>", "")])
 def test_read(text, expected):
     assert system.read(text) == expected
 
 
-def test_long_values():
-    name, release, _ = system.read("ID=x\nNAME=" + "n" * 5000 +
-                                   "\nVERSION_ID=" + "1" * 5000)
-    assert len(name) <= 150 and len(release) <= 100
-
-
-@pytest.mark.parametrize("release, end", [
-    ("debian 12", "2028-06-30"), ("rocky 9.4", "2032-05-31"),
-    ("alpine 3.19.1", "2025-11-01"), ("ubuntu 24.04", "2029-05-31"),
-    ("ubuntu 24", ""), ("arch", ""), ("debian 99", ""),
-    ("raspbian 11", "2026-08-31"), ("centos 7", "2024-06-30")])
-def test_end(release, end):
-    assert system.end_of(release) == end
-    assert system.end_of(release, "2030-01-01") == "2030-01-01"
-
-
-def test_dates():
-    for versions in system.ENDS.values():
-        for end in versions.values():
-            date.fromisoformat(end)
-
-
-def test_state():
-    today = date(2026, 12, 27)
-    assert [system.state_of(e, today) for e in (
-        "2026-12-26", "2026-12-27", "2027-06-24", "2027-06-25", "")] == \
-        ["over", "soon", "soon", "", ""]
-
-
-def test_target(client):
-    create(client)
-    create(client, "same", login="alice")
-    create(client, "port", port="2222")
-    create(client, "jump", sshoptions="-J other")
-    create(client, "other", hostname="other.lan")
+def test_end_of_a_session(client):
+    create(client, hostname="web.lan")
+    create(client, "same", hostname="WEB.lan", login="alice")
+    create(client, "port", hostname="web.lan", port="2222")
+    create(client, "jump", hostname="web.lan", sshoptions="-J other")
     assert shown(client) == ""
     assert send(client, DEBIAN) == "System: Debian GNU/Linux 12"
-    assert "Debian GNU/Linux 12, supported until 2028-06-30 (read on " in \
-        shown(client)
+    assert shown(client).startswith("Debian GNU/Linux 12 (read on ")
     assert shown(client, "same") == shown(client)
-    assert shown(client, "port") == shown(client, "jump") == \
-        shown(client, "other") == ""
+    assert shown(client, "port") == shown(client, "jump") == ""
     # A wrong answer doesn't hide what is known
     assert send(client, "% Invalid input") == "System unknown"
     assert shown(client)
-    # Upgraded
     send(client, DEBIAN.replace("12", "13"))
     assert "Linux 13" in shown(client)
     assert client.post("/target/system/none", data={}).status_code == 417
-    assert client.get("/target/system/web").status_code == 405
 
     edit = {"name": "web", "new_name": "", "new_hostname": "web.lan",
             "new_targettype": "", "new_login": "", "new_port": "",
@@ -109,18 +85,138 @@ def test_target(client):
     assert shown(client) == "" and shown(client, "same")
 
 
-def test_dashboard(client):
-    for name, text in (
-            ("b12", DEBIAN), ("a12", DEBIAN),
-            ("old", DEBIAN.replace("12", "9")),
-            ("arch", "ID=arch\nNAME=Arch\nPRETTY_NAME=Arch"), ("new", "")):
-        create(client, name, hostname=name)
-        send(client, text, name)
-    create(client, "base", targettype="postgresql", hostname="base")
-    d = json.loads(client.get("/api/dashboard/admin").data)
-    assert [(s["name"], s["end"], s["targets"]) for s in d["systems"]] == [
-        ("Debian GNU/Linux 9", "2022-07-01", ["old"]),
-        ("Debian GNU/Linux 12", "2028-06-30", ["a12", "b12"]),
-        ("Arch", "", ["arch"])]
-    assert d["systems"][0]["state"] == "over"
-    assert d["unread_systems"] == 1
+ANSWERS = {
+    "new.lan": (0, DEBIAN.replace("12", "13"), ""),
+    "new2.lan": (0, DEBIAN.replace("12", "13"), ""),
+    "old.lan": (0, DEBIAN.replace("12", "9"), ""),
+    "dead.lan": (255, "", "ssh: connect to host dead.lan port 22: "
+                          "Connection timed out\r\n"),
+    "gone.lan": (255, "", "ssh: Could not resolve hostname gone.lan: Name or "
+                          "service not known\r\n"),
+    "password.lan": (255, "", "Banner\nroot@password.lan: Permission denied "
+                              "(publickey,password).\r\n"),
+    "antique.lan": (255, "", "Unable to negotiate with 1.2.3.4 port 22: no "
+                             "matching key exchange method found.\r\n"),
+    "switch.lan": (1, "% Unknown command\n", ""),
+    "behind.lan": (255, "", "channel 0: open failed: connect failed: No route"
+                            " to host\nstdio forwarding failed\n"),
+    "slow.lan": subprocess.TimeoutExpired("ssh", 15)}
+
+
+@pytest.fixture
+def ssh(tmp_path, monkeypatch):
+    """Fake ssh: list of its calls"""
+    monkeypatch.setattr(config, "TARGET_KEY_DIR", str(tmp_path / "keys"))
+    monkeypatch.setattr(keys, "bastion_keys", lambda: ["/id_ed25519"])
+    calls = []
+
+    def run(command, **options):
+        calls.append(command)
+        answer = ANSWERS[command[-2]]
+        if isinstance(answer, Exception):
+            raise answer
+        return subprocess.CompletedProcess(command, answer[0],
+                                           answer[1].encode(),
+                                           answer[2].encode())
+    monkeypatch.setattr(system.subprocess, "run", run)
+    return calls
+
+
+def test_check(client, ssh):
+    for host in ANSWERS:
+        create(client, host.split(".")[0])
+    create(client, "base", targettype="postgresql")
+    before = state(client)
+    assert before["total"] == before["unread"] == len(ANSWERS)
+    assert before["others"] == 1 and before["check"] is None
+    assert system.check_all()
+
+    s = state(client)
+    assert (s["down"], s["unknown"], s["unread"]) == (3, 4, 0)
+    assert s["systems"] == [{"name": "Debian GNU/Linux 13", "count": 2},
+                            {"name": "Debian GNU/Linux 9", "count": 1}]
+    assert s["check"]["done"] == s["check"]["total"] == len(ANSWERS)
+    assert not s["check"]["running"] and s["check"]["end"]
+    assert names(client, "down") == ["behind", "dead", "gone"]
+    # Alive: never in the list of the targets to delete
+    assert names(client, "unknown") == ["antique", "password", "slow",
+                                        "switch"]
+    assert names(client, "system", "Debian GNU/Linux 13") == ["new", "new2"]
+    assert client.get("/api/targets/state/x").status_code == 417
+    down = {t["name"]: t["error"] for t in json.loads(client.get(
+        "/api/targets/state/down").data)["targets"]}
+    assert down == {"dead": "Connection timed out",
+                    "gone": "Name or service not known",
+                    "behind": "No route to host"}
+    assert "unreachable since" in shown(client, "dead")
+    for command in ssh:
+        assert "BatchMode=yes" in command and "/id_ed25519" in command
+        assert "UserKnownHostsFile=/dev/null" in command
+        assert command[-1] == "cat /etc/os-release"
+
+    # Down for a long time: the first date is kept, until it answers
+    Target.query.filter_by(name="dead").update(
+        {"down_since": datetime(2026, 1, 2)})
+    Target.query.filter_by(name="old").update({"down_since": None})
+    db.session.commit()
+    system.check_all()
+    assert "since 2026-01-02" in shown(client, "dead")
+    send(client, DEBIAN, "dead")
+    assert shown(client, "dead").startswith("Debian")
+    assert names(client, "down") == ["behind", "gone"]
+
+
+def test_known_system(client, ssh, monkeypatch):
+    """Refused: still known. Unreachable: only counted once"""
+    create(client, "password")
+    create(client, "dead")
+    send(client, DEBIAN, "password")
+    send(client, DEBIAN, "dead")
+    system.check_all()
+    s = state(client)
+    assert (s["down"], s["unknown"], s["total"]) == (1, 0, 2)
+    assert s["systems"] == [{"name": "Debian GNU/Linux 12", "count": 1}]
+    assert ", was Debian" in shown(client, "dead")
+
+
+def test_several_logins(client, ssh, monkeypatch):
+    """One server: few refused logins (it could ban the bastion)"""
+    for login in ("a", "b", "c", "d"):
+        create(client, login, hostname="password.lan", login=login)
+        create(client, "dead" + login, hostname="dead.lan", login=login)
+        create(client, "new" + login, hostname="new.lan", login=login)
+    system.check_all()
+    hosts = [command[-2] for command in ssh]
+    assert sorted(hosts) == ["dead.lan", "new.lan"] + ["password.lan"] * 2
+    s = state(client)
+    assert (s["down"], s["unknown"], s["systems"][0]["count"]) == (4, 4, 4)
+
+
+def test_wrong_options(client, ssh):
+    create(client, "new", sshoptions="-o 'x")
+    system.check_all()
+    assert ssh == [] and names(client, "unknown") == ["new"]
+
+
+def test_the_least_used_first(client, ssh, key):
+    client.post("/user/create", data={"name": "bob", "sshkey": key(),
+                                      "comment": ""})
+    for name in ("dead", "gone", "behind"):
+        create(client, name)
+    for name, day in (("behind", "20261220"), ("dead", "20260101")):
+        assert client.post("/logentry/create", data={
+            "connectiondate": day + "T100000", "connectioncmd": "ssh",
+            "pid": "1", "logfilepath": "/", "logfilename": "f",
+            "user": "bob", "target": name}).status_code == 200
+    system.check_all()
+    assert names(client, "down") == ["gone", "dead", "behind"]
+
+
+def test_button(client, monkeypatch):
+    started = []
+    monkeypatch.setattr(system.subprocess, "Popen",
+                        lambda command, **options: started.append(command))
+    for _ in range(2): # the second one is already in progress
+        assert client.post("/target/check").status_code == 200
+    assert len(started) == 1 and started[0][1].endswith("check_targets.py")
+    assert state(client)["check"]["running"]

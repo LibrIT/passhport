@@ -1,0 +1,56 @@
+{% extends "skels/with_sidebar.html" %}
+
+
+{% block head %}
+    <link rel="stylesheet" href="/static/librit/dashboard.css">
+{% endblock %}
+
+
+{% block links %}
+    {{ links.sidebarlinks('/list/target', superadmin, managesomething, player) }}
+{% endblock links %}
+
+
+{% set titles = {"down": "Unreachable", "system": name, "unknown": "System unknown", "unread": "Not checked yet"} %}
+{% block headtitle %}
+    {{ header.header("Targets", titles[state] ~ ": " ~ data.targets | length) }}
+{% endblock %}
+
+
+{% block body %}
+<section class="content">
+    <div class="container-fluid dashboard">
+        <p>{% if state == "down" %}These servers didn't answer at the last check. Open a target to delete it.
+        {% elif state == "unknown" %}These servers answer, but PaSSHport can't read their system: often, it has no key there. Their users may connect every day, don't delete them for this.
+        {% elif state == "unread" %}Added since the last check.{% endif %}
+        {% with check = data.check %}{% include "boxes/targets_check.html" %}{% endwith %}</p>
+        <div class="card">
+            <div class="card-body table-responsive p-0">
+                {% if data.targets %}
+                <table class="table table-sm" id="targetsstate">
+                    <thead><tr><th>Target</th><th>Server</th>{% if state == "down" %}<th>Unreachable since</th>{% endif %}{% if state in ("down", "unknown") %}<th>Reason</th>{% endif %}<th>Last connection</th></tr></thead>
+                    <tbody>
+                    {% for t in data.targets %}
+                        <tr>
+                            <td><a href="/edit/target/{{ t.name | urlencode }}">{{ t.name }}</a></td>
+                            <td>{{ t.hostname }}{% if t.port != 22 %}:{{ t.port }}{% endif %}</td>
+                            {% if state == "down" %}<td class="num">{{ t.since }}</td>{% endif %}
+                            {% if state in ("down", "unknown") %}<td>{{ t.error }}</td>{% endif %}
+                            <td class="num">{{ (t.last | logdate)[:10] or "never" }}</td>
+                        </tr>
+                    {% endfor %}
+                    </tbody>
+                </table>
+                {% else %}
+                <p class="empty">None.</p>
+                {% endif %}
+            </div>
+        </div>
+    </div>
+</section>
+{% endblock %}
+
+
+{% block script %}
+    <script src="/static/librit/scripts/targets_check.js"></script>
+{% endblock %}

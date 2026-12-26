@@ -171,7 +171,11 @@ def identity_options(t):
                 if k][:1 + OLD_OFFERED]
     if not keys:
         return []
-    paths = [key_file(k) for k in keys]
+    return with_bastion_keys(t, [key_file(k) for k in keys])
+
+
+def with_bastion_keys(t, paths):
+    """ssh options for these keys, then the ones of the bastion"""
     if not re.search(r"(^|\s)-(i|o\s*IdentityFile)", t.sshoptions or ""):
         # ssh forgets its default keys as soon as -i is given
         paths = paths + bastion_keys()

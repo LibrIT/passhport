@@ -855,6 +855,41 @@ def sessions():
                             superadmin = True)
 
 
+@app.route('/targets/<state>')
+@login_required
+def targets_state(state):
+    """Targets which don't answer, or with this system (?name=)"""
+    if not is_superadmin() or state not in ("down", "system", "unknown",
+                                            "unread"):
+        return redirect('/')
+    name = request.args.get("name", "")
+    try:
+        data = json.loads(rf.get("api/targets/state/" + state + "?" +
+                                 urlencode({"name": name})))
+    except (TypeError, ValueError):
+        return redirect('/')
+    return render_template('pages/targets_state.html',
+                            pagename = "Targets",
+                            state = state,
+                            name = name,
+                            data = data,
+                            userid = current_user.id,
+                            superadmin = True)
+
+
+@app.route('/ajax/targets/check', methods=["POST"])
+@login_required
+def atargetscheck():
+    """Check all the targets again, in the background"""
+    if not is_superadmin():
+        return "Not allowed", 403, \
+               {"content-type": "text/plain; charset=utf-8"}
+    result = rf.post("target/check", {}, current_user.id)
+    return "OK" if result else "ERROR: see the passhportd logs", \
+           200 if result else 500, \
+           {"content-type": "text/plain; charset=utf-8"}
+
+
 def ask_again(page):
     """Second factor asked again, then back to the page"""
     session["pending"] = {"name": current_user.id, "at": int(time.time())}

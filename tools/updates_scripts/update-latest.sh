@@ -712,5 +712,10 @@ do
     fi
 done
 
+# Systems of the targets, and the ones which don't answer any more: several
+# minutes with thousands of targets, nobody waits for it
+as_passhport "setsid --fork '${PYTHON}' '${CODE}/passhportd/check_targets.py' < /dev/null > /dev/null 2>&1" && \
+    DONE+=("check of the targets started in the background: see the home page of passhweb")
+
 summary
 exit 0

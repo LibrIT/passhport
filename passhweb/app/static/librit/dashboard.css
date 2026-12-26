@@ -63,9 +63,12 @@
 .dashboard details .table { max-width: 320px; }
 
 /* Share of the first row */
-.dashboard .count { text-align: right; width: 1%; }
+.dashboard .count { text-align: right; width: 1%; white-space: nowrap; }
 .dashboard .meter { width: 22%; vertical-align: middle; }
 .dashboard .meter span { display: block; height: 8px; background: var(--series); border-radius: 0 4px 4px 0; }
+
+.dashboard .meter .down { background: #dc3545; }
+.dashboard .meter .unknown { background: #adb5bd; }
 
 /* Sessions */
 .dashboard #filters input[type="search"] { width: 200px; }

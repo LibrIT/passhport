@@ -1,130 +1,162 @@
 # -*-coding:Utf-8 -*-
-"""Distribution of the targets, for the dashboard of passhweb: which servers
-are too old? /etc/os-release is read at the end of an interactive session,
-through the connection of the user (passhport/passhport-targetkey.sh).
-Nothing is written on the target, and no new connection is made."""
+"""State of the targets, for the home page of passhweb: their distribution,
+and the ones which can't be reached any more.
+
+/etc/os-release is read at the end of an interactive session, through the
+connection of the user (passhport/passhport-targetkey.sh), and on every target
+after an update or on request (passhportd/check_targets.py). Nothing is
+written on the targets."""
+import json
+import os
 import re
 import shlex
-from datetime import date, datetime, timedelta
+import subprocess
+import sys
+import time
+from concurrent.futures import ThreadPoolExecutor, as_completed
+from datetime import datetime
 
 from flask import request
+from sqlalchemy import exc, func
 
-from app import app
+try:
+    import fcntl
+except ImportError: # Windows: tests only
+    fcntl = None
+
+import config
+from app import app, db
+from app.models import Target_Log
+from app.models_mod.logentry import Logentry
 from app.models_mod.target import Target
+from app.models_mod.targetkey import Setting, Targetkey
 from .. import utilities as utils
+from . import keys
 
 MAX_SIZE = 10000
-SOON_DAYS = 180
-DATE = re.compile(r"\d{4}-\d{2}-\d{2}")
+WORKERS = 30
+CONNECT_SECONDS = 5 # for a server which doesn't answer
+TOTAL_SECONDS = 15
+# Refused logins on one server: more could ban the bastion (fail2ban)
+TRIES = 2
+PROGRESS = "targets_check" # Setting: {"start", "at", "done", "total", "end"}
+STALE_SECONDS = 60
+SCRIPT = os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "..",
+                      "..", "check_targets.py")
+# Messages of ssh when the server itself doesn't answer. The others (key
+# refused, very old algorithms...) come from a server which is alive
+DOWN = re.compile(r"ssh: connect to host |Could not resolve hostname|"
+                  r"timed out during banner exchange|"
+                  r"open failed: connect failed")
 
-# End of the free security updates: LTS for Debian, without the paid
-# extensions (Ubuntu Pro, ELS, LTSS...). Source: https://endoflife.date,
-# read on 2026-12-26. A version which is not here has no date in passhweb.
-ENDS = {
-    "debian": "7 2018-05-31 8 2020-06-30 9 2022-07-01 10 2024-06-30 "
-              "11 2026-08-31 12 2028-06-30 13 2030-06-30",
-    "ubuntu": "14.04 2019-04-25 16.04 2021-04-02 18.04 2023-05-31 "
-              "20.04 2025-05-31 22.04 2027-06-01 24.04 2029-05-31 "
-              "24.10 2025-07-10 25.04 2026-01-15 25.10 2026-07-09 "
-              "26.04 2031-05-29 26.10 2027-07-15",
-    "rhel": "6 2020-11-30 7 2024-06-30 8 2029-05-31 9 2032-05-31 "
-            "10 2035-05-31",
-    "almalinux": "8 2029-05-31 9 2032-05-31 10 2035-05-31",
-    "rocky": "8 2029-05-31 9 2032-05-31 10 2035-05-31",
-    # From 9: CentOS Stream only
-    "centos": "6 2020-11-30 7 2024-06-30 8 2021-12-31 9 2027-05-31 "
-              "10 2030-05-31",
-    "ol": "6 2021-03-31 7 2024-12-31 8 2029-07-31 9 2032-06-30 "
-          "10 2035-06-30",
-    "fedora": "38 2024-05-21 39 2024-11-26 40 2025-05-13 41 2025-12-15 "
-              "42 2026-05-27 43 2026-12-02 44 2027-06-02 45 2027-12-08",
-    "alpine": "3.16 2024-05-23 3.17 2024-11-22 3.18 2025-05-09 "
-              "3.19 2025-11-01 3.20 2026-04-01 3.21 2026-11-01 "
-              "3.22 2027-05-01 3.23 2027-11-01 3.24 2028-06-01 "
-              "3.25 2028-11-01",
-    "amzn": "2 2026-06-30 2018.03 2023-12-31 2023 2029-06-30",
-    "opensuse-leap": "15.4 2023-12-07 15.5 2024-12-31 15.6 2026-04-30 "
-                     "16.0 2027-10-31 16.1 2028-11-30",
-    "sles": "12.5 2024-10-31 15.3 2022-12-31 15.4 2023-12-31 "
-            "15.5 2024-12-31 15.6 2025-12-31 15.7 2031-07-31 "
-            "16.0 2027-11-30 16.1 2028-11-30"}
-ENDS = {name: dict(zip(text.split()[::2], text.split()[1::2]))
-        for name, text in ENDS.items()}
-ENDS["raspbian"] = ENDS["debian"]
+
+def clean(text):
+    """The answers of the targets are never trusted"""
+    return "".join(c for c in text if c.isprintable()).strip()
 
 
 def read(text):
-    """Content of os-release -> (name, "id version", end of support given by
-       the distribution), or None. Comes from the target: never trusted"""
+    """Name of the distribution in os-release, "" if there is none"""
     values = {}
-    for line in text.splitlines():
+    for line in text[:MAX_SIZE].splitlines():
         key, found, value = line.strip().partition("=")
         if not found or not re.fullmatch("[A-Z_]+", key):
             continue
         try:
-            value = " ".join(shlex.split(value))
+            values[key] = clean(" ".join(shlex.split(value)))
         except ValueError: # quote not closed
-            continue
-        values[key] = "".join(c for c in value if c.isprintable()).strip()
+            pass
     if not re.fullmatch("[a-z0-9._-]{1,40}", values.get("ID", "")):
-        return None
-    version = values.get("VERSION_ID", "")[:40]
-    if version:
-        name = values.get("NAME", values["ID"])[:100] + " " + version
-    else: # rolling, or in preparation
-        name = values.get("PRETTY_NAME") or values.get("NAME", values["ID"])
-    end = values.get("SUPPORT_END", "")
-    return name[:150], (values["ID"] + " " + version).strip(), \
-        end if DATE.fullmatch(end) else ""
-
-
-def end_of(release, given=""):
-    """End of the support as "2028-06-30", "" if it is not known. 3.19.1 is
-       looked for as 3.19.1, 3.19, then 3"""
-    if given:
-        return given
-    name, _, version = release.partition(" ")
-    known, parts = ENDS.get(name, {}), version.split(".")
-    for size in range(len(parts), 0, -1):
-        if ".".join(parts[:size]) in known:
-            return known[".".join(parts[:size])]
-    return ""
-
-
-def state_of(end, today):
-    """"over", "soon" or "" """
-    if not end:
         return ""
-    return "over" if end < today.isoformat() else \
-        "soon" if end < (today + timedelta(days=SOON_DAYS)).isoformat() else ""
+    name = values.get("NAME") or values["ID"]
+    if values.get("VERSION_ID"):
+        name = name[:100] + " " + values["VERSION_ID"][:40]
+    else: # rolling, or in preparation
+        name = values.get("PRETTY_NAME") or name
+    return name[:150]
 
 
 def describe(t):
     """Text of the page of the target"""
-    if not t.os_name:
-        return ""
-    end = end_of(t.os_release, t.os_end)
-    return t.os_name + (
-        {"over": ", no longer supported since ", "soon": ", supported until ",
-         "": ", supported until "}[state_of(end, date.today())] + end
-        if end else "") + " (read on " + t.os_date.strftime("%Y-%m-%d") + ")"
+    text = t.os_name + " (read on " + t.os_date.strftime("%Y-%m-%d") + ")" \
+        if t.os_name else ""
+    if t.down_since:
+        text = "unreachable since " + t.down_since.strftime("%Y-%m-%d") + \
+               " (" + (t.check_error or "") + ")" + \
+               (", was " + text if text else "")
+    return text
 
 
-def systems(today):
-    """([{name, end, state, targets}], the oldest first, then the ones of
-       unknown end), number of SSH targets not read yet"""
-    found, unknown = {}, 0
-    for t in Target.query.order_by(Target.name):
-        if t.show_targettype() != "ssh":
-            continue
-        if not t.os_name:
-            unknown = unknown + 1
-            continue
-        end = end_of(t.os_release, t.os_end)
-        found.setdefault((not end, end, t.os_name), []).append(t.name)
-    return [{"name": name, "end": end, "state": state_of(end, today),
-             "targets": targets}
-            for (_, end, name), targets in sorted(found.items())], unknown
+# Figures #####################################################################
+# Each SSH target is in one state only
+CONDITIONS = {
+    "down": (Target.down_since != None,),
+    "system": (Target.down_since == None, Target.os_name != None),
+    "unknown": (Target.down_since == None, Target.os_name == None,
+                Target.check_error != None),
+    "unread": (Target.down_since == None, Target.os_name == None,
+               Target.check_error == None)}
+
+
+def ssh_targets(*columns):
+    return db.session.query(*columns).filter(
+        func.coalesce(Target.targettype, "ssh").in_(("ssh", "")))
+
+
+def progress():
+    """Last check of all the targets, None if there was none"""
+    s = Setting.query.filter_by(name=PROGRESS).first()
+    if s is None:
+        return None
+    p = json.loads(s.value)
+    p["running"] = not p["end"] and time.time() - p["at"] < STALE_SECONDS
+    p["date"] = datetime.fromtimestamp(p["end"] or p["start"]).strftime(
+        "%Y%m%dT%H%M%S")
+    return p
+
+
+def summary():
+    counts = {state: ssh_targets(func.count(Target.id)).filter(
+                  *CONDITIONS[state]).scalar() for state in CONDITIONS}
+    rows = ssh_targets(Target.os_name, func.count(Target.id)).filter(
+        *CONDITIONS["system"]).group_by(Target.os_name).all()
+    total = sum(counts.values())
+    return {"total": total, "others": Target.query.count() - total,
+            "down": counts["down"], "unknown": counts["unknown"],
+            "unread": counts["unread"],
+            "systems": [{"name": name, "count": count} for name, count in
+                        sorted(rows, key=lambda r: (-r[1], r[0]))],
+            "check": progress()}
+
+
+@app.route("/api/targets/state/<state>")
+def api_targets_state(state):
+    """The targets in this state (?name= of the system), the ones not used
+       for the longest time first"""
+    if state not in CONDITIONS:
+        return utils.response("ERROR: no such state", 417)
+    query = ssh_targets(Target).filter(*CONDITIONS[state])
+    if state == "system":
+        query = query.filter(Target.os_name == request.args.get("name", ""))
+    last = dict(db.session.query(Target_Log.target_id,
+                                 func.max(Logentry.connectiondate))
+                .join(Logentry, Logentry.id == Target_Log.logentry_id)
+                .group_by(Target_Log.target_id).all())
+    result = [{"name": t.name, "login": t.show_login(),
+               "hostname": t.hostname, "port": t.show_port(),
+               "system": t.os_name or "", "error": t.check_error or "",
+               "since": t.down_since.strftime("%Y-%m-%d")
+                        if t.down_since else "",
+               "last": last.get(t.id, "")} for t in query]
+    return json.dumps({
+        "targets": sorted(result, key=lambda t: (t["last"], t["name"])),
+        "check": progress()}), 200, {"content-type": "application/json"}
+
+
+# End of a session ############################################################
+def same_place(t):
+    """Same server and way to go there, whatever the login"""
+    return (t.hostname.lower(), str(t.show_port()), t.sshoptions or "")
 
 
 @app.route("/target/system/<name>", methods=["POST"])
@@ -134,15 +166,163 @@ def target_system(name):
     if t is None:
         return utils.response('ERROR: No target with the name "' + name +
                               '" in the database.', 417)
-    found = read(request.form.get("content", "")[:MAX_SIZE])
-    if found is None:
+    system = read(request.form.get("content", ""))
+    if not system:
         return utils.response("System unknown", 200)
-    # The same server may be there several times, with other logins
-    for other in Target.query.filter_by(hostname=t.hostname):
-        if other.show_targettype() == "ssh" and \
-           str(other.show_port()) == str(t.show_port()) and \
-           (other.sshoptions or "") == (t.sshoptions or ""):
-            other.os_name, other.os_release, other.os_end = found
-            other.os_date = datetime.now()
+    ids = [o.id for o in Target.query.filter(
+               func.lower(Target.hostname) == t.hostname.lower())
+           if o.show_targettype() == "ssh" and same_place(o) == same_place(t)]
+    store(ids, "system", system)
     res = utils.db_commit()
-    return utils.response("System: " + found[0], 200) if res is True else res
+    return utils.response("System: " + system, 200) if res is True else res
+
+
+def store(ids, state, text):
+    """Result for these targets. A refusal doesn't hide a known system"""
+    now = datetime.now()
+    for start in range(0, len(ids), 500):
+        targets = Target.query.filter(Target.id.in_(ids[start:start + 500]))
+        if state == "system":
+            values = {"os_name": text, "os_date": now, "check_error": None,
+                      "down_since": None}
+        else:
+            values = {"check_error": text[:200] or "no answer",
+                      "down_since": func.coalesce(Target.down_since, now)
+                      if state == "down" else None}
+        targets.update(values, synchronize_session=False)
+
+
+# Check of all the targets ####################################################
+def arguments(t):
+    """ssh command which reads the file, without writing anything, here or
+       there"""
+    return ["ssh", "-n", "-T", "-x", "-a",
+            "-o", "BatchMode=yes", "-o", "ConnectionAttempts=1",
+            "-o", "ConnectTimeout=" + str(CONNECT_SECONDS),
+            "-o", "ControlMaster=no", "-o", "ControlPath=none",
+            "-o", "ClearAllForwardings=yes", "-o", "LogLevel=ERROR",
+            # Never visited, or installed again: nothing secret is sent, and
+            # the users still have to accept its key
+            "-o", "StrictHostKeyChecking=no",
+            "-o", "UserKnownHostsFile=/dev/null"] + \
+        keys.with_bastion_keys(t, [keys.key_file(k) for k in
+                                   keys.target_keys(t)[:1 + keys.OLD_OFFERED]]
+                               ) + shlex.split(t.sshoptions or "") + \
+        ["-p", str(t.show_port()), "-l", t.show_login(), "--", t.hostname,
+         "cat /etc/os-release"]
+
+
+def probe(commands):
+    """Try the logins of one server. Return (state, text)"""
+    result = ("unknown", "wrong SSH options")
+    for command in commands:
+        try:
+            p = subprocess.run(command, capture_output=True,
+                               stdin=subprocess.DEVNULL,
+                               timeout=TOTAL_SECONDS,
+                               env=dict(os.environ, LC_ALL="C"))
+        except subprocess.TimeoutExpired:
+            return "unknown", "no answer after %d seconds" % TOTAL_SECONDS
+        except OSError as e:
+            return "unknown", str(e)
+        system = read(p.stdout[:MAX_SIZE].decode("utf-8", "replace"))
+        if system:
+            return "system", system
+        if p.returncode != 255:
+            result = ("unknown", "no /etc/os-release")
+            continue
+        lines = [clean(l) for l in p.stderr[-2000:].decode(
+                     "utf-8", "replace").splitlines() if clean(l)]
+        down = [l for l in lines if DOWN.search(l)]
+        if down:
+            # "ssh: connect to host web port 22: Connection timed out"
+            return "down", down[0].split(": ")[-1]
+        result = ("unknown", lines[-1].split(": ")[-1] if lines
+                  else "connection refused")
+    return result
+
+
+def servers():
+    """[(ids of the targets, ssh commands to try)] for each server"""
+    own = set(r[0] for r in db.session.query(Targetkey.target_id).filter_by(
+                  status="active"))
+    places = {}
+    for t in ssh_targets(Target).order_by(Target.id).all():
+        places.setdefault(same_place(t), []).append(t)
+    result = []
+    for targets in places.values():
+        # The logins which may work first
+        targets.sort(key=lambda t: ("$" in t.show_login(), t.id not in own))
+        commands = []
+        for t in targets[:TRIES]:
+            try:
+                commands.append(arguments(t))
+            except ValueError: # quote not closed in the options
+                pass
+        result.append(([t.id for t in targets], commands))
+    return result
+
+
+def save(progress, results):
+    """Write in the database, which may be busy for a while (SQLite)"""
+    for wait in (1, 3, 10, 0):
+        try:
+            for ids, state, text in results:
+                store(ids, state, text)
+            db.session.merge(Setting(name=PROGRESS,
+                                     value=json.dumps(progress)))
+            db.session.commit()
+            return
+        except exc.SQLAlchemyError as e:
+            db.session.rollback()
+            error = e
+            time.sleep(wait)
+    app.logger.error("TARGETS check: " + str(error))
+
+
+def check_all():
+    """Read the system of every target. False if it is already in progress"""
+    os.makedirs(config.TARGET_KEY_DIR, mode=0o700, exist_ok=True)
+    with open(os.path.join(config.TARGET_KEY_DIR, "check.lock"), "a") as lock:
+        if fcntl:
+            try:
+                fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
+            except OSError:
+                return False
+        now = int(time.time())
+        state = {"start": now, "at": now, "done": 0, "total": 0, "end": 0}
+        save(state, [])
+        todo = servers()
+        state["total"] = sum(len(ids) for ids, _ in todo)
+        save(state, [])
+        # One connection at a time to a server, many servers at once
+        with ThreadPoolExecutor(WORKERS) as pool:
+            running = {pool.submit(probe, commands): ids
+                       for ids, commands in todo}
+            results = []
+            for future in as_completed(running):
+                results.append((running[future],) + future.result())
+                state["done"] += len(running[future])
+                if time.time() - state["at"] >= 2:
+                    state["at"] = int(time.time())
+                    save(state, results)
+                    results = []
+        state["at"] = state["end"] = int(time.time())
+        save(state, results)
+    return True
+
+
+@app.route("/target/check", methods=["POST"])
+def target_check():
+    """Start the check in the background"""
+    p = progress()
+    if not p or not p["running"]:
+        now = int(time.time())
+        save({"start": now, "at": now, "done": 0, "total": 0, "end": 0}, [])
+        # Not sys.executable: it is apache2 under mod_wsgi
+        subprocess.Popen([os.path.join(sys.prefix, "bin", "python3"),
+                          os.path.normpath(SCRIPT)],
+                         stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL,
+                         stderr=subprocess.DEVNULL, start_new_session=True)
+        app.logger.warning("TARGETS check started")
+    return utils.response("OK: check started", 200)

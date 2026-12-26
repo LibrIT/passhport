@@ -43,6 +43,7 @@
 
 {% block script %}
     <script src="/static/librit/scripts/dashboard.js"></script>
+    {% if admin %}<script src="/static/librit/scripts/targets_check.js"></script>{% endif %}
     {% if DBP and not admin and userid != "passhadmin" %}
         {% include "scripts/lists_common.html" %}
         {% include "scripts/accessible_database_list.html" %}

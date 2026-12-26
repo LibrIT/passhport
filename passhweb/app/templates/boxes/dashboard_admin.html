@@ -158,29 +158,7 @@
                 <p class="empty">They can do everything here. Someone unexpected? <a href="/guides/admin#superadmin">Take the right away</a>.</p>
             </div>
         </div>
-        {% if data.systems is defined %}
-        <div class="card" id="systems">
-            <div class="card-header"><h3 class="card-title">Distributions of the targets</h3></div>
-            <div class="card-body table-responsive p-0">
-                {% if data.systems %}
-                <table class="table table-sm">
-                    <thead><tr><th>System</th><th>Security updates until</th><th>Targets</th></tr></thead>
-                    <tbody>
-                    {% for s in data.systems %}
-                        <tr>
-                            <td>{{ s.name }}</td>
-                            <td class="num{{ " text-danger" if s.state == "over" }}">{{ s.end or "unknown" }}{% if s.state %} <span class="badge badge-{{ "danger" if s.state == "over" else "warning" }}">{{ s.state }}</span>{% endif %}</td>
-                            <td>{{ s.targets | length }}: {{ names("target", s.targets) }}</td>
-                        </tr>
-                    {% endfor %}
-                    </tbody>
-                </table>
-                {% endif %}
-                {% if data.unread_systems %}<p class="empty">Not known yet: {{ data.unread_systems }}. A system is read at the end of a terminal session.</p>
-                {% elif not data.systems %}<p class="empty">No target.</p>{% endif %}
-            </div>
-        </div>
-        {% endif %}
+        {% if data.targets_state %}{% include "boxes/targets_state.html" %}{% endif %}
     </div>
     <div class="col-lg-5">
         <div class="card" id="inactiveusers">

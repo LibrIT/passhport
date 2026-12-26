@@ -17,12 +17,10 @@ depends_on = None
 
 def upgrade():
     op.add_column('target', sa.Column('os_name', sa.String(length=150), nullable=True))
-    op.add_column('target', sa.Column('os_release', sa.String(length=100), nullable=True))
-    op.add_column('target', sa.Column('os_end', sa.String(length=10), nullable=True))
     op.add_column('target', sa.Column('os_date', sa.DateTime(), nullable=True))
 
 
 def downgrade():
     with op.batch_alter_table('target') as batch_op:
-        for name in ('os_date', 'os_end', 'os_release', 'os_name'):
+        for name in ('os_date', 'os_name'):
             batch_op.drop_column(name)
