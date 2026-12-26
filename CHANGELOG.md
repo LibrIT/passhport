@@ -9,6 +9,7 @@ this repository (published on [docs.passhport.org](https://docs.passhport.org)).
 ### Fixed
 
 - **Summary of the update:** "Done" only lists what the update did. What was already right is on one line, "Checked, nothing to do".
+- **Update refused by git** (local branch with its own history, after a change of repository): it is checked before any change, with the command to repair. The code was left on the old branch.
 
 ## [4.1.0] - 2026-12-25
 
