@@ -247,6 +247,121 @@ def test_copies(service, tmp_path):
     service(scenario)
 
 
+def test_folder_downloaded(service, tmp_path):
+    import io
+    import webfiles
+    import zipfile
+    top = tmp_path / "logs \u00e9"
+    (top / "a" / "empty").mkdir(parents=True)
+    big = os.urandom(5 * 1024 * 1024 + 7)
+    (top / "a" / "big").write_bytes(big)
+    (top / "a" / "run.sh").write_bytes(b"#!/bin/sh")
+    (top / "a" / "run.sh").chmod(0o755)
+    (top / "zero").touch()
+    (top / "..\\..\\x").write_bytes(b"1")
+    os.utime(top / "zero", (0, 0))
+    with open(os.fsencode(top) + b"/\xe9", "wb") as f:
+        f.write(b"old")
+    (top / "link").symlink_to("/etc/passwd")
+    (top / "loop").symlink_to(top)
+    (top / "gone").write_bytes(b"gone")
+    (top / "short").write_bytes(b"x" * 3000000)
+
+    async def scenario(page):
+        p = page()
+        await p.open()
+        address = (await p.ask("archive", top))["get"]
+        # Changed since the list was made
+        (top / "gone").unlink()
+        (top / "short").write_bytes(b"x" * 10)
+        r = await p.fetch(address)
+        assert r.code == 200
+        assert "logs%20%C3%A9.zip" in r.headers["Content-Disposition"]
+        z = zipfile.ZipFile(io.BytesIO(r.body))
+        assert z.testzip() is None
+        root = "logs \u00e9/"
+        assert sorted(z.namelist()) == sorted(root + n for n in (
+            "", "a/", "a/empty/", "a/big", "a/run.sh", "zero", ".._.._x",
+            "\ufffd", "short"))
+        assert z.read(root + "a/big") == big
+        assert z.read(root + "\ufffd") == b"old"
+        assert z.getinfo(root + "a/run.sh").external_attr >> 16 == 0o100755
+        assert z.getinfo(root + "zero").date_time[0] == 1980
+        error = (await p.read())["error"]
+        for text in ("link (link)", "loop (link)", "gone (No such",
+                     "short (the file changed"):
+            assert text in error
+        # One line in the log for the folder
+        line, = p.log.lines
+        assert line["path"] == str(top) + "/" and line["way"] == "download"
+        assert line["size"] == len(big) + 9 + 1 + 3 + 4 + 3000000
+        assert "files" in await p.ask("list", top)
+        p.log.status_code = 403
+        r = await p.fetch((await p.ask("archive", top))["get"])
+        assert r.code == 409 and "error" in await p.read()
+    service(scenario)
+
+
+def test_folder_refused(service, tmp_path, monkeypatch):
+    import webfiles
+    for i in range(30):
+        (tmp_path / str(i)).touch()
+
+    async def scenario(page):
+        p = page()
+        await p.open()
+        old = (await p.ask("archive", tmp_path))["get"]
+        assert "get" in await p.ask("archive", tmp_path)
+        assert (await p.fetch(old)).code == 404 # one at a time
+        monkeypatch.setattr(webfiles, "MAX_ARCHIVE", 20)
+        for path in (tmp_path, "/proc"):
+            assert "Too many" in (await p.ask("archive", path))["error"]
+        assert "error" in await p.ask("archive", "/nowhere")
+        assert p.log.lines == []
+    service(scenario)
+
+
+def test_folder_cut(service, tmp_path):
+    """Connection lost in the middle: never a file which looks complete"""
+    import subprocess
+    from tornado.simple_httpclient import HTTPStreamClosedError
+    for i in range(3000):
+        (tmp_path / str(i)).write_bytes(b"x" * 20000)
+
+    async def scenario(page):
+        p = page()
+        await p.open("cd '%s'; exec %s -d '%s'" % (tmp_path, SFTP, tmp_path))
+        copy = asyncio.ensure_future(
+            p.fetch((await p.ask("archive", tmp_path))["get"]))
+        await asyncio.sleep(0.4)
+        subprocess.run(["pkill", "-f", "sftp-server -d " + str(tmp_path)])
+        with pytest.raises(HTTPStreamClosedError):
+            await copy
+    service(scenario)
+
+
+def test_folder_created(service, tmp_path):
+    (tmp_path / "file").touch()
+
+    async def scenario(page):
+        p = page()
+        await p.open()
+        new = str(tmp_path / "new \u00e9")
+        for _ in range(2): # already there: nothing to do
+            assert await p.ask("folder", new) == {"made": new}
+        assert os.path.isdir(new)
+        assert [(l["way"], l["path"], l["size"]) for l in p.log.lines] == [
+            ("upload", new + "/", None)]
+        assert (await p.put(new + "/x", b"in it")).code == 200
+        r = await p.ask("folder", tmp_path / "file")
+        assert "something else" in r["error"] and \
+            r["path"] == str(tmp_path / "file")
+        p.log.status_code = 403
+        assert "error" in await p.ask("folder", tmp_path / "other")
+        assert not (tmp_path / "other").exists()
+    service(scenario)
+
+
 def test_big_folder(service, tmp_path, monkeypatch):
     import webfiles
     for i in range(300):

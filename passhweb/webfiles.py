@@ -16,6 +16,7 @@ import stat
 import subprocess
 import tempfile
 import time
+import zipfile
 from concurrent.futures import ThreadPoolExecutor
 from urllib.parse import quote
 
@@ -35,6 +36,7 @@ WINDOW = 2097152 # asked or sent at once: the network delay counts once
 LAST = 32768
 MAX_FILES = 5000 # read in a folder
 MAX_NAMES = 4000000 # and size of their names
+MAX_ARCHIVE = 20000 # files and folders in a downloaded folder
 MAX_WANTED = 20 # commands of a page waiting for the server
 MAX_LINKS = 500 # followed in a folder, to know if they are folders
 LINK_SECONDS = 60 # to start a copy, once it is accepted
@@ -61,6 +63,20 @@ def raw(path):
     return path.encode("utf-8", "surrogateescape")
 
 
+def in_archive(name):
+    """Name for any computer, which stays in its folder"""
+    return raw(name).decode(errors="replace").replace("\\", "_")
+
+
+def zip_date(seconds):
+    """A zip file knows 1980 to 2107"""
+    try:
+        date = time.localtime(seconds)[:6]
+    except (OverflowError, OSError, TypeError, ValueError):
+        date = (1980, 1, 1, 0, 0, 0)
+    return min(max(date, (1980, 1, 1, 0, 0, 0)), (2107, 12, 31, 23, 59, 58))
+
+
 class Refused(Exception):
     """Message for the user"""
 
@@ -69,6 +85,7 @@ class Copy(object):
     def __init__(self, page, way, path, size, overwrite=False):
         self.page, self.way, self.path, self.size = page, way, path, size
         self.overwrite = overwrite
+        self.content = self.left = None # folder: files, and what is not taken
         self.end = time.monotonic() + LINK_SECONDS
 
 
@@ -103,6 +120,25 @@ def message(error):
     text = {2: "No such file or folder.", 13: "Permission denied on the server."
             }.get(getattr(error, "errno", None))
     return text or "The server refuses: " + (str(error) or "error")[:200]
+
+
+class Pieces(object):
+    """Archive being written: what is not sent yet"""
+    def __init__(self):
+        self.data, self.size = [], 0
+
+    def write(self, data):
+        self.data.append(bytes(data))
+        self.size += len(data)
+        return len(data)
+
+    def flush(self):
+        pass
+
+    def take(self):
+        data = b"".join(self.data)
+        self.__init__()
+        return data
 
 
 class Wire(object):
@@ -214,31 +250,37 @@ class Files(WebSocketHandler):
                 await self.prepare_get(path)
             elif action == "put":
                 await self.prepare_put(path, size, overwrite)
+            elif action == "folder":
+                await self.run(self.make_folder, path)
+                self.say(made=path)
+            elif action == "archive":
+                await self.prepare_archive(path)
         except CUT:
             self.close(1000) # the page proposes to connect again
         except Exception as e:
             self.say(error=message(e),
-                     path=path if action == "put" else None)
+                     path=path if action in ("put", "folder") else None)
 
     async def show(self, path):
         path, files, more = await self.run(self.read_folder, path)
         self.say(path=path, files=files, more=more)
 
-    def entries(self, path):
+    def entries(self, path, most=None):
         """As listdir_attr(), which has no limit: a wrong server could fill
            the memory. Return (entries, True if there are more)"""
         kind, answer = self.sftp._request(CMD_OPENDIR, raw(path))
         if kind != CMD_HANDLE:
             raise SSHException("no folder")
         handle = answer.get_binary()
-        found, names = [], 0
+        most = MAX_FILES if most is None else most
+        found, names = [], 0 # + 3: one too many, "." and ".."
         try:
-            while len(found) <= MAX_FILES and names < MAX_NAMES:
+            while len(found) <= most and names < MAX_NAMES:
                 kind, answer = self.sftp._request(CMD_READDIR, handle)
                 if kind != CMD_NAME:
                     raise SSHException("no list")
                 names += len(answer.asbytes()) + 100
-                for _ in range(min(answer.get_int(), MAX_FILES + 1)):
+                for _ in range(min(answer.get_int(), most + 3)):
                     name, text = answer.get_text(), answer.get_text()
                     a = SFTPAttributes._from_msg(answer, name, text)
                     if name not in (".", ".."):
@@ -247,7 +289,7 @@ class Files(WebSocketHandler):
         except EOFError: # end of the folder
             more = False
         self.sftp._request(CMD_CLOSE, handle)
-        return found[:MAX_FILES], more
+        return found[:most], more or len(found) > most
 
     def read_folder(self, path):
         path = self.sftp.normalize(raw(path))
@@ -281,6 +323,67 @@ class Files(WebSocketHandler):
         size = await self.run(look)
         self.say(get="/webfiles/" + new_copy(Copy(self, "download", path,
                                                   size)))
+
+    async def prepare_archive(self, path):
+        """Folder downloaded as one zip file. Its content is listed first: the
+           log needs its size, and /proc must be refused before the download"""
+        path = await self.run(self.sftp.normalize, raw(path))
+        top = in_archive(path.rstrip("/").split("/")[-1])
+        if top in ("", ".", ".."):
+            top = "files"
+        content, left, names, size = [], [], 0, 0
+        folders = [(path, top)]
+        while folders:
+            where, name = folders.pop()
+            try:
+                found, more = await self.run(self.entries, where, MAX_ARCHIVE)
+            except CUT:
+                raise
+            except Exception as e:
+                if where == path:
+                    raise
+                left.append((where, message(e)))
+                continue
+            content.append((where, name + "/", None, None))
+            for a in found:
+                file = where.rstrip("/") + "/" + a.filename
+                mode = a.st_mode or 0
+                names += len(file)
+                if "/" in a.filename: # wrong server
+                    continue
+                if stat.S_ISDIR(mode):
+                    folders.append((file, name + "/" + in_archive(a.filename)))
+                elif stat.S_ISREG(mode):
+                    content.append((file, name + "/" + in_archive(a.filename),
+                                    a.st_size or 0, a))
+                    size += a.st_size or 0
+                else: # never followed: the log says which folder is copied
+                    left.append((file, "link" if stat.S_ISLNK(mode)
+                                 else "not a file"))
+            if more or names > 4 * MAX_NAMES or \
+               len(content) + len(folders) + len(left) > MAX_ARCHIVE:
+                raise Refused("Too many files in this folder (%d at most): "
+                              "use scp or rsync." % MAX_ARCHIVE)
+        # One folder at a time for a page: the list takes memory
+        for token in [t for t, c in copies.items()
+                      if c.page is self and c.content]:
+            del copies[token]
+        copy = Copy(self, "download", path.rstrip("/") + "/", size)
+        copy.content, copy.left, copy.name = content, left, top + ".zip"
+        self.say(get="/webfiles/" + new_copy(copy))
+
+    def make_folder(self, path):
+        """Folder of an upload, which may already be there"""
+        try:
+            a = self.sftp.stat(raw(path))
+        except IOError as e:
+            if getattr(e, "errno", None) != 2:
+                raise
+            self.log(Copy(self, "upload", path.rstrip("/") + "/", None))
+            self.sftp.mkdir(raw(path))
+            return
+        if not stat.S_ISDIR(a.st_mode or 0):
+            raise Refused("There is already something else with this name.")
 
     async def prepare_put(self, path, size, overwrite):
         def look():
@@ -402,18 +505,15 @@ class Transfer(RequestHandler):
 
     # Download
     async def get(self, token):
+        if self.copy.content:
+            await self.get_archive()
+            return
         path, size = self.copy.path, self.copy.size
         data = await self.attempt(self.start_download)
         if self.problem:
             self.page.say(error=self.problem)
             raise HTTPError(409)
-        name = path.split("/")[-1]
-        plain = "".join(c if c.isascii() and (c.isalnum() or c in "._-")
-                        else "_" for c in name)
-        self.set_header("Content-Type", "application/octet-stream")
-        self.set_header("Content-Disposition", "attachment; filename=\"" +
-                        plain + "\"; filename*=UTF-8''" +
-                        quote(name, safe="", errors="replace"))
+        self.attached(path.split("/")[-1])
         # Files of /proc say 0: sent without size
         if size:
             self.set_header("Content-Length", str(size))
@@ -437,6 +537,98 @@ class Transfer(RequestHandler):
         if size and sent < size: # shorter than promised
             self.page.say(error=path + ": the file changed, try again.")
             self.request.connection.close()
+
+    def attached(self, name):
+        """The browser saves it with this name"""
+        plain = "".join(c if c.isascii() and (c.isalnum() or c in "._-")
+                        else "_" for c in name)
+        self.set_header("Content-Type", "application/octet-stream")
+        self.set_header("Content-Disposition", "attachment; filename=\"" +
+                        plain + "\"; filename*=UTF-8''" +
+                        quote(name, safe="", errors="replace"))
+
+    async def get_archive(self):
+        """Folder: zip file made while it is sent"""
+        await self.attempt(self.page.log, self.copy)
+        if self.problem:
+            self.page.say(error=self.problem)
+            raise HTTPError(409)
+        self.attached(self.copy.name)
+        parts = self.archive()
+        try:
+            while True:
+                data = await self.page.run(next, parts, None)
+                if data is None:
+                    break
+                self.write(data)
+                await self.flush()
+        except (StreamClosedError, Exception) as e:
+            if not isinstance(e, StreamClosedError):
+                self.page.say(error=self.copy.path + ": " + message(e))
+            # Never a file which looks complete
+            self.request.connection.close()
+            return
+        finally:
+            self.close_file()
+        left = self.copy.left
+        if left:
+            self.page.say(error="Not in the archive of " + self.copy.path +
+                          ":" + "".join("\n%s (%s)" % l for l in left[:5]) +
+                          ("\n... and %d more." % (len(left) - 5)
+                           if len(left) > 5 else ""))
+
+    def archive(self):
+        """Parts of the zip file, one for each call of next(). Not compressed:
+           faster, and the size of a part is known"""
+        out, sftp, start = Pieces(), self.page.sftp, time.monotonic()
+        with zipfile.ZipFile(out, "w") as archive:
+            for path, name, size, a in self.copy.content:
+                if a is None:
+                    archive.writestr(zipfile.ZipInfo(name,
+                                                     time.localtime()[:6]), b"")
+                    continue
+                info = zipfile.ZipInfo(name, zip_date(a.st_mtime))
+                info.external_attr = (a.st_mode & 0o777 | stat.S_IFREG) << 16
+                info.file_size = size # known by zipfile above 2 GB
+                try:
+                    self.file = sftp.open(raw(path), "rb")
+                except CUT:
+                    raise
+                except Exception as e:
+                    sftp.stat(".") # still connected?
+                    self.copy.left.append((path, message(e)))
+                    continue
+                with archive.open(info, "w") as entry:
+                    done = 0
+                    while done < size:
+                        data = self.next_part(sftp, path, done, size)
+                        if not data:
+                            break
+                        entry.write(data)
+                        done += len(data)
+                        if out.size >= WINDOW:
+                            yield out.take()
+                file, self.file = self.file, None
+                self.close_quietly(file)
+                # Small files: the page can also use the connection
+                if time.monotonic() - start > 0.3:
+                    yield out.take()
+                    start = time.monotonic()
+        yield out.take()
+
+    def next_part(self, sftp, path, done, size):
+        """Empty at the end: a log may be shorter since its size was read"""
+        try:
+            data = self.page.read_part(self.file, done, size)
+            if data:
+                return data
+            problem = "the file changed, not complete"
+        except Exception as e: # EOFError: end of the file, or no connection
+            sftp.stat(".")
+            problem = "the file changed, not complete" \
+                if isinstance(e, EOFError) else message(e)
+        self.copy.left.append((path, problem))
+        return b""
 
     def start_download(self):
         self.page.log(self.copy)
