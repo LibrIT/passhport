@@ -144,3 +144,16 @@ def test_reader_with_a_token(client, connect, monkeypatch, caplog):
                    headers={"Authorization": "Bearer " + token[1]})
     assert r.status_code == 200
     assert ") by bob" in caplog.text and ") by alice" not in caplog.text
+
+
+def test_open_sessions_first(client, connect, monkeypatch):
+    from app import views
+    monkeypatch.setattr(views, "is_pid_running", lambda pid: int(pid) == 42)
+    a = connect("alice", "web", "20261201T080000")
+    b = connect("bob", "web", "20261202T080000", pid="43") # process gone
+    c = connect("bob", "db_1", "20261203T080000", node="n2", pid="44")
+    client.get("/user/delete/bob")
+    rows = listed(client)["sessions"]
+    assert [(s["id"], s["open"], s["pid"]) for s in rows] == \
+           [(c, True, None), (a, True, 42), (b, False, None)]
+    assert [s["id"] for s in listed(client, "?user=bob")["sessions"]] == [c, b]

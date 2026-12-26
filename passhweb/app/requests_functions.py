@@ -579,14 +579,11 @@ def get_attachedtargetgroups_datatable(element, name):
     return output
 
 
-def get_live_sessions():
-    """Open sessions, the ones to the databases included. Not escaped: Jinja
-       does it."""
-    live = check_list(get("connection/ssh/current"), escaped=False) or []
-    if config.DBP:
-        live += [dict(c, db=True) for c in check_list(
-                     get("connection/db/current"), escaped=False) or []]
-    return live
+def get_live_databases():
+    """Open connections to the databases. Not escaped: Jinja does it."""
+    if not config.DBP:
+        return []
+    return check_list(get("connection/db/current"), escaped=False) or []
 
 
 def get_accessible_database_datatable(user):

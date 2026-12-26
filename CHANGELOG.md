@@ -13,7 +13,7 @@ this repository (published on [docs.passhport.org](https://docs.passhport.org)).
 
 ### Changed
 
-- **Menu of passhweb:** in groups (people, servers, help). The page "Administration" is removed: the open sessions are at the top of "Sessions", the SSH keys of the targets in "Targets".
+- **Menu of passhweb:** in groups (people, servers, help). The page "Administration" is removed: the open sessions are at the top of the list in "Sessions", with "Replay" and "Disconnect", the SSH keys of the targets in "Targets".
 - **Home page of passhweb:** a box lists the users not connected for more than 30 days, with the number of days, the longest first. It replaces the line "Users not connected for 90 days".
 
 ### Fixed

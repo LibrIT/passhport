@@ -108,34 +108,27 @@ def test_links_of_the_target_page(client, calls, monkeypatch):
     assert "/sessions/7" not in text and "/var/log" in text
 
 
-LIVE = [{"Email": "bob (deleted)", "Target": "root@<b>", "PID": "41",
-         "Date": "0h01min"}]
-
-
-@pytest.fixture
-def live(calls, monkeypatch):
+def test_open_sessions(client, calls, monkeypatch):
+    rows = [dict(SESSION, id=3, end="", open=True, pid=41, user="root@<b>"),
+            dict(SESSION, id=4, end="", open=True, pid=None)] # other node
+    dbs = [{"Email": "bob", "Target": "db<b>", "PID": "9", "Date": "0h01min"}]
     get = rf.get
-    monkeypatch.setattr(rf, "get", lambda path: json.dumps(LIVE) if path in (
-        "connection/ssh/current", "connection/db/current") else get(path))
-
-
-def test_connected_now(client, calls, live, monkeypatch):
+    monkeypatch.setattr(rf, "get", lambda path: json.dumps(
+        {"page": 1, "more": False, "sessions": rows}) if path.startswith(
+        "api/session/list") else json.dumps(dbs) if path ==
+        "connection/db/current" else get(path))
     login(client, "admin")
     monkeypatch.setattr(config, "DBP", False)
-    text = client.get("/sessions?user=bob").data.decode()
-    assert "Connected now" not in text # results of a search
-    first = json.dumps({"page": 1, "more": False, "sessions": []})
-    get = rf.get
-    monkeypatch.setattr(rf, "get", lambda path: first if path.startswith(
-        "api/session/list") else get(path))
     text = client.get("/sessions").data.decode()
-    assert "Connected now: 1" in text and "root@<b>" not in text
+    assert text.count(">connected<") == 2
+    assert text.count(">Disconnect<") == 1
     assert 'data-url="/ajax/connection/ssh/disconnect/41"' in text
-    assert "/edit/user/bob" not in text and "/edit/target/root%40" in text
+    assert "root@<b>" not in text and "(database)" not in text
     monkeypatch.setattr(config, "DBP", True)
     text = client.get("/sessions").data.decode()
-    assert "Connected now: 2" in text and "(database)" in text
-    assert "/ajax/user/database/access/close/root%40%3Cb%3E/" in text
+    assert "(database)" in text
+    assert "/ajax/user/database/access/close/db%3Cb%3E/bob" in text
+    assert "(database)" not in client.get("/sessions?user=x").data.decode()
 
 
 def test_menu(client, calls):

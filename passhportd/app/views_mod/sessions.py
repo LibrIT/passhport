@@ -9,7 +9,7 @@ from datetime import datetime
 from flask import g, request, send_file
 
 import config
-from app import app, db
+from app import app, db, views
 from app.models import User_Log, Target_Log
 from app.models_mod.logentry import Logentry
 from app.models_mod.target import Target
@@ -37,9 +37,26 @@ def can_be_replayed(entry):
     return all(path and os.path.getsize(path) for path in paths)
 
 
+def is_open(entry, user, target):
+    """As in OPEN, for a session already read"""
+    return entry.endsessiondate is None and \
+        bool(user or entry.deleted_user) and \
+        bool(target or entry.deleted_target)
+
+
+# Session not finished yet, its user or its target may be deleted
+OPEN = db.and_(Logentry.endsessiondate == None,
+               db.or_(User.name != None, Logentry.deleted_user != None),
+               db.or_(Target.name != None, Logentry.deleted_target != None))
+
+
 def summary(entry, user, target):
+    opened = is_open(entry, user, target)
+    # A process can only be stopped from its own node
+    here = (entry.logfilename or "").startswith(config.NODE_NAME + "-")
     return {"id": entry.id, "start": entry.connectiondate,
             "end": entry.endsessiondate or "",
+            "open": opened, "pid": entry.pid if opened and here else None,
             "user": user or (entry.deleted_user or "None") + " (deleted)",
             "user_exists": bool(user),
             "target": target or (entry.deleted_target or "None") +
@@ -73,8 +90,10 @@ def day(name, last=False):
 
 @app.route("/api/session/list")
 def api_session_list():
-    """Sessions, the most recent first: ?user= and ?target= (part of the
+    """Sessions, the open ones then the most recent first: ?user= and ?target= (part of the
        name), ?from= and ?to= (days), ?page="""
+    # Sessions whose end was never received would stay open forever
+    views.close_orphan_sessions()
     query = sessions()
     for arg, name, deleted in (
             ("user", User.name, Logentry.deleted_user),
@@ -91,7 +110,9 @@ def api_session_list():
     page = request.args.get("page", "1")
     page = min(max(int(page), 1), 100000) if page.isascii() and \
            page.isdigit() and len(page) < 9 else 1
-    rows = query.order_by(Logentry.connectiondate.desc(), Logentry.id.desc()) \
+    rows = query.order_by(db.case((OPEN, 0), else_=1),
+                          Logentry.connectiondate.desc(),
+                          Logentry.id.desc()) \
         .limit(PAGE + 1).offset((page - 1) * PAGE).all()
     return answer({"page": page, "more": len(rows) > PAGE,
                    "sessions": [summary(*row) for row in rows[:PAGE]]})

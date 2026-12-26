@@ -300,10 +300,11 @@ def logdate(value):
 
 @app.template_filter("sessionlength")
 def sessionlength(s):
-    """Duration of a session: 45 s, 12 min, 3 h 05"""
+    """Duration of a session, until now if it is open: 45 s, 12 min, 3 h 05"""
     try:
-        start, end = (datetime.strptime(s[d], "%Y%m%dT%H%M%S")
-                      for d in ("start", "end"))
+        start = datetime.strptime(s["start"], "%Y%m%dT%H%M%S")
+        end = datetime.now() if s.get("open") else \
+              datetime.strptime(s["end"], "%Y%m%dT%H%M%S")
     except (TypeError, ValueError):
         return ""
     seconds = max(int((end - start).total_seconds()), 0)
@@ -612,13 +613,13 @@ def sessions():
     except (TypeError, ValueError):
         data = None # older passhportd
     # Not above the results of a search
-    live = None if any(filters.values()) or (data and data["page"] > 1) \
-        else rf.get_live_sessions()
+    databases = [] if not data or any(filters.values()) or data["page"] > 1 \
+        else rf.get_live_databases()
     return render_template('pages/sessions.html',
                             pagename = "Sessions",
                             data = data,
                             filters = filters,
-                            live = live,
+                            databases = databases,
                             pagelink = pagelink,
                             userid = current_user.id,
                             superadmin = True)
