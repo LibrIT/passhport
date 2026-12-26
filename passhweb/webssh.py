@@ -9,7 +9,6 @@ few seconds (tickets.py)."""
 import json
 import logging
 import os
-from concurrent.futures import ThreadPoolExecutor
 
 from tornado.ioloop import IOLoop
 from tornado.web import Application
@@ -21,7 +20,8 @@ PORT = 5002
 HOME = "/home/passhport"
 COMMAND = [HOME + "/passhport-run-env/bin/python3",
            HOME + "/passhport/passhport/passhport"]
-# Text not received yet by the browser: above, the command waits
+# Text not received yet by the browser: above, the command waits. Text typed
+# (or pasted) and not read by the command: above, the terminal is closed
 MAX_WAITING = 1000000
 
 
@@ -36,6 +36,7 @@ class Terminals(UniqueTermManager):
             shell_command=COMMAND + [username, "web"],
             extra_env={"SSH_ORIGINAL_COMMAND": target,
                        "SSH_CONNECTION": address + " 0 127.0.0.1 443"})
+        os.set_blocking(terminal.ptyproc.fd, False)
         self.start_reading(terminal)
         return terminal
 
@@ -45,9 +46,7 @@ class Terminal(TermSocket):
 
     def initialize(self, term_manager):
         super().initialize(term_manager)
-        # Not the thread shared by all the terminals: a program which doesn't
-        # read what is typed would block everybody
-        self._blocking_io_executor = ThreadPoolExecutor(max_workers=1)
+        self.typed = b"" # not read yet by the command
         self.waiting = 0
         self.paused = False
 
@@ -61,8 +60,31 @@ class Terminal(TermSocket):
         super().open(wanted)
 
     def on_message(self, message):
-        if self.terminal is not None:
+        if self.terminal is None:
+            return None
+        content = json.loads(message)
+        if content[0] != "stdin":
             return super().on_message(message)
+        later = bool(self.typed)
+        self.typed += content[1].encode()
+        if len(self.typed) > MAX_WAITING:
+            self.close(4413, "too much text")
+        elif not later:
+            self.write_typed()
+
+    def write_typed(self):
+        """Never wait: a command which doesn't read what is typed would block
+        all the terminals"""
+        if self.terminal is None or self.terminal.ptyproc.closed:
+            return
+        try:
+            while self.typed:
+                size = os.write(self.terminal.ptyproc.fd, self.typed[:4096])
+                self.typed = self.typed[size:]
+        except BlockingIOError:
+            IOLoop.current().call_later(0.05, self.write_typed)
+        except OSError:
+            self.typed = b"" # end of the command
 
     def send_json_message(self, content):
         """An endless output (yes) must not fill the memory"""
@@ -92,7 +114,6 @@ class Terminal(TermSocket):
     def on_close(self):
         self.resume() # the end of the command must be read
         super().on_close()
-        self._blocking_io_executor.shutdown(wait=False)
 
 
 def application():
