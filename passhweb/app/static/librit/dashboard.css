@@ -70,8 +70,10 @@
 /* Sessions */
 .dashboard #filters input[type="search"] { width: 200px; }
 .dashboard #filters label { display: flex; align-items: center; gap: 8px; margin: 0; }
-#replay { height: 70vh; min-height: 300px; }
-#replay.alert { height: auto; min-height: 0; }
+#replaybox { overflow-x: auto; }
+/* Larger than the page: the buttons stay in the visible part */
+#replaybox .ap-control-bar { left: var(--left, 0); width: var(--visible, 100%); }
+#replaybox :fullscreen .ap-control-bar { left: 0; width: 100%; }
 
 /* Guides */
 .guides .card-body { max-width: 900px; }

@@ -62,7 +62,8 @@ def test_list(client, calls):
 def test_replay(client, calls):
     login(client, "admin")
     text = client.get("/sessions/7").data.decode()
-    assert 'data-session="7"' in text and "asciinema-player.min.js" in text
+    assert 'id="size"' in text and 'data-session="7"' in text
+    assert "asciinema-player.min.js" in text
     text = client.get("/sessions/9").data.decode()
     assert "another bastion" in text and "player.min.js" not in text
     assert client.get("/sessions/8").headers["Location"] == "/sessions"

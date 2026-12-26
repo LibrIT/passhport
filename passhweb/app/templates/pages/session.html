@@ -30,9 +30,15 @@
                     {% for v in (1, 2, 5, 10) %}<option value="{{ v }}">x{{ v }}</option>{% endfor %}
                 </select>
             </label>
+            <label>Text size
+                <select class="form-control form-control-sm d-inline-block w-auto" id="size">
+                    <option value="auto">Automatic</option>
+                    {% for v in (12, 14, 16, 18, 20, 24, 28, 36) %}<option value="{{ v }}">{{ v }}</option>{% endfor %}
+                </select>
+            </label>
             <label><input type="checkbox" id="idle" checked> Skip the idle times</label>
         </div>
-        <div id="replay" data-session="{{ s.id }}"></div>
+        <div id="replaybox"><div id="replay" data-session="{{ s.id }}"></div></div>
         <p class="empty">Space: play or pause. Arrows: 5 seconds back or forward. 0 to 9: jump in the session. f: full screen.</p>
         {% elif s.other_node %}
         <div class="alert alert-warning">This session is recorded on another bastion: open passhweb there.</div>
