@@ -7,7 +7,8 @@
 #
 # It installs Docker if it is missing (Debian, Ubuntu), asks the name and the
 # ports of the bastion, starts the two containers and creates the first
-# administrator. The SSH server of this machine is never changed.
+# administrator. If the port 22 is taken by the SSH server of this machine, it
+# offers to exchange: 22 for PaSSHport, another port for this machine.
 set -Eeuo pipefail
 
 REPOSITORY="${PASSHPORT_REPOSITORY:-https://github.com/LibrIT/passhport.git}"
@@ -27,9 +28,62 @@ ask_port() {
         then echo "A number between 1 and 65535."
         elif used "${PORT}"
         then echo "The port ${PORT} is already used on this machine."
-        else return
+        else return 0
         fi
     done
+}
+
+# Exchange of the ports: the SSH server of this machine leaves 22
+SWAP=/etc/ssh/sshd_config.d/00-passhport-docker.conf
+sshd_ports() {
+    # sshd_ports <port>...: the SSH server of this machine listens there
+    printf '# Written by PaSSHport: its container has the port 22\n' > "${SWAP}"
+    printf 'Port %s\n' "$@" >> "${SWAP}"
+    sshd_reload
+}
+sshd_reload() {
+    sshd -t || return 1
+    if systemctl is-active --quiet ssh.socket
+    then systemctl daemon-reload && systemctl restart ssh.socket
+    else systemctl reload ssh
+    fi
+    sleep 2
+}
+swap_cancel() { rm -f "${SWAP}"; sshd_reload || true; echo "Nothing is changed: this machine keeps the port 22."; }
+swap_ports() {
+    # Return 0 once the port 22 is free
+    if [ ! -d /etc/ssh/sshd_config.d ] || \
+       ! grep -qiE '^\s*Include\s+/etc/ssh/sshd_config\.d/' /etc/ssh/sshd_config || \
+       grep -rqiE '^\s*(Port|ListenAddress)\s' /etc/ssh/sshd_config /etc/ssh/sshd_config.d
+    then
+        echo "The ports are already set in /etc/ssh/sshd_config: change them yourself, then"
+        echo "run this script again."
+        return 1
+    fi
+    ask_port "New SSH port of this machine" 2222
+    trap 'echo; swap_cancel; exit 1' INT TERM
+    if ! sshd_ports 22 "${PORT}" || ! used "${PORT}"
+    then
+        swap_cancel
+        return 1
+    fi
+    echo
+    echo "This machine now answers on 22 ${BOLD}and${END} ${PORT}. Keep this window open, and try from"
+    echo "your computer (open the port ${PORT} if there is a firewall):"
+    echo "    ${BOLD}ssh -p ${PORT} ${SUDO_USER:-root}@${NAME}${END}"
+    read -r -p "Does it work? Without it, you would lose this machine. [y/N] " ANSWER || ANSWER=n
+    case "${ANSWER,,}" in
+        y|yes|o|oui) ;;
+        *) swap_cancel; return 1 ;;
+    esac
+    if ! sshd_ports "${PORT}" || used 22
+    then
+        swap_cancel
+        return 1
+    fi
+    trap - INT TERM
+    echo "Done. For this machine: ssh -p ${PORT}. Your SSH client will warn once about a new"
+    echo "key on the port 22: it is PaSSHport."
 }
 
 while getopts "b:d:h" OPTION
@@ -37,7 +91,7 @@ do
     case "${OPTION}" in
         b) BRANCH="${OPTARG}" ;;
         d) DIRECTORY="${OPTARG}" ;;
-        *) sed -n '2,11p' "${BASH_SOURCE[0]}" | sed 's/^# \{0,1\}//'; exit 1 ;;
+        *) sed -n '2,12p' "${BASH_SOURCE[0]}" | sed 's/^# \{0,1\}//'; exit 1 ;;
     esac
 done
 [ "$(id -u)" -eq 0 ] || die "run as root"
@@ -52,6 +106,9 @@ then
     PACKAGES=(git)
     command -v docker > /dev/null || PACKAGES+=(docker.io)
     apt-get update -q
+    # The command is apart on Debian 13
+    command -v docker > /dev/null || ! apt-cache show docker-cli > /dev/null 2>&1 || \
+        PACKAGES+=(docker-cli)
     if ! docker compose version > /dev/null 2>&1
     then
         # Not the same names on Debian and Ubuntu
@@ -90,11 +147,12 @@ then
     then
         DEFAULT=2222
         echo
-        echo "The port 22 is used by the SSH server of this machine. Two choices:"
-        echo "  - another port for PaSSHport: the users type ssh -p 2222 passhport@${NAME}"
-        echo "  - 22 for PaSSHport: stop here (Ctrl-C), give another port to the SSH"
-        echo "    server of this machine (Port in /etc/ssh/sshd_config), check that you"
-        echo "    can still log in, then run this script again"
+        echo "The port 22 is used by the SSH server of this machine. Without exchange, your"
+        echo "users type: ssh -p 2222 passhport@${NAME}"
+        read -r -p "Give 22 to PaSSHport, and another port to this machine? [y/N] " ANSWER || ANSWER=n
+        case "${ANSWER,,}" in
+            y|yes|o|oui) swap_ports && DEFAULT=22 || true ;;
+        esac
     fi
     ask_port "SSH port of PaSSHport" "${DEFAULT}"
     SSH="${PORT}"
@@ -110,8 +168,7 @@ docker compose up -d --build
 echo "Waiting for PaSSHport..."
 for i in $(seq 60)
 do
-    docker compose logs --no-log-prefix --since 5m passhport 2>/dev/null | grep -q "^passhport: ready" && \
-        docker compose exec -T passhport pgrep sshd > /dev/null 2>&1 && break
+    docker compose exec -T passhport test -e /run/passhport-ready 2>/dev/null && break
     [ "${i}" -lt 60 ] || { docker compose logs --tail 20; die "PaSSHport doesn't start"; }
     sleep 2
 done

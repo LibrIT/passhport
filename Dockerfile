@@ -2,7 +2,9 @@
 # container, see compose.yaml and
 # docs/installation-and-configuration/docker.rst
 FROM debian:13-slim AS python
-RUN apt-get update && apt-get install -y --no-install-recommends python3-venv
+# psutil is compiled: the compiler stays here
+RUN apt-get update && \
+    apt-get install -y --no-install-recommends gcc libc6-dev python3-dev python3-venv
 COPY requirements.txt /tmp/
 RUN python3 -m venv /home/passhport/passhport-run-env && \
     /home/passhport/passhport-run-env/bin/pip install --no-cache-dir -r /tmp/requirements.txt

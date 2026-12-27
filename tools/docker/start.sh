@@ -3,6 +3,7 @@
 # start), updates the database, then runs sshd, apache2 and the service of the
 # browser terminals.
 set -Eeuo pipefail
+rm -f /run/passhport-ready
 
 HOME_DIR=/home/passhport
 CODE="${HOME_DIR}/passhport"
@@ -103,6 +104,7 @@ do
 done &
 
 trap 'say "stop"; apache2ctl stop; kill "${SSHD}"; exit 0' TERM INT
+touch /run/passhport-ready
 say "ready"
 while kill -0 "${SSHD}" 2>/dev/null && \
       { [ -e /run/apache2-stopped ] || pgrep -x apache2 > /dev/null; }

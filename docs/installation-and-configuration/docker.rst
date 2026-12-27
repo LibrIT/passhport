@@ -1,0 +1,41 @@
+PaSSHport with Docker
+========================
+
+Two containers: the bastion (SSH and web) and its PostgreSQL database.
+
+Install
+-------
+
+On a Linux server, as root:
+
+.. code-block:: none
+
+  bash <(curl -fsSL https://raw.githubusercontent.com/LibrIT/passhport/master/tools/docker/install.sh)
+
+The script installs Docker if it is missing (Debian, Ubuntu), asks the name and the ports of the bastion, then creates the first administrator. Everything is in ``/opt/passhport``.
+
+The SSH server of the machine often uses the port 22 already. The script offers to exchange: 22 for PaSSHport (easier for the users), another port for the machine. It leaves the port 22 of the machine only once you have checked the new one. To go back: remove ``/etc/ssh/sshd_config.d/00-passhport-docker.conf`` and reload ssh.
+
+Update
+------
+
+Run the same command again. The database is saved in ``/opt/passhport/backups`` before a change of its structure.
+
+Everyday commands
+-----------------
+
+In ``/opt/passhport``:
+
+.. code-block:: none
+
+  docker compose exec passhport passhport-admin user list
+  docker compose exec passhport nano /etc/passhport/passhportd.ini
+  docker compose exec passhport systemctl restart apache2
+  docker compose logs -f passhport
+  docker compose exec passhport backup
+  docker compose exec passhport restore /var/backups/passhport/<file>
+
+- Ports and name: file ``.env``, then ``docker compose up -d``.
+- The backups are in ``/opt/passhport/backups``: copy them to another machine. The recordings of the sessions are not in them.
+- Your own web certificate: copy it with ``docker compose cp web-cert.pem passhport:/home/passhport/certs/web-cert.pem``, its key in the same way (``web-key.pem``), then restart apache2.
+- ``docker compose down`` keeps the data. ``docker compose down -v`` **deletes everything**: users, keys, recordings.
