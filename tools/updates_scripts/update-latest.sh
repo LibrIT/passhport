@@ -162,6 +162,8 @@ trap 'echo "Update failed." >&2; restore_hint' ERR
 restart() {
     if systemctl is-active --quiet apache2 2>/dev/null
     then
+        # Terminals of the browser (passhport-webssh.sh), if they are used
+        systemctl try-restart passhport-webssh 2>/dev/null || true
         systemctl restart apache2
         sleep 2
     else
@@ -377,6 +379,28 @@ then
     explain "SSH key). A stolen password is no longer enough to manage the bastion."
     new_setting "${WEB_INI}" Modules WEB_MFA superadmins off \
         "passhweb: second factor for the superadmins (WEB_MFA). Locked out? Set WEB_MFA = off in ${WEB_INI} and restart apache2"
+fi
+
+# --- passhweb: SSH in the browser ---------------------------------------------
+WEBSSH="${CODE}/tools/bin/passhport-webssh.sh"
+if [ -f "${WEB_INI}" ] && is_true "$(ini_get "${WEB_INI}" LDAP)" && \
+   is_new "${WEB_INI}" WEB_SSH && [ "${YES}" -ne 1 ]
+then
+    echo
+    explain "NEW - SSH from the browser: a button 'Connect' in passhweb opens a terminal, no SSH"
+    explain "client needed. A second factor is always asked: a stolen password doesn't open a server."
+    if ask "Allow it? [y/N]" n
+    then
+        if bash "${WEBSSH}" on
+        then
+            DONE+=("passhweb: SSH from the browser. To stop it: ${SUDO}${WEBSSH} off${AS_ROOT}")
+        else
+            TODO+=("SSH from the browser is not started: ${SUDO}${WEBSSH} on${AS_ROOT}")
+        fi
+    else
+        helper ini-set "${WEB_INI}" Modules WEB_SSH False
+        ADVICE+=("not enabled: SSH from the browser (${SUDO}${WEBSSH} on${AS_ROOT})")
+    fi
 fi
 
 # --- MFA: settings ------------------------------------------------------------

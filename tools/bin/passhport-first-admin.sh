@@ -47,6 +47,16 @@ helper ini-set /etc/passhport/passhportd.ini MISC HTACCESSFILE "${HTACCESS}"
 helper ini-set /etc/passhport/passhweb.ini Modules LDAP True
 systemctl restart apache2
 
+echo
+echo "${BOLD}SSH from the browser${END}"
+echo "A button \"Connect\" opens a terminal in the web page: no SSH client needed."
+echo "A second factor is always asked: a stolen password doesn't open a server."
+read -r -p "Allow it? (recommended) [Y/n] " ANSWER || ANSWER=n
+case "${ANSWER,,}" in
+    n|no|non) echo "Later: ${CODE}/tools/bin/passhport-webssh.sh on" ;;
+    *) bash "${CODE}/tools/bin/passhport-webssh.sh" on || again "SSH from the browser is not started" ;;
+esac
+
 HOST="$(hostname -f 2>/dev/null || hostname)"
 echo
 echo "${BOLD}Ready.${END}  SSH: ssh passhport@${HOST}    Web: https://${HOST}/"

@@ -1,0 +1,23 @@
+<!DOCTYPE html>
+<html>
+<head>
+    <meta charset="utf-8">
+    <title>{{ target }} - PaSSHport</title>
+    <meta name="csrf-token" content="{{ csrf_token() }}">
+    <link rel="stylesheet" href="/static/node_modules/@xterm/xterm/css/xterm.css">
+    <style>
+        html, body { height: 100%; margin: 0; background: #121314; overflow: hidden }
+        #terminal { position: absolute; top: 6px; right: 4px; bottom: 4px; left: 8px }
+        #ended { position: absolute; right: 24px; bottom: 16px; display: none; font: 15px sans-serif; color: #fff }
+        #ended button { font-size: 15px; padding: 6px 14px; margin-left: 10px }
+    </style>
+</head>
+<body>
+    <div id="terminal" data-target="{{ target }}"></div>
+    <div id="ended"><span></span><button type="button">Reconnect</button></div>
+    <script src="/static/node_modules/jquery/dist/jquery.min.js"></script>
+    <script src="/static/node_modules/@xterm/xterm/lib/xterm.js"></script>
+    <script src="/static/node_modules/@xterm/addon-fit/lib/addon-fit.js"></script>
+    <script src="/static/librit/scripts/terminal.js"></script>
+</body>
+</html>

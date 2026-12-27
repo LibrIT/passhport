@@ -83,6 +83,8 @@ def refused(message):
 
 
 ACCEPTED = (True, "", 0)
+# Terminal of passhweb, which checked the second factor (passhweb/webssh.py)
+WEB = "web"
 
 
 class Mfa(object):
@@ -135,6 +137,8 @@ class Mfa(object):
 
     def check(self, interactive):
         """Return (accepted, message for stderr, exit status)"""
+        if self.origin == WEB:
+            return ACCEPTED
         status = self.status()
         if status is None:
             # Fail closed: we can't know if the user needs MFA

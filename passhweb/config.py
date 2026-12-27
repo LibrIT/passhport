@@ -90,6 +90,9 @@ ANONYMOUS_ADMIN = conf.getboolean("Modules", "ANONYMOUS_ADMIN", fallback=False)
 WEB_MFA = conf.get("Modules", "WEB_MFA", fallback="off").strip().lower()
 if WEB_MFA not in ("off", "superadmins", "all"):
     raise ValueError("passhweb.ini: WEB_MFA must be off, superadmins or all")
+# SSH in the browser, needs the service of tools/bin/passhport-webssh.sh and
+# a login: without one, nobody has a second factor
+WEB_SSH = LDAP and conf.getboolean("Modules", "WEB_SSH", fallback=False)
 # Longest session, in hours. 0 = until the browser is closed
 SESSION_HOURS = conf.getint("Modules", "SESSION_HOURS",
                             fallback=0 if WEB_MFA == "off" else 8)

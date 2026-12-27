@@ -171,7 +171,7 @@ def test_user_only_sees_their_own(data):
                                        "targetname": "web"})
     d = json.loads(data.get("/api/dashboard/user/alice").data)
     assert d["accesses"] == [{"name": "web", "hostname": "web.lan",
-                              "comment": "", "expires": "",
+                              "type": "ssh", "comment": "", "expires": "",
                               "last": date(hours=1)}]
     assert len(d["recent"]) == 3
     assert set(r["user"] for r in d["recent"]) == {"alice"}
