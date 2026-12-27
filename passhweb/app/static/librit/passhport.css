@@ -77,3 +77,11 @@ a {
 
 
 
+
+/* Names proposed under the fields "Attach new ..." */
+.names {
+    left: 0;
+    right: 0;
+    max-height: 15rem;
+    overflow-y: auto;
+}

@@ -10,7 +10,7 @@ $(document).ready(function () {
         //to handle the usergroup name (used in attachedusers datatable)
         var pathArray = window.location.pathname.split( '/' );
         var usergroupname = decodeURIComponent(pathArray[pathArray.length -1]);
-        toadd = document.getElementById('inputaddusergroup').value.split(",")
+        toadd = typedNames('inputaddusergroup')
         var failed = "Error during the process for this usergroup: "
 
         // Action on items to add

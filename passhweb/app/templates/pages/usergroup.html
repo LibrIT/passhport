@@ -60,6 +60,7 @@
 
 {% block script %}
     {% include "scripts/lists_common.html" %}
+    <script src="/static/librit/scripts/names.js"></script>
     {% if elt and superadmin %}
         {% include "scripts/element_delete.html" %}
         {% include "scripts/usergroup_attach_manager.html" %}
