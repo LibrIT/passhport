@@ -1,0 +1,70 @@
+# PaSSHport in two containers: the bastion (SSH and web) and its database.
+#
+#   docker compose up -d
+#   docker compose exec passhport setup      first administrator
+#
+# Settings, all optional, in a file named .env next to this one:
+#   BASTION=bastion.example.com   name that the users type
+#   SSH_PORT=2222                 22 if the SSH server of this machine uses
+#                                 another port
+#   WEB_PORT=443
+#   TZ=Europe/Paris
+name: passhport
+
+services:
+  passhport:
+    build: .
+    image: passhport
+    hostname: ${BASTION:-passhport}
+    environment:
+      BASTION: ${BASTION:-}
+      SSH_PORT: ${SSH_PORT:-2222}
+      WEB_PORT: ${WEB_PORT:-443}
+      TZ: ${TZ:-UTC}
+    ports:
+      - "${SSH_PORT:-2222}:22"
+      - "${WEB_PORT:-443}:443"
+    volumes:
+      - conf:/etc/passhport
+      - keys:/home/passhport/.ssh
+      - certs:/home/passhport/certs
+      - var:/home/passhport/var
+      - logs:/var/log/passhport
+      - secret:/run/secret:ro
+      - ./backups:/var/backups/passhport
+    depends_on:
+      db:
+        condition: service_healthy
+    restart: unless-stopped
+
+  db:
+    image: postgres:17
+    # The password is made here, at the first start. Nothing is published:
+    # only the bastion reaches the database
+    entrypoint:
+      - bash
+      - -c
+      - |
+        [ -s /run/secret/db ] || (umask 077; od -An -N24 -tx1 /dev/urandom | tr -d ' \n' > /run/secret/db)
+        chown postgres /run/secret/db
+        exec docker-entrypoint.sh postgres
+    environment:
+      POSTGRES_USER: passhport
+      POSTGRES_PASSWORD_FILE: /run/secret/db
+    volumes:
+      - db:/var/lib/postgresql/data
+      - secret:/run/secret
+    healthcheck:
+      test: ["CMD", "pg_isready", "-h", "127.0.0.1", "-U", "passhport"]
+      interval: 5s
+      retries: 20
+    restart: unless-stopped
+
+volumes:
+  conf:
+  keys:
+  certs:
+  var:
+  logs:
+  secret:
+  db:

@@ -1,0 +1,11 @@
+.git
+.github
+backups
+docs
+**/tests
+**/__pycache__
+**/.pytest_cache
+*.md
+.env
+compose.yaml
+Dockerfile
