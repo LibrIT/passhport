@@ -6,6 +6,12 @@ this repository (published on [docs.passhport.org](https://docs.passhport.org)).
 
 ## [Unreleased]
 
+## [4.2.0] - 2026-12-27
+
+### Security
+
+- **Security flaws in passhweb:** 3.0.0 and 4.1.0 are affected, the update is recommended. After it, check the list of the superadmins.
+
 ### Added
 
 - **Replay of the sessions in passhweb** (page "Sessions", superadmins only): search by user, target and date, then play, go back and forward, change the speed and the size of the text, skip the idle times (more than 2 seconds): a session of several hours is often read in a few minutes, with its real time next to the player. An open session can be read too: the recordings are now written at once. No more `scriptreplay` on the bastion. Each reading is written in the log of passhportd, with the name of the reader. Player: [asciinema-player](https://github.com/asciinema/asciinema-player).
