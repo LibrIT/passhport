@@ -6,7 +6,7 @@ import pytest
 
 import config
 from app.models_mod.mfa import WebCode, WebFailure
-from app.views_mod.mfa import web
+from app.views_mod.mfa import passhweb_login
 from app.views_mod.user import user as user_view
 
 from .test_mfa_totp import (CONN, SK, clock, code, create,  # noqa: F401
@@ -50,7 +50,7 @@ def test_code_expires_and_is_replaced(client, key, clock):
     create(client, "alice", key(), "none")
     old, new = new_code(client, "alice"), new_code(client, "alice")
     assert verify(client, "alice", old).status_code == 403
-    clock.shift(minutes=web.CODE_MINUTES, seconds=1)
+    clock.shift(minutes=passhweb_login.CODE_MINUTES, seconds=1)
     assert verify(client, "alice", new).status_code == 403
 
 
@@ -98,13 +98,13 @@ def test_totp_only_for_enrolled_users(client, key, mfakey):
 def test_wrong_codes_are_limited(client, key, clock):
     create(client, "alice", key(), "none")
     value = new_code(client, "alice")
-    for _ in range(web.MAX_FAILURES):
+    for _ in range(passhweb_login.MAX_FAILURES):
         assert verify(client, "alice", "AAAA-AAAA").status_code == 403
     r = verify(client, "alice", value)
     assert r.status_code == 403 and b"too many" in r.data
     # by address: the user is not locked out by somebody else
     assert verify(client, "alice", value, "192.0.2.99").status_code == 200
-    clock.shift(minutes=web.FAILURE_MINUTES, seconds=1)
+    clock.shift(minutes=passhweb_login.FAILURE_MINUTES, seconds=1)
     assert verify(client, "alice", new_code(client, "alice")
                   ).status_code == 200
     assert WebFailure.query.count() == 0
@@ -121,16 +121,16 @@ def test_wrong_passwords_are_limited(client, monkeypatch, clock):
     def login(password, name="alice", ip=IP):
         return client.post("/user/login", data={
             "login": name, "password": password, "client_ip": ip}).data
-    for _ in range(web.MAX_FAILURES - 1):
+    for _ in range(passhweb_login.MAX_FAILURES - 1):
         assert login("x").startswith(b"Refused")
     assert login("good") == b"Authorized" # the count starts again
-    for _ in range(web.MAX_FAILURES):
+    for _ in range(passhweb_login.MAX_FAILURES):
         login("x")
     before = len(calls)
     assert b"too many" in login("good") and b"too many" in login("x", "ALICE")
     assert len(calls) == before # the LDAP isn't asked
     assert login("good", ip="192.0.2.99") == b"Authorized"
-    clock.shift(minutes=web.FAILURE_MINUTES, seconds=1)
+    clock.shift(minutes=passhweb_login.FAILURE_MINUTES, seconds=1)
     assert login("good") == b"Authorized"
 
 
@@ -171,20 +171,20 @@ def test_spaces_and_accents_share_the_counter(client, monkeypatch, clock):
             "login": name, "password": password, "client_ip": ip}).data
     names = ["admin", "admin ", "  admin", "Admin", "\u00e1dmin",
              "\uff41dmin", "ad\u00admin"]
-    for i in range(web.MAX_FAILURES):
+    for i in range(passhweb_login.MAX_FAILURES):
         assert login(names[i % len(names)]).startswith(b"Refused")
     for name in names:
         assert b"too many" in login(name, "good")
     assert login("bob", "good") == b"Authorized"
     # no address (another client of the API): no common counter
-    for _ in range(web.MAX_FAILURES + 1):
+    for _ in range(passhweb_login.MAX_FAILURES + 1):
         assert login("tom", ip="").startswith(b"Refused")
     assert login("tom", "good", ip="") == b"Authorized"
 
 
 def test_web_codes_never_lock_ssh(client, key, mfakey, clock, monkeypatch):
     notified = []
-    monkeypatch.setattr(web.utils, "notif",
+    monkeypatch.setattr(passhweb_login.utils, "notif",
                         lambda *args, **kwargs: notified.append(args[0]))
     secret = enrolled(client, key)
     for i in range(config.TOTP_MAX_FAILURES):
@@ -197,7 +197,7 @@ def test_web_codes_never_lock_ssh(client, key, mfakey, clock, monkeypatch):
     status = json.loads(client.get("/mfa/status/alice").data)
     assert status["locked"] is False
     # the refused attempts don't make it longer
-    clock.shift(minutes=web.FAILURE_MINUTES, seconds=1)
+    clock.shift(minutes=passhweb_login.FAILURE_MINUTES, seconds=1)
     assert verify(client, "alice", code(secret)).status_code == 200
     assert post(client, "/mfa/totp/verify", "alice", code=code(secret, 1)
                 ).status_code == 200
@@ -216,8 +216,8 @@ def test_password_does_not_reset_the_codes(client, key, mfakey, clock,
 
 def test_code_is_never_only_digits(client, key, monkeypatch):
     create(client, "alice", key(), "none")
-    letters = iter("2" * web.CODE_LENGTH + "2" * (web.CODE_LENGTH - 1) + "A")
-    monkeypatch.setattr(web.secrets, "choice", lambda _: next(letters))
+    letters = iter("2" * passhweb_login.CODE_LENGTH + "2" * (passhweb_login.CODE_LENGTH - 1) + "A")
+    monkeypatch.setattr(passhweb_login.secrets, "choice", lambda _: next(letters))
     value = new_code(client, "alice")
     assert value == "2222-222A"
     assert verify(client, "alice", value).status_code == 200

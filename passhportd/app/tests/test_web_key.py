@@ -11,7 +11,7 @@ from cryptography.hazmat.primitives.asymmetric import ec
 
 from app import db
 from app.models_mod.mfa import WebChallenge, WebKey
-from app.views_mod.mfa import webkey
+from app.views_mod.mfa import browser_key
 
 from .test_mfa_totp import (SK, clock, create, enrolled,  # noqa: F401
                             mfakey, post, status)
@@ -136,7 +136,7 @@ def test_question_used_once_and_expires(client, mine, clock):
     assert call(client, "verify", credential="{}").status_code == 403
     assert call(client, "verify", credential=mine.get(q)).status_code == 403
     q = question(client, "start")
-    clock.shift(minutes=webkey.CHALLENGE_MINUTES, seconds=1)
+    clock.shift(minutes=browser_key.CHALLENGE_MINUTES, seconds=1)
     assert call(client, "verify", credential=mine.get(q)).status_code == 403
     # Question for a new key, answer of a login
     q = question(client, "add/start")
@@ -287,7 +287,7 @@ def test_one_code_one_factor(client, mfakey, monkeypatch):
     account(client)
     value, k = invite(client), Key()
     q = question(client, "add/start", code=value)
-    monkeypatch.setattr(webkey, "use_code", lambda u: False)
+    monkeypatch.setattr(browser_key, "use_code", lambda u: False)
     assert call(client, "add/confirm", credential=k.create(q), code=value
                 ).status_code == 403
     assert WebKey.query.count() == 0 and alice().mfa_method == "choice"

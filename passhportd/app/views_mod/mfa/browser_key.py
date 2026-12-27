@@ -18,7 +18,7 @@ from app import app, db
 from app.models_mod.mfa import WebChallenge, WebKey
 from .. import utilities as utils
 from . import mfa
-from .web import invited_user, use_code, web_ip
+from .passhweb_login import invited_user, use_code, web_ip
 
 CHALLENGE_MINUTES = 5
 

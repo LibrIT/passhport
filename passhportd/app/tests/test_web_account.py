@@ -8,7 +8,7 @@ import config
 from app import db
 from app.models_mod import user
 from app.models_mod.mfa import MfaTotp, WebCode
-from app.views_mod.mfa import web
+from app.views_mod.mfa import passhweb_login
 
 from .test_mfa_totp import (SK, clock, code, create,  # noqa: F401
                             enrolled, mfakey, post, status)
@@ -119,7 +119,7 @@ def test_wrong_code(client, mfakey):
     assert MfaTotp.query.count() == 0
     account(client, "bob")
     assert start(client, value, "bob").status_code == 403
-    for _ in range(web.MAX_FAILURES):
+    for _ in range(passhweb_login.MAX_FAILURES):
         start(client, "AAAA-AAAA")
     r = start(client, value)
     assert r.status_code == 403 and b"too many" in r.data
@@ -138,7 +138,7 @@ def test_without_enroll_deadline(client, monkeypatch, mfakey):
     monkeypatch.setattr(config, "TOTP_ENROLL_HOURS", 0)
     account(client)
     r = json.loads(post(client, "/mfa/web/invite", "alice").data)
-    assert r["hours"] == web.INVITE_HOURS
+    assert r["hours"] == passhweb_login.INVITE_HOURS
 
 
 def test_new_phone(client, mfakey):
