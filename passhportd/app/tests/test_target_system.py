@@ -206,7 +206,10 @@ def test_several_logins(client, ssh, key):
 
 
 def test_wrong_options(client, ssh):
-    create(client, "new", ssh_options="-o 'x")
+    create(client, "new")
+    # Refused by the API now, but it can be in the database
+    Target.query.filter_by(name="new").first().sshoptions = "-o 'x"
+    db.session.commit()
     system.check_all()
     assert ssh == [] and names(client, "unknown") == ["new"]
 

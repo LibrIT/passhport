@@ -5,9 +5,12 @@ connections. See docs/installation-and-configuration/api.rst
 Always JSON. GET never changes anything. What only the bastion needs (second
 factor, recordings, keys of the targets) is not here: it can change at any
 time."""
+import shlex
 from datetime import datetime
+from unicodedata import category
 
 from flask import Blueprint, g, request
+from sqlalchemy.orm import selectinload
 from werkzeug.exceptions import HTTPException
 
 import config
@@ -122,9 +125,9 @@ def body(fields, required=(), nullable=()):
                 list: "list"}[kind] +
                 " expected")
         if kind is str:
-            if any(not c.isprintable() for c in value) and \
-               not (name == "comment" and
-                    all(c.isprintable() or c in "\r\n\t" for c in value)):
+            allowed = {"comment": "\r\n\t", "ssh_key": "\t"}.get(name, "")
+            if any(category(c) in ("Cc", "Zl", "Zp") and c not in allowed
+                   for c in value):
                 raise Problem(422, name + ": wrong characters")
             if size and len(value) > size:
                 raise Problem(422, name + ": " + str(size) +
@@ -160,16 +163,24 @@ def option(name):
     return value == "true"
 
 
-def listed(model, show):
-    """?search=: part of the name"""
+def listed(model, show, *load):
+    """?search=: part of the name. ?names=true: only the names, faster. load:
+       relations to read at once"""
     query = model.query
     for name in request.args:
-        if name != "search":
-            raise Problem(422, 'unknown filter "' + name + '", use: search')
+        if name not in ("search", "names"):
+            raise Problem(422, 'unknown filter "' + name +
+                          '", use: search, names')
     if request.args.get("search"):
         query = query.filter(model.name.ilike(
             "%" + request.args["search"] + "%"))
-    return {"items": [show(o) for o in query.order_by(model.name)]}
+    if request.args.get("names", "false") not in ("true", "false"):
+        raise Problem(422, "names: true or false expected")
+    if request.args.get("names") == "true":
+        return {"items": [{"name": name} for name, in query.with_entities(
+            model.name).order_by(model.name)]}
+    return {"items": [show(o) for o in query.options(
+        *[selectinload(l) for l in load]).order_by(model.name)]}
 
 
 # Users ########################################################################
@@ -183,12 +194,16 @@ def key_id(sshkeyhash):
 
 
 def show_key(sshkey, sshkeyhash, comment, date):
-    """old: to change, see SSH_KEY_MAX_DAYS"""
+    """old: to change, see SSH_KEY_MAX_DAYS. added_before: for a key older than
+       the dates in the database"""
+    if "dates_since" not in g:
+        g.dates_since = keyage.dates_since()
     return {"id": key_id(sshkeyhash), "type": sshkey.split()[0],
             "ssh_key": sshkey,
             "comment": comment or " ".join(sshkey.split()[2:]),
             "added": iso(date),
-            "old": keyage.is_old(sshkey, date, keyage.dates_since())}
+            "added_before": None if date else iso(g.dates_since),
+            "old": keyage.is_old(sshkey, date, g.dates_since)}
 
 
 def user_keys(u):
@@ -241,7 +256,7 @@ def check_key(sshkey):
 
 @v1.route("/users")
 def users_list():
-    return listed(User, show_user)
+    return listed(User, show_user, User.extrakeys, User.adminofug)
 
 
 @v1.route("/users", methods=["POST"])
@@ -355,12 +370,12 @@ def users_keys_add(name):
 def users_keys_remove(name, key):
     """web_only: the last key too, this user will only use passhweb"""
     u = one(User, name)
-    found = [h for h in [u.sshkeyhash] + [k.sshkeyhash for k in u.extrakeys]
+    found = [h for h in [u.show_sshkeyhash()] + [k.sshkeyhash for k in u.extrakeys]
              if h and key_id(h) == key]
     if not found:
         raise Problem(404, "no such key for this user")
-    checked(users.remove_sshkey(u, found[0], option("web_only")))
-    return "", 204
+    return checked(users.remove_sshkey(u, found[0], option("web_only"))) or \
+        ("", 204)
 
 
 @v1.route("/users/<name>/access")
@@ -432,6 +447,10 @@ def write_target(t, data):
         if value is not None and (not value or value[0] == "-" or
                                   any(c.isspace() for c in value)):
             raise Problem(422, name + ": wrong value")
+    try:
+        shlex.split(data.get("ssh_options", ""))
+    except ValueError:
+        raise Problem(422, "ssh_options: a quote is not closed")
     if data.get("type", "ssh") not in PORTS:
         raise Problem(422, "type: use " + ", ".join(PORTS))
     if not 1 <= data.get("port", 1) <= 65535:

@@ -334,9 +334,13 @@ def uses_sshkey(line, sshkeys):
     if line.lstrip().startswith("#"):
         return False
     fields = line.split()
-    # The first words of an older key can be options: they are in every line
-    keys = [k.split()[:2] for k in sshkeys
-            if k.strip() and k.split()[0] in KEY_TYPES]
+    keys = []
+    for words in [k.split() for k in sshkeys]:
+        # The first words of an older key can be options, which are in every
+        # line: only its type and what follows
+        start = [i for i, w in enumerate(words)
+                 if w in KEY_TYPES + ["ssh-dss"]][:1]
+        keys += [words[i:i + 2] for i in start if len(words) > i + 1]
     return any(fields[i:i + 2] in keys for i in range(len(fields) - 1))
 
 

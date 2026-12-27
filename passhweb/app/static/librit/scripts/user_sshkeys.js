@@ -43,7 +43,7 @@ $(document).ready(function () {
                                   "Remove this key? The user can't log in " +
                                   "with it any more.<br>") +
                                   text($(this).attr('data-comment')) +
-                                  "<br>SHA256:" + text(hash) +
+                                  "<br>SHA256:" + text(hash.replace(/-/g, '+').replace(/_/g, '/')) +
                                   ($('.webkeyremove').length ?
                                   "<br>Stolen? Remove also the security " +
                                   "keys of passhweb which this person " +

@@ -22,6 +22,8 @@ def all_members(call, *path):
 
 
 def date(key):
+    if key["added_before"]:
+        return "before " + key["added_before"][:10]
     return (key["added"] or "unknown").replace("T", " ")
 
 

@@ -7,7 +7,7 @@ $(document).ready(function () {
     async function apicall() {
         addurl = '/ajax/addrm/add/target/user'
         var pathArray = window.location.pathname.split( '/' );
-        var targetname = pathArray[pathArray.length -1];
+        var targetname = decodeURIComponent(pathArray[pathArray.length -1]);
         toadd = document.getElementById('inputadduser').value.split(",")
         var failed = "Error during the process for this users: "
 

@@ -126,7 +126,7 @@ def names(answer):
 
 def list(obj):
     """Get the list of all objects of this type"""
-    answer = call("GET", KINDS[obj])
+    answer = call("GET", KINDS[obj], query={"names": "true"})
     if answer is None:
         return 1
     print("\n".join(names(answer)) or "No " + obj + " in database.")
@@ -136,7 +136,7 @@ def list(obj):
 def search(obj, param):
     """Get the list of objects matching the pattern"""
     pattern = param["<pattern>"]
-    answer = call("GET", KINDS[obj], query={"search": pattern})
+    answer = call("GET", KINDS[obj], query={"search": pattern, "names": "true"})
     if answer is None:
         return 1
     print("\n".join(names(answer)) or "No " + obj +

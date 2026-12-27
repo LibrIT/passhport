@@ -19,6 +19,7 @@ this repository (published on [docs.passhport.org](https://docs.passhport.org)).
 ### Fixed
 
 - A user whose log size limit is 0 ("no limit") had their sessions cut.
+- passhweb: adding or removing the members of a group whose name has a space or an accent.
 
 ## [4.2.0] - 2026-12-27
 

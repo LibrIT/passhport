@@ -336,7 +336,8 @@ def htmlexpires(expires, editable, now=None):
 def get_users_datatable():
     """Return the list of the users"""
     return datatable([[htmllink("/edit/user/" + data["name"], data["name"]),
-                       data["ssh_keys"][0]["id"] if data["ssh_keys"]
+                       data["ssh_keys"][0]["id"].replace("-", "+").replace(
+                           "_", "/") if data["ssh_keys"]
                        else "none (passhweb only)",
                        data["comment"]] for data in escape(items("users"))])
 

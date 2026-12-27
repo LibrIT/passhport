@@ -9,7 +9,7 @@ $(document).ready(function () {
         addurl = '/ajax/addrm/add/target/usergroup'
         //to handle the usergroup name (used in attachedusers datatable)
         var pathArray = window.location.pathname.split( '/' );
-        var name = pathArray[pathArray.length -1];
+        var name = decodeURIComponent(pathArray[pathArray.length -1]);
         toadd = document.getElementById('inputaddusergroup').value.split(",")
         var failed = "Error during the process for this usergroup: "
 

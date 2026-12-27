@@ -1,5 +1,7 @@
 # PaSSHport: per-user MFA (none / totp / fido2) — architecture
 
+> The addresses named here are the ones of the version 4.0. Since 4.5: `/api/v1` ([REST API](../installation-and-configuration/api.rst)) and `/internal`.
+
 > Status: implemented on `feature/mfa` (lots 1 to 6, see §14 and §17). User and admin docs:
 > `docs/installation-and-configuration/mfa.rst`, `docs/user-side-usage/mfa.rst`.
 

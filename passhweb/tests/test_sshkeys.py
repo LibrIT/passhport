@@ -11,9 +11,11 @@ def bob(api):
     api.answers["users/bob"] = user = dict(
         fake_v1.USER, name="bob", mfa_method="fido2", ssh_keys=[
             {"id": "HA-H1_", "type": "sk-ssh-ed25519@openssh.com",
-             "comment": "bob@pc", "added": None, "old": False},
+             "comment": "bob@pc", "added": None,
+             "added_before": "2026-01-02T00:00:00", "old": False},
             {"id": "H2", "type": "ssh-ed25519", "comment": "<b>laptop</b>",
-             "added": "2026-12-22T10:00:00", "old": True}])
+             "added": "2026-12-22T10:00:00",
+             "added_before": None, "old": True}])
     return user
 
 
@@ -23,7 +25,7 @@ def test_list_of_the_keys(client, api, bob):
     # every key is at the same place, the form has none
     assert "SHA256:H2<" in page and "SHA256:HA+H1/<" in page
     assert 'name="sshkey"' not in page
-    assert "2026-12-22<br>to change" in page and "unknown" in page
+    assert "2026-12-22<br>to change" in page and "before 2026-01-02" in page
     assert "&lt;b&gt;laptop" in page and "<b>laptop" not in page
     assert page.count("disabled, except during the grace time") == 1
     assert page.count('data-hash="') == 2

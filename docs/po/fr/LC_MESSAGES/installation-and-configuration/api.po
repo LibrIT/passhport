@@ -130,10 +130,12 @@ msgstr ""
 #: ../../../../../../../../Documents/PaSSHport/docs/installation-and-configuration/api.rst:53
 msgid ""
 "This token has **all the rights of a superadmin** for 12 hours. To read "
-"only, ask for ``api-token read``: it can't change anything."
+"only, ask for ``api-token read``: it can't change anything, but it reads "
+"everything (commands included), except the passwords."
 msgstr ""
 "Ce jeton a **tous les droits d'un superadmin** pendant 12 heures. Pour "
-"lire seulement, demandez ``api-token read`` : il ne peut rien changer."
+"lire seulement, demandez ``api-token read`` : il ne peut rien changer, "
+"mais il lit tout (commandes comprises), sauf les mots de passe."
 
 #: ../../../../../../../../Documents/PaSSHport/docs/installation-and-configuration/api.rst:56
 msgid ""
@@ -157,7 +159,7 @@ msgstr "Créer un utilisateur"
 msgid "The answer is the new user:"
 msgstr "La réponse est le nouvel utilisateur :"
 
-#: ../../../../../../../../Documents/PaSSHport/docs/installation-and-configuration/api.rst:95
+#: ../../../../../../../../Documents/PaSSHport/docs/installation-and-configuration/api.rst:96
 msgid ""
 "You can also give ``comment``, ``superadmin`` (``true`` or ``false``), "
 "``mfa_method`` (``none``, ``choice``, ``totp`` or ``fido2``) and "
@@ -172,34 +174,37 @@ msgstr ""
 "quelqu'un qui n'utilise que passhweb, remplacez ``ssh_key`` par "
 "``\"web_only\": true``."
 
-#: ../../../../../../../../Documents/PaSSHport/docs/installation-and-configuration/api.rst:101
+#: ../../../../../../../../Documents/PaSSHport/docs/installation-and-configuration/api.rst:102
 msgid "Read the users"
 msgstr "Lire les utilisateurs"
 
-#: ../../../../../../../../Documents/PaSSHport/docs/installation-and-configuration/api.rst:108
-msgid "``?search=ali`` finds a part of the name, here and in every list:"
+#: ../../../../../../../../Documents/PaSSHport/docs/installation-and-configuration/api.rst:109
+msgid ""
+"``?search=ali`` finds a part of the name, here and in every list. "
+"``?names=true`` only gives the names:"
 msgstr ""
-"``?search=ali`` cherche une partie du nom, ici et dans toutes les listes :"
+"``?search=ali`` cherche une partie du nom, ici et dans toutes les listes. "
+"``?names=true`` ne donne que les noms :"
 
-#: ../../../../../../../../Documents/PaSSHport/docs/installation-and-configuration/api.rst:114
+#: ../../../../../../../../Documents/PaSSHport/docs/installation-and-configuration/api.rst:115
 msgid "Every server alice can reach now, through her groups too:"
 msgstr ""
 "Tous les serveurs qu'alice peut joindre maintenant, y compris par ses "
 "groupes :"
 
-#: ../../../../../../../../Documents/PaSSHport/docs/installation-and-configuration/api.rst:125
+#: ../../../../../../../../Documents/PaSSHport/docs/installation-and-configuration/api.rst:126
 msgid "What the members of a group can reach:"
 msgstr "Ce que les membres d'un groupe peuvent joindre :"
 
-#: ../../../../../../../../Documents/PaSSHport/docs/installation-and-configuration/api.rst:132
+#: ../../../../../../../../Documents/PaSSHport/docs/installation-and-configuration/api.rst:133
 msgid "Change a user"
 msgstr "Modifier un utilisateur"
 
-#: ../../../../../../../../Documents/PaSSHport/docs/installation-and-configuration/api.rst:134
+#: ../../../../../../../../Documents/PaSSHport/docs/installation-and-configuration/api.rst:135
 msgid "Only give what changes:"
 msgstr "Donnez seulement ce qui change :"
 
-#: ../../../../../../../../Documents/PaSSHport/docs/installation-and-configuration/api.rst:140
+#: ../../../../../../../../Documents/PaSSHport/docs/installation-and-configuration/api.rst:141
 msgid ""
 "``ssh_key`` replaces her key. ``name`` renames the user: her address "
 "changes too."
@@ -207,11 +212,11 @@ msgstr ""
 "``ssh_key`` remplace sa clé. ``name`` renomme l'utilisateur : son adresse "
 "change aussi."
 
-#: ../../../../../../../../Documents/PaSSHport/docs/installation-and-configuration/api.rst:148
+#: ../../../../../../../../Documents/PaSSHport/docs/installation-and-configuration/api.rst:149
 msgid "Delete a user"
 msgstr "Supprimer un utilisateur"
 
-#: ../../../../../../../../Documents/PaSSHport/docs/installation-and-configuration/api.rst:150
+#: ../../../../../../../../Documents/PaSSHport/docs/installation-and-configuration/api.rst:151
 msgid ""
 "Her keys and her accesses are removed. Her connections stay in the log. "
 "``dry_run`` only tells what she is attached to, also for the servers and "
@@ -221,17 +226,17 @@ msgstr ""
 "journal. ``dry_run`` dit seulement à quoi elle est rattachée, aussi pour "
 "les serveurs et les groupes :"
 
-#: ../../../../../../../../Documents/PaSSHport/docs/installation-and-configuration/api.rst:159
+#: ../../../../../../../../Documents/PaSSHport/docs/installation-and-configuration/api.rst:160
 msgid "SSH keys of a user"
 msgstr "Clés SSH d'un utilisateur"
 
-#: ../../../../../../../../Documents/PaSSHport/docs/installation-and-configuration/api.rst:161
+#: ../../../../../../../../Documents/PaSSHport/docs/installation-and-configuration/api.rst:162
 msgid "Add a second key, list the keys, remove one with its ``id``:"
 msgstr ""
 "Ajouter une deuxième clé, lister les clés, en retirer une avec son ``id`` "
 ":"
 
-#: ../../../../../../../../Documents/PaSSHport/docs/installation-and-configuration/api.rst:169
+#: ../../../../../../../../Documents/PaSSHport/docs/installation-and-configuration/api.rst:170
 msgid ""
 "The last key is refused, except with ``?web_only=true``: she will only use"
 " passhweb."
@@ -239,16 +244,16 @@ msgstr ""
 "La dernière clé est refusée, sauf avec ``?web_only=true`` : elle "
 "n'utilisera plus que passhweb."
 
-#: ../../../../../../../../Documents/PaSSHport/docs/installation-and-configuration/api.rst:172
+#: ../../../../../../../../Documents/PaSSHport/docs/installation-and-configuration/api.rst:173
 msgid "Second factor"
 msgstr "Second facteur"
 
-#: ../../../../../../../../Documents/PaSSHport/docs/installation-and-configuration/api.rst:174
+#: ../../../../../../../../Documents/PaSSHport/docs/installation-and-configuration/api.rst:175
 msgid "Alice has a new phone, she enrolls again at her next login:"
 msgstr ""
 "Alice a un nouveau téléphone, elle l'enregistre à sa prochaine connexion :"
 
-#: ../../../../../../../../Documents/PaSSHport/docs/installation-and-configuration/api.rst:180
+#: ../../../../../../../../Documents/PaSSHport/docs/installation-and-configuration/api.rst:181
 msgid ""
 "She lost one of her two phones, or the security key she uses in passhweb "
 "(see ``phones`` and ``browser_keys``):"
@@ -256,11 +261,11 @@ msgstr ""
 "Elle a perdu l'un de ses deux téléphones, ou la clé de sécurité qu'elle "
 "utilise dans passhweb (voir ``phones`` et ``browser_keys``) :"
 
-#: ../../../../../../../../Documents/PaSSHport/docs/installation-and-configuration/api.rst:188
+#: ../../../../../../../../Documents/PaSSHport/docs/installation-and-configuration/api.rst:189
 msgid "She is locked after too many wrong codes:"
 msgstr "Elle est bloquée après trop de codes faux :"
 
-#: ../../../../../../../../Documents/PaSSHport/docs/installation-and-configuration/api.rst:194
+#: ../../../../../../../../Documents/PaSSHport/docs/installation-and-configuration/api.rst:195
 msgid ""
 "Several users at once: the members of a group, with the groups inside, or "
 "a list of ``names``. With ``dry_run``, the answer says what would change, "
@@ -270,15 +275,15 @@ msgstr ""
 "groupes qu'il contient, ou une liste de ``names``. Avec ``dry_run``, la "
 "réponse dit ce qui changerait, et rien n'est écrit :"
 
-#: ../../../../../../../../Documents/PaSSHport/docs/installation-and-configuration/api.rst:203
+#: ../../../../../../../../Documents/PaSSHport/docs/installation-and-configuration/api.rst:204
 msgid "Servers"
 msgstr "Serveurs"
 
-#: ../../../../../../../../Documents/PaSSHport/docs/installation-and-configuration/api.rst:206
+#: ../../../../../../../../Documents/PaSSHport/docs/installation-and-configuration/api.rst:207
 msgid "Create a server"
 msgstr "Créer un serveur"
 
-#: ../../../../../../../../Documents/PaSSHport/docs/installation-and-configuration/api.rst:212
+#: ../../../../../../../../Documents/PaSSHport/docs/installation-and-configuration/api.rst:213
 msgid ""
 "You can also give ``login`` (``root`` without it), ``port``, ``type`` "
 "(``ssh``, ``postgresql``, ``mysql`` or ``oracle``), ``comment``, "
@@ -289,23 +294,23 @@ msgstr ""
 "``type`` (``ssh``, ``postgresql``, ``mysql`` ou ``oracle``), ``comment``, "
 "``ssh_options``, ``session_hours``, ``change_key`` et ``change_password``."
 
-#: ../../../../../../../../Documents/PaSSHport/docs/installation-and-configuration/api.rst:217
+#: ../../../../../../../../Documents/PaSSHport/docs/installation-and-configuration/api.rst:218
 msgid "Read, change, delete"
 msgstr "Lire, modifier, supprimer"
 
-#: ../../../../../../../../Documents/PaSSHport/docs/installation-and-configuration/api.rst:227
+#: ../../../../../../../../Documents/PaSSHport/docs/installation-and-configuration/api.rst:228
 msgid "Does the connection work?"
 msgstr "La connexion marche-t-elle ?"
 
-#: ../../../../../../../../Documents/PaSSHport/docs/installation-and-configuration/api.rst:229
+#: ../../../../../../../../Documents/PaSSHport/docs/installation-and-configuration/api.rst:230
 msgid "The bastion opens a real SSH connection to the server:"
 msgstr "Le bastion ouvre une vraie connexion SSH vers le serveur :"
 
-#: ../../../../../../../../Documents/PaSSHport/docs/installation-and-configuration/api.rst:240
+#: ../../../../../../../../Documents/PaSSHport/docs/installation-and-configuration/api.rst:241
 msgid "Passwords of root"
 msgstr "Mots de passe de root"
 
-#: ../../../../../../../../Documents/PaSSHport/docs/installation-and-configuration/api.rst:242
+#: ../../../../../../../../Documents/PaSSHport/docs/installation-and-configuration/api.rst:243
 msgid ""
 "Only for a server with ``change_password``, the most recent first. A token"
 " which only reads can't see them:"
@@ -313,39 +318,39 @@ msgstr ""
 "Seulement pour un serveur avec ``change_password``, le plus récent en "
 "premier. Un jeton en lecture seule ne peut pas les voir :"
 
-#: ../../../../../../../../Documents/PaSSHport/docs/installation-and-configuration/api.rst:249
+#: ../../../../../../../../Documents/PaSSHport/docs/installation-and-configuration/api.rst:250
 msgid "Accesses"
 msgstr "Accès"
 
-#: ../../../../../../../../Documents/PaSSHport/docs/installation-and-configuration/api.rst:252
+#: ../../../../../../../../Documents/PaSSHport/docs/installation-and-configuration/api.rst:253
 msgid "Give an access"
 msgstr "Donner un accès"
 
-#: ../../../../../../../../Documents/PaSSHport/docs/installation-and-configuration/api.rst:254
+#: ../../../../../../../../Documents/PaSSHport/docs/installation-and-configuration/api.rst:255
 msgid "To a user, or to a group of users:"
 msgstr "À un utilisateur, ou à un groupe d'utilisateurs :"
 
-#: ../../../../../../../../Documents/PaSSHport/docs/installation-and-configuration/api.rst:261
+#: ../../../../../../../../Documents/PaSSHport/docs/installation-and-configuration/api.rst:262
 msgid "Until a date, in the time of the bastion. ``null`` removes the date:"
 msgstr "Jusqu'à une date, à l'heure du bastion. ``null`` retire la date :"
 
-#: ../../../../../../../../Documents/PaSSHport/docs/installation-and-configuration/api.rst:269
+#: ../../../../../../../../Documents/PaSSHport/docs/installation-and-configuration/api.rst:270
 msgid "Who has an access?"
 msgstr "Qui a accès ?"
 
-#: ../../../../../../../../Documents/PaSSHport/docs/installation-and-configuration/api.rst:277
+#: ../../../../../../../../Documents/PaSSHport/docs/installation-and-configuration/api.rst:278
 msgid "Remove an access"
 msgstr "Retirer un accès"
 
-#: ../../../../../../../../Documents/PaSSHport/docs/installation-and-configuration/api.rst:284
+#: ../../../../../../../../Documents/PaSSHport/docs/installation-and-configuration/api.rst:285
 msgid "Groups"
 msgstr "Groupes"
 
-#: ../../../../../../../../Documents/PaSSHport/docs/installation-and-configuration/api.rst:286
+#: ../../../../../../../../Documents/PaSSHport/docs/installation-and-configuration/api.rst:287
 msgid "A group of users:"
 msgstr "Un groupe d'utilisateurs :"
 
-#: ../../../../../../../../Documents/PaSSHport/docs/installation-and-configuration/api.rst:295
+#: ../../../../../../../../Documents/PaSSHport/docs/installation-and-configuration/api.rst:296
 msgid ""
 "``?all=true`` adds the members of the groups inside. The groups of a user,"
 " or of a server:"
@@ -353,18 +358,18 @@ msgstr ""
 "``?all=true`` ajoute les membres des groupes qu'il contient. Les groupes "
 "d'un utilisateur, ou d'un serveur :"
 
-#: ../../../../../../../../Documents/PaSSHport/docs/installation-and-configuration/api.rst:303
+#: ../../../../../../../../Documents/PaSSHport/docs/installation-and-configuration/api.rst:304
 msgid ""
 "``managers`` instead of ``users``: who can manage this group in passhweb."
 msgstr ""
 "``managers`` au lieu de ``users`` : ceux qui peuvent gérer ce groupe dans "
 "passhweb."
 
-#: ../../../../../../../../Documents/PaSSHport/docs/installation-and-configuration/api.rst:305
+#: ../../../../../../../../Documents/PaSSHport/docs/installation-and-configuration/api.rst:306
 msgid "A group of servers, opened to a group of users:"
 msgstr "Un groupe de serveurs, ouvert à un groupe d'utilisateurs :"
 
-#: ../../../../../../../../Documents/PaSSHport/docs/installation-and-configuration/api.rst:313
+#: ../../../../../../../../Documents/PaSSHport/docs/installation-and-configuration/api.rst:314
 msgid ""
 "A group can also be put in another one: ``PUT "
 "/usergroups/developers/usergroups/interns``. The groups are listed, "
@@ -374,71 +379,71 @@ msgstr ""
 "/usergroups/developers/usergroups/interns``. Les groupes se listent, se "
 "modifient et se suppriment comme les utilisateurs :"
 
-#: ../../../../../../../../Documents/PaSSHport/docs/installation-and-configuration/api.rst:324
+#: ../../../../../../../../Documents/PaSSHport/docs/installation-and-configuration/api.rst:325
 msgid "Connections"
 msgstr "Connexions"
 
-#: ../../../../../../../../Documents/PaSSHport/docs/installation-and-configuration/api.rst:326
+#: ../../../../../../../../Documents/PaSSHport/docs/installation-and-configuration/api.rst:327
 msgid "The most recent first, 50 by page:"
 msgstr "Les plus récentes en premier, 50 par page :"
 
-#: ../../../../../../../../Documents/PaSSHport/docs/installation-and-configuration/api.rst:346
+#: ../../../../../../../../Documents/PaSSHport/docs/installation-and-configuration/api.rst:347
 msgid "If something is refused"
 msgstr "Si quelque chose est refusé"
 
-#: ../../../../../../../../Documents/PaSSHport/docs/installation-and-configuration/api.rst:348
+#: ../../../../../../../../Documents/PaSSHport/docs/installation-and-configuration/api.rst:349
 msgid "The answer says why, and nothing is changed:"
 msgstr "La réponse dit pourquoi, et rien n'est changé :"
 
-#: ../../../../../../../../Documents/PaSSHport/docs/installation-and-configuration/api.rst:357
+#: ../../../../../../../../Documents/PaSSHport/docs/installation-and-configuration/api.rst:358
 msgid "Code"
 msgstr "Code"
 
-#: ../../../../../../../../Documents/PaSSHport/docs/installation-and-configuration/api.rst:358
+#: ../../../../../../../../Documents/PaSSHport/docs/installation-and-configuration/api.rst:359
 msgid "Meaning"
 msgstr "Signification"
 
-#: ../../../../../../../../Documents/PaSSHport/docs/installation-and-configuration/api.rst:359
+#: ../../../../../../../../Documents/PaSSHport/docs/installation-and-configuration/api.rst:360
 msgid "``400``, ``415``"
 msgstr "``400``, ``415``"
 
-#: ../../../../../../../../Documents/PaSSHport/docs/installation-and-configuration/api.rst:360
+#: ../../../../../../../../Documents/PaSSHport/docs/installation-and-configuration/api.rst:361
 msgid "What you sent is not JSON"
 msgstr "Ce que vous avez envoyé n'est pas du JSON"
 
-#: ../../../../../../../../Documents/PaSSHport/docs/installation-and-configuration/api.rst:361
+#: ../../../../../../../../Documents/PaSSHport/docs/installation-and-configuration/api.rst:362
 msgid "``401``, ``403``"
 msgstr "``401``, ``403``"
 
-#: ../../../../../../../../Documents/PaSSHport/docs/installation-and-configuration/api.rst:362
+#: ../../../../../../../../Documents/PaSSHport/docs/installation-and-configuration/api.rst:363
 msgid "No valid token, or a token which only reads"
 msgstr "Pas de jeton valide, ou un jeton en lecture seule"
 
-#: ../../../../../../../../Documents/PaSSHport/docs/installation-and-configuration/api.rst:363
+#: ../../../../../../../../Documents/PaSSHport/docs/installation-and-configuration/api.rst:364
 msgid "``404``"
 msgstr "``404``"
 
-#: ../../../../../../../../Documents/PaSSHport/docs/installation-and-configuration/api.rst:364
+#: ../../../../../../../../Documents/PaSSHport/docs/installation-and-configuration/api.rst:365
 msgid "It doesn't exist"
 msgstr "Cela n'existe pas"
 
-#: ../../../../../../../../Documents/PaSSHport/docs/installation-and-configuration/api.rst:365
+#: ../../../../../../../../Documents/PaSSHport/docs/installation-and-configuration/api.rst:366
 msgid "``409``"
 msgstr "``409``"
 
-#: ../../../../../../../../Documents/PaSSHport/docs/installation-and-configuration/api.rst:366
+#: ../../../../../../../../Documents/PaSSHport/docs/installation-and-configuration/api.rst:367
 msgid "This name or this key is already used"
 msgstr "Ce nom ou cette clé est déjà utilisé"
 
-#: ../../../../../../../../Documents/PaSSHport/docs/installation-and-configuration/api.rst:367
+#: ../../../../../../../../Documents/PaSSHport/docs/installation-and-configuration/api.rst:368
 msgid "``422``"
 msgstr "``422``"
 
-#: ../../../../../../../../Documents/PaSSHport/docs/installation-and-configuration/api.rst:368
+#: ../../../../../../../../Documents/PaSSHport/docs/installation-and-configuration/api.rst:369
 msgid "A field is wrong or unknown"
 msgstr "Un champ est faux ou inconnu"
 
-#: ../../../../../../../../Documents/PaSSHport/docs/installation-and-configuration/api.rst:370
+#: ../../../../../../../../Documents/PaSSHport/docs/installation-and-configuration/api.rst:371
 msgid ""
 "``warnings`` in an answer: the change is done, but there is something to "
 "check."

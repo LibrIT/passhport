@@ -582,8 +582,12 @@ def test_options_in_front_of_a_key(api, key, authorized_keys):
                              ("PATCH", "users/eve")):
             assert api(method, path, {"ssh_key": start + " " + key()}
                        )[0] == 422
-    # One which is already in the database
-    utilities.remove_sshkey_lines([before.split(" ssh-")[0] + " " + key()])
+    # One which is already in the database: only its own line is removed
+    old = before.split(" ssh-")[0] + " " + key()
+    with open(config.SSH_KEY_FILE, "a") as f:
+        f.write(utilities.authorized_keys_prefix("eve") + " " + old + "\n" +
+                "x ssh-dss BBBB\n")
+    assert utilities.remove_sshkey_lines([old, "ssh-dss BBBB"]) == 2
     assert authorized_keys() == before
 
 
@@ -606,3 +610,48 @@ def test_database_access(client, api, key, monkeypatch):
     with pytest.raises(RuntimeError):
         client.get(path + "eve")
     assert len(opened) == 1
+
+
+def test_names_only(api, some):
+    assert api("GET", "users?names=true")[1] == {"items": [{"name": "bob"}]}
+    assert api("GET", "targets?names=true&search=zz")[1] == {"items": []}
+    assert api("GET", "users?names=x")[0] == 422
+
+
+def test_usual_characters(api, key):
+    """Non-breaking space, emoji with a joiner"""
+    comment = "Serveur\u00a0: \U0001f468\u200d\U0001f4bb"
+    assert api("POST", "targets", {"name": "t", "hostname": "h",
+                                   "comment": comment})[1]["comment"] == comment
+    assert api("POST", "users", {"name": "eve", "ssh_key": key() +
+                                 "\u00a0pc\tx"})[0] == 201
+    assert api("PATCH", "users/eve", {"comment": "a\u2028b"})[0] == 422
+
+
+def test_quote_not_closed(api):
+    assert api("POST", "targets", {"name": "t", "hostname": "h",
+                                   "ssh_options": '-o "x'})[0] == 422
+
+
+def test_key_not_in_the_file(api, key):
+    """Removed from the database, and the admin is told"""
+    api("POST", "users", {"name": "eve", "ssh_key": key()})
+    added = api("POST", "users/eve/keys", {"ssh_key": key()})[1]
+    open(config.SSH_KEY_FILE, "w").close()
+    status, answer = api("DELETE", "users/eve/keys/" + added["id"])
+    assert status == 200 and "authorized_keys" in answer["warnings"][0]
+    assert len(api("GET", "users/eve/keys")[1]["items"]) == 1
+
+
+def test_older_key(api, key):
+    from flask import g
+    from app.models_mod.targetkey import Setting
+    api("POST", "users", {"name": "eve", "ssh_key": key()})
+    User.query.one().sshkey_date = User.query.one().sshkeyhash = None
+    db.session.add(Setting(name="sshkey_dates_since", value="2026-01-02"))
+    db.session.commit()
+    g.pop("dates_since") # kept during a request
+    shown = api("GET", "users/eve/keys")[1]["items"][0]
+    assert shown["added"] is None
+    assert shown["added_before"] == "2026-01-02T00:00:00"
+    assert api("DELETE", "users/eve/keys/" + shown["id"])[0] == 422 # last one

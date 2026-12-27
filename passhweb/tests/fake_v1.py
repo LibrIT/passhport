@@ -8,7 +8,8 @@ USER = {"name": "", "comment": "", "superadmin": False, "mfa_method": "none",
         "mfa_state": None, "log_size_mb": None, "manager_of": [],
         "phones": [], "browser_keys": [], "ssh_keys": [
             {"id": "HASH1", "type": "ssh-ed25519", "comment": "pc",
-             "ssh_key": "ssh-ed25519 AAAA pc", "added": None, "old": False}]}
+             "ssh_key": "ssh-ed25519 AAAA pc", "added": None,
+             "added_before": None, "old": False}]}
 TARGET = {"name": "web01", "hostname": "h", "type": "ssh", "login": "root",
           "port": 22, "ssh_options": "", "comment": "",
           "change_password": False, "change_key": True, "session_hours": 12,

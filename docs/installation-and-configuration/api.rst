@@ -51,7 +51,7 @@ use them:
 .. warning::
 
    This token has **all the rights of a superadmin** for 12 hours. To read only, ask for
-   ``api-token read``: it can't change anything.
+   ``api-token read``: it can't change anything, but it reads everything (commands included), except the passwords.
 
 The former addresses (``/user/list``, ``/target/create``...) don't exist any more since the version 4.5.
 ``/internal`` is only for PaSSHport itself: it can change at any time.
@@ -85,6 +85,7 @@ The answer is the new user:
           "ssh_key": "ssh-ed25519 AAAAC3Nz... alice@laptop",
           "comment": "alice@laptop",
           "added": "2026-12-27T18:27:04",
+          "added_before": null,
           "old": false
         }
       ],
@@ -105,7 +106,7 @@ Read the users
     api GET /users
     api GET /users/alice
 
-``?search=ali`` finds a part of the name, here and in every list:
+``?search=ali`` finds a part of the name, here and in every list. ``?names=true`` only gives the names:
 
 .. code-block:: api
 

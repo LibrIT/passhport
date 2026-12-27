@@ -650,12 +650,20 @@ then
     ADVICE+=("the clock is not synchronized (NTP): TOTP codes need the right time")
 fi
 
-# Crons copied from an older version may still call wget
+# Crons copied from an older version call the former addresses with wget
 for cron in /etc/cron.d/* /var/spool/cron/crontabs/passhport
 do
     if [ -f "${cron}" ] && grep -q "passhport" "${cron}" && grep -q "wget" "${cron}"
     then
-        ADVICE+=("${cron} uses wget: compare it with ${CODE}/tools/crons/ (wget is no longer needed)")
+        # cron ignores the names with a dot
+        cp -p "${cron}" "${cron}.old"
+        sed -i -E "s#wget [^|>]*https?://(localhost|127\.0\.0\.1):[0-9]+/((connection|reporting)/[A-Za-z0-9/]+)#${PYTHON} ${CODE}/tools/bin/passhportd-call \2#" "${cron}"
+        if grep -q "wget" "${cron}"
+        then
+            TODO+=("${cron} calls addresses which don't exist any more: compare it with ${CODE}/tools/crons/")
+        else
+            DONE+=("${cron} updated (previous one: ${cron}.old)")
+        fi
     fi
 done
 
