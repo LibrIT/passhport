@@ -1346,8 +1346,14 @@ def agetpassword(targetname):
 @app.route('/ajax/namelist/<element>')
 @login_required
 def anamelist(element):
-    """List all the elements of this kind"""
-    names = [u["name"] for u in rf.items("users")] if element == "user" \
-        else []
+    """Names proposed in the forms which attach members: only to the people
+       who can use them"""
+    if element not in ("user", "target", "usergroup", "targetgroup") or not (
+            is_superadmin() or
+            element in ("user", "usergroup") and is_manager()):
+        return "Not allowed", 403, \
+               {"content-type": "text/plain; charset=utf-8"}
+    answer = rf.v1("GET", element + "s", query={"names": "true"})[1]
+    names = [e["name"] for e in answer.get("items", [])]
     return Response(json.dumps([{"value": name} for name in names]),
                     content_type="application/json")

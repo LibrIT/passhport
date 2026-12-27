@@ -9,7 +9,7 @@ $(document).ready(function () {
         addurl = '/ajax/addrm/add/usergroup/manager'
         var pathArray = window.location.pathname.split( '/' );
         var usergroupname = decodeURIComponent(pathArray[pathArray.length -1]);
-        toadd = document.getElementById('inputaddmanager').value.split(",")
+        toadd = typedNames('inputaddmanager')
         var failed = "Error during the process for this manager: "
 
         // Action on items to add

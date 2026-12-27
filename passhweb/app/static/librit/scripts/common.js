@@ -20,3 +20,10 @@ function attachFailed(message, request) {
     }
     bootbox.alert({message: body, className: "modal modal-danger fade in"});
 }
+
+
+// Names typed in a field, with commas
+function typedNames(id) {
+    return document.getElementById(id).value.split(",")
+        .map(name => name.trim()).filter(name => name);
+}

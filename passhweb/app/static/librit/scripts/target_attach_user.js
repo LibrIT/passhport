@@ -8,7 +8,7 @@ $(document).ready(function () {
         addurl = '/ajax/addrm/add/target/user'
         var pathArray = window.location.pathname.split( '/' );
         var targetname = decodeURIComponent(pathArray[pathArray.length -1]);
-        toadd = document.getElementById('inputadduser').value.split(",")
+        toadd = typedNames('inputadduser')
         var failed = "Error during the process for this users: "
 
         // Action on items to add
@@ -41,29 +41,4 @@ $(document).ready(function () {
             apicall()
         }
     })
-
-
-    const search = document.getElementById('inputadduser');
-    const searchnames = async searchText => {
-        const res = await fetch('/ajax/namelist/user');
-        const names = await res.json();
-
-        // Match text input
-        let matches = names.filter(name => {
-            const regex = new RegExp(`${searchText}`, 'gi');
-            return name.value.match(regex);
-        });
-
-        // Not print all names
-        if (searchText.legth === 0) {
-            matches = [];
-        }
-
-        console.log(matches);
-    };
-    search.addEventListener('input', () => searchnames(search.value));
-
 });
-
-
-

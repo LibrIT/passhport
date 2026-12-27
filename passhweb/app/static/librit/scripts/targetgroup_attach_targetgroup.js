@@ -9,7 +9,7 @@ $(document).ready(function () {
         addurl = '/ajax/addrm/add/targetgroup/targetgroup'
         var pathArray = window.location.pathname.split( '/' );
         var targetgroupname = decodeURIComponent(pathArray[pathArray.length -1]);
-        toadd = document.getElementById('inputaddtargetgroup').value.split(",")
+        toadd = typedNames('inputaddtargetgroup')
         var failed = "Error during the process for this targetgroup: "
 
         // Action on items to add

@@ -6,7 +6,7 @@ this repository (published on [docs.passhport.org](https://docs.passhport.org)).
 
 ## [Unreleased]
 
-## [4.5.0] - 2026-12-27
+## [4.5.0] - 2026-12-28
 
 ### Security
 
@@ -14,6 +14,7 @@ this repository (published on [docs.passhport.org](https://docs.passhport.org)).
 
 ### Added
 
+- **Names proposed in passhweb** when you attach users, managers, targets or groups: type a part of the name, then Enter or a click.
 - **REST API** (`/api/v1`): users, targets, groups, accesses and connections in JSON, for the scripts of the admins ([documentation](docs/installation-and-configuration/api.rst)). `GET` never changes anything.
 - `passhport-admin` and passhweb use this REST API: they need a passhportd of the same version.
 - **API tokens which only read:** `ssh passhport@bastion api-token read`.

@@ -42,4 +42,14 @@ def test_names_for_the_forms(client, api):
     login(client, "admin")
     api.answers["users"] = {"items": [{"name": 'a"b'}]}
     assert client.get("/ajax/namelist/user").json == [{"value": 'a"b'}]
-    assert client.get("/ajax/namelist/target").json == []
+    api.answers["targets"] = {"items": [{"name": "web01"}]}
+    assert client.get("/ajax/namelist/target").json == [{"value": "web01"}]
+    assert client.get("/ajax/namelist/apitoken").status_code == 403
+    # Only what they can attach
+    client.get("/logout")
+    login(client, "mgr")
+    assert client.get("/ajax/namelist/user").json == [{"value": 'a"b'}]
+    assert client.get("/ajax/namelist/target").status_code == 403
+    client.get("/logout")
+    login(client, "bob")
+    assert client.get("/ajax/namelist/user").status_code == 403
