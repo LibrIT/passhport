@@ -12,7 +12,7 @@ from outside the trusted networks: a token can't create tokens.
 import ipaddress
 from datetime import datetime, timedelta
 
-from flask import g, request
+from flask import g, jsonify, request
 from sqlalchemy import exc
 
 import config
@@ -70,6 +70,11 @@ def check_token(token, now=None):
     if u is None or not u.superadmin:
         raise AuthError(403, "ERROR: not allowed to use the API " + \
                              "(superadmins only)")
+    if t.readonly and not (request.method in ("GET", "HEAD") and
+                           request.path.startswith("/api/v1/")):
+        # The older addresses change things with GET too
+        raise AuthError(403, "ERROR: this token can only read, " + \
+                             "with GET on /api/v1")
     if t.last_used is None or now - t.last_used >= LAST_USED_STEP:
         t.last_used = now
         try:
@@ -103,6 +108,10 @@ def authenticate():
         headers = {"content-type": "text/plain; charset=utf-8"}
         if e.status == 401:
             headers["WWW-Authenticate"] = 'Bearer realm="passhportd"'
+        if request.path.startswith("/api/v1/"):
+            headers["content-type"] = "application/json"
+            return jsonify(error=e.message.replace("ERROR: ", "")), \
+                   e.status, headers
         return e.message, e.status, headers
 
     # Remote calls are rare (admins) and audited: visible at the default level

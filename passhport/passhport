@@ -387,9 +387,10 @@ def api_token(username, action, argument):
         print("PaSSHport: " + argument, file=sys.stderr)
         exit_status = 2
         return
-    if action == "create":
+    if action in ("create", "read"):
         status, text = api_call("POST", "apitoken/create",
-                                {"name": username, "hours": argument})
+                                {"name": username, "hours": argument,
+                                 "readonly": "1" if action == "read" else ""})
         if status == 200:
             answer = json.loads(text)
             print(answer["token"])

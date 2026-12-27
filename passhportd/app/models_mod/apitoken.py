@@ -26,14 +26,18 @@ class Apitoken(db.Model):
     created     = db.Column(db.DateTime, nullable=False)
     expires     = db.Column(db.DateTime, index=True, nullable=False)
     last_used   = db.Column(db.DateTime)
+    # Only GET on /api/v1
+    readonly    = db.Column(db.Boolean, nullable=False, default=False,
+                            server_default=db.false())
 
     def __repr__(self):
         """Never shows the secret (unknown anyway)"""
         last = self.last_used.strftime("%Y-%m-%d %H:%M") \
                if self.last_used else "never"
-        return "{} created {} expires {} last used {}".format(
+        return "{} created {} expires {} last used {}{}".format(
                self.tokenid, self.created.strftime("%Y-%m-%d %H:%M"),
-               self.expires.strftime("%Y-%m-%d %H:%M"), last)
+               self.expires.strftime("%Y-%m-%d %H:%M"), last,
+               " (read only)" if self.readonly else "")
 
     def is_expired(self, now=None):
         return (now or datetime.now()) >= self.expires
@@ -43,14 +47,15 @@ def hash_secret(secret):
     return hashlib.sha256(secret.encode()).hexdigest()
 
 
-def new_token(user_id, hours, now=None):
+def new_token(user_id, hours, now=None, readonly=False):
     """Return (Apitoken, token string). The string is shown once."""
     now = now or datetime.now()
     tokenid = secrets.token_hex(6)
     secret = secrets.token_urlsafe(32)
     t = Apitoken(tokenid=tokenid, secrethash=hash_secret(secret),
                  user_id=user_id, created=now,
-                 expires=now + timedelta(hours=hours))
+                 expires=now + timedelta(hours=hours),
+                 readonly=readonly)
     return t, PREFIX + "_" + tokenid + "_" + secret
 
 

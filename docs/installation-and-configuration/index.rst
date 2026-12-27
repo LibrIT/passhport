@@ -13,6 +13,7 @@ This chapter describes the installation on different distro, and the main config
    apache-wsgi-for-production
    renew-certificate
    make-passhport-more-transparent-for-user
+   api
    api-remote-access
    mfa
    target-keys

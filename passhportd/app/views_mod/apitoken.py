@@ -27,7 +27,7 @@ def superadmin_or_error(name):
 
 @app.route("/apitoken/create", methods=["POST"])
 def apitoken_create():
-    """Create a token: name, hours (optional). JSON answer, the token is
+    """Create a token: name, hours (optional), readonly=1 (optional). JSON answer, the token is
        only shown here."""
     if not utils.is_post(request):
         return utils.response("ERROR: POST method is required ", 405)
@@ -43,7 +43,8 @@ def apitoken_create():
                               str(config.API_TOKEN_MAX_HOURS), 417)
 
     apitoken.purge_expired()
-    t, token = apitoken.new_token(u.id, int(hours))
+    t, token = apitoken.new_token(u.id, int(hours),
+                                  readonly=request.form.get("readonly") == "1")
     db.session.add(t)
     try:
         db.session.commit()
@@ -52,6 +53,7 @@ def apitoken_create():
         return utils.response("ERROR: " + str(e), 409)
 
     app.logger.warning("API token " + t.tokenid + " created for " + u.name +
+                       (" (read only)" if t.readonly else "") +
                        ", expires " + t.expires.isoformat(" ", "minutes"))
     return json.dumps({"token": token, "id": t.tokenid,
                        "expires": t.expires.isoformat(" ", "minutes")}), \

@@ -17,7 +17,9 @@ except ImportError: # development on Windows
 from contextlib import contextmanager
 from io import open
 from datetime import datetime
+from urllib.parse import unquote
 from sshpubkeys import SSHKey
+from flask import g, request
 from sqlalchemy import exc
 
 from app import app, db
@@ -599,6 +601,13 @@ def send_email(msg, subject, recipient):
     server.quit()
 
 
+def request_author():
+    """Who asks: the owner of the API token, else the name given by passhweb,
+       which is on the bastion"""
+    return g.get("api_user") or request.form.get("author") or \
+        unquote(request.headers.get("X-Author", ""))
+
+
 def notif(msg,subject="PaSSHport Notification", request=None, emergency="log"):
     """Send the msg via parmeters notification"""
     if emergency == "log":
@@ -606,9 +615,9 @@ def notif(msg,subject="PaSSHport Notification", request=None, emergency="log"):
                 for recipient in config.NOTIF_TO.split(","):
                     try:
                         author = ""
-                        if request and "author" in request.form:
+                        if request and request_author():
                             author =  "\nModification made by " + \
-                                                 request.form["author"] + "."
+                                                 request_author() + "."
                         send_email(msg + author, subject, recipient)
                     except:
                         app.logger.error("Error sending email. Check config.")

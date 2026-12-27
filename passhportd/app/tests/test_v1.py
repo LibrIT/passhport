@@ -1,0 +1,358 @@
+# -*-coding:Utf-8 -*-
+"""API v1"""
+import json
+import re
+from datetime import datetime
+from pathlib import Path
+
+import pytest
+
+import config
+from app import app as flask_app, db
+from app.models_mod.logentry import Logentry
+from app.models_mod.target import Target
+from app.models_mod.user import User
+from app.views_mod import utilities
+
+from .test_apitoken import REMOTE, bearer, token_auth  # noqa: F401
+from .test_sessions import connect  # noqa: F401
+
+V1 = "/api/v1/"
+
+
+@pytest.fixture
+def api(client):
+    """api("GET", "users") -> (status, JSON)"""
+    def call(method, path, data=None, **more):
+        if data is not None:
+            more["json"] = data
+        r = client.open(V1 + path, method=method, **more)
+        if r.status_code == 204:
+            assert r.data == b""
+            return 204, None
+        assert r.content_type == "application/json", r.data
+        return r.status_code, r.json
+    return call
+
+
+@pytest.fixture
+def mails(monkeypatch):
+    sent = []
+    monkeypatch.setattr(config, "NOTIF_LOG_TYPE", "email")
+    monkeypatch.setattr(config, "NOTIF_TO", "admin@x.org")
+    monkeypatch.setattr(utilities, "send_email",
+                        lambda message, subject, to: sent.append(message))
+    return sent
+
+
+@pytest.fixture
+def some(api, key):
+    """bob, web01, and one group of each"""
+    assert api("POST", "users", {"name": "bob", "ssh_key": key()})[0] == 201
+    assert api("POST", "targets", {"name": "root@web01",
+                                   "hostname": "web01.lan"})[0] == 201
+    for kind in ("usergroups", "targetgroups"):
+        assert api("POST", kind, {"name": "team"})[0] == 201
+
+
+def names(answer):
+    return [i["name"] for i in answer[1]["items"]]
+
+
+# Users -----------------------------------------------------------------------
+def test_user(api, key, authorized_keys):
+    k = key()
+    status, bob = api("POST", "users", {
+        "name": "bob@x.org", "ssh_key": k, "comment": "it's <b>\n2",
+        "superadmin": True, "mfa_method": "choice"})
+    assert status == 201 and bob["superadmin"] is True
+    assert bob["comment"] == "it's <b>\n2" and bob["mfa_method"] == "choice"
+    assert bob["ssh_keys"][0]["type"] == "ssh-ed25519"
+    assert k.split()[1] in authorized_keys()
+    assert api("GET", "users/bob@x.org") == (200, bob)
+    assert api("GET", "users")[1] == {"items": [bob]}
+
+    status, bob = api("PATCH", "users/bob@x.org", {
+        "name": "rob", "comment": "", "superadmin": False,
+        "mfa_method": "none"})
+    assert status == 200 and bob["name"] == "rob" and bob["comment"] == ""
+    assert not bob["superadmin"] and bob["mfa_method"] == "none"
+    assert ' rob"' in authorized_keys() and "bob@x" not in authorized_keys()
+    # What is not given doesn't change
+    api("PATCH", "users/rob", {"comment": "c"})
+    assert api("PATCH", "users/rob", {})[1]["comment"] == "c"
+
+    assert api("DELETE", "users/rob") == (204, None)
+    assert authorized_keys() == "" and api("GET", "users/rob")[0] == 404
+    assert api("DELETE", "users/rob")[0] == 404
+
+
+def test_user_refused(api, key, some, authorized_keys):
+    before, k = authorized_keys(), key()
+    for data, expected in (
+            ({}, 422), ({"name": "al"}, 422), ({"ssh_key": k}, 422),
+            ({"name": "bob", "ssh_key": k}, 409),
+            ({"name": "a b", "ssh_key": k}, 422),
+            ({"name": "..", "ssh_key": k}, 422),
+            ({"name": "a;id", "ssh_key": k}, 422),
+            ({"name": "al", "ssh_key": "x"}, 422),
+            ({"name": "al", "ssh_key": k + "\nssh-rsa A"}, 422),
+            ({"name": "al", "ssh_key": k, "mfa_method": "x"}, 422),
+            ({"name": "al", "ssh_key": k, "superadmin": "yes"}, 422),
+            ({"name": "al", "ssh_key": k, "admin": True}, 422),
+            ({"name": "a" * 200, "ssh_key": k}, 422),
+            ({"name": "al", "ssh_key": k, "web_only": True}, 422)):
+        status, answer = api("POST", "users", data)
+        assert status == expected and answer["error"], data
+    assert "use: name, comment" in api("PATCH", "users/bob", {"x": 1}
+                                       )[1]["error"]
+    # Nothing is written, even partly
+    assert api("PATCH", "users/bob", {"mfa_method": "fido2",
+                                      "superadmin": True})[0] == 422
+    assert not User.query.one().superadmin and authorized_keys() == before
+
+
+def test_web_only(api, authorized_keys):
+    status, u = api("POST", "users", {"name": "al", "web_only": True})
+    assert status == 201 and u["ssh_keys"] == [] and authorized_keys() == ""
+    assert u["mfa_method"] == "choice"
+
+
+def test_keys(api, key, some, authorized_keys):
+    first = api("GET", "users/bob/keys")[1]["items"][0]["id"]
+    k = key()
+    status, added = api("POST", "users/bob/keys", {"ssh_key": k,
+                                                   "comment": "laptop"})
+    assert status == 201 and added["comment"] == "laptop"
+    assert api("POST", "users/bob/keys", {"ssh_key": k})[0] == 409
+    assert k.split()[1] in authorized_keys()
+    assert api("DELETE", "users/bob/keys/" + first)[0] == 204
+    assert api("DELETE", "users/bob/keys/" + first)[0] == 404
+    # The last one stays
+    status, answer = api("DELETE", "users/bob/keys/" + added["id"])
+    assert status == 422 and "last" in answer["error"]
+    # Always usable in an address
+    for _ in range(30):
+        assert re.fullmatch(r"[\w-]{43}", api(
+            "POST", "users/bob/keys", {"ssh_key": key()})[1]["id"])
+
+
+# Targets ---------------------------------------------------------------------
+def test_target(api):
+    status, t = api("POST", "targets", {"name": "db", "hostname": "db.lan",
+                                        "type": "postgresql"})
+    assert status == 201 and t == {
+        "name": "db", "hostname": "db.lan", "type": "postgresql",
+        "login": "root", "port": 5432, "ssh_options": "", "comment": "",
+        "change_password": False, "change_key": True,
+        "session_hours": int(config.DB_SESSIONS_TO), "system": None,
+        "unreachable_since": None}
+    Target.query.update({"down_since": datetime(2026, 1, 2), "os_name": "x"})
+    db.session.commit()
+    t = api("GET", "targets/db")[1]
+    assert t["unreachable_since"] == "2026-01-02T00:00:00"
+    t = api("PATCH", "targets/db", {"port": 22, "session_hours": 3,
+                                    "comment": "c"})[1]
+    assert (t["port"], t["session_hours"], t["comment"]) == (22, 3, "c")
+    assert t["unreachable_since"] is None and t["system"] == "x"
+    t = api("PATCH", "targets/db", {"hostname": "new", "name": "db2"})[1]
+    assert t["system"] is None and t["name"] == "db2"
+    assert api("DELETE", "targets/db2")[0] == 204
+    assert api("GET", "targets")[1] == {"items": []}
+
+
+def test_target_refused(api, some):
+    good = {"name": "a", "hostname": "h"}
+    for data in ({"name": "a"}, dict(good, port="22"), dict(good, port=0),
+                 dict(good, port=True), dict(good, type="telnet"),
+                 dict(good, hostname="-oProxyCommand=x"),
+                 dict(good, login="a b"), dict(good, name="a/b"),
+                 dict(good, name="a b"), dict(good, name="-a"),
+                 dict(good, comment=None), dict(good, session_hours=0),
+                 dict(good, system="x")):
+        assert api("POST", "targets", data)[0] == 422, data
+    assert api("POST", "targets", dict(good, name="root@web01"))[0] == 409
+    assert api("PATCH", "targets/none", {"port": 1})[0] == 404
+    assert Target.query.count() == 1
+
+
+# Groups, members, accesses ---------------------------------------------------
+def test_groups(api, some):
+    for kind in ("usergroups", "targetgroups"):
+        assert api("POST", kind, {"name": "team"})[0] == 409
+        assert api("PATCH", kind + "/team", {"name": "The team",
+                                             "comment": "c"}) == (
+            200, {"name": "The team", "comment": "c"})
+        assert api("GET", kind + "/The%20team")[1]["comment"] == "c"
+        assert api("DELETE", kind + "/The team")[0] == 204
+        assert api("GET", kind)[1] == {"items": []}
+
+
+@pytest.mark.parametrize("where, member", [
+    ("targets/root@web01/users", "bob"),
+    ("targets/root@web01/usergroups", "team"),
+    ("targetgroups/team/users", "bob"),
+    ("targetgroups/team/usergroups", "team")])
+def test_access(api, some, mails, where, member):
+    path = where + "/" + member
+    assert api("PUT", path, {"expires": "2027-03-31T18:00"}) == (
+        200, {"name": member, "expires": "2027-03-31T18:00:00"})
+    assert member + " added to" in mails[-1] and "2027-03-31" in mails[-1]
+    # Again: the same, and the date stays without a new one
+    assert api("PUT", path)[1]["expires"] == "2027-03-31T18:00:00"
+    assert len(mails) == 1
+    assert api("GET", where)[1] == {"items": [
+        {"name": member, "expires": "2027-03-31T18:00:00"}]}
+    assert api("PUT", path, {"expires": None})[1]["expires"] is None
+    assert len(mails) == 2
+    for wrong in ("tomorrow", "", "2027-02-30", 5, "2027-03-31T18:00Z"):
+        assert api("PUT", path, {"expires": wrong})[0] == 422
+    assert api("PUT", where + "/nobody")[0] == 404
+    assert api("DELETE", path)[0] == 204
+    assert "removed from" in mails[-1]
+    assert api("DELETE", path)[0] == 404
+    assert api("GET", where)[1] == {"items": []}
+
+
+@pytest.mark.parametrize("where, member", [
+    ("usergroups/team/users", "bob"), ("usergroups/team/managers", "bob"),
+    ("targetgroups/team/targets", "root@web01"),
+    ("usergroups/team/usergroups", "other"),
+    ("targetgroups/team/targetgroups", "other")])
+def test_members(api, some, mails, where, member):
+    for kind in ("usergroups", "targetgroups"):
+        api("POST", kind, {"name": "other"})
+    for _ in range(2):
+        assert api("PUT", where + "/" + member) == (200, {"name": member})
+    assert len(mails) == 1 and names(api("GET", where)) == [member]
+    assert api("PUT", where + "/" + member, {"expires": None})[0] == 422
+    assert api("DELETE", where + "/" + member)[0] == 204
+    assert api("DELETE", where + "/" + member)[0] == 404
+    assert names(api("GET", where)) == [] and len(mails) == 2
+
+
+def test_wrong_members(api, some):
+    assert api("PUT", "usergroups/team/usergroups/team")[0] == 422
+    for path in ("usergroups/team/targets/root@web01",
+                 "targets/root@web01/targets/root@web01",
+                 "targets/root@web01/managers/bob", "nothing", "users/a/b/c"):
+        assert api("PUT", path)[0] in (404, 405)
+
+
+def test_access_of_a_user(api, some):
+    api("PUT", "usergroups/team/users/bob")
+    api("PUT", "targets/root@web01/usergroups/team",
+        {"expires": "2099-01-01"})
+    assert api("GET", "users/bob/access")[1] == {"items": [
+        {"target": "root@web01", "expires": "2099-01-01T00:00:00"}]}
+    api("PUT", "targets/root@web01/usergroups/team",
+        {"expires": "2020-01-01"})
+    assert api("GET", "users/bob/access")[1] == {"items": []}
+
+
+# Connections -----------------------------------------------------------------
+def test_connections(api, client, connect):
+    connect("alice", "web", "20261220T101500")
+    number = connect("alice", "web", "20261221T101500")
+    db.session.get(Logentry, number).endsessiondate = "20261221T111500"
+    db.session.commit()
+    status, found = api("GET", "connections")
+    assert status == 200 and found["page"] == 1 and not found["more"]
+    first = found["items"][0]
+    assert (first["user"], first["target"], first["start"], first["end"],
+            first["open"]) == ("alice", "web", "2026-12-21T10:15:00",
+                               "2026-12-21T11:15:00", False)
+    assert len(api("GET", "connections?open=true")[1]["items"]) == 1
+    assert len(api("GET", "connections?open=false")[1]["items"]) == 1
+    assert len(api("GET", "connections?to=2026-12-20")[1]["items"]) == 1
+    assert api("GET", "connections?user=nobody")[1]["items"] == []
+    for wrong in ("from=yesterday", "page=0", "page=x", "open=1", "usr=x"):
+        assert api("GET", "connections?" + wrong)[0] == 422
+
+
+# The API itself --------------------------------------------------------------
+def test_get_never_writes(app):
+    """And nothing else than GET is needed to read"""
+    from app.views_mod import v1
+    rules = [r for r in app.url_map.iter_rules()
+             if r.rule.startswith("/api/v1")]
+    assert len(rules) > 20
+    source = Path(v1.__file__).read_text(encoding="utf8")
+    for part in source.split("\n@v1.route(")[1:]:
+        if "methods=" not in part.split("\ndef ")[0]:
+            view = part.split("\ndef ")[1]
+            assert not re.search(r"commit\(|\.delete\(|checked\(", view), view
+
+
+def test_errors(api, client, some):
+    assert api("GET", "nothing")[0] == 404
+    assert api("DELETE", "users")[0] == 405
+    r = client.post(V1 + "users", data={"name": "x"}) # HTML form
+    assert r.status_code == 415 and r.json["error"]
+    for text, status in (("{", 400), ("[]", 400), ('"x"', 400)):
+        r = client.post(V1 + "users", data=text,
+                        content_type="application/json")
+        assert r.status_code == status and r.json["error"]
+
+
+def test_log_and_author(api, some, mails, caplog, monkeypatch):
+    api("PUT", "usergroups/team/users/bob", headers={"X-Author": "al%C3%A9"})
+    assert "API PUT /api/v1/usergroups/team/users/bob by al\u00e9 -> 200" \
+        in caplog.text
+    assert "Modification made by al\u00e9." in mails[-1]
+
+
+def test_tokens(api, client, some, token_auth):
+    api("PATCH", "users/bob", {"superadmin": True})
+
+    def token(**data):
+        return json.loads(client.post("/apitoken/create", data=dict(
+            data, name="bob")).data)["token"]
+    remote = {"environ_base": REMOTE}
+    assert api("GET", "users", **remote)[0] == 401
+    write = dict(remote, headers=dict(bearer(token()), **{"X-Author": "eve"}))
+    read = dict(remote, headers=bearer(token(readonly="1")))
+    assert api("POST", "usergroups", {"name": "new"}, **write)[0] == 201
+    assert "new" in names(api("GET", "usergroups", **read))
+    for method, path in (("POST", "usergroups"), ("PATCH", "users/bob"),
+                         ("PUT", "usergroups/new/users/bob"),
+                         ("DELETE", "usergroups/new")):
+        status, answer = api(method, path, {}, **read)
+        assert status == 403 and "only read" in answer["error"]
+    # Older addresses, which change things with GET
+    for path in ("/user/togglesuperadmin/bob", "/user/list",
+                 "/api/user/list"):
+        assert client.get(path, **read).status_code == 403
+    assert User.query.one().superadmin
+    assert "(read only)" in client.get("/apitoken/list/bob").data.decode()
+
+
+def test_the_author_is_the_one_of_the_token(api, client, some, token_auth,
+                                            caplog):
+    api("PATCH", "users/bob", {"superadmin": True})
+    token = json.loads(client.post("/apitoken/create", data={"name": "bob"}
+                                   ).data)["token"]
+    api("POST", "usergroups", {"name": "new"}, environ_base=REMOTE,
+        headers=dict(bearer(token), **{"X-Author": "eve"}))
+    assert "by bob -> 201" in caplog.text and "eve" not in caplog.text
+
+
+def test_documentation(app):
+    """Every address of the page exists, and all of them are in it"""
+    page = (Path(__file__).parents[3] / "docs" /
+            "installation-and-configuration" / "api.rst")
+    if not page.exists():
+        pytest.skip("passhportd alone")
+    text = page.read_text(encoding="utf8")
+    documented = set(re.findall(
+        r"``(GET|POST|PUT|PATCH|DELETE) (/[^`?\s]*)", text))
+    adapter = app.url_map.bind("")
+    used = set()
+    for method, path in documented:
+        rule, _ = adapter.match(V1[:-1] + path.replace("NAME", "x").replace(
+            "KEY", "x").replace("USER", "x"), method=method, return_rule=True)
+        used.add((method, rule.endpoint))
+    known = {(m, r.endpoint) for r in app.url_map.iter_rules()
+             if r.endpoint.startswith("v1.")
+             for m in r.methods - {"HEAD", "OPTIONS"}}
+    assert known == used

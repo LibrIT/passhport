@@ -126,6 +126,7 @@ From any machine with the superadmin's ssh key:
 
     ssh passhport@bastion api-token          # new token (TOKEN_HOURS)
     ssh passhport@bastion api-token 48       # new token valid 48 hours
+    ssh passhport@bastion api-token read     # new token which only reads
     ssh passhport@bastion api-token list     # unexpired tokens (never the secrets)
     ssh passhport@bastion api-token revoke 0a1b2c3d4e5f
     ssh passhport@bastion api-token revoke all

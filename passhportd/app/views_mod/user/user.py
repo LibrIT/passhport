@@ -331,13 +331,8 @@ def user_accssible_target(username, targetname):
     return utils.response("False", 200)
 
 
-def check_user_form(mandatory, request):
+def check_user_form(mandatory, form):
     """Check the user form to test several mandatory elements"""
-    # Must be POST
-    if not utils.is_post(request):
-        return utils.response("ERROR: POST method is required ", 405)
-
-    form = request.form
     # Check mandatory fields
     web = web_account(form)
     if utils.miss_mandatory(["name"] if web else mandatory, form):
@@ -384,33 +379,36 @@ def create_mfa_method(form):
 
 @app.route("/user/create", methods=["POST"])
 def user_create():
-    """Add a user in the database"""
+    return create_user(request.form)
+
+
+def create_user(form):
+    """Add a user in the database, return the response"""
     # Check if fields are OK to be imported
     # Some fields are mandatory
-    res = check_user_form(["name", "sshkey"],
-                          request)
+    res = check_user_form(["name", "sshkey"], form)
     if res is not True:
         return res
 
-    sshkey = utils.clean_sshkey(request.form.get("sshkey", ""))
+    sshkey = utils.clean_sshkey(form.get("sshkey", ""))
     # None and not "": the hashes are unique
     hashkey = utils.sshkey_good_format(sshkey) if sshkey else None
-    mfa_method = create_mfa_method(request.form)
+    mfa_method = create_mfa_method(form)
 
-    if request.form.get("logfilesize"):
+    if form.get("logfilesize"):
         u = user.User(
-            name=request.form["name"],
+            name=form["name"],
             sshkey=sshkey,
             sshkeyhash=hashkey,
-            comment=request.form["comment"],
-            logfilesize=request.form.get("logfilesize"),
+            comment=form["comment"],
+            logfilesize=form.get("logfilesize"),
             mfa_method=mfa_method)
     else:
         u = user.User(
-            name=request.form["name"],
+            name=form["name"],
             sshkey=sshkey,
             sshkeyhash=hashkey,
-            comment=request.form["comment"],
+            comment=form["comment"],
             mfa_method=mfa_method)
     if mfa_method in mfa.ENROLL_METHODS:
         u.mfa_enroll_before = mfa.enroll_deadline()
@@ -425,17 +423,17 @@ def user_create():
         return res
 
     if mfa_method != "none":
-        app.logger.info("MFA method_set user=" + request.form["name"] + \
+        app.logger.info("MFA method_set user=" + form["name"] + \
                         " method=" + mfa_method)
 
     # Add the SSH key in the file authorized_keys
     if sshkey:
-        res = utils.write_authorized_keys(request.form["name"], sshkey,
+        res = utils.write_authorized_keys(form["name"], sshkey,
                                           mfa_method)
         if res is not True:
             return res
 
-    return utils.response('OK: "' + request.form["name"] + '" -> created', 200)
+    return utils.response('OK: "' + form["name"] + '" -> created', 200)
 
 
 @app.route("/user/togglesuperadmin/<name>", methods=["GET"])
@@ -452,12 +450,16 @@ def user_togglesuperadmin(name):
     res = utils.db_commit()
     if res is not True:
         return res
+    superadmin_changed(userobj)
+    return utils.response(new_state, 200)
 
+
+def superadmin_changed(userobj):
+    """Log and notification, once it is in the database"""
     msg = "SUPERADMIN " + ("given to" if userobj.superadmin else
                            "taken from") + " user=" + userobj.name
     app.logger.warning(msg)
     utils.notif(msg, "PaSSHport: superadmin rights changed", request)
-    return utils.response(new_state, 200)
 
 
 @app.route("/user/issuperadmin/<name>", methods=["GET"])
@@ -498,13 +500,8 @@ def update_authorized_keys(orig_name, orig_sshkey, new_name, new_sshkey,
                utils.authorized_keys_line(new_name, new_sshkey, mfa_method))
 
 
-def check_user_editform(mandatory, request):
+def check_user_editform(mandatory, form):
     """Check the user form to test several mandatory elements"""
-    # Must be POST
-    if not utils.is_post(request):
-        return utils.response("ERROR: POST method is required.", 405)
-
-    form = request.form
     # Check mandatory fields
     if utils.miss_mandatory(mandatory, form):
         return utils.response("ERROR: The name is required.", 417)
@@ -571,12 +568,16 @@ def edit_mfa_method(form, current):
 
 @app.route("/user/edit", methods=["POST"])
 def user_edit():
-    """Edit a user in the database"""
+    return edit_user(request.form)
+
+
+def edit_user(form):
+    """Edit a user in the database, return the response"""
     # A login with a security key also writes authorized_keys: it must see
     # the user before or after this edition, never in between
     try:
         with utils.authorized_keys_lock():
-            res, msg = edit_user()
+            res, msg = write_user(form)
     except IOError:
         db.session.rollback()
         return utils.file_error()
@@ -586,15 +587,14 @@ def user_edit():
     return res
 
 
-def edit_user():
+def write_user(form):
     """Return (response, message to log and notify or None)"""
     # Check if fields are OK to be imported
-    res = check_user_editform(["name"], request)
+    res = check_user_editform(["name"], form)
     if res is not True:
         return res, None
 
     need_authorizedkey_update = False
-    form = request.form
     # Read before the name may change
     current = utils.get_user(form["name"])
     user_id = current.id
@@ -610,9 +610,9 @@ def edit_user():
     # Comment
     if form["new_comment"]:
         # This specific string allows admins to remove old comments of the user
-        if form["new_comment"] == "PASSHPORTREMOVECOMMENT":
-            form["new_comment"] = ""
-        usertoupdate.update({"comment": form["new_comment"]})
+        usertoupdate.update({"comment": "" if form["new_comment"] ==
+                             "PASSHPORTREMOVECOMMENT"
+                             else form["new_comment"]})
 
     # SSHkey / Hash
     if form["new_sshkey"]:
@@ -679,6 +679,10 @@ def edit_user():
 
 @app.route("/user/delete/<name>")
 def user_delete(name):
+    return delete_user(urllib.parse.unquote(name))
+
+
+def delete_user(name):
     """Delete a user in the database
        in the authorizedkey file
        in the associated targets
@@ -687,7 +691,6 @@ def user_delete(name):
         return utils.response("ERROR: The name is required ", 417)
 
     # Check if the name exists
-    name = urllib.parse.unquote(name)
     query = db.session.query(user.User).filter_by(name=name).first()
 
     # Delete the SSH keys from the file authorized_keys, even if the user is
