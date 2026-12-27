@@ -29,7 +29,7 @@ class Sent(list):
 
     def v1(self, method, *path, data=None, query=None):
         address = "/".join(path)
-        rf.address("api/v1/" + address) # refused names
+        rf.address(address, "api/v1/") # refused names
         if method != "GET":
             self.append((method + " " + address, data if data is not None
                          else query))

@@ -6,8 +6,9 @@ on the bastion) are accepted as before. The others must give an API token:
 "Authorization: Bearer ppt_...". A superadmin gets one, through its own ssh
 key, with "ssh passhport@bastion api-token". The token must exist, not be
 expired, and belong to a user who is still a superadmin. Any error refuses
-the request (fail closed). The /apitoken/ endpoints are never reachable
-from outside the trusted networks: a token can't create tokens.
+the request (fail closed). The addresses in /internal/ (login, second factor,
+sessions, tokens...) are never reachable from outside the trusted networks:
+a token can't create tokens.
 """
 import ipaddress
 from datetime import datetime, timedelta
@@ -70,11 +71,8 @@ def check_token(token, now=None):
     if u is None or not u.superadmin:
         raise AuthError(403, "ERROR: not allowed to use the API " + \
                              "(superadmins only)")
-    if t.readonly and not (request.method in ("GET", "HEAD") and
-                           request.path.startswith("/api/v1/")):
-        # The older addresses change things with GET too
-        raise AuthError(403, "ERROR: this token can only read, " + \
-                             "with GET on /api/v1")
+    if t.readonly and request.method not in ("GET", "HEAD"):
+        raise AuthError(403, "ERROR: this token can only read")
     g.readonly = bool(t.readonly)
     if t.last_used is None or now - t.last_used >= LAST_USED_STEP:
         t.last_used = now
@@ -94,12 +92,9 @@ def authenticate():
         g.api_user = None
         return None
     try:
-        if request.path.startswith("/apitoken/"):
-            raise AuthError(403, "ERROR: API tokens are managed from " + \
-                                 "the bastion only")
-        if request.path.startswith("/mfa/web/"):
-            raise AuthError(403, "ERROR: the passhweb codes are given on " + \
-                                 "the bastion only")
+        if not request.path.startswith("/api/v1/"):
+            raise AuthError(403, "ERROR: only /api/v1 is open outside the " +
+                                 "bastion")
         g.api_user = check_token(bearer_token(
                                  request.headers.get("Authorization")))
     except AuthError as e:

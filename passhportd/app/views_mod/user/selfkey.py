@@ -39,7 +39,7 @@ def self_user():
     return u, None
 
 
-@app.route("/user/selfkey/list/<name>")
+@app.route("/internal/user/selfkey/list/<name>")
 def user_selfkey_list(name):
     """Keys of a user, as they are shown by rm-key"""
     u = utils.get_user(name)
@@ -57,7 +57,7 @@ def user_selfkey_list(name):
         for sshkey, keyhash, comment, created in keys]})
 
 
-@app.route("/user/selfkey/add", methods=["POST"])
+@app.route("/internal/user/selfkey/add", methods=["POST"])
 def user_selfkey_add():
     """Add a key, next to the others"""
     u, error = self_user()
@@ -83,7 +83,7 @@ def user_selfkey_add():
     return res
 
 
-@app.route("/user/selfkey/remove", methods=["POST"])
+@app.route("/internal/user/selfkey/remove", methods=["POST"])
 def user_selfkey_remove():
     """Remove a key, if another one is known to work"""
     u, error = self_user()
@@ -101,7 +101,7 @@ def user_selfkey_remove():
     return remove_sshkey(u, sshkeyhash)
 
 
-@app.route("/user/selfkey/used", methods=["POST"])
+@app.route("/internal/user/selfkey/used", methods=["POST"])
 def user_selfkey_used():
     """First login with a new key: it works, give it a usual line"""
     u, error = mfa.post_user()

@@ -82,11 +82,15 @@ def commit():
 
 
 def checked(response):
-    """Continue only if this answer of the old views is a success"""
+    """Continue only if this answer is a success. Return what the admin must
+       know: {"warnings": [...]}, or nothing"""
     message, status = response[:2]
     if status != 200:
         raise Problem(422 if status == 417 else status,
                       message.replace("ERROR: ", "").strip())
+    warnings = [line.replace("WARNING: ", "").strip()
+                for line in message.split("\n")[1:] if line.strip()]
+    return {"warnings": warnings} if warnings else {}
 
 
 def body(fields, required=(), nullable=()):
@@ -100,6 +104,8 @@ def body(fields, required=(), nullable=()):
         data = request.get_json(silent=True)
         if not isinstance(data, dict):
             raise Problem(400, "this is not a JSON object")
+    if isinstance(data.get("ssh_key"), str):
+        data["ssh_key"] = data["ssh_key"].strip() # content of a file
     for name, value in data.items():
         if value is None and name in nullable:
             continue
@@ -293,10 +299,10 @@ def users_edit(name):
         check_key(data["ssh_key"])
     if "name" in data:
         new_name(User, data["name"], u.name)
-    number = u.id
+    number, warnings = u.id, {}
     if set(data) - {"superadmin"}:
         comment = data.get("comment", "")
-        checked(users.edit_user({
+        warnings = checked(users.edit_user({
             "name": name, "new_logfilesize": log_size(data),
             "new_name": "" if data.get("name") == name else
                         data.get("name", ""),
@@ -307,16 +313,19 @@ def users_edit(name):
     db.session.expire_all()
     u = db.session.get(User, number)
     set_superadmin(u, data.get("superadmin"))
-    return show_user(u)
+    return dict(show_user(u), **warnings)
 
 
 @v1.route("/users/<name>", methods=["DELETE"])
 def users_delete(name):
     """dry_run: only what it is attached to"""
-    u = one(User, name)
     if option("dry_run"):
-        return {"attached": utils.attached_to(u)}
-    checked(users.delete_user(name))
+        return {"attached": utils.attached_to(one(User, name))}
+    # Also removes the SSH keys left by a user who is not known any more
+    response = users.delete_user(name)
+    if response[1] != 200:
+        one(User, name)
+    checked(response)
     return "", 204
 
 
@@ -332,8 +341,10 @@ def users_keys_add(name):
     if len(data.get("comment", "")) > 500:
         raise Problem(422, "comment: 500 characters at most")
     added = key_id(check_key(data["ssh_key"]))
-    checked(users.add_sshkey(u, data["ssh_key"], data.get("comment", "")))
-    return next(k for k in user_keys(u) if k["id"] == added), 201
+    warnings = checked(users.add_sshkey(u, data["ssh_key"],
+                                        data.get("comment", "")))
+    return dict(next(k for k in user_keys(u) if k["id"] == added),
+                **warnings), 201
 
 
 @v1.route("/users/<name>/keys/<key>", methods=["DELETE"])
@@ -676,8 +687,9 @@ def members_add(kind, name, what, member):
     elif "expires" in data and data["expires"] != link.expires_at:
         link.expires_at = data["expires"]
         commit()
-        utils.notif_access_changed(member.name, group.name, link.expires_at,
-                                   request)
+        utils.notif_access_changed(
+            ("group " if model is Usergroup else "") + member.name,
+            group.name, link.expires_at, request)
     return {"name": member.name, "expires": iso(link.expires_at)}
 
 

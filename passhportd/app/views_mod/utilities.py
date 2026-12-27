@@ -1,7 +1,6 @@
 # -*-coding:Utf-8 -*-
 
 import config
-import json
 import os
 import stat
 import smtplib
@@ -16,7 +15,6 @@ except ImportError: # development on Windows
 
 from contextlib import contextmanager
 from io import open
-from datetime import datetime
 from urllib.parse import unquote
 from sshpubkeys import SSHKey
 from flask import g, request
@@ -26,7 +24,6 @@ from app import app, db
 from app.models_mod import user
 from app.models_mod import target
 from app.models_mod import usergroup
-from app.models_mod import targetgroup
 
 
 """Get the object which has the given name"""
@@ -64,18 +61,6 @@ def get_usergroup(name):
     # Usergroup must exist in database
     if ug:
         return ug[0]
-    else:
-        return False
-
-
-def get_targetgroup(name):
-    """Return the targetgroup with the given name"""
-    tg = db.session.query(targetgroup.Targetgroup).filter(
-        targetgroup.Targetgroup.name == name).all()
-
-    # Targetgroup must exist in database
-    if tg:
-        return tg[0]
     else:
         return False
 
@@ -125,23 +110,6 @@ def check_user_get(request, name):
 
     # Check if the name exists in the database
     query = db.session.query(user.User).filter_by(
-        name=name).first()
-
-    return query
-
-
-def check_usergroup_get(request, name):
-    """Do the checks and return a usergroup object from the name"""
-    # Only GET data are handled
-    if request.method != "GET":
-        return False
-
-    # Check for required fields
-    if not name:
-        return False
-
-    # Check if the name exists in the database
-    query = db.session.query(usergroup.Usergroup).filter_by(
         name=name).first()
 
     return query
@@ -531,49 +499,6 @@ def db_add_commit(elt):
     return db_commit()
 
 
-def is_number(s):
-    try:
-        float(s)
-        return True
-    except ValueError:
-        return False
-
-
-def parse_expiration(value):
-    """Parse a local datetime string with optional parts."""
-    if value is None:
-        return None
-    value = value.strip()
-    if not value:
-        return None
-    if value.lower() in ["none", "null", "unlimited"]:
-        return None
-
-    if "T" in value:
-        date_part, time_part = value.split("T", 1)
-    else:
-        date_part, time_part = value, ""
-
-    date_fields = date_part.split("-")
-    if len(date_fields) > 3 or len(date_fields) < 1:
-        return False
-
-    try:
-        year = int(date_fields[0])
-        month = int(date_fields[1]) if len(date_fields) >= 2 and date_fields[1] else 1
-        day = int(date_fields[2]) if len(date_fields) >= 3 and date_fields[2] else 1
-        hour = minute = second = 0
-        if time_part:
-            time_fields = time_part.split(":")
-            if len(time_fields) > 3:
-                return False
-            hour = int(time_fields[0]) if len(time_fields) >= 1 and time_fields[0] else 0
-            minute = int(time_fields[1]) if len(time_fields) >= 2 and time_fields[1] else 0
-            second = int(time_fields[2]) if len(time_fields) >= 3 and time_fields[2] else 0
-        return datetime(year, month, day, hour, minute, second)
-    except ValueError:
-        return False
-
 def expiration_text(expires_at):
     """Return the end of an access for the notifications"""
     if expires_at is None:
@@ -686,11 +611,3 @@ def attached_to(obj):
         if count:
             result.append(str(count) + " " + name + ("s" if count > 1 else ""))
     return result
-
-
-def attached_response(obj):
-    """JSON answer of /api/<type>/attached/<name>, None: unknown object"""
-    if not obj:
-        return response("ERROR: No such name in the database.", 417)
-    return json.dumps(attached_to(obj)), 200, \
-           {"content-type": "application/json"}

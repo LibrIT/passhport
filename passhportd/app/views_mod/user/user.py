@@ -3,7 +3,6 @@
 
 import re, bcrypt, ssl
 import config
-import urllib
 from datetime import datetime
 
 from io import open
@@ -12,10 +11,8 @@ from ldap3 import Server, Connection, ALL, AUTO_BIND_TLS_BEFORE_BIND, \
 from ldap3.core.exceptions import LDAPException
 from ldap3.utils.conv import escape_filter_chars
 from flask import request
-from sqlalchemy import exc
 from app import app, db
-from app.models_mod import user, target
-from . import api
+from app.models_mod import user
 from .. import utilities as utils
 from ..mfa import mfa, passhweb_login
 
@@ -115,7 +112,7 @@ def try_login(login, password):
         return try_ldap_login(login, password)
 
 
-@app.route("/user/login", methods=["POST"])
+@app.route("/internal/user/login", methods=["POST"])
 def user_login():
     """Allow passhportd to handle login/passwords for users"""
     # Only POST data are handled
@@ -153,86 +150,6 @@ def user_login():
     return utils.response("Refused: " + str(result), 200)
 
 
-@app.route("/user/list")
-def user_list():
-    """Return the user list of database"""
-    result = []
-    query = db.session.query(user.User.name).order_by(user.User.name).all()
-
-    for row in query:
-        result.append(row[0])
-
-    if not result:
-        return utils.response("No user in database.", 200)
-
-    return utils.response("\n".join(result), 200)
-
-
-@app.route("/user/search/<pattern>")
-def user_search(pattern):
-    """Return a list of users that match the given pattern"""
-    result = []
-    query  = db.session.query(user.User.name)\
-        .filter(user.User.name.like("%" + pattern + "%"))\
-        .order_by(user.User.name).all()
-
-    for row in query:
-        result.append(row[0])
-
-    if not result:
-        return utils.response('No user matching the pattern "' + pattern + \
-                              '" found.', 200)
-
-    return utils.response("\n".join(result), 200)
-
-
-@app.route("/user/show/<name>")
-def user_show(name):
-    """Return all data about a user"""
-    # Check for required fields
-    if not name:
-        return utils.response("ERROR: The name is required ", 417)
-
-    name = urllib.parse.unquote(name)
-    user_data = user.User.query.filter_by(name=name).first()
-
-    if user_data is None:
-        return utils.response('ERROR: No user with the name "' + name + \
-                              '" in the database.', 417)
-
-    return utils.response(user_data.__repr__(), 200)
-
-@app.route("/user/access/<name>")
-def user_access(name):
-    """Return all the targets accessible for this user in a simple way"""
-    if not name:
-    	return utils.response("ERROR: The name is required ", 417)
-
-    user_data = user.User.query.filter_by(name=name).first()
-
-    if user_data is None:
-        return utils.response('ERROR: No user with the name "' + name + \
-                              '" in the database.', 417)
-
-    return utils.response(str(user_data.accessible_target_list("names")), 200)
-
-
-@app.route("/user/memberof/<obj>/<name>")
-def user_memberof(obj, name):
-    """Return the list of obj this user is member of"""
-    # Check for required fields
-    if not name:
-        return utils.response("ERROR: The name is required ", 417)
-
-    user_data = user.User.query.filter_by(name=name).first()
-
-    if user_data is None:
-        return utils.response('ERROR: No user with the name "' + name + \
-                              '" in the database.', 417)
-
-    return utils.response(str(user_data.memberof(obj)), 200)
-
-
 def atoi(text):
     return int(text) if text.isdigit() else text
 
@@ -244,7 +161,7 @@ def naturalkeys(text):
     return [ atoi(c) for c in re.split(r'(\d+)', text) ]
 
 
-def uaccessible_targets(name, withid = True, returnlist = False):
+def uaccessible_targets(name, withid = True):
     """Return the list of the targets that the user can access
        with the ID or without the ID of the target"""
     # Check for required fields
@@ -275,16 +192,13 @@ def uaccessible_targets(name, withid = True, returnlist = False):
                 data = data + " [expires " + \
                        expires_at.strftime("%Y-%m-%dT%H:%M:%S") + "]"
             formatted_target_list.append(data)
-    if returnlist:
-        return [target.show_name() for target in target_list 
-                if target.show_targettype() == "ssh"]
     if withid:
         # We need to be sorted by target ID. Not so easy cause ID are strings
         formatted_target_list.sort(key=naturalkeys) #naturalkey is a method right above
     return utils.response("\n".join(formatted_target_list), 200)
 
 
-@app.route("/user/access_expiration/<username>/<targetname>")
+@app.route("/internal/user/access_expiration/<username>/<targetname>")
 def user_access_expiration(username, targetname):
     """Return the effective expiration for this user/target access"""
     # Check for required fields
@@ -307,28 +221,16 @@ def user_access_expiration(username, targetname):
     return utils.response("ERROR: No access to target", 417)
 
 
-@app.route("/user/accessible_targets/<name>")
-def user_accessible_targets(name, returnlist = False):
+@app.route("/internal/user/accessible_targets/<name>")
+def user_accessible_targets(name):
     """Return the list of targets that the user can access"""
-    return  uaccessible_targets(name, False, returnlist)
+    return uaccessible_targets(name, False)
 
 
-@app.route("/user/accessible_idtargets/<name>")
-def user_accessible_idtargets(name, returnlist = False):
+@app.route("/internal/user/accessible_idtargets/<name>")
+def user_accessible_idtargets(name):
     """Return the list of targets that the user can access with ID"""
-    return  uaccessible_targets(name, True, returnlist)
-
-
-@app.route("/user/accessible_target/<username>/<targetname>")
-def user_accssible_target(username, targetname):
-    """ Return True if the user can access this target, else return False """
-    # Check for required fields
-    if not username or not targetname:
-        return utils.response("ERROR: Username or targetname is missing ", 417)
-    
-    if targetname in user_accessible_targets(username, returnlist = True):
-        return utils.response("True", 200)
-    return utils.response("False", 200)
+    return uaccessible_targets(name, True)
 
 
 def check_user_form(mandatory, form):
@@ -375,11 +277,6 @@ def create_mfa_method(form):
     if form.get("mfa_method"):
         return form["mfa_method"].strip().lower()
     return utils.default_mfa_method()
-
-
-@app.route("/user/create", methods=["POST"])
-def user_create():
-    return create_user(request.form)
 
 
 def create_user(form):
@@ -436,24 +333,6 @@ def create_user(form):
     return utils.response('OK: "' + form["name"] + '" -> created', 200)
 
 
-@app.route("/user/togglesuperadmin/<name>", methods=["GET"])
-def user_togglesuperadmin(name):
-    """Change superadmin status of this user"""
-    userobj = utils.check_user_get(request, name)
-    if not userobj:
-        return utils.response("ERROR: The request is not correct. " + \
-                "Are you sure this user is register on passhport?", 417)
-
-    # Toggle the superadmin flag
-    new_state = userobj.togglesuperadmin()
-
-    res = utils.db_commit()
-    if res is not True:
-        return res
-    superadmin_changed(userobj)
-    return utils.response(new_state, 200)
-
-
 def superadmin_changed(userobj):
     """Log and notification, once it is in the database"""
     msg = "SUPERADMIN " + ("given to" if userobj.superadmin else
@@ -462,19 +341,7 @@ def superadmin_changed(userobj):
     utils.notif(msg, "PaSSHport: superadmin rights changed", request)
 
 
-@app.route("/user/issuperadmin/<name>", methods=["GET"])
-def user_issuperadmin(name):
-    """Return True if the user is superadmin"""
-    userobj = utils.check_user_get(request, name)
-    if not userobj:
-        return utils.response("ERROR: The request is not correct. " + \
-                "Are you sure this user is register on passhport?", 417)
-
-    return utils.response(str(userobj.superadmin), 200)
-    
-
-@app.route("/user/generate_authorized_keys", methods=["GET"])
-@app.route("/user/generate/authorized_keys", methods=["GET"])
+@app.route("/internal/user/generate/authorized_keys", methods=["GET"])
 def generate_authorized_keys():
     """Return a authorized_key files with all users"""
     query = db.session.query(user.User).order_by(user.User.name).all()
@@ -564,11 +431,6 @@ def edit_mfa_method(form, current):
     if form.get("new_mfa_method"):
         return form["new_mfa_method"].strip().lower()
     return current.show_mfa_method()
-
-
-@app.route("/user/edit", methods=["POST"])
-def user_edit():
-    return edit_user(request.form)
 
 
 def edit_user(form):
@@ -677,11 +539,6 @@ def write_user(form):
                           200), msg
 
 
-@app.route("/user/delete/<name>")
-def user_delete(name):
-    return delete_user(urllib.parse.unquote(name))
-
-
 def delete_user(name):
     """Delete a user in the database
        in the authorizedkey file
@@ -716,48 +573,7 @@ def delete_user(name):
     return utils.response('OK: "' + name + '" -> deleted', 200)
 
 
-@app.route("/api/user/attached/<name>")
-def user_attached(name):
-    """What the deletion of this user detaches"""
-    return utils.attached_response(utils.get_user(name))
-
-
-@app.route("/user/lastlog/<name>")
-def user_lastlog(name):
-    """Return the 500 last logs as json"""
-    u = utils.get_user(name)
-    if not u:
-        return "{}"
-    return u.get_lastlog()
-
-
-@app.route("/user/ismanager/<name>", methods=["GET"])
-def user_is_manager(name):
-    """Return True if the user is a manager of any usergroup"""
-    u = utils.check_user_get(request, name)
-    if not u:
-        return utils.response("ERROR: The request is not correct", 417)
-
-    return utils.response(str(u.is_manager()), 200)
-
-
-@app.route("/user/generate/sshkeyhash", methods=["GET"])
-def generate_sshkeyhash():
-    """Re generate the sshkey hash for all users"""
-    query = db.session.query(user.User).order_by(user.User.name).all()
-    
-    for u in query:
-        u.sshkeyhash = u.hash(u.sshkey) if u.sshkey else None
-
-    try:
-        db.session.commit()
-    except exc.SQLAlchemyError as e:
-        return utils.response('ERROR: sshkey hash generation -> ' + str(e), 409)
-
-    return utils.response('OK: All sshkey hash generated', 200)
-
-   
-@app.route("/user/attachedto/usergroup/<name>")
+@app.route("/internal/user/attachedto/usergroup/<name>")
 def user_attached_to_usergroup(name):
     """Return the list of the usergroups that contains this user"""
     u = utils.check_user_get(request, name)
@@ -768,21 +584,6 @@ def user_attached_to_usergroup(name):
 
 
 # Additional SSH keys (the primary key is handled by /user/edit)
-@app.route("/user/sshkey/add", methods=["POST"])
-def user_sshkey_add():
-    """Add an additional SSH key to a user"""
-    if not utils.is_post(request):
-        return utils.response("ERROR: POST method is required ", 405)
-    form = request.form
-    if not form.get("name") or not form.get("sshkey"):
-        return utils.response("ERROR: The name and SSH key are required ", 417)
-
-    u = utils.get_user(form["name"])
-    if not u:
-        return utils.response("ERROR: User doesn't exist.", 417)
-    return add_sshkey(u, form["sshkey"], form.get("comment", ""))
-
-
 def add_sshkey(u, sshkey, comment="", new=False):
     """Add this key to the user, return the response. new: see
        utils.NEW_KEY"""
@@ -828,24 +629,6 @@ def add_sshkey(u, sshkey, comment="", new=False):
                "is disabled, except during the grace time " + \
                "(FIDO2_GRACE_MINUTES)."
     return utils.response('OK: SSH key added to "' + u.name + '"' + note, 200)
-
-
-@app.route("/user/sshkey/remove", methods=["POST"])
-def user_sshkey_remove():
-    """Remove an SSH key of a user, given its hash. The last key they can log
-       in with is kept, unless web=1: the user will only use passhweb."""
-    if not utils.is_post(request):
-        return utils.response("ERROR: POST method is required ", 405)
-    form = request.form
-    if not form.get("name") or not form.get("sshkeyhash"):
-        return utils.response("ERROR: The name and SSH key hash are " + \
-                              "required ", 417)
-
-    u = utils.get_user(form["name"])
-    if not u:
-        return utils.response("ERROR: User doesn't exist.", 417)
-
-    return remove_sshkey(u, form["sshkeyhash"], form.get("web") == "1")
 
 
 def remove_sshkey(u, sshkeyhash, web=False):
@@ -906,19 +689,3 @@ def remove_sshkey(u, sshkeyhash, web=False):
         warning = "\nWARNING: this key was not in authorized_keys"
     return utils.response('OK: SSH key removed from "' + u.name + '"' + \
                           warning, 200)
-
-
-@app.route("/user/sshkey/list/<name>")
-def user_sshkey_list(name):
-    """Return the SSH keys of a user: "<primary|additional> <hash> <key>" """
-    u = utils.get_user(urllib.parse.unquote(name))
-    if not u:
-        return utils.response('ERROR: No user with the name "' + name + \
-                              '" in the database.', 417)
-
-    lines = ["primary " + u.show_sshkeyhash() + " " + u.sshkey] \
-            if u.sshkey else []
-    for k in u.extrakeys:
-        lines.append("additional " + k.sshkeyhash + " " + k.sshkey)
-    return utils.response("\n".join(lines), 200)
-    

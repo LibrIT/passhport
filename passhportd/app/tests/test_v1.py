@@ -437,7 +437,7 @@ def test_tokens(api, client, some, token_auth):
     api("PATCH", "users/bob", {"superadmin": True})
 
     def token(**data):
-        return json.loads(client.post("/apitoken/create", data=dict(
+        return json.loads(client.post("/internal/apitoken/create", data=dict(
             data, name="bob")).data)["token"]
     remote = {"environ_base": REMOTE}
     assert api("GET", "users", **remote)[0] == 401
@@ -450,12 +450,13 @@ def test_tokens(api, client, some, token_auth):
                          ("DELETE", "usergroups/new")):
         status, answer = api(method, path, {}, **read)
         assert status == 403 and "only read" in answer["error"]
-    # Older addresses, which change things with GET
-    for path in ("/user/togglesuperadmin/bob", "/user/list",
-                 "/api/user/list"):
-        assert client.get(path, **read).status_code == 403
+    # The internal part is closed to every token
+    for path in ("/internal/user/generate/authorized_keys",
+                 "/internal/apitoken/list/bob", "/internal/mfa/status/bob"):
+        for given in (read, write):
+            assert client.get(path, **given).status_code == 403
     assert User.query.one().superadmin
-    assert "(read only)" in client.get("/apitoken/list/bob").data.decode()
+    assert "(read only)" in client.get("/internal/apitoken/list/bob").data.decode()
 
 
 def test_passwords(api, client, some, token_auth):
@@ -470,7 +471,7 @@ def test_passwords(api, client, some, token_auth):
         {"date": "2026-01-01T10:15:00", "password": "old"}]
     api("PATCH", "users/bob", {"superadmin": True})
     for readonly, status in (("", 200), ("1", 403)):
-        token = json.loads(client.post("/apitoken/create", data={
+        token = json.loads(client.post("/internal/apitoken/create", data={
             "name": "bob", "readonly": readonly}).data)["token"]
         assert api("GET", address, environ_base=REMOTE,
                    headers=bearer(token))[0] == status
@@ -479,7 +480,7 @@ def test_passwords(api, client, some, token_auth):
 def test_the_author_is_the_one_of_the_token(api, client, some, token_auth,
                                             caplog):
     api("PATCH", "users/bob", {"superadmin": True})
-    token = json.loads(client.post("/apitoken/create", data={"name": "bob"}
+    token = json.loads(client.post("/internal/apitoken/create", data={"name": "bob"}
                                    ).data)["token"]
     api("POST", "usergroups", {"name": "new"}, environ_base=REMOTE,
         headers=dict(bearer(token), **{"X-Author": "eve"}))
@@ -534,3 +535,14 @@ def test_documentation(app, api, key, connect, monkeypatch):
              if r.endpoint.startswith("v1.")
              for m in r.methods - {"HEAD", "OPTIONS"}}
     assert known == used
+
+
+def test_warnings(api, key):
+    """What the admin must know, only when there is something"""
+    sk = key("sk-ssh-ed25519@openssh.com")
+    api("POST", "users", {"name": "eve", "ssh_key": sk + "\n",
+                          "mfa_method": "fido2"})
+    status, answer = api("POST", "users/eve/keys", {"ssh_key": key()})
+    assert status == 201 and "disabled" in answer["warnings"][0]
+    answer = api("PATCH", "users/eve", {"comment": "x"})[1]
+    assert "warnings" not in answer

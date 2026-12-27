@@ -27,12 +27,11 @@ def verify(client, value, name="alice"):
 
 
 def remove(client, phone, name="alice"):
-    return client.post("/mfa/totp/phone/remove", data={"name": name,
-                                                       "phone": phone})
+    return client.delete("/api/v1/users/" + name + "/phones/" + phone)
 
 
 def phones(client, name="alice"):
-    return json.loads(client.get("/api/user/show/" + name).data)[0]["phones"]
+    return json.loads(client.get(f"/api/v1/users/{name}").data)["phones"]
 
 
 def test_both_phones_work(client, key, mfakey):
@@ -84,13 +83,13 @@ def test_lost_phone(client, key, mfakey, lost):
     secrets = {"main": enrolled(client, key), "spare": add_phone(client)}
     kept = {"main": "spare", "spare": "main"}[lost]
     assert MfaSession.query.count() == 1
-    assert remove(client, lost).status_code == 200
+    assert remove(client, lost).status_code == 204
     assert MfaSession.query.count() == 0
     assert verify(client, code(secrets[lost])) == 403
     assert verify(client, code(secrets[kept])) == 200
     assert len(phones(client)) == 1
     # the last one: Reset MFA
-    assert remove(client, "main").status_code == 417
+    assert remove(client, "main").status_code == 422
     # and a new second phone can be added
     add_phone(client)
 
@@ -101,7 +100,7 @@ def test_lockout_is_common(client, key, mfakey):
     for _ in range(config.TOTP_MAX_FAILURES):
         verify(client, "000000")
     assert verify(client, code(second)) == 403
-    client.post("/mfa/totp/unlock", data={"name": "alice"})
+    client.delete("/api/v1/users/alice/lock")
     assert verify(client, code(second)) == 200
 
 
@@ -111,32 +110,32 @@ def test_reset_method_and_delete_forget_both(client, key, mfakey):
         add_phone(client, action)
         assert MfaTotpSpare.query.count() == 1
         if action == "reset":
-            client.post("/mfa/totp/reset", data={"name": action})
+            client.delete(f"/api/v1/users/{action}/mfa")
         elif action == "method":
-            client.post("/user/edit", data={
-                "name": action, "new_name": "", "new_sshkey": "",
-                "new_comment": "", "new_mfa_method": "none"})
+            client.patch(f"/api/v1/users/{action}",
+                json={"mfa_method": "none"})
         else:
-            client.get("/user/delete/" + action)
+            client.delete(f"/api/v1/users/{action}")
         assert MfaTotpSpare.query.count() == MfaTotp.query.count() == 0
 
 
 def test_secret_never_shown(client, key, mfakey):
     enrolled(client, key)
     second = add_phone(client)
-    for url in ("/user/show/alice", "/api/user/show/alice", "/api/user/list",
-                "/mfa/status/alice"):
-        assert second not in client.get(url).data.decode()
+    for url in ("/api/v1/users/alice", "/api/v1/users",
+                "/internal/mfa/status/alice"):
+        r = client.get(url)
+        assert r.status_code == 200 and second not in r.data.decode()
     assert second not in MfaTotpSpare.query.first().secret
 
 
 def test_lone_superadmin_phones(client, key, mfakey):
     enrolled(client, key)
-    client.post("/user/sshkey/add", data={"name": "alice", "sshkey": key()})
-    client.get("/user/togglesuperadmin/alice")
+    client.post("/api/v1/users/alice/keys", json={"ssh_key": key()})
+    client.patch("/api/v1/users/alice", json={"superadmin": True})
 
     def get(path):
-        return json.loads(client.get("/api/dashboard/" + path).data)
+        return json.loads(client.get("/internal/dashboard/" + path).data)
     assert get("superadmins/alice")["phones"] == 1
     assert get("admin")["single_key_admins"] == ["alice"]
     add_phone(client)

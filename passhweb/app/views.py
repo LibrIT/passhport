@@ -3,7 +3,7 @@ from flask_login import login_user, logout_user, current_user, login_required
 from app import app, forms as f, requests_functions as rf, login_manager
 from .models import User
 from urllib.parse import quote, urlencode
-from flask import request, stream_with_context, Response
+from flask import g, request, stream_with_context, Response
 import csv
 import io
 import json
@@ -160,8 +160,9 @@ PENDING_MINUTES = 15
 
 def answer(error, message):
     """Plain text for the scripts of the pages"""
-    return "ERROR: " + error if error else "OK: " + message, \
-           400 if error else 200, \
+    text = "ERROR: " + error if error else "\n".join(
+        ["OK: " + message] + g.get("warnings", []))
+    return text, 400 if error else 200, \
            {"content-type": "text/plain; charset=utf-8"}
 
 
@@ -564,7 +565,7 @@ def key_reminder_processor():
     """Function for the templates: message about the old keys of the user"""
     def key_reminder():
         try:
-            return json.loads(rf.get("api/user/keyreminder/" +
+            return json.loads(rf.get("user/keyreminder/" +
                               quote(current_user.id, safe="")))["message"]
         except (TypeError, ValueError, KeyError):
             return "" # older passhportd
@@ -637,7 +638,7 @@ def listelement(element):
     targetkeys = None
     if element == "target" and is_superadmin():
         try:
-            targetkeys = json.loads(rf.get("api/targetkeys"))
+            targetkeys = json.loads(rf.get("targetkeys"))
         except (TypeError, ValueError):
             pass # older passhportd
     return render_template('pages/listelement.html', 
@@ -698,6 +699,8 @@ def edit_element(element, name):
             # We need to reload the page if the name changed
             new = data.get("name", name)
             flash(new + " " + element +  " is saved", "success")
+            for warning in g.warnings:
+                flash(warning, "danger")
             if name != new:
                 return redirect("/edit/" + element + "/" + new)
 
@@ -717,7 +720,7 @@ def edit_element(element, name):
             # Set target type for select2 field
             form = f.TargetForm(targettype = elt["type"])
         try:
-            oldkeys = json.loads(rf.get("api/targetkeys/" +
+            oldkeys = json.loads(rf.get("targetkeys/" +
                                         quote(name, safe=""))) \
                       if element == "target" and is_superadmin() else []
         except (TypeError, ValueError):
@@ -761,7 +764,7 @@ def sessions():
     def pagelink(number):
         return "/sessions?" + urlencode(dict(filters, page=number))
     try:
-        data = json.loads(rf.get("api/session/list?" +
+        data = json.loads(rf.get("session/list?" +
                                  urlencode(dict(filters, page=page))))
     except (TypeError, ValueError):
         data = None # older passhportd
@@ -809,7 +812,7 @@ def targets_state(state):
         return redirect('/')
     name = request.args.get("name", "")
     try:
-        data = json.loads(rf.get("api/targets/state/" + state + "?" +
+        data = json.loads(rf.get("targets/state/" + state + "?" +
                                  urlencode({"name": name})))
     except (TypeError, ValueError):
         return redirect('/')
@@ -831,7 +834,7 @@ def atargetsdeletedown():
     if not is_superadmin():
         return "Not allowed", 403, \
                {"content-type": "text/plain; charset=utf-8"}
-    result = rf.post("api/targets/deletedown",
+    result = rf.post("targets/deletedown",
                      {"names": request.form.get("names", "")},
                      current_user.id, errors=True)
     done = str(result).startswith("{")
@@ -929,7 +932,7 @@ def asearch_sessions():
     names = ("target", "user", "from", "to", "text", "ignorecase", "session",
              "place")
     data = {name: request.form.get(name, "") for name in names}
-    result = rf.post("api/session/search", dict(data, by=current_user.id),
+    result = rf.post("session/search", dict(data, by=current_user.id),
                      errors=True)
     try:
         json.loads(result)
@@ -949,7 +952,7 @@ def show_session(number):
     # From a search: the place of the text in the recording
     place = request.args.get("place", 0, type=int)
     try:
-        s = json.loads(rf.get("api/session/show/" + str(number) +
+        s = json.loads(rf.get("session/show/" + str(number) +
                               ("?place=" + str(place) if place else "")))
     except (TypeError, ValueError):
         return redirect('/sessions')
@@ -973,7 +976,7 @@ def session_file(number, part):
     if not is_superadmin():
         return "Not allowed", 403, \
                {"content-type": "text/plain; charset=utf-8"}
-    r = rf.stream("api/session/file/" + str(number) + "/" + part + "?" +
+    r = rf.stream("session/file/" + str(number) + "/" + part + "?" +
                   urlencode({"by": current_user.id,
                              "part": request.args.get("part", "")}))
     if r is None:
@@ -1203,7 +1206,7 @@ def atargetkey(name):
     if not is_superadmin():
         return "Not allowed", 403, \
                {"content-type": "text/plain; charset=utf-8"}
-    result = rf.post("api/targetkeys/" + quote(name, safe=""),
+    result = rf.post("targetkeys/" + quote(name, safe=""),
                      {"key": request.form.get("key", "")}, current_user.id,
                      errors=True)
     ok = str(result).startswith("OK")
@@ -1218,7 +1221,7 @@ def atargetkeys():
     if not is_superadmin():
         return "Not allowed", 403, \
                {"content-type": "text/plain; charset=utf-8"}
-    result = rf.post("api/targetkeys", {"enabled":
+    result = rf.post("targetkeys", {"enabled":
                      "True" if request.form.get("enabled") == "True"
                      else "False"}, current_user.id)
     return "OK" if result else "ERROR: see the passhportd logs", \

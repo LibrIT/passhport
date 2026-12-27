@@ -476,7 +476,7 @@ class Files(WebSocketHandler):
         username, target, address = self.wanted
         try:
             r = requests.post(
-                config.url_passhportd + "logentry/file", timeout=20,
+                config.url_passhportd + "internal/logentry/file", timeout=20,
                 verify=config.certificate_path, data={
                     "pid": self.process.pid, "user": username,
                     "target": target, "ip": address, "way": copy.way,

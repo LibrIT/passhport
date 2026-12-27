@@ -3,9 +3,9 @@
 
     update_helper.py ini-set <file> <section> <key> <value>
     update_helper.py users-without-mfa
-    update_helper.py is-superadmin <name>
+    update_helper.py mfa-choice <names>...
     update_helper.py user-exists <name>
-    update_helper.py post <path> <field=value>...
+    update_helper.py superadmin <name>
     update_helper.py cert-check
     update_helper.py ldap-check
     update_helper.py other-nodes  (run from the passhportd directory)
@@ -97,26 +97,24 @@ def passhportd():
     return "http" + ("s" if ssl else "") + "://" + host + ":" + port + "/", verify
 
 
-def call(path, data=None):
+def call(method, path, data=None):
+    """Return (status, answer) of the REST API"""
     import requests
     base, verify = passhportd()
-    if data is None:
-        r = requests.get(base + path, verify=verify, timeout=30)
-    else:
-        r = requests.post(base + path, data=data, verify=verify, timeout=60)
-    return r.status_code, r.text
+    r = requests.request(method, base + "api/v1/" + path, json=data,
+                         headers={"X-Author": "update-latest.sh"},
+                         verify=verify, timeout=60)
+    try:
+        return r.status_code, r.json()
+    except ValueError:
+        return r.status_code, {"error": r.text}
 
 
-def users(text):
-    """[(name, mfa_method)] from /api/user/list (built by hand by
-       passhportd: read field by field, a comment may break the JSON)"""
-    result = []
-    for block in re.split(r"\n\}", text):
-        name = re.search(r'"email": "([^"]*)"', block)
-        method = re.search(r'"mfa_method": "([^"]*)"', block)
-        if name:
-            result.append((name.group(1), method.group(1) if method else "none"))
-    return result
+def show_user(name):
+    """This user, {} if there is none"""
+    from urllib.parse import quote
+    status, answer = call("GET", "users/" + quote(name, safe=""))
+    return answer if status == 200 and name not in ("", ".", "..") else {}
 
 
 def cert_check():
@@ -128,7 +126,7 @@ def cert_check():
         print("passhportd is reached without TLS (SSL = False)")
         return 0
     try:
-        requests.get(base + "user/list", verify=verify, timeout=30)
+        requests.get(base, verify=verify, timeout=30)
     except requests.exceptions.SSLError as e:
         sys.stderr.write("certificate of passhportd refused for " + base +
                          ": " + str(e).split("(Caused")[0] + "\n")
@@ -217,25 +215,27 @@ def main(argv):
     if cmd == "ini-set" and len(args) == 4:
         ini_set(*args)
         return 0
-    if cmd == "users-without-mfa":
-        status, text = call("api/user/list")
+    if cmd in ("users-without-mfa", "mfa-choice", "superadmin"):
+        if cmd == "users-without-mfa":
+            status, answer = call("GET", "users")
+        elif cmd == "mfa-choice":
+            status, answer = call("PATCH", "users", {
+                "mfa_method": "choice", "names": args})
+        elif not show_user(args[0]):
+            status, answer = 404, {"error": "no user " + args[0]}
+        else:
+            from urllib.parse import quote
+            status, answer = call("PATCH", "users/" + quote(args[0], safe=""),
+                                  {"superadmin": True})
         if status != 200:
-            sys.stderr.write(text + "\n")
+            sys.stderr.write(answer["error"] + "\n")
             return 1
-        print(" ".join(n for n, m in users(text) if m == "none"))
+        if cmd == "users-without-mfa":
+            print(" ".join(u["name"] for u in answer["items"]
+                           if u["mfa_method"] == "none"))
         return 0
     if cmd == "user-exists" and len(args) == 1:
-        status, text = call("user/show/" + args[0])
-        return 0 if status == 200 else 1
-    if cmd == "is-superadmin" and len(args) == 1:
-        status, text = call("user/show/" + args[0])
-        return 0 if status == 200 and \
-            "web interface superadmin" in text else 1
-    if cmd == "post" and args:
-        data = dict(a.split("=", 1) for a in args[1:])
-        status, text = call(args[0], data)
-        print(text)
-        return 0 if status == 200 else 1
+        return 0 if show_user(args[0]) else 1
     if cmd == "cert-check":
         return cert_check()
     if cmd == "ldap-check":

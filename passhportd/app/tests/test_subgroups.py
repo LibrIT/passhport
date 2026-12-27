@@ -13,91 +13,77 @@ def iso(d):
 
 
 @pytest.fixture
-def post(client):
-    def _post(path, **data):
-        r = client.post(path, data=data)
+def put(client):
+    def _put(path, expires=None):
+        r = client.put("/api/v1/" + path, json={"expires": iso(expires)}
+                       if expires else None)
         assert r.status_code == 200, r.data
-    return _post
+    return _put
 
 
 @pytest.fixture
-def groups(post, key):
+def groups(client, put, key):
     """alice in junior, junior in ops, ops in all; boss in all.
     Targets t1, t2 (t2 in the targetgroup prod)"""
     for name in ("alice", "boss"):
-        post("/user/create", name=name, sshkey=key(), comment="")
+        client.post("/api/v1/users", json={"name": name, "ssh_key": key()})
     for name in ("t1", "t2"):
-        post("/target/create", name=name, hostname=name, targettype="ssh",
-             login="root", port="22", sshoptions="", comment="",
-             changepwd="False")
+        client.post("/api/v1/targets", json={"name": name, "hostname": name})
     for name in ("junior", "ops", "all"):
-        post("/usergroup/create", name=name, comment="")
-    post("/usergroup/addusergroup", subusergroupname="junior",
-         usergroupname="ops")
-    post("/usergroup/addusergroup", subusergroupname="ops",
-         usergroupname="all")
-    post("/usergroup/adduser", username="alice", usergroupname="junior")
-    post("/usergroup/adduser", username="boss", usergroupname="all")
-    post("/targetgroup/create", name="prod", comment="")
-    post("/targetgroup/addtarget", targetname="t2", targetgroupname="prod")
+        client.post("/api/v1/usergroups", json={"name": name})
+    client.post("/api/v1/targetgroups", json={"name": "prod"})
+    for path in ("usergroups/ops/usergroups/junior",
+                 "usergroups/all/usergroups/ops",
+                 "usergroups/junior/users/alice", "usergroups/all/users/boss",
+                 "targetgroups/prod/targets/t2"):
+        put(path)
 
 
 @pytest.fixture
 def access(client):
     """Names of the targets of a user, checked with the test made by SSH"""
     def _access(name):
-        found = []
-        for t in ("t1", "t2"):
-            r = client.get("/user/accessible_target/" + name + "/" + t)
-            if r.status_code == 200 and b"True" in r.data:
-                found.append(t)
-        return found
+        r = client.get("/internal/user/accessible_targets/" + name)
+        return sorted(l.split()[0] for l in r.data.decode().splitlines())
     return _access
 
 
-def test_target_of_the_parent(post, access, groups):
-    post("/target/addusergroup", usergroupname="ops", targetname="t1")
+def test_target_of_the_parent(put, access, groups):
+    put("targets/t1/usergroups/ops")
     assert access("alice") == ["t1"]
     assert access("boss") == [] # only from the parent to the subgroups
 
 
-def test_targetgroup_of_the_grandparent(post, access, groups):
-    post("/targetgroup/addusergroup", usergroupname="all",
-         targetgroupname="prod")
+def test_targetgroup_of_the_grandparent(put, access, groups):
+    put("targetgroups/prod/usergroups/all")
     assert access("alice") == ["t2"]
     assert access("boss") == ["t2"]
 
 
-def test_removed_subgroup(post, access, groups):
-    post("/target/addusergroup", usergroupname="all", targetname="t1")
-    post("/usergroup/rmusergroup", subusergroupname="junior",
-         usergroupname="ops")
+def test_removed_subgroup(client, put, access, groups):
+    put("targets/t1/usergroups/all")
+    client.delete("/api/v1/usergroups/ops/usergroups/junior")
     assert access("alice") == []
 
 
-def test_expired(post, access, groups):
+def test_expired(put, access, groups):
     past, future = datetime.now() - DAY, datetime.now() + DAY
-    post("/target/addusergroup", usergroupname="ops", targetname="t1",
-         expires_at=iso(past))
-    post("/targetgroup/addusergroup", usergroupname="ops",
-         targetgroupname="prod", expires_at=iso(past))
+    put("targets/t1/usergroups/ops", past)
+    put("targetgroups/prod/usergroups/ops", past)
     assert access("alice") == []
-    post("/target/addusergroup", usergroupname="ops", targetname="t1",
-         expires_at=iso(future))
+    put("targets/t1/usergroups/ops", future)
     assert access("alice") == ["t1"]
 
 
-def test_date_given_to_the_session(client, post, groups):
+def test_date_given_to_the_session(client, put, groups):
     future = datetime.now() + DAY
-    post("/target/addusergroup", usergroupname="all", targetname="t1",
-         expires_at=iso(future))
+    put("targets/t1/usergroups/all", future)
     assert iso(future) in \
-        client.get("/user/access_expiration/alice/t1").data.decode()
+        client.get("/internal/user/access_expiration/alice/t1").data.decode()
 
 
-def test_groups_in_a_loop(post, access, groups):
-    post("/usergroup/addusergroup", subusergroupname="all",
-         usergroupname="junior")
-    post("/target/addusergroup", usergroupname="junior", targetname="t1")
+def test_groups_in_a_loop(put, access, groups):
+    put("usergroups/junior/usergroups/all")
+    put("targets/t1/usergroups/junior")
     assert access("alice") == ["t1"]
     assert access("boss") == ["t1"]

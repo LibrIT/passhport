@@ -40,8 +40,9 @@ toggleadmin``). Removing the superadmin flag or deleting the user disables its t
 once. Only a SHA-256 of the token is stored. Accepted and refused calls are logged with the user
 name and the client IP.
 
-The token management (``/apitoken/...``) is only reachable from the trusted networks: a token
-can't create, list or revoke tokens.
+A token only opens ``/api/v1``. The rest of passhportd (``/internal``: logins, second factor,
+recordings, tokens...) is only reachable from the trusted networks: a token can't create, list or
+revoke tokens.
 
 ``TRUSTED_NETWORKS`` is compared to the TCP client address only; ``X-Forwarded-For`` is ignored.
 Never list the address of a reverse proxy there. In HA, list only the bastion nodes themselves.

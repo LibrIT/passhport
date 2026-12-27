@@ -44,7 +44,12 @@ def read_config(paths=None):
 
 
 def build_url(base, path):
-    return base.rstrip("/") + "/" + path.lstrip("/")
+    """The paths are those of the internal part of passhportd, except the
+       ones of the REST API (api/v1/...)"""
+    path = path.lstrip("/")
+    if not path.startswith("api/"):
+        path = "internal/" + path
+    return base.rstrip("/") + "/" + path
 
 
 def verify_value(cert, insecure):

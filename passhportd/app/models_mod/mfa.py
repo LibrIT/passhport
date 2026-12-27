@@ -2,7 +2,7 @@
 """MFA state of the users (see docs/dev/mfa-architecture.md).
 
 The TOTP secret lives in its own table, encrypted (Fernet, key file
-[MFA] TOTP_KEY_FILE): User.__repr__ and User.simplejson never see it."""
+[MFA] TOTP_KEY_FILE): the API never sees it."""
 from datetime import datetime
 
 from app import db

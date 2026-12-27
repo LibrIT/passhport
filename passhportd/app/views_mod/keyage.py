@@ -96,7 +96,7 @@ def mail_admins():
                   "[PaSSHport] SSH keys to change: " + str(len(lines)))
 
 
-@app.route("/api/user/keyreminder/<name>")
+@app.route("/internal/user/keyreminder/<name>")
 def api_user_keyreminder(name):
     """What to tell this user about their old keys, empty if nothing"""
     u = utils.get_user(name)

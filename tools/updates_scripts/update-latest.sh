@@ -280,7 +280,7 @@ rm -f "${SCRIPT_OUTPUT}"
 ###############################################################################
 step "Restart"
 restart
-if as_passhport "'${PYTHON}' '${CODE}/tools/bin/passhportd-call' user/list" >/dev/null
+if as_passhport "'${PYTHON}' '${CODE}/tools/bin/passhportd-call' api/v1/users" >/dev/null
 then
     DONE+=("passhportd restarted and answering")
 else
@@ -333,10 +333,7 @@ then
                     chmod 600 "${HTACCESS}"
                     helper ini-set "${INI}" MISC HTACCESSFILE "${HTACCESS}"
                     helper ini-set "${WEB_INI}" Modules LDAP True
-                    if ! helper is-superadmin "${WEB_ADMIN}"
-                    then
-                        as_passhport "'${PYTHON}' '${CODE}/tools/bin/passhportd-call' user/togglesuperadmin/${WEB_ADMIN}" >/dev/null
-                    fi
+                    helper superadmin "${WEB_ADMIN}"
                     RESTART_NEEDED=1
                     DONE+=("passhweb: login of ${WEB_ADMIN} in ${HTACCESS} (superadmin). Other logins: ${SUDO}htpasswd -B ${HTACCESS} <name>${AS_ROOT}")
                 else
@@ -598,7 +595,7 @@ then
         then
             echo "Users: ${NO_MFA}"
             if ask "Confirm? [y/N]" n && \
-               helper post mfa/batch method=choice "names=${NO_MFA}" author=update-latest.sh >/dev/null
+               helper mfa-choice ${NO_MFA}
             then
                 DONE+=("MFA: method 'choice' for ${NO_MFA_COUNT} user(s)")
             else

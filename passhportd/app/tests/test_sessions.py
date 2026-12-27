@@ -16,20 +16,18 @@ def connect(client, key, tmp_path, monkeypatch):
     """Session with its recording: return its id"""
     monkeypatch.setattr(config, "NODE_NAME", "node1")
     for name in ("alice", "bob"):
-        client.post("/user/create", data={"name": name, "sshkey": key(),
-                                          "comment": ""})
+        client.post("/api/v1/users", json={"name": name, "ssh_key": key()})
     for name in ("web", "db_1", "dbx1"):
-        client.post("/target/create", data={
-            "name": name, "hostname": name + ".lab", "targettype": "ssh",
-            "login": "root", "port": "22", "sshoptions": "", "comment": "",
-            "changepwd": "", "sessiondur": "0"})
+        client.post("/api/v1/targets",
+            json={"name": name, "hostname": name + ".lab", "type": "ssh",
+            "login": "root", "port": 22})
 
     def run(user, target, date, files=("", ".timing"), node="node1", **data):
         name = "-".join((node, date, target, user))
         for suffix in files:
             (tmp_path / (name + suffix)).write_bytes(
                 b"content\r\n\xc3\xa9" + suffix.encode())
-        r = client.post("/logentry/create", data=dict({
+        r = client.post("/internal/logentry/create", data=dict({
             "connectiondate": date, "connectioncmd": "ssh", "pid": "42",
             "logfilepath": str(tmp_path) + "/", "logfilename": name,
             "user": user, "target": target}, **data))
@@ -39,7 +37,7 @@ def connect(client, key, tmp_path, monkeypatch):
 
 
 def listed(client, query=""):
-    return json.loads(client.get("/api/session/list" + query).data)
+    return json.loads(client.get("/internal/session/list" + query).data)
 
 
 def test_list_and_filters(client, connect):
@@ -74,7 +72,7 @@ def test_pages(client, connect, monkeypatch):
 
 def test_deleted_names(client, connect):
     n = connect("bob", "web", "20261201T080000")
-    client.get("/user/delete/bob")
+    client.delete("/api/v1/users/bob")
     s, = listed(client, "?user=bob")["sessions"]
     assert s["user"] == "bob (deleted)" and not s["user_exists"]
     assert s["target"] == "web" and s["target_exists"] and s["id"] == n
@@ -82,37 +80,37 @@ def test_deleted_names(client, connect):
 
 def test_files(client, connect, caplog):
     n = connect("alice", "web", "20261201T080000")
-    r = client.get("/api/session/file/%d/output?by=admin%%0Afake" % n)
+    r = client.get("/internal/session/file/%d/output?by=admin%%0Afake" % n)
     assert r.data == b"content\r\n\xc3\xa9"
     assert "SESSION READ %d (alice on web, 20261201T080000) by adminfake" % n \
            in caplog.text
-    r = client.get("/api/session/file/%d/timing" % n)
+    r = client.get("/internal/session/file/%d/timing" % n)
     assert r.data.endswith(b".timing")
     for path in ("%d/other" % n, "999/output"):
-        assert client.get("/api/session/file/" + path).status_code == 417
-    assert client.get("/api/session/show/999").status_code == 417
+        assert client.get("/internal/session/file/" + path).status_code == 417
+    assert client.get("/internal/session/show/999").status_code == 417
 
 
 def test_without_recording(client, connect):
     here = connect("alice", "web", "20261201T080000", files=("",))
     other = connect("alice", "web", "20261202T080000", files=(), node="n2")
     for n, other_node in ((here, False), (other, True)):
-        s = json.loads(client.get("/api/session/show/%d" % n).data)
+        s = json.loads(client.get("/internal/session/show/%d" % n).data)
         assert (s["replay"], s["other_node"]) == (False, other_node)
     # Just opened: nothing in the files yet
     n = connect("alice", "web", "20261203T080000", node="n2")
     e = db.session.get(Logentry, n)
     for suffix in ("", ".timing"):
         open(e.logfilepath + e.logfilename + suffix, "w").close()
-    s = json.loads(client.get("/api/session/show/%d" % n).data)
+    s = json.loads(client.get("/internal/session/show/%d" % n).data)
     assert (s["replay"], s["other_node"]) == (False, False)
     # Blanked by the retention
     e = db.session.get(Logentry, here)
     e.logfilepath = e.logfilename = ""
     db.session.commit()
-    s = json.loads(client.get("/api/session/show/%d" % here).data)
+    s = json.loads(client.get("/internal/session/show/%d" % here).data)
     assert (s["replay"], s["other_node"]) == (False, False)
-    assert client.get("/api/session/file/%d/output" % here
+    assert client.get("/internal/session/file/%d/output" % here
                       ).status_code == 417
 
 
@@ -124,26 +122,24 @@ def test_never_out_of_the_directory(client, connect, tmp_path, monkeypatch,
     (tmp_path / "secret").write_text("x")
     n = connect("alice", "web", "20261201T080000", logfilepath=path,
                 logfilename=name)
-    assert client.get("/api/session/file/%d/output" % n).status_code == 417
+    assert client.get("/internal/session/file/%d/output" % n).status_code == 417
 
 
-def test_reader_with_a_token(client, connect, monkeypatch, caplog):
-    """The owner of the token can't write another name in the log"""
+def test_not_with_a_token(client, connect, monkeypatch):
+    """The recordings are only given to passhweb"""
     n = connect("alice", "web", "20261201T080000")
-    client.get("/user/togglesuperadmin/bob")
+    client.patch("/api/v1/users/bob", json={"superadmin": True})
     monkeypatch.setattr(config, "API_AUTH", "token")
-    path = "/api/session/file/%d/output?by=alice" % n
+    path = "/internal/session/file/%d/output?by=alice" % n
     remote = {"REMOTE_ADDR": "192.0.2.10"}
-    assert client.get(path, environ_base=remote).status_code == 401
+    assert client.get(path, environ_base=remote).status_code == 403
     token = apitoken.new_token(User.query.filter_by(name="bob").first().id,
                                1)
     db.session.add(token[0])
     db.session.commit()
-    caplog.clear()
     r = client.get(path, environ_base=remote,
                    headers={"Authorization": "Bearer " + token[1]})
-    assert r.status_code == 200
-    assert ") by bob" in caplog.text and ") by alice" not in caplog.text
+    assert r.status_code == 403
 
 
 def test_open_sessions_first(client, connect, monkeypatch):
@@ -152,7 +148,7 @@ def test_open_sessions_first(client, connect, monkeypatch):
     a = connect("alice", "web", "20261201T080000")
     b = connect("bob", "web", "20261202T080000", pid="43") # process gone
     c = connect("bob", "db_1", "20261203T080000", node="n2", pid="44")
-    client.get("/user/delete/bob")
+    client.delete("/api/v1/users/bob")
     rows = listed(client)["sessions"]
     assert [(s["id"], s["open"], s["pid"]) for s in rows] == \
            [(c, True, None), (a, True, 42), (b, False, None)]
@@ -178,7 +174,7 @@ def record(connect):
 
 
 def moment(client, f):
-    return json.loads(client.get("/api/session/show/%d?place=%d" % (
+    return json.loads(client.get("/internal/session/show/%d?place=%d" % (
         f["session"], f["place"])).data)
 
 
@@ -186,7 +182,7 @@ def find(client, text, target="web", **data):
     """Every line found, in as many calls as needed"""
     found, following = [], {}
     while following is not None:
-        r = client.post("/api/session/search", data=dict(
+        r = client.post("/internal/session/search", data=dict(
             data, target=target, text=text, **following))
         assert r.status_code == 200, r.data
         r = json.loads(r.data)
@@ -226,7 +222,7 @@ def test_search_refused(client, record):
     record([b"x\r\n"], target="dbx1")
 
     def post(**data):
-        r = client.post("/api/session/search", data=data)
+        r = client.post("/internal/session/search", data=data)
         return r.status_code, r.data.decode()
     assert post(text="x") == (417, "ERROR: choose a target")
     assert post(text="x", target="db") == \
@@ -255,11 +251,11 @@ def test_long_recording(client, record, monkeypatch):
     assert [f["line"] for f in found] == \
            ["line %03d aaaaaaa" % i for i in range(300)]
     # The place in the replay
-    s = json.loads(client.get("/api/session/show/%d" % n).data)
+    s = json.loads(client.get("/internal/session/show/%d" % n).data)
     assert s["parts"] == 6
     for f in (found[0], found[57], found[299]):
         f.update(moment(client, f))
-        files = [client.get("/api/session/file/%d/%s?part=%d" % (
+        files = [client.get("/internal/session/file/%d/%s?part=%d" % (
             n, name, f["part"])).data for name in ("output", "timing")]
         head, output = files[0].split(b"\n", 1)
         shown = 0
@@ -276,7 +272,7 @@ def test_long_recording(client, record, monkeypatch):
         start = int(head[29:31]) * 3600 + int(head[32:34]) * 60 + \
                 int(head[35:37]) - 8 * 3600
         assert start + elapsed == second
-    assert client.get("/api/session/file/%d/output?part=99" % n
+    assert client.get("/internal/session/file/%d/output?part=99" % n
                       ).status_code == 417
 
 
@@ -308,11 +304,11 @@ def test_expensive_expressions(client, record, monkeypatch):
     record([b"needle\r\n"])
     record([b"passwrd " + b"passw " * 60000 + b"\r\n", b"needle\r\n"],
            date="20261202T080000")
-    r = client.post("/api/session/search", data={
+    r = client.post("/internal/session/search", data={
         "target": "web", "text": "(.{1,1000}){1,1000}"})
     assert r.status_code == 417 or json.loads(r.data)["slow"]
     # The piece is skipped, the search goes on
     assert find(client, r"(p.*a.*s.*s.*w.*)\1rd|needle")
-    r = client.post("/api/session/search", data={"target": "web",
+    r = client.post("/internal/session/search", data={"target": "web",
                                                  "text": "\\d+"})
     assert r.status_code == 417 and b"[0-9]" in r.data

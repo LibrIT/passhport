@@ -25,7 +25,7 @@ def superadmin_or_error(name):
     return u, None
 
 
-@app.route("/apitoken/create", methods=["POST"])
+@app.route("/internal/apitoken/create", methods=["POST"])
 def apitoken_create():
     """Create a token: name, hours (optional), readonly=1 (optional). JSON answer, the token is
        only shown here."""
@@ -60,7 +60,7 @@ def apitoken_create():
            200, {"content-type": "application/json"}
 
 
-@app.route("/apitoken/list/<name>")
+@app.route("/internal/apitoken/list/<name>")
 def apitoken_list(name):
     """Unexpired tokens of a user (never the secrets)"""
     u, error = superadmin_or_error(name)
@@ -75,7 +75,7 @@ def apitoken_list(name):
     return utils.response("\n".join([repr(t) for t in tokens]), 200)
 
 
-@app.route("/apitoken/revoke", methods=["POST"])
+@app.route("/internal/apitoken/revoke", methods=["POST"])
 def apitoken_revoke():
     """Revoke a token of the user (id) or all its tokens (id = all). Works
        for a user who is no more a superadmin."""

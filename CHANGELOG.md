@@ -12,6 +12,14 @@ this repository (published on [docs.passhport.org](https://docs.passhport.org)).
 - `passhport-admin` and passhweb use this REST API: they need a passhportd of the same version.
 - **API tokens which only read:** `ssh passhport@bastion api-token read`.
 
+### Changed
+
+- **The former API is removed** (`/user/list`, `/target/create`...): a script which used it must use the REST API. What PaSSHport keeps for itself is now in `/internal`, closed to the API tokens. With several nodes, update them together. During the update, the new SSH connections are refused until passhportd restarts.
+
+### Fixed
+
+- A user whose log size limit is 0 ("no limit") had their sessions cut.
+
 ## [4.2.0] - 2026-12-27
 
 ### Security

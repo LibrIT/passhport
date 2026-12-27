@@ -7,7 +7,7 @@ import os
 import time
 from datetime import datetime
 
-from flask import Response, g, request, send_file
+from flask import Response, request, send_file
 
 import config
 from app import app, db, views
@@ -48,9 +48,8 @@ def positive(text):
 
 
 def reader():
-    """Who reads, for the log: the owner of the API token, else ?by= given by
-       passhweb"""
-    by = g.get("api_user") or request.values.get("by", "")
+    """Who reads, for the log: ?by= given by passhweb"""
+    by = request.values.get("by", "")
     return "".join(c for c in by if c.isprintable()) or "the API"
 
 
@@ -122,7 +121,7 @@ def filtered(query):
     return query
 
 
-@app.route("/api/session/list")
+@app.route("/internal/session/list")
 def api_session_list():
     """Sessions, the open ones then the most recent first: ?user= and ?target= (part of the
        name), ?from= and ?to= (days), ?page="""
@@ -144,7 +143,7 @@ def api_session_list():
                    "sessions": found})
 
 
-@app.route("/api/session/show/<int:number>")
+@app.route("/internal/session/show/<int:number>")
 def api_session_show(number):
     """?place=: also the part and the second of this place of the recording"""
     row = sessions().filter(Logentry.id == number).first()
@@ -165,7 +164,7 @@ def api_session_show(number):
     return answer(data)
 
 
-@app.route("/api/session/file/<int:number>/<part>")
+@app.route("/internal/session/file/<int:number>/<part>")
 def api_session_file(number, part):
     """A file of a recording, or ?part= of it. The reader is written in the
        log"""
@@ -189,7 +188,7 @@ def api_session_file(number, part):
     return send_file(path, mimetype="application/octet-stream", max_age=0)
 
 
-@app.route("/api/session/search", methods=["POST"])
+@app.route("/internal/session/search", methods=["POST"])
 def api_session_search():
     """Search a text in the recordings of a target on this node, the most
        recent session first, with grep -E: text (regular expression),

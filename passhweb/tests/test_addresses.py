@@ -54,7 +54,7 @@ def test_names_in_the_forms(client, called, name):
                headers={"X-Forwarded-For": name})
     for url in called:
         assert "?" not in url and "#" not in url and "/../" not in url
-        assert url.startswith(("api/v1/users/bob", "api/user/keyreminder/",
+        assert url.startswith(("api/v1/users/bob", "user/keyreminder/",
                                "mfa/")), url
 
 

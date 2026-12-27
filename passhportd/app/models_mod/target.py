@@ -1,10 +1,8 @@
 # -*-coding:Utf-8 -*-
 import secrets, shlex, subprocess, config
-from datetime import datetime, timedelta, date
+from datetime import datetime
 from app import app, db
 from app.models_mod import targetgroup, passentry, user, usergroup
-from app.models_mod.jsontext import to_json, to_json_list
-from app.models import Target_User, Target_Group
 from sqlalchemy import exc
 
 
@@ -72,58 +70,6 @@ class Target(db.Model):
         secondary="target_extaccess",
         back_populates="target")
 
-
-    def __repr__(self):
-        """Return main data of the target as a string"""
-        output = []
-        output.append("Name: {}".format(self.name))
-        output.append("Hostname: {}".format(self.hostname))
-        output.append("Target type : {}".format(self.targettype))
-        output.append("Login: {}".format(self.login))
-        output.append("Port: {}".format(str(self.port)))
-        if self.targettype == "ssh":
-            output.append("SSH options: {}".format(self.sshoptions))
-            output.append("Change password: {}".format(
-                                        str(self.show_changepwd())))
-            output.append("Change SSH key: {}".format(
-                                        str(self.show_changekey())))
-            output.append("SSH key: {}".format(self.show_keystate()))
-        elif self.targettype in ["ssh", "mysql", "oracle", "postgresql"]:
-            output.append("Session duration: {}".format(str(timedelta(
-                        minutes= self.show_sessionduration()))[:-6] + "h"))
-        output.append("Comment: {}".format(self.comment))
-        output.append("Attached users: " + \
-                      " ".join(self.username_list_with_expiration()))
-        output.append("Usergroup list: " + \
-                      " ".join(self.usergroupname_list_with_expiration()))
-
-        output.append("Users who can access this target: " + \
-                      " ".join(self.list_all_usernames()))
-        output.append("All usergroups: " + \
-                      " ".join(self.list_all_usergroupnames()))
-
-        output.append("Member of the following targetgroups: " + \
-                      " ".join(self.list_all_targetgroupnames()))
-
-        return "\n".join(output)
-
-
-    def simplejson(self):
-        """Return a simplified data of the target as json but not all the data"""
-        from app.views_mod.target.system import describe
-        return to_json({"Name": self.name,
-                        "Hostname": self.hostname,
-                        "System": describe(self),
-                        "Target type": self.show_targettype(),
-                        "Login": self.login,
-                        "Port": self.port,
-                        "SSH options": self.sshoptions,
-                        "Change password": self.show_changepwd(),
-                        "Change key": self.show_changekey(),
-                        "SSH key": self.show_keystate(),
-                        "Session duration": self.show_sessionduration(),
-                        "Comment": self.comment})
-        
 
     def show_name(self):
         """Return a string containing the target's name"""
@@ -254,25 +200,6 @@ class Target(db.Model):
         return self
 
 
-    def rmuser(self, user):
-        """Remove a user from the relation table"""
-        if self.is_member(user):
-            self.members.remove(user)
-
-        return self
-
-
-    def username_in_target(self, username):
-        """Return true if the given username belongs to a member
-        of the target
-        """
-        for user in self.members:
-            if user.show_name() == username:
-                return True
-
-        return False
-
-
     def username_list(self):
         """Return all the direct users names of the target"""
         usernames = []
@@ -283,83 +210,7 @@ class Target(db.Model):
         return usernames
 
 
-    def username_list_with_expiration(self):
-        """Return direct users with expiration when set"""
-        entries = []
-        assoc = db.session.query(Target_User).filter(
-            Target_User.target_id == self.id).all()
-        for row in assoc:
-            user_obj = db.session.query(user.User).filter(
-                user.User.id == row.user_id).first()
-            if not user_obj:
-                continue
-            if row.expires_at:
-                expires_at = row.expires_at.strftime("%Y-%m-%dT%H:%M:%S")
-                entries.append(user_obj.show_name() + " (" + expires_at + ")")
-            else:
-                entries.append(user_obj.show_name())
-        return entries
-    
-
-    def username_list_json(self):
-        """Return all the direct users names of the target"""
-        # Expiration of each relation ("" = unlimited)
-        expires = {}
-        for row in db.session.query(Target_User).filter(
-                   Target_User.target_id == self.id).all():
-            expires[row.user_id] = row.expires_at.strftime("%Y-%m-%dT%H:%M:%S") \
-                              if row.expires_at else ""
-
-        return to_json_list([{"Name": user.show_name(),
-                              "Comment": user.show_comment(),
-                              "Expires": expires.get(user.id, "")}
-                             for user in self.members])
-
-
-    def user_list(self):
-        """Return all the direct users of the target"""
-        users = []
-
-        for user in self.members:
-            users.append(user)
-
-        return users
-
     # Usergroup management
-    def is_gmember(self, usergroup):
-        """Return true if the given usergroup is a member
-        of the target, false otherwise
-        """
-        return usergroup in self.gmembers
-
-
-    def addusergroup(self, usergroup):
-        """Add a usergroup to the relation table"""
-        if not self.is_gmember(usergroup):
-            self.gmembers.append(usergroup)
-
-        return self
-
-
-    def rmusergroup(self, usergroup):
-        """Remove a usergroup to the relation table"""
-        if self.is_gmember(usergroup):
-            self.gmembers.remove(usergroup)
-
-        return self
-
-
-    def usergroupname_in_target(self, usergroupname):
-        """Return true if the given usergroupname belongs to a member
-        of the target
-        """
-        for usergroup in self.gmembers:
-            if usergroup.show_name() == usergroupname:
-                return True
-
-        return False
-
-
     def usergroupname_list(self):
         """Return all the direct usergroups' names of the target"""
         usergroupnames = []
@@ -368,39 +219,6 @@ class Target(db.Model):
             usergroupnames.append(usergroup.show_name())
 
         return usergroupnames
-
-
-    def usergroupname_list_with_expiration(self):
-        """Return direct usergroups with expiration when set"""
-        entries = []
-        assoc = db.session.query(Target_Group).filter(
-            Target_Group.target_id == self.id).all()
-        for row in assoc:
-            ug = db.session.query(usergroup.Usergroup).filter(
-                usergroup.Usergroup.id == row.group_id).first()
-            if not ug:
-                continue
-            if row.expires_at:
-                expires_at = row.expires_at.strftime("%Y-%m-%dT%H:%M:%S")
-                entries.append(ug.show_name() + " (" + expires_at + ")")
-            else:
-                entries.append(ug.show_name())
-        return entries
-
-
-    def usergroupname_list_json(self):
-        """Return all the direct usergroups' names of the target json way"""
-        # Expiration of each relation ("" = unlimited)
-        expires = {}
-        for row in db.session.query(Target_Group).filter(
-                   Target_Group.target_id == self.id).all():
-            expires[row.group_id] = row.expires_at.strftime("%Y-%m-%dT%H:%M:%S") \
-                              if row.expires_at else ""
-
-        return to_json_list([{"Name": usergroup.show_name(),
-                              "Comment": usergroup.show_comment(),
-                              "Expires": expires.get(usergroup.id, "")}
-                             for usergroup in self.gmembers])
 
 
     def usergroup_list(self):
@@ -414,73 +232,7 @@ class Target(db.Model):
 
 
     # Targetgroup management
-    def targetgroup_list(self):
-        """Return a list of all targetgroups which contain
-        this target
-        """
-        targetgroups = []
-
-        query = db.session.query(
-            targetgroup.Targetgroup).order_by(
-            targetgroup.Targetgroup.name).all()
-
-        for each_targetgroup in query:
-            if self.name in each_targetgroup.all_targetname_list():
-                targetgroups.append(each_targetgroup)
-
-        return targetgroups
-
     # Access management
-    def list_all_usernames(self):
-        """Return a list with all the users who can access
-        this target
-        """
-        usernames = self.username_list()
-
-        for usergroup in self.usergroup_list():
-            for username in usergroup.all_username_list():
-                if username not in usernames:
-                   usernames.append(username)
-
-        for targetgroup in self.targetgroup_list():
-            for username in targetgroup.all_username_list():
-                if username not in usernames:
-                    usernames.append(username)
-
-        return usernames
-
-
-    def list_all_usergroupnames(self):
-        """Return a list with all the usergroups who can access
-        this target
-        """
-        usergroupnames = self.usergroupname_list()
-
-        for usergroup in self.usergroup_list():
-            for subusergroupname in usergroup.all_usergroupname_list():
-                if subusergroupname not in usergroupnames:
-                   usergroupnames.append(subusergroupname)
-
-        return usergroupnames
-
-
-    def list_all_targetgroupnames(self):
-        """Return a list with all the targetgroups which contain
-        this target
-        """
-        targetgroupnames = []
-
-        query = db.session.query(
-            targetgroup.Targetgroup).order_by(
-            targetgroup.Targetgroup.name).all()
-
-        for each_targetgroup in query:
-            if self.name in each_targetgroup.all_targetname_list():
-                targetgroupnames.append(each_targetgroup.show_name())
-
-        return targetgroupnames
-
-
     def direct_targetgroups(self):
         """Return the list of the directly attached targetgroups"""
         return self.memberoftg
@@ -564,3 +316,53 @@ class Target(db.Model):
                 app.logger.error('ERROR: -> ' + str(e))
         app.logger.error("Error changing password on " + self.show_name())
         return "Password unchanged"
+
+
+    def list_all_usergroupnames(self):
+        """Return a list with all the usergroups who can access
+        this target
+        """
+        usergroupnames = self.usergroupname_list()
+
+        for usergroup in self.usergroup_list():
+            for subusergroupname in usergroup.all_usergroupname_list():
+                if subusergroupname not in usergroupnames:
+                   usergroupnames.append(subusergroupname)
+
+        return usergroupnames
+
+
+    def list_all_usernames(self):
+        """Return a list with all the users who can access
+        this target
+        """
+        usernames = self.username_list()
+
+        for usergroup in self.usergroup_list():
+            for username in usergroup.all_username_list():
+                if username not in usernames:
+                   usernames.append(username)
+
+        for targetgroup in self.targetgroup_list():
+            for username in targetgroup.all_username_list():
+                if username not in usernames:
+                    usernames.append(username)
+
+        return usernames
+
+
+    def targetgroup_list(self):
+        """Return a list of all targetgroups which contain
+        this target
+        """
+        targetgroups = []
+
+        query = db.session.query(
+            targetgroup.Targetgroup).order_by(
+            targetgroup.Targetgroup.name).all()
+
+        for each_targetgroup in query:
+            if self.name in each_targetgroup.all_targetname_list():
+                targetgroups.append(each_targetgroup)
+
+        return targetgroups

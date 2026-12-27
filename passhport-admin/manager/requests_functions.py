@@ -115,6 +115,8 @@ def done(answer, message):
     if answer is None:
         return 1
     print("OK: " + message)
+    for warning in answer.get("warnings", []):
+        print("WARNING: " + warning)
     return 0
 
 

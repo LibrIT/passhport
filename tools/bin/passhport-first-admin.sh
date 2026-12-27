@@ -13,12 +13,11 @@ die() { echo "${RED}ERROR: $*${END}" >&2; exit 1; }
 again() { echo "${RED}$*${END}"; }
 # Arguments are quoted: they are typed by hand
 as_passhport() { su - passhport -c "$(printf '%q ' "$@")" < /dev/null; }
-call() { as_passhport "${PYTHON}" "${CODE}/tools/bin/passhportd-call" "$1" 2>/dev/null; }
 helper() { "${PYTHON}" "${CODE}/tools/updates_scripts/update_helper.py" "$@"; }
 
 [ "$(id -u)" -eq 0 ] || die "run as root"
 [ -t 0 ] || die "a terminal is needed"
-call user/list > /dev/null || die "passhportd doesn't answer"
+helper users-without-mfa > /dev/null || die "passhportd doesn't answer"
 
 echo
 echo "${BOLD}Your administrator account${END}"
@@ -29,10 +28,10 @@ do
     read -r -p "Your SSH public key (on YOUR computer: cat ~/.ssh/id_ed25519.pub): " KEY || die "cancelled"
     # No second factor: this account must always be able to repair the others
     ANSWER="$(as_passhport "${CODE}/tools/bin/passhport-admin.sh" user create "${NAME}" "${KEY}" --mfa=none 2>&1)"
-    call "user/show/${NAME}" > /dev/null && break
+    helper user-exists "${NAME}" && break
     again "${ANSWER:-Not created}"
 done
-call "user/togglesuperadmin/${NAME}" > /dev/null || die "${NAME} is not superadmin"
+helper superadmin "${NAME}" || die "${NAME} is not superadmin"
 as_passhport "${CODE}/tools/bin/passhport-admin.sh" target adduser "${NAME}" root@localhost > /dev/null 2>&1
 
 echo "Password for the web interface:"

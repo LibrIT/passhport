@@ -24,7 +24,7 @@ def calls(api, monkeypatch):
     calls, get = [], rf.get
 
     def fake(path):
-        if not path.startswith("api/session/"):
+        if not path.startswith("session/"):
             return get(path)
         calls.append(path)
         if "/show/8" in path:
@@ -49,7 +49,7 @@ def test_list(client, calls):
     login(client, "admin")
     r = client.get("/sessions?user=a%26b&from=2026-12-01&page=2")
     text = r.data.decode()
-    assert calls == ["api/session/list?user=a%26b&target=&from=2026-12-01"
+    assert calls == ["session/list?user=a%26b&target=&from=2026-12-01"
                      "&to=&page=2"]
     assert "3 h 15" in text and "2026-12-01 08:00" in text
     assert "<b>bob</b>" not in text and "&lt;b&gt;bob" in text
@@ -69,7 +69,7 @@ def test_replay(client, calls):
     assert client.get("/sessions/8").headers["Location"] == "/sessions"
     r = client.get("/sessions/7/output")
     assert r.data == b"content" and r.headers["Cache-Control"] == "no-store"
-    assert calls[-1] == "api/session/file/7/output?by=admin&part="
+    assert calls[-1] == "session/file/7/output?by=admin&part="
     assert client.get("/sessions/8/timing").status_code == 404
     assert client.get("/sessions/7/other").status_code == 404
 
@@ -115,7 +115,7 @@ def test_open_sessions(client, calls, monkeypatch):
     get = rf.get
     monkeypatch.setattr(rf, "get", lambda path: json.dumps(
         {"page": 1, "more": False, "sessions": rows}) if path.startswith(
-        "api/session/list") else json.dumps(dbs) if path ==
+        "session/list") else json.dumps(dbs) if path ==
         "connection/db/current" else get(path))
     login(client, "admin")
     monkeypatch.setattr(config, "DBP", False)
@@ -165,7 +165,7 @@ def test_search(client, calls, monkeypatch):
     r = client.post(url, data={"target": "web", "text": "a.*b", "by": "x"})
     assert r.data == b'{"found": []}'
     assert r.headers["Cache-Control"] == "no-store"
-    assert sent[0][0] == "api/session/search"
+    assert sent[0][0] == "session/search"
     assert sent[0][1]["text"] == "a.*b" and sent[0][1]["by"] == "admin"
     r = client.post(url, data={})
     assert (r.status_code, r.data) == (417, b"choose a target")
@@ -178,7 +178,7 @@ def test_parts(client, calls, monkeypatch):
     login(client, "admin")
     monkeypatch.setitem(SESSION, "at", 12)
     text = client.get("/sessions/7?place=99").data.decode()
-    assert calls[-1] == "api/session/show/7?place=99"
+    assert calls[-1] == "session/show/7?place=99"
     assert 'data-part="" data-at="12"' in text and "Long session" not in text
     monkeypatch.setitem(SESSION, "parts", 3)
     text = client.get("/sessions/7?part=1").data.decode()
@@ -186,4 +186,4 @@ def test_parts(client, calls, monkeypatch):
     assert "?part=0" in text and "?part=2" in text
     assert "part 3 of 3" in client.get("/sessions/7?part=99").data.decode()
     client.get("/sessions/7/output?part=1")
-    assert calls[-1] == "api/session/file/7/output?by=admin&part=1"
+    assert calls[-1] == "session/file/7/output?by=admin&part=1"

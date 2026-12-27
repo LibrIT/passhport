@@ -22,7 +22,7 @@ def new_code(client, name):
 
 
 def verify(client, name, value, ip=IP):
-    return client.post("/mfa/web/verify", data={
+    return client.post("/internal/mfa/web/verify", data={
         "name": name, "code": value, "client_ip": ip})
 
 
@@ -68,13 +68,11 @@ def test_code_needs_the_mfa_of_the_user(client, key, mfakey):
 def test_code_forgotten_with_the_method_or_the_user(client, key):
     create(client, "alice", key(), "none")
     new_code(client, "alice")
-    client.post("/user/edit", data={"name": "alice", "new_name": "",
-                "new_sshkey": "", "new_comment": "",
-                "new_mfa_method": "choice"})
+    client.patch("/api/v1/users/alice", json={"mfa_method": "choice"})
     assert WebCode.query.count() == 0
     create(client, "bob", key(), "none")
     new_code(client, "bob")
-    client.get("/user/delete/bob")
+    client.delete("/api/v1/users/bob")
     assert WebCode.query.count() == 0
 
 
@@ -119,7 +117,7 @@ def test_wrong_passwords_are_limited(client, monkeypatch, clock):
     monkeypatch.setattr(user_view, "try_login", try_login)
 
     def login(password, name="alice", ip=IP):
-        return client.post("/user/login", data={
+        return client.post("/internal/user/login", data={
             "login": name, "password": password, "client_ip": ip}).data
     for _ in range(passhweb_login.MAX_FAILURES - 1):
         assert login("x").startswith(b"Refused")
@@ -136,30 +134,30 @@ def test_wrong_passwords_are_limited(client, monkeypatch, clock):
 
 def test_not_with_an_api_token(client, monkeypatch):
     monkeypatch.setattr(config, "API_AUTH", "token")
-    r = client.post("/mfa/web/code", data=dict(CONN, name="alice"),
+    r = client.post("/internal/mfa/web/code", data=dict(CONN, name="alice"),
                     environ_base={"REMOTE_ADDR": "198.51.100.7"})
-    assert r.status_code == 403 and b"on the bastion only" in r.data
+    assert r.status_code == 403 and b"outside the bastion" in r.data
 
 
 def test_superadmins_and_their_keys(client, key):
     create(client, "alice", key(SK), "fido2")
-    client.get("/user/togglesuperadmin/alice")
+    client.patch("/api/v1/users/alice", json={"superadmin": True})
 
     def get():
-        return json.loads(client.get("/api/dashboard/superadmins/alice").data)
+        return json.loads(client.get("/internal/dashboard/superadmins/alice").data)
     assert get() == {"superadmins": ["alice"], "keys": 1,
                      "phones": None}
     # a classic key isn't a way in for a fido2 user
-    client.post("/user/sshkey/add", data={"name": "alice", "sshkey": key()})
+    client.post("/api/v1/users/alice/keys", json={"ssh_key": key()})
     assert get()["keys"] == 1
-    client.post("/user/sshkey/add", data={"name": "alice", "sshkey": key(SK)})
+    client.post("/api/v1/users/alice/keys", json={"ssh_key": key(SK)})
     create(client, "bob", key(), "none")
-    client.get("/user/togglesuperadmin/bob")
+    client.patch("/api/v1/users/bob", json={"superadmin": True})
     assert get() == {"superadmins": ["alice", "bob"], "keys": 2,
                      "phones": None}
-    assert json.loads(client.get("/api/dashboard/admin").data
+    assert json.loads(client.get("/internal/dashboard/admin").data
                       )["single_key_admins"] == ["bob"]
-    assert client.get("/api/dashboard/superadmins/nobody").status_code == 417
+    assert client.get("/internal/dashboard/superadmins/nobody").status_code == 417
 
 
 def test_spaces_and_accents_share_the_counter(client, monkeypatch, clock):
@@ -167,7 +165,7 @@ def test_spaces_and_accents_share_the_counter(client, monkeypatch, clock):
                         "success" if password == "good" else "bad password")
 
     def login(name, password="x", ip=IP):
-        return client.post("/user/login", data={
+        return client.post("/internal/user/login", data={
             "login": name, "password": password, "client_ip": ip}).data
     names = ["admin", "admin ", "  admin", "Admin", "\u00e1dmin",
              "\uff41dmin", "ad\u00admin"]
@@ -194,7 +192,7 @@ def test_web_codes_never_lock_ssh(client, key, mfakey, clock, monkeypatch):
     r = verify(client, "alice", code(secret))
     assert r.status_code == 403 and b"too many" in r.data
     assert len([n for n in notified if "web_locked" in n]) == 1
-    status = json.loads(client.get("/mfa/status/alice").data)
+    status = json.loads(client.get("/internal/mfa/status/alice").data)
     assert status["locked"] is False
     # the refused attempts don't make it longer
     clock.shift(minutes=passhweb_login.FAILURE_MINUTES, seconds=1)
@@ -208,7 +206,7 @@ def test_password_does_not_reset_the_codes(client, key, mfakey, clock,
     monkeypatch.setattr(user_view, "try_login", lambda *args: "success")
     enrolled(client, key)
     for _ in range(config.TOTP_MAX_FAILURES):
-        client.post("/user/login", data={
+        client.post("/internal/user/login", data={
             "login": "alice", "password": "good", "client_ip": IP})
         verify(client, "alice", "000000")
     assert b"too many" in verify(client, "alice", "000000").data

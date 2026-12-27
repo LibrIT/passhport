@@ -3,6 +3,9 @@
 of the guided update"""
 import importlib.util
 import os
+from urllib.parse import quote
+
+import pytest
 
 PATH = os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "..",
                     "tools", "updates_scripts", "update_helper.py")
@@ -75,8 +78,34 @@ def test_mode_kept(tmp_path):
                                              else os.stat(path).st_mode & 0o777)
 
 
-def test_users_parsing_survives_broken_json():
-    text = ('[{\n"email": "alice",\n"mfa_method": "none",\n'
-            '"comment": "a "quoted" comment"\n},\n{\n"email": "bob",\n'
-            '"mfa_method": "totp",\n"comment": ""\n}]')
-    assert helper.users(text) == [("alice", "none"), ("bob", "totp")]
+@pytest.fixture
+def api(monkeypatch):
+    """Changes sent, and answers of passhportd"""
+    sent, users = [], [{"name": "alice", "mfa_method": "none"},
+                       {"name": "b/b", "mfa_method": "totp"}]
+
+    def call(method, path, data=None):
+        if method != "GET":
+            sent.append((method, path, data))
+            return 200, {}
+        if path == "users":
+            return 200, {"items": users}
+        found = [u for u in users if path == "users/" + quote(u["name"], "")]
+        return (200, found[0]) if found else (404, {"error": "no user"})
+    monkeypatch.setattr(helper, "call", call)
+    return sent
+
+
+def test_users(api, capsys):
+    assert helper.main(["users-without-mfa"]) == 0
+    assert capsys.readouterr().out == "alice\n"
+    assert helper.main(["user-exists", "b/b"]) == 0
+    for name in ("eve", ".", "..", ""):
+        assert helper.main(["user-exists", name]) == 1
+        assert helper.main(["superadmin", name]) == 1
+    assert api == []
+    assert helper.main(["superadmin", "alice"]) == 0
+    assert helper.main(["mfa-choice", "alice", "b/b"]) == 0
+    assert api == [("PATCH", "users/alice", {"superadmin": True}),
+                   ("PATCH", "users", {"mfa_method": "choice",
+                                       "names": ["alice", "b/b"]})]

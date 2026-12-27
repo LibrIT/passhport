@@ -170,7 +170,7 @@ def test_buttons(client, on, api, monkeypatch):
     monkeypatch.setattr(rf, "get", lambda path: json.dumps(
         {"accesses": accesses, "recent": [], "keys": 1, "mfa_method": "none",
          "mfa_state": "", "self_service_keys": True})
-        if path.startswith("api/dashboard/user/") else get(path))
+        if path.startswith("dashboard/user/") else get(path))
     login(client, "bob")
     rows = json.loads(client.get("/ajax/list/targets").data)["data"]
     assert "/terminal/root%40web01'" in rows[0][6]

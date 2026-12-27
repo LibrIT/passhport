@@ -13,8 +13,6 @@ from app import db
 from .views_mod import user
 from .views_mod import target
 from .views_mod.target import keys as target_keys
-from .views_mod import usergroup
-from .views_mod import targetgroup
 from .views_mod import logentry
 from .views_mod import apitoken
 from .views_mod import mfa
@@ -60,7 +58,7 @@ def imalive():
 
 #########################
 #### EMAIL REPORTING ####
-@app.route("/reporting/daily")
+@app.route("/internal/reporting/daily")
 def dailyreport():
     """Return text containing previous day connections"""
     # 1. Define yesterday date at midnight.
@@ -108,7 +106,7 @@ def dailyreport():
     return output
 
 
-@app.route("/reporting/weekly/<weeksnb>")
+@app.route("/internal/reporting/weekly/<weeksnb>")
 def weeklyreport(weeksnb=4):
     """Return text contening unused servers and unused accounts"""
     output = "This users haven't used their account in weeks:\n"
@@ -156,7 +154,7 @@ def hours_minutes(td):
 
 ########################################
 #### Current connections management ####
-@app.route("/connection/ssh/current")
+@app.route("/internal/connection/ssh/current")
 def currentsshconnections():
     """Return a json presenting the current ssh connections associated 
        to their PID"""
@@ -191,7 +189,7 @@ def currentsshconnections():
     return output[:-1] + "]"
 
 
-@app.route("/connection/db/current")
+@app.route("/internal/connection/db/current")
 def currentdbconnections():
     """Return a json presenting the current database connections associated 
        to their PID"""
@@ -218,7 +216,7 @@ def currentdbconnections():
     return output[:-1] + "]"
 
 
-@app.route("/connection/ssh/current/killbiglog")
+@app.route("/internal/connection/ssh/current/killbiglog")
 def currecntsshconnectionskillbiglog():
     """Kill the actives sessions whith log files too big"""
     # Request to check only the connections on this node
@@ -305,38 +303,14 @@ def close_orphan_sessions():
     return closed
 
 
-@app.route("/connection/ssh/checkandterminate")
+@app.route("/internal/connection/ssh/checkandterminate")
 def checkandterminatesshsession():
     """Check all the connections and close those without a process runing"""
     close_orphan_sessions()
     return "Active connections: check done."
 
 
-@app.route("/connection/ssh/endsession/")
-def oldentriesendsession():
-    """Force old entries without PID to be noted as closed"""
-    isodate    = datetime.now().isoformat().replace(":",""). \
-                 replace("-","").split('.')[0]
-    lentries = logentry.Logentry.query.filter(
-             logentry.Logentry.pid is None).all()
-
-    if not lentries:
-        return "Error: no logentry without PID"
-
-    for entry in lentries:
-        if entry.endsessiondate:
-            return "Already ended"
-        entry.setenddate(isodate)
-
-    try:
-        db.session.commit()
-    except exc.SQLAlchemyError as e:
-        return utils.response('ERROR: logentries update -> ' + str(e), 409)
-
-    return "Done"
-
-
-@app.route("/connection/ssh/disconnect/<pid>")
+@app.route("/internal/connection/ssh/disconnect/<pid>")
 def sshdisconnect(pid):
     """Check if the session is well terminated and log infos about the end"""
     # Be sure the session is closed or forceclose
@@ -345,7 +319,7 @@ def sshdisconnect(pid):
     return endsshsession(pid)
 
 
-@app.route("/connection/ssh/endsession/<pid>")
+@app.route("/internal/connection/ssh/endsession/<pid>")
 def endsshsession(pid):
     """log infos about the end of a session"""
     # modify the associated Logentry to signal the end date
@@ -423,7 +397,7 @@ def download_request():
     return [t, download_ssh_command(t), shlex.quote(filename)]
 
 
-@app.route("/prepdownload", methods=["POST"])
+@app.route("/internal/prepdownload", methods=["POST"])
 def prepdownload():
     """Check if the file is a regular avalaible file before any transfer"""
     req = download_request()
@@ -442,7 +416,7 @@ def prepdownload():
     return utils.response("OK", 200)
 
 
-@app.route("/download", methods=["POST"])
+@app.route("/internal/download", methods=["POST"])
 def directdownload():
     """Return a stream containing file from target"""
     req = download_request()

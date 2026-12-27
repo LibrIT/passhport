@@ -87,7 +87,7 @@ def get(url):
 def key_reminder(username):
     """Message about the old SSH keys of this user, empty if nothing"""
     try:
-        answer = json.loads(get(url_passhport + "api/user/keyreminder/" +
+        answer = json.loads(get(url_passhport + "internal/user/keyreminder/" +
                                 username))
         if answer["message"] and answer.get("self_service"):
             return answer["message"] + "\n\n  ssh -t " + \
@@ -102,10 +102,10 @@ def post(url, data):
        This is used to connect to passhportd, to log access"""
     try:
         if SSL:
-            r = requests.post(url_passhport + url, data=data, 
+            r = requests.post(url_passhport + "internal/" + url, data=data, 
                               verify=SSL_CERTIFICAT)
         else:
-            r = requests.post(url_passhport + url, data=data)
+            r = requests.post(url_passhport + "internal/" + url, data=data)
 
     except requests.RequestException as e:
         print("ERROR: " + str(e), file=sys.stderr)
@@ -160,9 +160,9 @@ def checkandconnect(indexed_target_list, choice, username, originalcmd,
     date       = datetime.today().strftime('%Y/%m/%d')
     targetname = target_found[1]
     target     = target_found[2]
-    login      = get(url_passhport + "target" + "/login/" + \
+    login      = get(url_passhport + "internal/target" + "/login/" + \
                  targetname)
-    expires_at = get(url_passhport + "user/access_expiration/" + \
+    expires_at = get(url_passhport + "internal/user/access_expiration/" + \
                  username + "/" + targetname)
     if isinstance(expires_at, str):
         expires_at = expires_at.strip()
@@ -185,9 +185,9 @@ def checkandconnect(indexed_target_list, choice, username, originalcmd,
                  str(pid) + "-" + targetname + "-" + \
                  login + "@" + target + "-" + username
     filelog    = pathlog + filename
-    port       = get(url_passhport + "target" + "/port/" +  
+    port       = get(url_passhport + "internal/target" + "/port/" +  
                  targetname)
-    sshoptions = get(url_passhport + "target" + \
+    sshoptions = get(url_passhport + "internal/target" + \
                   "/sshoptions/" + targetname)
     if not all(isinstance(v, str) for v in (login, port, sshoptions)):
         sys.exit("PaSSHport: the settings of " + targetname +
@@ -224,7 +224,7 @@ def checkandconnect(indexed_target_list, choice, username, originalcmd,
     if relaymode:
         exit_status = relay.run(target, filelog, login, port, sshoptions,
                                 relaymode, originalcmd)
-        get(url_passhport + "connection/ssh/endsession/" + str(pid))
+        get(url_passhport + "internal/connection/ssh/endsession/" + str(pid))
     elif scpcmd == True:
         if isinstance(originalcmd, str):
             exit_status = scp.connect(target, filelog, login, sshoptions,
@@ -233,7 +233,7 @@ def checkandconnect(indexed_target_list, choice, username, originalcmd,
             #originalcmd is not a string, it's a list of commands
             exit_status = scp.specialconnect(target, filelog, login,
                                              sshoptions, originalcmd, port)
-        get(url_passhport + "connection/ssh/endsession/" + str(pid))
+        get(url_passhport + "internal/connection/ssh/endsession/" + str(pid))
     else:
         if not SSL:
             cert = "/dev/null"
@@ -371,7 +371,8 @@ def ssh_config(username, target_list):
 def api_call(method, path, data=None):
     """Return (status code, text) of a passhportd call, (None, error)"""
     try:
-        r = requests.request(method, url_passhport + path, data=data,
+        r = requests.request(method, url_passhport + "internal/" + path,
+                             data=data,
                              verify=SSL_CERTIFICAT if SSL else None,
                              timeout=30)
     except requests.RequestException as e:
@@ -595,7 +596,7 @@ if __name__ == '__main__':
     else:
         accessible_targets = "/accessible_targets/"
     try:
-        target_list = get(url_passhport + "user" + accessible_targets + \
+        target_list = get(url_passhport + "internal/user" + accessible_targets + \
                       username).split("\n")
     except AttributeError as e:
         sys.exit("No such user in PaSSHport database.\n" +
@@ -689,7 +690,7 @@ if __name__ == '__main__':
     else:
         # We handle the interactive ssh connection
         print("Welcome {}.".format(username))
-        ugroups = get(url_passhport + "user/attachedto/usergroup/" + \
+        ugroups = get(url_passhport + "internal/user/attachedto/usergroup/" + \
                   username)
         if ugroups != "":
             print("You are currently attached to this usergroups:\n" + ugroups)

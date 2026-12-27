@@ -31,14 +31,15 @@ def escape(value):
         return re.sub(r"[\x00-\x1f]", " ", value)
     return value
 
-def address(path):
-    """Address of this page of passhportd. What a user typed never leads to
+def address(path, part="internal/"):
+    """Address of this page of passhportd, in its internal part (login,
+       second factor, sessions...) or in its REST API. What a user typed never leads to
        another page"""
     page = unquote(path.partition("?")[0])
     if {".", ".."} & set(re.split(r"[/\\?#]", page)):
         app.logger.warning("Address refused: " + repr(path))
         abort(400)
-    return config.url_passhportd + path
+    return config.url_passhportd + part + path
 
 
 def get(path, errors = False):
@@ -97,7 +98,7 @@ def v1(method, *path, data=None, query=None):
     """Call the API v1 of passhportd (docs/installation-and-configuration/
        api.rst): v1("GET", "users", name). Return (status, answer), (None, {})
        if it doesn't answer. Each part of the path is quoted here."""
-    url = address("api/v1/" + "/".join(quote(p, safe="") for p in path))
+    url = address("/".join(quote(p, safe="") for p in path), "api/v1/")
     headers = {}
     if method != "GET" and has_request_context():
         g.pop("users", None) # see user()
@@ -128,8 +129,10 @@ def items(*path):
 
 
 def change(method, *path, **options):
-    """Return None if it is done, else the reason as text"""
+    """Return None if it is done, else the reason as text. g.warnings: what
+       the admin must know"""
     status, answer = v1(method, *path, **options)
+    g.warnings = answer.get("warnings", [])
     if status is None:
         return "passhportd doesn't answer"
     return None if status < 300 else answer.get("error", "refused")
@@ -197,7 +200,7 @@ def get_dashboard(path):
     """Return the figures of the home page (admin or user/<name>), None if
        passhportd doesn't answer. Not escaped: Jinja does it."""
     try:
-        return json.loads(get("api/dashboard/" + path))
+        return json.loads(get("dashboard/" + path))
     except (ValueError, TypeError):
         return None
 
@@ -421,7 +424,7 @@ def get_live_databases():
 
 def get_accessible_database_datatable(user):
     """Return the databases accessible to the user"""
-    useraccess = check_list(get("api/target/openedaccess/" + user))
+    useraccess = check_list(get("target/openedaccess/" + user))
     return datatable([[htmllink("/edit/target/" + data["target"],
                                 data["target"]),
                        data["hostname"], data["type"],

@@ -53,12 +53,12 @@ def paths(api, monkeypatch):
     calls, get = [], rf.get
 
     def fake(path):
-        if not path.startswith("api/dashboard/"):
+        if not path.startswith("dashboard/"):
             return get(path)
-        if path.startswith("api/dashboard/superadmins/"):
+        if path.startswith("dashboard/superadmins/"):
             return json.dumps({"superadmins": ["admin"], "keys": 2})
         calls.append(path)
-        return json.dumps(ADMIN if path.startswith("api/dashboard/admin")
+        return json.dumps(ADMIN if path.startswith("dashboard/admin")
                           else USER)
     monkeypatch.setattr(rf, "get", fake)
     return calls
@@ -73,7 +73,7 @@ def page(client, user, url="/"):
 
 def test_admin_home(client, paths):
     text = page(client, "admin")
-    assert paths == ["api/dashboard/admin?days=30"]
+    assert paths == ["dashboard/admin?days=30"]
     assert "Most used targets, last 30 days" in text and "2026-12-24 10:00" in text
     assert "and 5 more" in text
     assert "Not connected for more than 30 days: 35" in text
@@ -84,18 +84,18 @@ def test_admin_home(client, paths):
     assert "First connection in the last 15 days: 13" in text and "new11" in text
     page(client, "admin", "/index?days=7")
     page(client, "admin", "/index?days=8;x")
-    assert paths[1:] == ["api/dashboard/admin?days=7",
-                         "api/dashboard/admin?days=30"]
+    assert paths[1:] == ["dashboard/admin?days=7",
+                         "dashboard/admin?days=30"]
 
 
 @pytest.mark.parametrize("user", ["bob", "mgr"])
 def test_users_only_get_their_own_figures(client, paths, user):
     text = page(client, user, "/index?days=90")
-    assert paths == ["api/dashboard/user/" + user]
+    assert paths == ["dashboard/user/" + user]
     assert "Servers you can access" in text and "2026-12-31 18:00" in text
     assert "Most used targets" not in text
     page(client, "admin", "/index?view=me")
-    assert paths[-1] == "api/dashboard/user/admin"
+    assert paths[-1] == "dashboard/user/admin"
 
 
 def test_databases_only_with_their_module(client, paths, monkeypatch):
@@ -192,7 +192,7 @@ def test_targets_list(client, paths, monkeypatch):
          "since": "2026-12-01", "last": "20250102T100000"}]}
 
     def fake(path):
-        if not path.startswith("api/targets/state/"):
+        if not path.startswith("targets/state/"):
             return get(path)
         asked.append(path)
         return json.dumps(data)

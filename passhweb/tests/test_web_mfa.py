@@ -27,7 +27,7 @@ def server(api, monkeypatch):
         if path.startswith("mfa/status/"):
             return json.dumps({"method": "totp" if s.totp else "fido2",
                                "state": "enrolled" if s.totp else "none"})
-        if path.startswith("api/dashboard/superadmins/"):
+        if path.startswith("dashboard/superadmins/"):
             return json.dumps(s.superadmins)
         return get(path)
 

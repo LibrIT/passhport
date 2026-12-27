@@ -488,7 +488,7 @@ def find_key(t):
     return None
 
 
-@app.route("/api/targetkeys/<name>", methods=["GET", "POST"])
+@app.route("/internal/targetkeys/<name>", methods=["GET", "POST"])
 def api_target_keys(name):
     """GET: the known keys of a target (never the private part). POST
        key=<id>: use this one again. key=find: the one the target accepts"""
@@ -537,8 +537,8 @@ def api_target_keys(name):
 
 
 # API #########################################################################
-@app.route("/target/rotatekey/<name>")
-@app.route("/target/rotatekey/<name>/<username>")
+@app.route("/internal/target/rotatekey/<name>")
+@app.route("/internal/target/rotatekey/<name>/<username>")
 def target_rotatekey(name, username=""):
     """Called at the end of the sessions, on the bastion only"""
     if not is_local():
@@ -550,7 +550,7 @@ def target_rotatekey(name, username=""):
     return utils.response(rotate_if_needed(t, username), 200)
 
 
-@app.route("/api/targetkeys", methods=["GET", "POST"])
+@app.route("/internal/targetkeys", methods=["GET", "POST"])
 def api_targetkeys():
     """State of the rotation for the admins. POST enabled=True|False"""
     if request.method == "POST":

@@ -54,3 +54,10 @@ def make_key(keytype="ssh-ed25519", comment="test@passhport"):
 def key():
     """Return a factory of public keys: key(), key("sk-ssh-ed25519@openssh.com")"""
     return make_key
+
+
+def key_path(name, sshkey):
+    """Address of this SSH key, or of the one with this hash, in the API"""
+    from app.views_mod import utilities, v1
+    return "/api/v1/users/" + name + "/keys/" + v1.key_id(
+        utilities.sshkey_good_format(sshkey) or sshkey)

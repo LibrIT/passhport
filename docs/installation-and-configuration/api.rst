@@ -53,6 +53,9 @@ use them:
    This token has **all the rights of a superadmin** for 12 hours. To read only, ask for
    ``api-token read``: it can't change anything.
 
+The former addresses (``/user/list``, ``/target/create``...) don't exist any more since the version 4.5.
+``/internal`` is only for PaSSHport itself: it can change at any time.
+
 Users
 -----
 
