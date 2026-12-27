@@ -73,7 +73,7 @@ def test_create(client, key, authorized_keys):
     assert account(client, "bob").status_code == 200 # hashes are unique
     assert authorized_keys() == ""
     s = status(client, "alice")
-    assert s["web"] and s["method"] == "totp" and s["state"] == "pending"
+    assert s["web"] and s["method"] == "choice" and s["state"] == "pending"
     create(client, "carol", key(), "none")
     assert not status(client, "carol")["web"]
     # Every page and command which shows the keys
@@ -189,7 +189,7 @@ def test_ssh_closed(client, key, authorized_keys, method, keytype, state):
                       web="1").status_code == 200
     assert authorized_keys() == ""
     s = status(client, "alice")
-    assert s["web"] and s["method"] == "totp" and s["state"] == state
+    assert s["web"] and s["method"] == "choice" and s["state"] == state
     # Nothing is open until an admin gives a code
     assert start(client, "").status_code == 403
     assert WebCode.query.count() == 0
@@ -232,8 +232,8 @@ def test_edit(client, key, authorized_keys):
     assert edit(new_name="alice2", new_comment="x") == 200
     assert authorized_keys() == ""
     r = client.post("/mfa/batch", data={"method": "none", "names": "alice2"})
-    assert b"totp only): alice2" in r.data
-    assert status(client, "alice2")["method"] == "totp"
+    assert b"(no SSH key): alice2" in r.data
+    assert status(client, "alice2")["method"] == "choice"
     assert client.get("/user/delete/alice2").status_code == 200
 
 

@@ -81,8 +81,8 @@ def test_superadmin_needs_the_code(client, server, monkeypatch):
     server.code = "OK"
     r2 = client.post(r.location, data={"code": "K7QM-2XRD"})
     assert r2.location.endswith("/list/user")
-    assert server.posts[-1] == ("mfa/web/verify", {
-        "name": "admin", "code": "K7QM-2XRD", "client_ip": "127.0.0.1"})
+    assert ("mfa/web/verify", {
+        "name": "admin", "code": "K7QM-2XRD", "client_ip": "127.0.0.1"}) in server.posts
     assert is_in(client, "/guides/admin")
     client.get("/logout")
     assert not is_in(client)

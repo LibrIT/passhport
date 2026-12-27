@@ -17,7 +17,8 @@ import config
 from app import app, db
 from app.models_mod import user
 from app.models_mod import mfa as mfa_model
-from app.models_mod.mfa import MfaTotp, MfaTotpSpare, MfaSession, WebCode
+from app.models_mod.mfa import MfaTotp, MfaTotpSpare, MfaSession, WebCode, \
+    WebChallenge, WebKey
 from .. import utilities as utils
 from . import totp
 
@@ -78,6 +79,7 @@ def method_change(user_id, new_method):
        fields to update. The caller commits."""
     MfaSession.query.filter_by(user_id=user_id).delete()
     WebCode.query.filter_by(user_id=user_id).delete()
+    delete_webkeys(user_id)
     if new_method != "totp":
         # Leaving totp: the secret is deleted, a return means a new enrollment
         delete_phones(user_id)
@@ -90,7 +92,13 @@ def delete_user_data(user_id):
     """User deletion (bulk delete: no ORM cascade). The caller commits."""
     WebCode.query.filter_by(user_id=user_id).delete()
     MfaSession.query.filter_by(user_id=user_id).delete()
+    delete_webkeys(user_id)
     delete_phones(user_id)
+
+
+def delete_webkeys(user_id):
+    WebChallenge.query.filter_by(user_id=user_id).delete()
+    WebKey.query.filter_by(user_id=user_id).delete()
 
 
 def delete_phones(user_id):
@@ -106,10 +114,11 @@ def forget_code(user_id):
 
 def end_grace(user_id):
     """A security key is removed: the grace time it opened and the passhweb
-       code end. The sessions are kept, so that a connection which is still
+       code end, and its use in the browser: it may be the same device. The sessions are kept, so that a connection which is still
        open doesn't start a grace time again. The caller commits."""
     MfaSession.query.filter_by(user_id=user_id).update(
         {"verified_at": datetime(2000, 1, 1)}, synchronize_session=False)
+    delete_webkeys(user_id)
     WebCode.query.filter_by(user_id=user_id).delete()
 
 
@@ -147,10 +156,13 @@ def mfa_status(u):
     method = u.show_mfa_method()
     status = {"method": method, "state": "none", "locked": False,
               "web": u.is_web_account(),
+              "webkeys": len(mfa_model.user_webkeys(u)),
               "locked_until": "", "enroll_before": "",
               "grace_minutes": config.GRACE_MINUTES,
               "fido2_grace_minutes": config.FIDO2_GRACE_MINUTES}
     if method not in ENROLL_METHODS:
+        if u.is_web_account():
+            status["state"] = mfa_model.user_state(u, now())[0]
         return status
 
     locked_until(get_totp(u)) # clears an expired lockout
@@ -343,7 +355,8 @@ def mfa_totp_enroll_confirm():
 
 
 def confirm_phone(u, code, ip, node, confirmed):
-    """First code of the new phone. confirmed: called before the commit"""
+    """First code of the new phone. confirmed: called before the commit,
+       refused if it returns False"""
     t = get_totp(u)
     if u.show_mfa_method() not in ENROLL_METHODS or t is None or \
        t.confirmed:
@@ -369,7 +382,9 @@ def confirm_phone(u, code, ip, node, confirmed):
     old_method = u.show_mfa_method()
     u.mfa_method = "totp"
     u.mfa_enroll_before = None
-    confirmed()
+    if confirmed() is False:
+        db.session.rollback()
+        return utils.response("ERROR: invalid or expired code", 403)
     res = commit()
     if res is not True:
         return res
@@ -865,7 +880,7 @@ def mfa_batch():
         output = output + "\nSkipped (no security key): " + \
                  ", ".join(u.name for u in skipped)
     if web:
-        output = output + "\nSkipped (no SSH key, totp only): " + \
+        output = output + "\nSkipped (no SSH key): " + \
                  ", ".join(u.name for u in web)
     if errors:
         output = output + "\nWARNING authorized_keys: " + "; ".join(errors)

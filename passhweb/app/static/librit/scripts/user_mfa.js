@@ -10,7 +10,7 @@ $(document).ready(function () {
             success: function(answer) {
                 bootbox.alert({message: $('<div>').text(answer).html(),
                                callback: function() {
-                                   if (action === 'removephone' || action === 'invite') {
+                                   if (action !== 'reset' && action !== 'unlock') {
                                        window.location.reload();
                                    }
                                }});
@@ -36,7 +36,7 @@ $(document).ready(function () {
 
     $(document).on( 'click', '#mfainvite', function () {
         bootbox.confirm({message: "Give a new code to this person? Their " +
-                                  "current phone is forgotten at once.",
+                                  "current phone or key is forgotten at once.",
                          callback: function(answer) {
                             if (answer) {
                                 mfacall('invite');
@@ -53,6 +53,19 @@ $(document).ready(function () {
                          callback: function(answer) {
                             if (answer) {
                                 mfacall('removephone', {phone: phone});
+                            }
+                        }});
+    });
+
+    $(document).on( 'click', '.webkeyremove', function () {
+        var id = $(this).attr('data-id');
+        bootbox.confirm({message: "Remove this security key from passhweb? " +
+                                  "SSH doesn't change.<br>" + $('<div>').text(
+                                      $(this).attr('data-text')).html(),
+                         className: "modal modal-danger fade in",
+                         callback: function(answer) {
+                            if (answer) {
+                                mfacall('removekey', {id: id});
                             }
                         }});
     });

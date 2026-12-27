@@ -2,7 +2,7 @@
 """Login of passhweb ([Modules] WEB_MFA in passhweb.ini): the second factor
 is the TOTP code of the user, or a code given by "ssh bastion web-login"
 once sshd and the MFA of the user accepted the connection. A user without
-SSH key (web account) enrolls their phone in passhweb, at the first login,
+SSH key (web account) enrolls their phone or their key in passhweb, at the first login,
 with a code given by an admin (/mfa/web/invite). The wrong
 passwords and codes are limited here, for every passhweb process."""
 import hashlib
@@ -141,13 +141,19 @@ def this_code(u, code):
                                 WebCode.expires_at > mfa.now())
 
 
+def use_code(u):
+    """The code typed is used. False if somebody else has just used it. The
+       caller commits"""
+    return this_code(u, typed_code()).delete(synchronize_session=False) == 1
+
+
 ###############################################################################
 # Web account: first login
 ###############################################################################
 @app.route("/mfa/web/invite", methods=["POST"])
 def mfa_web_invite():
     """An admin gives a code to a user without SSH key, for their first login
-       or a new phone: the current one is forgotten"""
+       or a new phone or key: the current ones are forgotten"""
     u, error = mfa.post_user()
     if error:
         return error
@@ -157,9 +163,8 @@ def mfa_web_invite():
     hours = config.TOTP_ENROLL_HOURS
     if hours <= 0:
         hours = INVITE_HOURS
-    mfa.method_change(u.id, "totp")
-    mfa.delete_phones(u.id)
-    u.mfa_method = "totp"
+    mfa.method_change(u.id, "choice") # forgets the phone and the keys
+    u.mfa_method = "choice"
     u.mfa_enroll_before = mfa.now() + timedelta(hours=hours)
     code = new_code(u, timedelta(hours=hours))
     res = mfa.commit()
@@ -206,7 +211,7 @@ def mfa_web_enroll_confirm():
     u, error = invited_user()
     return error or mfa.confirm_phone(
         u, typed_code("phone_code"), web_ip(), "passhweb",
-        lambda: mfa.forget_code(u.id))
+        lambda: use_code(u))
 
 
 @app.route("/mfa/web/verify", methods=["POST"])

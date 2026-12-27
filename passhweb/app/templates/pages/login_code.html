@@ -4,5 +4,6 @@
         {% include 'boxes/login_code_form.html' %}
         {% include 'scripts/minimal.html' %}
         <script src="/static/librit/scripts/guides.js"></script>
+        {% if question %}<script src="/static/librit/scripts/webkey.js"></script>{% endif %}
     </body>
 {% endblock %}

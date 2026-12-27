@@ -1,0 +1,7 @@
+<form id="webkey" method="post" action="{{ url_for('login_key', next=next) }}" data-question="{{ question }}" data-auto="1">
+    {{ form.hidden_tag() }}
+    <input type="hidden" name="credential">
+    <p>Touch your security key when it blinks.</p>
+    <div class="alert alert-warning" style="display: none"></div>
+    <button type="button" class="btn btn-primary mb-3">Use my key</button>
+</form>

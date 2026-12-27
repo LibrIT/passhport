@@ -26,7 +26,7 @@
                 {{ form.sshkey(size=1000, class_="form-control", placeholder="SSH key", required=not webssh) }}
             </div>
             {% if webssh %}
-            <p class="text-muted small">No SSH key? Leave it empty: this person only uses passhweb, with the button "Connect", and a code from their phone.</p>
+            <p class="text-muted small">No SSH key? Leave it empty: this person only uses passhweb, with the button "Connect", and their phone or a security key.</p>
             {% endif %}
             <br>
             {% endif %}
