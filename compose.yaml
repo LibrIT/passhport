@@ -32,9 +32,10 @@ services:
       SSH_PORT: ${SSH_PORT:-2222}
       WEB_PORT: ${WEB_PORT:-443}
       TZ: ${TZ:-UTC}
+    # IPv4 only: with IPv6, Docker hides the address of the users (logs, MFA)
     ports:
-      - "${SSH_PORT:-2222}:22"
-      - "${WEB_PORT:-443}:443"
+      - "0.0.0.0:${SSH_PORT:-2222}:22"
+      - "0.0.0.0:${WEB_PORT:-443}:443"
     volumes:
       - conf:/etc/passhport
       - keys:/home/passhport/.ssh

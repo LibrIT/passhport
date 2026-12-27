@@ -45,6 +45,7 @@ RUN cd /home/passhport/passhport/tools && \
     ln -sf /proc/1/fd/2 /var/log/apache2/error.log && \
     echo "LANG=C.UTF-8" > /etc/environment
 
+LABEL passhport=1
 ENV LANG=C.UTF-8
 EXPOSE 22 443
 HEALTHCHECK --start-period=60s CMD ["/home/passhport/passhport-run-env/bin/python3", "/home/passhport/passhport/tools/bin/passhportd-call", "user/list"]

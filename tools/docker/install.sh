@@ -175,6 +175,8 @@ do
     [ "${i}" -lt 60 ] || { docker compose logs --tail 20; die "PaSSHport doesn't start"; }
     sleep 2
 done
+# The images of the previous versions
+docker image prune -f --filter label=passhport=1 > /dev/null
 
 if docker compose exec -T passhport test -s /etc/passhport/htaccess
 then
