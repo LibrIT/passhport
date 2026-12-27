@@ -51,8 +51,8 @@ $(document).ready(function () {
                 if (message[0] === 'setup') { opened = true; resize(); term.focus() }
                 if (message[0] === 'stdout') term.write(message[1])
             }
-            socket.onclose = function () {
-                ended(opened ? 'Session closed.' : 'The terminal service doesn\'t answer.')
+            socket.onclose = function (event) {
+                ended(event.code === 4429 ? 'Too many terminals are open, close some of them.' : opened ? 'Session closed.' : 'The terminal service doesn\'t answer.')
             }
         })
         .fail(function (request) {

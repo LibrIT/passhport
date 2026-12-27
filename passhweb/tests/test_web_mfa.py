@@ -23,7 +23,7 @@ def server(api, monkeypatch):
     s, get = Server(), rf.get
     s.posts = []
 
-    def fake_get(path):
+    def fake_get(path, errors=False):
         if path.startswith("mfa/status/"):
             return json.dumps({"method": "totp" if s.totp else "fido2",
                                "state": "enrolled" if s.totp else "none"})
@@ -180,7 +180,8 @@ def test_session_length(client, server, monkeypatch):
 @pytest.mark.parametrize("superadmins, keys, phones, warned", [
     (["admin"], 1, None, "one key"), (["admin"], 2, None, ""),
     (["admin"], 1, 1, "one key"), (["admin"], 2, 1, "one phone"),
-    (["admin"], 2, 2, ""), (["admin", "other"], 1, 1, "")])
+    (["admin"], 2, 2, ""), (["admin"], 0, 1, "one phone"),
+    (["admin", "other"], 1, 1, "")])
 def test_warning_of_the_lone_superadmin(client, server, superadmins, keys,
                                         phones, warned):
     server.superadmins = {"superadmins": superadmins, "keys": keys,

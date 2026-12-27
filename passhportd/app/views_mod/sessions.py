@@ -117,7 +117,7 @@ def api_session_list():
     found = [summary(*row) for row in rows[:PAGE]]
     copies = filecopy.of_sessions([s["id"] for s in found])
     for s in found:
-        s["files"] = copies.get(s["id"], [])
+        s["files_count"], s["files"] = copies.get(s["id"], (0, []))
     return answer({"page": page, "more": len(rows) > PAGE,
                    "sessions": found})
 

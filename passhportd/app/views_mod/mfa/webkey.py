@@ -18,7 +18,7 @@ from app import app, db
 from app.models_mod.mfa import WebChallenge, WebKey
 from .. import utilities as utils
 from . import mfa
-from .web import invited_user, web_ip
+from .web import invited_user, use_code, web_ip
 
 CHALLENGE_MINUTES = 5
 
@@ -110,7 +110,8 @@ def new_key_user():
     """Return (User, None), or (None, error). passhweb only asks for a user
        who has just given their second factor"""
     u, error = mfa.post_user()
-    if error or not u.is_web_account():
+    # A code: always checked, the account may have an SSH key since
+    if error or not (u.is_web_account() or request.form.get("code")):
         return u, error
     return invited_user()
 
@@ -157,7 +158,8 @@ def mfa_web_key_add_confirm():
     if u.is_web_account():
         u.mfa_method = "fido2"
         u.mfa_enroll_before = None
-        mfa.forget_code(u.id)
+        if not use_code(u):
+            return refused(u, "code already used")
     res = mfa.commit()
     if res is not True:
         return res

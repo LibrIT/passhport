@@ -20,7 +20,7 @@ def server(api, monkeypatch):
     s, get = Server(), rf.get
     s.posts = []
 
-    def fake_get(path):
+    def fake_get(path, errors=False):
         if path == "mfa/status/alice":
             return json.dumps({"method": "totp", "state": s.state,
                                "web": True, "grace_minutes": 60})
@@ -172,7 +172,7 @@ def keys(server, monkeypatch):
             return "ERROR: invalid or expired code"
         return QUESTION if path.endswith("start") else server.answer
     monkeypatch.setattr(rf, "post", fake)
-    monkeypatch.setattr(rf, "get", lambda path: json.dumps(dict(
+    monkeypatch.setattr(rf, "get", lambda path, errors=False: json.dumps(dict(
         json.loads(get(path)), webkeys=server.webkeys))
         if path.startswith("mfa/status/") else get(path))
     monkeypatch.setattr(config, "WEB_MFA", "all")
@@ -270,3 +270,19 @@ def test_remove_a_key(client, keys, monkeypatch):
     login(client, "bob")
     assert client.post("/ajax/user/mfa/removekey/alice", data={"id": "1"}
                        ).status_code == 403
+
+
+def test_passhportd_does_not_answer(client, server, monkeypatch):
+    """The password alone is not accepted by mistake"""
+    get, answers = rf.get, {"alice": None, "bob": "<h1>500</h1>",
+                            "ldap": "ERROR: No user with the name \"ldap\""}
+
+    def fail(path, errors=False):
+        if path.startswith("mfa/status/"):
+            return answers[path.split("/")[-1]] if errors else None
+        return get(path)
+    monkeypatch.setattr(rf, "get", fail)
+    for name in ("alice", "bob"):
+        assert "/login/code" in password(client, name).location
+        assert not is_in(client)
+    assert password(client, "ldap").location.endswith("/index")
