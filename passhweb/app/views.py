@@ -14,6 +14,7 @@ import ast
 import config
 import tickets
 from datetime import datetime
+import ipaddress
 
 ### Utils ###
 def is_safe_url(target):
@@ -87,8 +88,8 @@ def is_manager(element=None, usergroupname=None):
 
     #Users can be managers of usergroups only
     elif element == "usergroup" :
-        result = rf.get("usergroup/ismanager/" + usergroupname+ "/" + \
-                        current_user.id)
+        result = rf.get("usergroup/ismanager/" + quote(usergroupname, safe="") +
+                        "/" + quote(current_user.id, safe=""))
         if result == "True":
             return True
     return False
@@ -193,8 +194,9 @@ def player():
 
 def is_allowed(target):
     """ Return true if the user has access to this target """
-    result = rf.get("user/accessible_target/" + \
-                    current_user.id + "/" + target)
+    result = rf.get("user/accessible_target/" +
+                    quote(current_user.id, safe="") + "/" +
+                    quote(target, safe=""))
     if result == "True":
         return True
     else:
@@ -1124,8 +1126,10 @@ def aprepdownload():
     return "KO", 404, {"content-type": "text/plain; charset=utf-8"}
 
 
-@app.route('/ajax/list/<element>', defaults={'name': None})
-@app.route('/ajax/list/<element>/<name>')
+LISTS = "<any(users, targets, usergroups, targetgroups, accesstargets, " + \
+        "player):element>"
+@app.route('/ajax/list/' + LISTS, defaults={'name': None})
+@app.route('/ajax/list/' + LISTS + '/<name>')
 @login_required
 def alistelement(element, name):
     if element == "targets" and config.WEB_SSH:
@@ -1189,7 +1193,9 @@ def aattachedelements(element, attached, eltname):
     return str(attachedelts)
 
 
-@app.route('/ajax/addrm/<act>/<element>/<todel>', methods=["POST"])
+@app.route('/ajax/addrm/<any(add, rm):act>/<element>/' +
+           '<any(user, usergroup, manager, target, targetgroup):todel>',
+           methods=["POST"])
 @login_required
 def rm_todel(act, element, todel):
     """Add or remove a "todel" (user/usergroup...) from element 
@@ -1377,6 +1383,11 @@ def aaskaccess(targetname):
     else:
         ip = request.remote_addr
     
+    try:
+        ip = str(ipaddress.ip_address(ip.strip()))
+    except ValueError:
+        return "Not allowed", 403, \
+               {"content-type": "text/plain; charset=utf-8"}
     return rf.get("exttargetaccess/open/" + ip + \
                   "/" + targetname + \
                   "/" + current_user.id)
