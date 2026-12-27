@@ -6,7 +6,7 @@ this repository (published on [docs.passhport.org](https://docs.passhport.org)).
 
 ## [Unreleased]
 
-## [4.5.0]
+## [4.5.0] - 2026-12-27
 
 ### Security
 
