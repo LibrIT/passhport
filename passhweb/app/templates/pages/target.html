@@ -44,7 +44,12 @@
                 {% if elt %}
                     {% if  elt[0]["Target type"] == "ssh" %}
                         {% if is_allowed %}
-                            {% include "boxes/target_download_file.html" %}
+                            {% if webssh %}
+                                {% include "boxes/target_connect.html" %}
+                            {% endif %}
+                            {% if not webfiles %}
+                                {% include "boxes/target_download_file.html" %}
+                            {% endif %}
                         {% endif %}
                     {% endif %}
                     {% if superadmin %}

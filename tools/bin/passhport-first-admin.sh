@@ -54,7 +54,17 @@ echo "A second factor is always asked: a stolen password doesn't open a server."
 read -r -p "Allow it? (recommended) [Y/n] " ANSWER || ANSWER=n
 case "${ANSWER,,}" in
     n|no|non) echo "Later: ${CODE}/tools/bin/passhport-webssh.sh on" ;;
-    *) bash "${CODE}/tools/bin/passhport-webssh.sh" on || again "SSH from the browser is not started" ;;
+    *)
+        if bash "${CODE}/tools/bin/passhport-webssh.sh" on
+        then
+            read -r -p "Copy files from the browser too? Each copy is logged. [y/N] " ANSWER || ANSWER=n
+            case "${ANSWER,,}" in
+                y|yes|o|oui) bash "${CODE}/tools/bin/passhport-webssh.sh" files on ;;
+                *) echo "Later: ${CODE}/tools/bin/passhport-webssh.sh files on" ;;
+            esac
+        else
+            again "SSH from the browser is not started"
+        fi ;;
 esac
 
 HOST="$(hostname -f 2>/dev/null || hostname)"

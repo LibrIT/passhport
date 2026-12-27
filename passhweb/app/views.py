@@ -573,6 +573,7 @@ def index():
                             admin = admin,
                             data = data,
                             webssh = config.WEB_SSH,
+                            webfiles = config.WEB_FILES,
                             DBP = config.DBP)
 
 
@@ -825,6 +826,7 @@ def edit_element(element, name):
                                player = player(),
                                DBP = config.DBP,
                                webssh = config.WEB_SSH,
+                               webfiles = config.WEB_FILES,
                                servernow = datetime.now().strftime(
                                            "%Y-%m-%dT%H:%M:%S"))
     # Else print an empty form
@@ -868,29 +870,30 @@ def sessions():
                             superadmin = True)
 
 
-@app.route('/terminal/<target>')
-@login_required
-def terminal(target):
-    """SSH in the browser"""
+def ask_again(page):
+    """Second factor asked again, then back to the page"""
+    session["pending"] = {"name": current_user.id, "at": int(time.time())}
+    return redirect(url_for("login_code", next=page))
+
+
+def server_page(target, page):
+    """Page terminal or files of this target, once the second factor is
+       given"""
     if not can_open_terminal(target):
         return redirect('/')
     if not fresh_code():
-        session["pending"] = {"name": current_user.id,
-                              "at": int(time.time())}
-        return redirect(url_for("login_code",
-                                next="/terminal/" + quote(target, safe="")))
-    page = app.make_response(render_template('pages/terminal.html',
-                                             target = target))
+        return ask_again("/" + page + "/" + quote(target, safe=""))
+    answer = app.make_response(render_template('pages/' + page + '.html',
+                                               target = target))
     # Never inside the page of another site
-    page.headers["Content-Security-Policy"] = "default-src 'self'; " + \
+    answer.headers["Content-Security-Policy"] = "default-src 'self'; " + \
         "style-src 'self' 'unsafe-inline'; frame-ancestors 'none'"
-    page.headers["Cache-Control"] = "no-store"
-    return page
+    answer.headers["Cache-Control"] = "no-store"
+    return answer
 
 
-@app.route('/ajax/webssh/<target>', methods=["POST"])
-def awebssh(target):
-    """Ticket for the terminal service (webssh.py)"""
+def server_ticket(target, use):
+    """Ticket for the service (webssh.py)"""
     text = {"content-type": "text/plain; charset=utf-8",
             "Cache-Control": "no-store"}
     if not current_user.is_authenticated:
@@ -900,8 +903,35 @@ def awebssh(target):
     if not fresh_code():
         return "Second factor needed", 401, text
     session["code_used"] = True
-    return tickets.new_ticket(current_user.id, target, request.remote_addr), \
-           200, text
+    return tickets.new_ticket(current_user.id, target, request.remote_addr,
+                              use), 200, text
+
+
+@app.route('/terminal/<target>')
+@login_required
+def terminal(target):
+    """SSH in the browser"""
+    return server_page(target, "terminal")
+
+
+@app.route('/ajax/webssh/<target>', methods=["POST"])
+def awebssh(target):
+    return server_ticket(target, "terminal")
+
+
+@app.route('/files/<target>')
+@login_required
+def files(target):
+    """Folders and files of a target"""
+    return server_page(target, "files") if config.WEB_FILES else redirect('/')
+
+
+@app.route('/ajax/webfiles/<target>', methods=["POST"])
+def awebfiles(target):
+    if not config.WEB_FILES:
+        return "Not allowed", 403, \
+               {"content-type": "text/plain; charset=utf-8"}
+    return server_ticket(target, "files")
 
 
 @app.route('/sessions/<int:number>')
@@ -956,33 +986,50 @@ def show_player(name):
                             player = player())
 
 
+def download_data():
+    """Return (data for passhportd, None) or (None, refusal): the user can
+       access this target (and this player), and gave their second factor as
+       for a terminal"""
+    text = {"content-type": "text/plain; charset=utf-8"}
+    target = request.form["targetname"]
+    data = {"filename": request.form["filename"], "target": target,
+            "user": current_user.id, "ip": request.remote_addr}
+    if "player" in request.form:
+        data["player"] = request.form["player"]
+    if not rf.get("user/accessible_target/" + quote(current_user.id, safe="")
+                  + "/" + quote(target, safe="")) == "True" or \
+       not data["filename"] or \
+       ("player" in data and data["player"] not in (player() or [])):
+        return None, ("Not allowed", 403, text)
+    # Without login (ANONYMOUS_ADMIN), nobody has a second factor
+    if config.LDAP and not fresh_code():
+        return None, ("Second factor needed", 401, text)
+    return data, None
+
+
+@app.route('/login/again')
+@login_required
+def login_again():
+    return ask_again(request.args.get("next"))
+
+
 @app.route('/download',  methods=['POST'])
 @login_required
 def indirectdownload():
     """Proxy the download from passhportd server"""
-    target = request.form["targetname"]
-    filename = request.form["filename"]
-    data = {"filename" : filename,
-             "target" : target}
-    if 'player' in request.form:
-        data = {"filename" : filename,
-                "target" : target,
-                "player" : request.form["player"]}
-
-    #First check user rights on this target (and on the player)
-    if not is_allowed(target) or not filename or \
-       ("player" in data and data["player"] not in (player() or [])):
-        return render_template('pages/404.html',
-                           pagename = "403",
-                          userid = current_user.id)
-
+    data, refusal = download_data()
+    if refusal:
+        return refusal
+    session["code_used"] = True
     req = rf.proxypost("download", data = data)
-    print("==> Retrive a file in streaming: " + target + ": " + filename)
+    if req.status_code != 200:
+        return "ERROR: the file can't be read", 502, \
+               {"content-type": "text/plain; charset=utf-8"}
     resp = Response(stream_with_context(req.iter_content(chunk_size=1024)), 
                     content_type = "application/octet-stream") 
     # Renaming the filename to be the same than the real
     resp.headers['Content-Disposition'] = 'attachment; filename="' + \
-        re.sub(r'[^A-Za-z0-9._-]', '_', filename.split("/")[-1]) + '"'
+        re.sub(r'[^A-Za-z0-9._-]', '_', data["filename"].split("/")[-1]) + '"'
     return resp
     
 
@@ -991,27 +1038,11 @@ def indirectdownload():
 @login_required
 def aprepdownload():
     """Check if the file exist before launching a proper download"""
-    target = request.form["targetname"]
-    filename = request.form["filename"]   
-    data = {"filename" : filename,
-             "target" : target}
-    if 'player' in request.form:
-        data = {"filename" : filename,
-                "target" : target,
-                "player" : request.form["player"]}
-
-    #First check user rights on this target (and on the player)
-    if not is_allowed(target) or not filename or \
-       ("player" in data and data["player"] not in (player() or [])):
-        return render_template('pages/404.html',
-                               pagename = "403",
-                               userid = current_user.id)
-    
-    req = rf.post("prepdownload", data = data)
-
-    if req:
-        if req == "OK":
-            return "OK", 200, {"content-type": "text/plain; charset=utf-8"}
+    data, refusal = download_data()
+    if refusal:
+        return refusal
+    if rf.post("prepdownload", data = data) == "OK":
+        return "OK", 200, {"content-type": "text/plain; charset=utf-8"}
     return "KO", 404, {"content-type": "text/plain; charset=utf-8"}
 
 

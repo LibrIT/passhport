@@ -15,9 +15,11 @@ from tornado.ioloop import IOLoop
 from tornado.web import Application
 from terminado import TermSocket, UniqueTermManager
 
+import config
 import tickets
 
 PORT = 5002
+PING = 20 # seconds
 HOME = "/home/passhport"
 COMMAND = [HOME + "/passhport-run-env/bin/python3",
            HOME + "/passhport/passhport/passhport"]
@@ -130,10 +132,16 @@ class Terminal(TermSocket):
 
 
 def application():
+    pages = [(r"/webssh/([\w.-]{1,2000})", Terminal,
+              {"term_manager": Terminals(shell_command=COMMAND)})]
+    if config.WEB_FILES:
+        from webfiles import Files, Transfer
+        Files.command = COMMAND
+        pages += [(r"/webssh/files/([\w.-]{1,2000})", Files),
+                  (r"/webfiles/([\w-]{1,100})", Transfer)]
     return Application(
-        [(r"/webssh/([\w.-]{1,2000})", Terminal,
-          {"term_manager": Terminals(shell_command=COMMAND)})],
-        websocket_ping_interval=20, log_function=lambda handler: None)
+        pages,
+        websocket_ping_interval=PING, log_function=lambda handler: None)
 
 
 def main():
