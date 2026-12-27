@@ -736,8 +736,10 @@ def aprepdownload():
     return "KO", 404, {"content-type": "text/plain; charset=utf-8"}
 
 
-@app.route('/ajax/list/<element>', defaults={'name': None})
-@app.route('/ajax/list/<element>/<name>')
+LISTS = "<any(users, targets, usergroups, targetgroups, accesstargets, " + \
+        "player):element>"
+@app.route('/ajax/list/' + LISTS, defaults={'name': None})
+@app.route('/ajax/list/' + LISTS + '/<name>')
 @login_required
 def alistelement(element, name):
     if name and element != "player":
