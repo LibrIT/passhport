@@ -7,7 +7,7 @@ import pytest
 import config
 from app import db, views
 from app.models_mod.logentry import FileCopy, Logentry
-from app.views_mod import retention
+from app.views_mod import filecopy, retention
 from .test_sessions import connect, listed  # noqa: F401 (fixture)
 
 
@@ -73,6 +73,29 @@ def test_direct_download(client, copy, monkeypatch):
         not session["open"] and session["files"][0]["path"] == "/etc/x"
     assert client.post("/download", data=dict(form, user="nobody")
                        ).status_code == 417
+
+
+def test_many_files(client, copy, monkeypatch):
+    monkeypatch.setattr(filecopy, "MAX_SHOWN", 2)
+    for _ in range(3):
+        copy()
+    session = listed(client)["sessions"][0]
+    assert session["files_count"] == 3 and len(session["files"]) == 2
+
+
+def test_direct_download_alert(client, copy, monkeypatch):
+    """First use of a target, by a download too"""
+    class Popen(object):
+        def __init__(self, args, **kw):
+            self.stdout = iter([b"data"])
+    monkeypatch.setattr(views.subprocess, "Popen", Popen)
+    sent = []
+    monkeypatch.setattr(filecopy.alert, "check", lambda u, t, date, ip:
+                        (u.name, t.name, ip, Logentry.query.count()))
+    monkeypatch.setattr(filecopy.alert, "send", sent.append)
+    client.post("/download", data={"target": "web", "filename": "/x",
+                                   "user": "alice", "ip": "::1"})
+    assert sent == [("alice", "web", "::1", 1)]
 
 
 def test_retention(client, copy, connect, monkeypatch):

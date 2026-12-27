@@ -32,6 +32,14 @@ ini_on() {
     esac
 }
 
+remove() {
+    set_ini WEB_SSH False
+    a2disconf -q "${NAME}" 2>/dev/null || true
+    systemctl disable --quiet --now "${NAME}" 2>/dev/null || true
+    rm -f "${UNIT}" "${APACHE}"
+    systemctl daemon-reload
+}
+
 case "$*" in
     on|off|"files on"|"files off") ;;
     *) sed -n '2,13p' "$0" | sed 's/^# \{0,1\}//'; exit 1 ;;
@@ -59,11 +67,7 @@ fi
 
 if [ "$1" = "off" ]
 then
-    set_ini WEB_SSH False
-    a2disconf -q "${NAME}" 2>/dev/null || true
-    systemctl disable --quiet --now "${NAME}" 2>/dev/null || true
-    rm -f "${UNIT}" "${APACHE}"
-    systemctl daemon-reload
+    remove
     systemctl restart apache2
     echo "SSH in the browser is off."
     exit 0
@@ -111,12 +115,14 @@ TEXT
 systemctl daemon-reload
 systemctl enable --quiet "${NAME}"
 systemctl restart "${NAME}"
+sleep 2
+systemctl is-active --quiet "${NAME}" || \
+    { remove; die "the service doesn't start: journalctl -u ${NAME}"; }
 a2enmod -q proxy proxy_http proxy_wstunnel >/dev/null
 a2enconf -q "${NAME}" >/dev/null
-apache2ctl configtest 2>/dev/null || { a2disconf -q "${NAME}"; die "apache2 refuses ${APACHE}: apache2ctl configtest"; }
+apache2ctl configtest 2>/dev/null || \
+    { remove; die "apache2 refuses its configuration, SSH in the browser is off: apache2ctl configtest"; }
 set_ini WEB_SSH True
 systemctl restart apache2
-sleep 1
-systemctl is-active --quiet "${NAME}" || die "the service doesn't start: journalctl -u ${NAME}"
 echo "SSH in the browser is on: button \"Connect\" in passhweb."
 ini_on WEB_FILES && echo "The page \"Files\" is on." || true
