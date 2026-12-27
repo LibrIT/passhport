@@ -30,11 +30,11 @@
             <div class="card-body table-responsive p-0">
                 {% if data.targets %}
                 <table class="table table-sm" id="targetsstate">
-                    <thead><tr>{% if state == "down" %}<th><input type="checkbox" id="selectall" aria-label="Select all"></th>{% endif %}<th>Target</th><th>Server</th>{% if state == "all" %}<th>System</th>{% endif %}{% if state in ("all", "down") %}<th>Unreachable since</th>{% endif %}{% if state in ("all", "down", "unknown") %}<th>Reason</th>{% endif %}<th>Last connection</th></tr></thead>
+                    <thead><tr>{% if state == "down" %}<th><input type="checkbox" id="selectall" autocomplete="off" aria-label="Select all"></th>{% endif %}<th>Target</th><th>Server</th>{% if state == "all" %}<th>System</th>{% endif %}{% if state in ("all", "down") %}<th>Unreachable since</th>{% endif %}{% if state in ("all", "down", "unknown") %}<th>Reason</th>{% endif %}<th>Last connection</th></tr></thead>
                     <tbody>
                     {% for t in data.targets %}
                         <tr>
-                            {% if state == "down" %}<td><input type="checkbox" class="select" value="{{ t.name }}" aria-label="{{ t.name }}"></td>{% endif %}
+                            {% if state == "down" %}<td><input type="checkbox" class="select" autocomplete="off" value="{{ t.name }}" aria-label="{{ t.name }}"></td>{% endif %}
                             <td><a href="/edit/target/{{ t.name | urlencode }}">{{ t.name }}</a></td>
                             <td>{{ t.hostname }}{% if t.port != 22 %}:{{ t.port }}{% endif %}</td>
                             {% if state == "all" %}<td>{{ t.system }}</td>{% endif %}
