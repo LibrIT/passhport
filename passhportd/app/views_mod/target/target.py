@@ -11,6 +11,7 @@ import ast, shlex, subprocess
 from datetime import datetime, timedelta
 import config
 
+from .. import members
 from .. import utilities as utils
 
 @app.route("/target/list")
@@ -410,222 +411,62 @@ def target_attached(name):
 @app.route("/target/adduser", methods=["POST"])
 def target_adduser():
     """Add a user in the target in the database"""
-    # Only POST data are handled
-    if request.method != "POST":
-        return utils.errormsg("ERROR: POST method is required ", 405)
-
-    # Simplification for the reading
-    username = request.form["username"]
-    targetname = request.form["targetname"]
-
-    # Check for required fields
-    if not username or not targetname:
-        return utils.response("ERROR: The username and targetname are" + \
-                              " required ", 417)
-
-    # User and target have to exist in database
-    u = utils.get_user(username)
-    if not u:
-        return utils.response('ERROR: no user "' + username + \
-                              '" in the database ', 417)
-
-    t = utils.get_target(targetname)
-    if not t:
-        return utils.response('ERROR: no target "' + targetname + \
-                              '" in the database ', 417)
-
-    expires_raw = request.form.get("expires_at")
-    expires_at = utils.parse_expiration(expires_raw)
-    if expires_at is False:
-        return utils.response('ERROR: Bad expiration date format', 417)
-
-    # Add or update the relation with an optional expiration.
-    assoc = db.session.query(Target_User).filter_by(
-        user_id=u.id, target_id=t.id).first()
-    existed = assoc is not None
-    if assoc:
-        if "expires_at" in request.form:
-            assoc.expires_at = expires_at
-    else:
-        assoc = Target_User(user_id=u.id, target_id=t.id,
-                            expires_at=expires_at)
-        db.session.add(assoc)
-    try:
-        db.session.commit()
-    except exc.SQLAlchemyError as e:
-        return utils.response('ERROR: "' + targetname + '" -> ' + \
-                               str(e), 409)
-
-    if existed:
-        if "expires_at" in request.form:
-            utils.notif_access_changed(username, targetname,
-                                       assoc.expires_at, request)
-    else:
-        utils.notif("User " + username + " has now access to " + targetname +
-                    " (" + utils.expiration_text(expires_at) + ").",
-                    "[PaSSHport] " + username + " can access " + targetname,
+    u, t = members.asked("username", "targetname")
+    until = members.save_access(t, u.name, Target_User, user_id=u.id,
+                                target_id=t.id)
+    if until:
+        utils.notif("User " + u.name + " has now access to " + t.name + \
+                    " (" + until + ").",
+                    "[PaSSHport] " + u.name + " can access " + t.name,
                     request)
-    return utils.response('OK: "' + username + '" added to "' + \
-                          targetname + '"', 200)
+    return members.done(u, "added to", t)
 
 
 @app.route("/target/rmuser", methods=["POST"])
 def target_rmuser():
     """Remove a user from the target in the database"""
-    # Only POST data are handled
-    if request.method != "POST":
-        return utils.response("ERROR: POST method is required ", 405)
+    u, t = members.asked("username", "targetname", no="No")
+    if not t.username_in_target(u.name):
+        members.refuse('ERROR: The user "' + u.name + \
+                       '" is not a member of the target "' + t.name + '" ')
 
-    # Simplification for the reading
-    username = request.form["username"]
-    targetname = request.form["targetname"]
-
-    # Check for required fields
-    if not username or not targetname:
-        return utils.response("ERROR: The username and targetname are" + \
-                              " required ", 417)
-
-    # User and target have to exist in database
-    u = utils.get_user(username)
-    if not u:
-        return utils.response('ERROR: No user "' + username + \
-                              '" in the database ', 417)
-
-    t = utils.get_target(targetname)
-    if not t:
-        return utils.response('ERROR: No target "' + targetname + \
-                              '" in the database ', 417)
-
-    # Check if the given user is a member of the given target
-    if not t.username_in_target(username):
-        return utils.response('ERROR: The user "' + username + \
-                              '" is not a member of the target "' + \
-                              targetname + '" ', 417)
-
-    # Now we can remove the user
     t.rmuser(u)
-    try:
-        db.session.commit()
-    except exc.SQLAlchemyError as e:
-        return utils.response('ERROR: "' + targetname + '" -> ' + \
-                              str(e), 409)
-
-    utils.notif("User " + username + " lost access to " + targetname + ".", 
-                "[PaSSHport] " + username + " removed from " + targetname, request)
-    return utils.response('OK: "' + username + '" removed from "' + \
-                          targetname + '"', 200)
+    members.save(t)
+    utils.notif("User " + u.name + " lost access to " + t.name + ".",
+                "[PaSSHport] " + u.name + " removed from " + t.name, request)
+    return members.done(u, "removed from", t)
 
 
 @app.route("/target/addusergroup", methods=["POST"])
 def target_addusergroup():
     """Add a usergroup in the target in the database"""
-    # Only POST data are handled
-    if request.method != "POST":
-        return utils.response("ERROR: POST method is required ", 405)
-
-    # Simplification for the reading
-    usergroupname = request.form["usergroupname"]
-    targetname = request.form["targetname"]
-
-    # Check for required fields
-    if not usergroupname or not targetname:
-        return utils.response("ERROR: The usergroupname and targetname are" + \
-                              " required ", 417)
-
-    # Usergroup and target have to exist in database
-    ug = utils.get_usergroup(usergroupname)
-    if not ug:
-        return utils.response('ERROR: no usergroup "' + usergroupname + \
-                              '" in the database ', 417)
-
-    t = utils.get_target(targetname)
-    if not t:
-        return utils.response('ERROR: no target "' + targetname + \
-                              '" in the database ', 417)
-
-    expires_raw = request.form.get("expires_at")
-    expires_at = utils.parse_expiration(expires_raw)
-    if expires_at is False:
-        return utils.response('ERROR: Bad expiration date format', 417)
-
-    # Add or update the relation with an optional expiration.
-    assoc = db.session.query(Target_Group).filter_by(
-        group_id=ug.id, target_id=t.id).first()
-    existed = assoc is not None
-    if assoc:
-        if "expires_at" in request.form:
-            assoc.expires_at = expires_at
-    else:
-        assoc = Target_Group(group_id=ug.id, target_id=t.id,
-                             expires_at=expires_at)
-        db.session.add(assoc)
-    try:
-        db.session.commit()
-    except exc.SQLAlchemyError as e:
-        return utils.response('ERROR: "' + targetname + '" -> ' + \
-                              str(e), 409)
-
-    if existed:
-        if "expires_at" in request.form:
-            utils.notif_access_changed("group " + usergroupname, targetname,
-                                       assoc.expires_at, request)
-    else:
-        utils.notif("Users from group" + usergroupname + " can now access " + \
-                    targetname + " (" + utils.expiration_text(expires_at) + \
-                    ").\n\nAffected users:\n" + \
-                    str(ug.all_username_list()), "[PaSSHport] " + \
-                    usergroupname + " can now access " + targetname, request)
-    return utils.response('OK: "' + usergroupname + '" added to "' + \
-                          targetname + '"', 200)
+    ug, t = members.asked("usergroupname", "targetname")
+    until = members.save_access(t, "group " + ug.name, Target_Group,
+                                group_id=ug.id, target_id=t.id)
+    if until:
+        utils.notif("Users from group" + ug.name + " can now access " + \
+                    t.name + " (" + until + ").\n\nAffected users:\n" + \
+                    str(ug.all_username_list()),
+                    "[PaSSHport] " + ug.name + " can now access " + t.name,
+                    request)
+    return members.done(ug, "added to", t)
 
 
 @app.route("/target/rmusergroup", methods=["POST"])
 def target_rmusergroup():
     """Remove a usergroup from the target in the database"""
-    # Only POST data are handled
-    if request.method != "POST":
-        return utils.response("ERROR: POST method is required ", 405)
+    ug, t = members.asked("usergroupname", "targetname", no="No")
+    if not t.usergroupname_in_target(ug.name):
+        members.refuse('ERROR: The usergroup "' + ug.name + \
+                       '" is not a member of the target "' + t.name + '" ')
 
-    # Simplification for the reading
-    usergroupname = request.form["usergroupname"]
-    targetname = request.form["targetname"]
-
-    # Check for required fields
-    if not usergroupname or not targetname:
-        return utils.response("ERROR: The usergroupname and targetname are" + \
-                              " required ", 417)
-
-    # Usergroup and target have to exist in database
-    ug = utils.get_usergroup(usergroupname)
-    if not ug:
-        return utils.response('ERROR: No usergroup "' + usergroupname + \
-                              '" in the database ', 417)
-
-    t = utils.get_target(targetname)
-    if not t:
-        return utils.response('ERROR: No target "' + targetname + \
-                              '" in the database ', 417)
-
-    # Check if the given usergroup is a member of the given target
-    if not t.usergroupname_in_target(usergroupname):
-        return utils.response('ERROR: The usergroup "' + usergroupname + \
-                              '" is not a member of the target "' + \
-                              targetname + '" ', 417)
-
-    # Now we can remove the usergroup
     t.rmusergroup(ug)
-    try:
-        db.session.commit()
-    except exc.SQLAlchemyError as e:
-        return utils.response('ERROR: "' + targetname + '" -> ' + \
-                              str(e), 409)
-
-    utils.notif("Users from group" + usergroupname + " lost access to " + \
-                targetname + ".\n\nAffected users:\n" + \
-                str(ug.all_username_list()), "[PaSSHport] " + usergroupname + \
-                " removed from " + targetname, request)
-    return utils.response('OK: "' + usergroupname + '" removed from "' + \
-                          targetname + '"', 200)
+    members.save(t)
+    utils.notif("Users from group" + ug.name + " lost access to " + \
+                t.name + ".\n\nAffected users:\n" + \
+                str(ug.all_username_list()),
+                "[PaSSHport] " + ug.name + " removed from " + t.name, request)
+    return members.done(ug, "removed from", t)
 
 
 @app.route("/target/lastlog/<name>")

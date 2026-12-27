@@ -7,6 +7,7 @@ from app.models_mod import targetgroup
 from app.models import TGroup_User, Tgroup_Group
 from . import api
 
+from .. import members
 from .. import utilities as utils
 
 
@@ -201,317 +202,93 @@ def targetgroup_attached(name):
 @app.route("/targetgroup/adduser", methods=["POST"])
 def targetgroup_adduser():
     """Add a user in the targetgroup in the database"""
-    # Only POST data are handled
-    if request.method != "POST":
-        return utils.response("ERROR: POST method is required ", 405)
-
-    # Simplification for the reading
-    username = request.form["username"]
-    targetgroupname = request.form["targetgroupname"]
-
-    # Check for required fields
-    if not username or not targetgroupname:
-        return utils.response("ERROR: The username and targetgroupname" + \
-                              " are required ", 417)
-
-    # Targetgroup and user have to exist in database
-    u = utils.get_user(username)
-    if not u:
-        return utils.response('ERROR: no user "' + username + \
-                              '" in the database ', 417)
-
-    tg = utils.get_targetgroup(targetgroupname)
-    if not tg:
-        return utils.response('ERROR: no targetgroup "' + targetgroupname + \
-                              '" in the database ', 417)
-
-    expires_raw = request.form.get("expires_at")
-    expires_at = utils.parse_expiration(expires_raw)
-    if expires_at is False:
-        return utils.response('ERROR: Bad expiration date format', 417)
-
-    # Add or update the relation with an optional expiration.
-    assoc = db.session.query(TGroup_User).filter_by(
-        user_id=u.id, targetgroup_id=tg.id).first()
-    existed = assoc is not None
-    if assoc:
-        if "expires_at" in request.form:
-            assoc.expires_at = expires_at
-    else:
-        assoc = TGroup_User(user_id=u.id, targetgroup_id=tg.id,
-                            expires_at=expires_at)
-        db.session.add(assoc)
-    try:
-        db.session.commit()
-    except exc.SQLAlchemyError as e:
-        return utils.response('ERROR: "' + targetgroupname + '" -> ' + \
-                              str(e), 409)
-
-    if existed:
-        if "expires_at" in request.form:
-            utils.notif_access_changed(username, targetgroupname,
-                                       assoc.expires_at, request)
-    else:
-        utils.notif("User " + username + " is now in " + targetgroupname +
-                    " (" + utils.expiration_text(expires_at) + ").",
-                    "[PaSSHport] " + username + " joins " + targetgroupname,
-                    request)
-    return utils.response('OK: "' + username + '" added to "' + \
-                          targetgroupname + '"', 200)
+    u, tg = members.asked("username", "targetgroupname")
+    until = members.save_access(tg, u.name, TGroup_User, user_id=u.id,
+                                targetgroup_id=tg.id)
+    if until:
+        utils.notif("User " + u.name + " is now in " + tg.name + \
+                    " (" + until + ").",
+                    "[PaSSHport] " + u.name + " joins " + tg.name, request)
+    return members.done(u, "added to", tg)
 
 
 @app.route("/targetgroup/rmuser", methods=["POST"])
 def targetgroup_rmuser():
     """Remove a user from the targetgroup in the database"""
-    # Only POST data are handled
-    if request.method != "POST":
-        return utils.response("ERROR: POST method is required ", 405)
+    u, tg = members.asked("username", "targetgroupname")
+    if not tg.username_in_targetgroup(u.name):
+        members.refuse('ERROR: The user "' + u.name + \
+                       '" is not a member of the targetgroup "' + \
+                       tg.name + '" ')
 
-    # Simplification for the reading
-    username = request.form["username"]
-    targetgroupname = request.form["targetgroupname"]
-
-    # Check for required fields
-    if not username or not targetgroupname:
-        return utils.response("ERROR: The username and targetgroupname" + \
-                              " are required ", 417)
-
-    # User and targetgroup have to exist in database
-    u = utils.get_user(username)
-    if not u:
-        return utils.response('ERROR: no user "' + username + \
-                              '" in the database ', 417)
-
-    tg = utils.get_targetgroup(targetgroupname)
-    if not tg:
-        return utils.response('ERROR: no targetgroup "' + targetgroupname + \
-                              '" in the database ', 417)
-
-    # Check if the given user is a member of the given targetgroup
-    if not tg.username_in_targetgroup(username):
-        return utils.response('ERROR: The user "' + username + \
-                              '" is not a member of the targetgroup "' + \
-                              targetgroupname + '" ', 417)
-
-    # Now we can remove the user
     tg.rmuser(u)
-    try:
-        db.session.commit()
-    except exc.SQLAlchemyError as e:
-        return utils.response('ERROR: "' + targetgroupname + '" -> ' + \
-                              str(e), 409)
-
-    utils.notif("User " + username + " has been removed from " + \
-                                                   targetgroupname + ".",
-                "[PaSSHport] " + username + " removed from " + \
-                                                      targetgroupname, request)
-    return utils.response('OK: "' + username + '" removed from "' + \
-                          targetgroupname + '"', 200)
+    members.save(tg)
+    utils.notif("User " + u.name + " has been removed from " + tg.name + ".",
+                "[PaSSHport] " + u.name + " removed from " + tg.name, request)
+    return members.done(u, "removed from", tg)
 
 
 @app.route("/targetgroup/addtarget", methods=["POST"])
 def targetgroup_addtarget():
     """Add a target in the targetgroup in the database"""
-    # Only POST data are handled
-    if request.method != "POST":
-        return utils.response("ERROR: POST method is required ", 405)
-
-    # Simplification for the reading
-    targetname = request.form["targetname"]
-    targetgroupname = request.form["targetgroupname"]
-
-    # Check for required fields
-    if not targetname or not targetgroupname:
-        return utils.response("ERROR: The targetname and targetgroupname" + \
-                              " are required ", 417)
-
-    # Target and targetgroup have to exist in database
-    t = utils.get_target(targetname)
-    if not t:
-        return utils.response('ERROR: no target "' + targetname + \
-                              '" in the database ', 417)
-
-    tg = utils.get_targetgroup(targetgroupname)
-    if not tg:
-        return utils.response('ERROR: no targetgroup "' + targetgroupname + \
-                              '" in the database ', 417)
-
-    # Now we can add the target
+    t, tg = members.asked("targetname", "targetgroupname")
     tg.addtarget(t)
-    try:
-        db.session.commit()
-    except exc.SQLAlchemyError as e:
-        return utils.response('ERROR: "' + targetgroupname + '" -> ' + \
-                              str(e), 409)
-
-    utils.notif("Users from " + targetgroupname+ " can now access to " + \
-                                                              targetname + ".",
-                "[PaSSHport] " + targetname + " access granted to " + \
-                                                              targetgroupname, request)
-    return utils.response('OK: "' + targetname + '" added to "' + \
-                          targetgroupname + '"', 200)
+    members.save(tg)
+    utils.notif("Users from " + tg.name + " can now access to " + t.name + \
+                ".",
+                "[PaSSHport] " + t.name + " access granted to " + tg.name,
+                request)
+    return members.done(t, "added to", tg)
 
 
 @app.route("/targetgroup/rmtarget", methods=["POST"])
 def targetgroup_rmtarget():
     """Remove a target from the targetgroup in the database"""
-    # Only POST data are handled
-    if request.method != "POST":
-        return utils.response("ERROR: POST method is required ", 405)
+    t, tg = members.asked("targetname", "targetgroupname", no="No")
+    if not tg.targetname_in_targetgroup(t.name):
+        members.refuse('ERROR: The target "' + t.name + \
+                       '" is not a member of the targetgroup "' + \
+                       tg.name + '" ')
 
-    # Simplification for the reading
-    targetname = request.form["targetname"]
-    targetgroupname = request.form["targetgroupname"]
-
-    # Check for required fields
-    if not targetname or not targetgroupname:
-        return utils.response("ERROR: The targetname and targetgroupname" + \
-                              " are required ", 417)
-
-    # Target and targetgroup have to exist in database
-    t = utils.get_target(targetname)
-    if not t:
-        return utils.response('ERROR: No target "' + targetname + \
-                              '" in the database ', 417)
-
-    tg = utils.get_targetgroup(targetgroupname)
-    if not tg:
-        return utils.response('ERROR: No targetgroup "' + targetgroupname + \
-                              '" in the database ', 417)
-
-    # Check if the given target is a member of the given targetgroup
-    if not tg.targetname_in_targetgroup(targetname):
-        return utils.response('ERROR: The target "' + targetname + \
-                              '" is not a member of the targetgroup "' + \
-                              tg.show_name() + '" ', 417)
-
-    # Now we can remove the target
     tg.rmtarget(t)
-    try:
-        db.session.commit()
-    except exc.SQLAlchemyError as e:
-        return utils.response('ERROR: "' + targetgroupname + '" -> ' + \
-                              str(e), 409)
-
-    utils.notif("Users from " + targetgroupname+ " can not access to " + \
-                                 targetname + " via this targetgroup anymore.",
-                "[PaSSHport] " + targetname + " removed from " + \
-                                                        targetgroupname, request)
-    return utils.response('OK: "' + targetname + '" removed from "' + \
-                          targetgroupname + '"', 200)
+    members.save(tg)
+    utils.notif("Users from " + tg.name + " can not access to " + t.name + \
+                " via this targetgroup anymore.",
+                "[PaSSHport] " + t.name + " removed from " + tg.name, request)
+    return members.done(t, "removed from", tg)
 
 
 @app.route("/targetgroup/addusergroup", methods=["POST"])
 def targetgroup_addusergroup():
     """Add a usergroup in the targetgroup in the database"""
-    # Only POST data are handled
-    if request.method != 'POST':
-        return utils.response("ERROR: POST method is required ", 405)
-
-    # Simplification for the reading
-    usergroupname = request.form["usergroupname"]
-    targetgroupname = request.form["targetgroupname"]
-
-    # Check for required fields
-    if not usergroupname or not targetgroupname:
-        return utils.response("ERROR: The usergroupname and " + \
-                              "targetgroupname are required ", 417)
-
-    # Usergroup and targetgroup have to exist in database
-    ug = utils.get_usergroup(usergroupname)
-    if not ug:
-        return utils.response('ERROR: no usergroup "' + usergroupname + \
-                              '" in the database ', 417)
-
-    tg = utils.get_targetgroup(targetgroupname)
-    if not tg:
-        return utils.response('ERROR: no targetgroup "' + targetgroupname + \
-                              '" in the database ', 417)
-
-    expires_raw = request.form.get("expires_at")
-    expires_at = utils.parse_expiration(expires_raw)
-    if expires_at is False:
-        return utils.response('ERROR: Bad expiration date format', 417)
-
-    # Add or update the relation with an optional expiration.
-    assoc = db.session.query(Tgroup_Group).filter_by(
-        group_id=ug.id, targetgroup_id=tg.id).first()
-    existed = assoc is not None
-    if assoc:
-        if "expires_at" in request.form:
-            assoc.expires_at = expires_at
-    else:
-        assoc = Tgroup_Group(group_id=ug.id, targetgroup_id=tg.id,
-                             expires_at=expires_at)
-        db.session.add(assoc)
-    try:
-        db.session.commit()
-    except exc.SQLAlchemyError as e:
-        return utils.response('ERROR: "' + targetgroupname + '" -> ' + \
-                              str(e), 409)
-
-    if existed:
-        if "expires_at" in request.form:
-            utils.notif_access_changed("group " + usergroupname,
-                                       targetgroupname, assoc.expires_at,
-                                       request)
-    else:
-        utils.notif("Users from " + usergroupname + \
-                    " can now access to the targets from " + targetgroupname +
-                    " (" + utils.expiration_text(expires_at) + ").",
-                    "[PaSSHport] " + usergroupname + " added to " +
-                    targetgroupname, request)
-    return utils.response('OK: "' + usergroupname + '" added to "' + \
-                          targetgroupname + '"', 200)
+    ug, tg = members.asked("usergroupname", "targetgroupname")
+    until = members.save_access(tg, "group " + ug.name, Tgroup_Group,
+                                group_id=ug.id, targetgroup_id=tg.id)
+    if until:
+        utils.notif("Users from " + ug.name + \
+                    " can now access to the targets from " + tg.name + \
+                    " (" + until + ").",
+                    "[PaSSHport] " + ug.name + " added to " + tg.name,
+                    request)
+    return members.done(ug, "added to", tg)
 
 
 @app.route("/targetgroup/rmusergroup", methods=["POST"])
 def targetgroup_rmusergroup():
     """Remove a usergroup from the targetgroup in the database"""
-    # Only POST data are handled
-    if request.method != "POST":
-        return utils.response("ERROR: POST method is required ", 405)
+    ug, tg = members.asked("usergroupname", "targetgroupname")
+    if not tg.usergroupname_in_targetgroup(ug.name):
+        members.refuse('ERROR: The usergroup "' + ug.name + \
+                       '" is not a member of the targetgroup "' + \
+                       tg.name + '" ')
 
-    # Simplification for the reading
-    usergroupname = request.form["usergroupname"]
-    targetgroupname = request.form["targetgroupname"]
-
-    # Check for required fields
-    if not usergroupname or not targetgroupname:
-        return utils.response("ERROR: The usergroupname and " + \
-                              "targetgroupname are required ", 417)
-
-    # Usergroup and targetgroup have to exist in database
-    ug = utils.get_usergroup(usergroupname)
-    if not ug:
-        return utils.response('ERROR: no usergroup "' + usergroupname + \
-                              '" in the database ', 417)
-
-    tg = utils.get_targetgroup(targetgroupname)
-    if not tg:
-        return utils.response('ERROR: no targetgroup "' + targetgroupname + \
-                              '" in the database ', 417)
-
-    # Check if the given usergroup is a member of the given targetgroup
-    if not tg.usergroupname_in_targetgroup(usergroupname):
-        return utils.response('ERROR: The usergroup "' + usergroupname + \
-                              '" is not a member of the targetgroup "' + \
-                              targetgroupname + '" ', 417)
-
-    # Now we can remove the usergroup
     tg.rmusergroup(ug)
-    try:
-        db.session.commit()
-    except exc.SQLAlchemyError as e:
-        return utils.response('ERROR: "' + targetgroupname + '" -> ' + \
-                              str(e), 409)
-
-    utils.notif("Users from " + usergroupname + \
-               " lost access to the targets from " + targetgroupname + ".",
-               "[PaSSHport] " + usergroupname + " removed from " + \
-                                                          targetgroupname, request)
-    return utils.response('OK: "' + usergroupname + '" removed from "' + \
-                          targetgroupname + '"', 200)
+    members.save(tg)
+    utils.notif("Users from " + ug.name + \
+                " lost access to the targets from " + tg.name + ".",
+                "[PaSSHport] " + ug.name + " removed from " + tg.name,
+                request)
+    return members.done(ug, "removed from", tg)
 
 
 @app.route("/targetgroup/addtargetgroup", methods=["POST"])
@@ -519,48 +296,15 @@ def targetgroup_addtargetgroup():
     """Add a targetgroup (subtargetgroup) in the targetgroup
     in the database
     """
-    # Only POST data are handled
-    if request.method != "POST":
-        return utils.response("ERROR: POST method is required ", 405)
+    stg, tg = members.asked("subtargetgroupname", "targetgroupname")
+    if not tg.addtargetgroup(stg) and tg == stg:
+        members.refuse("ERROR: impossible to add a targetgroup into itself.")
 
-    # Simplification for the reading
-    subtargetgroupname = request.form["subtargetgroupname"]
-    targetgroupname = request.form["targetgroupname"]
-
-    # Check for required fields
-    if not subtargetgroupname or not targetgroupname:
-        return utils.response("ERROR: The subtargetgroupname and "
-                              "targetgroupname are required ", 417)
-
-    # Subtargetgroup and targetgroup have to exist in database
-    stg = utils.get_targetgroup(subtargetgroupname)
-    if not stg:
-        return utils.response('ERROR: no targetgroup "' + \
-                              subtargetgroupname + '" in the database ', 417)
-
-    tg = utils.get_targetgroup(targetgroupname)
-    if not tg:
-        return utils.response('ERROR: no targetgroup "' + targetgroupname + \
-                              '" in the database ', 417)
-
-    # Now we can add the subtargetgroup
-    if not tg.addtargetgroup(stg):
-        if tg == stg:
-            return utils.response("ERROR: impossible to add a targetgroup" + \
-                                  " into itself.", 417)
-
-    try:
-        db.session.commit()
-    except exc.SQLAlchemyError as e:
-        return utils.response('ERROR: "' + targetgroupname + '" -> ' + \
-                              str(e), 409)
-
-    utils.notif("Users from " + subtargetgroupname + \
-               " can access to the targets from " + targetgroupname + ".",
-               "[PaSSHport] " + subtargetgroupname + " added to " + \
-                                                          targetgroupname, request)
-    return utils.response('OK: "' + subtargetgroupname + '" added to "' + \
-                          targetgroupname + '"', 200)
+    members.save(tg)
+    utils.notif("Users from " + stg.name + \
+                " can access to the targets from " + tg.name + ".",
+                "[PaSSHport] " + stg.name + " added to " + tg.name, request)
+    return members.done(stg, "added to", tg)
 
 
 @app.route("/targetgroup/rmtargetgroup", methods=["POST"])
@@ -568,50 +312,19 @@ def targetgroup_rmtargetgroup():
     """Remove a targetgroup (subtargetgroup) from the targetgroup
     in the database
     """
-    # Only POST data are handled
-    if request.method != "POST":
-        return utils.response("ERROR: POST method is required ", 405)
+    stg, tg = members.asked("subtargetgroupname", "targetgroupname")
+    if not tg.subtargetgroupname_in_targetgroup(stg.name):
+        members.refuse('ERROR: The subtargetgroup "' + stg.name + \
+                       '" is not a member of the targetgroup "' + \
+                       tg.name + '" ')
 
-    # Simplification for the reading
-    subtargetgroupname = request.form["subtargetgroupname"]
-    targetgroupname = request.form["targetgroupname"]
-
-    # Check for required fields
-    if not subtargetgroupname or not targetgroupname:
-        return utils.response("ERROR: The subtargetgroupname and " + \
-                              "targetgroupname are required ", 417)
-
-    # Subtargetgroup and targetgroup have to exist in database
-    stg = utils.get_targetgroup(subtargetgroupname)
-    if not stg:
-        return utils.response('ERROR: no targetgroup "' + \
-                              subtargetgroupname + '" in the database ', 417)
-
-    tg = utils.get_targetgroup(targetgroupname)
-    if not tg:
-        return utils.response('ERROR: no targetgroup "' + targetgroupname + \
-                              '" in the database ', 417)
-
-    # Check if the given subtargetgroup is a member of the given targetgroup
-    if not tg.subtargetgroupname_in_targetgroup(subtargetgroupname):
-        return utils.response('ERROR: The subtargetgroup "' + \
-                              subtargetgroupname + '" is not a member of " + \
-                              the targetgroup "' + targetgroupname + '" ', 417)
-
-    # Now we can remove the subtargetgroup
     tg.rmtargetgroup(stg)
-    try:
-        db.session.commit()
-    except exc.SQLAlchemyError as e:
-        return utils.response('ERROR: "' + targetgroupname + '" -> ' + \
-                              str(e), 409)
-
-    utils.notif("Users from " + subtargetgroupname + \
-               " removed access to " + targetgroupname + ".",
-               "[PaSSHport] " + subtargetgroupname + " removed from " + \
-                                                          targetgroupname, request)
-    return utils.response('OK: "' + subtargetgroupname + '" removed from "' + \
-                          targetgroupname + '"', 200)
+    members.save(tg)
+    utils.notif("Users from " + stg.name + " removed access to " + \
+                tg.name + ".",
+                "[PaSSHport] " + stg.name + " removed from " + tg.name,
+                request)
+    return members.done(stg, "removed from", tg)
 
 
 @app.route("/targetgroup/access/<name>")
