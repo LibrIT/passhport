@@ -120,6 +120,9 @@ def fresh_code():
     try:
         status = json.loads(rf.get("mfa/status/" +
                                    quote(current_user.id, safe="")))
+        # Locked, or phone forgotten by an admin since the code
+        if status.get("locked") or status.get("state") == "pending":
+            return False
         minutes = int(status["fido2_grace_minutes"
                              if status["method"] == "fido2"
                              else "grace_minutes"])
