@@ -62,7 +62,8 @@ The POST of `/config` wrote the bastion's SSH private/public key and the SSL key
 any logged in user, and logged the whole form (private keys) in the Apache log.
 
 Fix: same rule as the GET (first configuration, LDAP disabled) and superadmin only; the form is
-no longer logged, only who wrote the files. Test: `test_config_refused_to_users`.
+no longer logged, only who wrote the files. The page never worked for a first installation and has
+been removed since.
 
 ## S4 — command injection in file downloads (Critical)
 
@@ -301,6 +302,5 @@ table. Migration `c4e8a1d6b9f2` removes the links already left behind. Tests: `t
 - **ControlPath** shared by all PaSSHport users (`/tmp/socket-%u-...`, `%u` is always
   `passhport`): a multiplexed connection can be reused within 60 s by another user who has access
   to the same login@target. Low impact (access is checked before).
-- `passhweb/app/firstlaunch.py` is broken dead code (undefined names); to remove or fix.
 - `LOGINNOPWD` (login without password for one user) should be removed or documented as
   test only.

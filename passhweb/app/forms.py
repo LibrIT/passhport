@@ -61,11 +61,3 @@ class UsergroupForm(FlaskForm):
 class TargetgroupForm(FlaskForm):
     name = StringField('name', validators=[DataRequired()])
     comment = StringField('comment', validators=[])
-
-
-class ConfigForm(FlaskForm):
-    url = StringField('url', validators=[DataRequired()])
-    sslkey =  StringField('sslkey', validators=[DataRequired()])
-    sslcert =  StringField('sslcert', validators=[DataRequired()])
-    privsshkey =  StringField('privsshkey', validators=[DataRequired()])
-    pubsshkey =  StringField('pubsshkey', validators=[DataRequired()])

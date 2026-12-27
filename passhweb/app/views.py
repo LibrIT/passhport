@@ -656,49 +656,6 @@ def guides():
                             bastion = bastion_address())
 
 
-def writeonfile(data, filename):
-    # Write text on a file, erasing the old one
-    try:
-        f = open(filename, "w")
-        f.write(data)
-        f.close()
-    except:
-        app.logger.error("Error writing " + filename + ". Contact support.")
-        return False
-    return True
-
-
-@app.route('/config', methods=['GET', 'POST'])
-@login_required
-def genconfig():
-    # Cofiguration generation,
-    form = f.ConfigForm()
-
-    # Same rule as the GET: first configuration only, by a superadmin
-    if config.LDAP == True or not is_superadmin():
-        return redirect(url_for('index'))
-
-    if request.method == "POST":
-        #Prepare different files (never logged: they contain private keys)
-        writeonfile(request.form["pubsshkey"], config.PUBSSH)
-        writeonfile(request.form["privsshkey"], config.PRIVSSH)
-        writeonfile(request.form["sslkey"], config.SSLKEY)
-        writeonfile(request.form["sslcert"], config.SSLCERT)
-        app.logger.warning("Configuration files written by " +
-                           current_user.id)
-        return redirect(url_for('index'))
-
-    # GET
-    if  config.LDAP == True :
-        return  redirect(url_for('index'))
-
-    return render_template('pages/firstconfig.html',
-                            pagename = "Configuration",
-                            userid = current_user.id,
-                            superadmin = is_superadmin(),
-                            form = form)
-
-
 @app.route('/list/<element>')
 @login_required
 def listelement(element):

@@ -9,7 +9,6 @@ import pytest
 import config
 
 config.LDAP = True                 # passhportd authentication
-config.FIRSTLAUNCH = False
 from app import app as flask_app, requests_functions as rf  # noqa: E402
 
 ROLES = {"admin": "superadmin", "mgr": "manager", "bob": "user"}
@@ -138,16 +137,6 @@ def test_unknown_element_refused(client, api):
     login(client, "admin")
     r = client.post("/edit/config", data={})
     assert r.status_code == 302
-
-
-# S3: configuration files (bastion private key) --------------------------------
-
-def test_config_refused_to_users(client, api, monkeypatch, tmp_path):
-    monkeypatch.setattr(config, "PRIVSSH", str(tmp_path / "key"))
-    login(client, "bob")
-    client.post("/config", data={"pubsshkey": "x", "privsshkey": "EVIL",
-                "sslkey": "x", "sslcert": "x"})
-    assert not (tmp_path / "key").exists()
 
 
 # S4: downloads restricted to the user's players ---------------------------------
