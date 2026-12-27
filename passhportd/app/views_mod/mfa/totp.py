@@ -101,6 +101,16 @@ def provisioning_uri(secret, name):
                                           issuer_name=config.TOTP_ISSUER)
 
 
+def svg_qr(uri):
+    """QR code for a web page (<svg>)"""
+    import qrcode
+    from qrcode.image.svg import SvgPathFillImage
+    qr = qrcode.QRCode(border=2, image_factory=SvgPathFillImage)
+    qr.add_data(uri)
+    qr.make(fit=True)
+    return qr.make_image().to_string(encoding="unicode")
+
+
 def ascii_qr(uri):
     """QR code drawn with block characters, readable in a terminal"""
     import qrcode

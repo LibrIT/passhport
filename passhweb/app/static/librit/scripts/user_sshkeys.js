@@ -35,14 +35,20 @@ $(document).ready(function () {
 
     $(document).on( 'click', '.sshkeyremove', function () {
         var hash = $(this).attr('data-hash');
-        bootbox.confirm({message: "Remove this key? The user can't log in " +
-                                  "with it any more.<br>" +
+        var last = $(this).attr('data-last');
+        bootbox.confirm({message: (last ?
+                                  "Remove the last key? No more SSH: this " +
+                                  "person will only use passhweb, with a " +
+                                  "code from their phone.<br>" :
+                                  "Remove this key? The user can't log in " +
+                                  "with it any more.<br>") +
                                   text($(this).attr('data-comment')) +
                                   "<br>SHA256:" + text(hash),
                          className: "modal modal-danger fade in",
                          callback: function(answer) {
                             if (answer) {
-                                keycall('remove', {sshkeyhash: hash});
+                                keycall('remove', last ? {sshkeyhash: hash, web: 1} :
+                                                 {sshkeyhash: hash});
                             }
                         }});
     });

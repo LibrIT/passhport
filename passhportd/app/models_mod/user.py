@@ -83,8 +83,10 @@ class User(db.Model):
 
         output.append("Email: {}".format(self.name))
         dates = [k["created"] or "unknown" for k in self.show_sshkeys()]
-        output.append("SSH key: {}".format(self.sshkey))
-        output.append("SSH key date: {}".format(dates[0]))
+        output.append("SSH key: {}".format(self.sshkey or
+                                           "none (passhweb only)"))
+        if self.sshkey:
+            output.append("SSH key date: {}".format(dates[0]))
         for k, date in zip(self.extrakeys, dates[1:]):
             output.append("Additional SSH key: {}".format(k.sshkey))
             output.append("Additional SSH key date: {}".format(date))
@@ -156,8 +158,16 @@ class User(db.Model):
 
 
     def all_sshkeys(self):
-        """Return every SSH key of the user, the primary one first"""
-        return [self.sshkey] + [k.sshkey for k in self.extrakeys]
+        """Return every SSH key of the user, the primary one first. Empty:
+           web account, see is_web_account()"""
+        return [k for k in [self.sshkey] + [k.sshkey for k in self.extrakeys]
+                if k]
+
+
+    def is_web_account(self):
+        """Return True if the user has no SSH key: they only use passhweb.
+           Their second factor is a phone (totp)"""
+        return not self.sshkey
 
 
     def show_phones(self):
@@ -178,7 +188,7 @@ class User(db.Model):
                  "comment": comment or " ".join(sshkey.split()[2:]),
                  "created": keyage.show_date(created, since),
                  "old": keyage.is_old(sshkey, created, since)}
-                for sshkey, sshkeyhash, comment, created in keys]
+                for sshkey, sshkeyhash, comment, created in keys if sshkey]
 
 
     def use_security_key(self):
@@ -227,6 +237,8 @@ class User(db.Model):
         """Return the sshkey hash or False it if field is empty"""
         if self.sshkeyhash:
             return self.sshkeyhash
+        if not self.sshkey:
+            return ""
 
         app.logger.warning("WARN: This user sshkey hash is not stored: " + self.name)
         return self.hash(self.sshkey)

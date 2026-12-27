@@ -23,7 +23,7 @@ def on(server, monkeypatch):
     server.minutes = {"grace_minutes": 60, "fido2_grace_minutes": 60}
     server.access = [("bob", "root%40web01"), ("admin", "root%40web01")]
 
-    def fake(path):
+    def fake(path, errors=False):
         if path.startswith("mfa/status/"):
             return json.dumps(dict(json.loads(get(path)), **server.minutes))
         if path.startswith("user/accessible_target/"):

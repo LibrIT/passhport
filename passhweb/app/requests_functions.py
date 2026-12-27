@@ -308,7 +308,8 @@ def get_users_datatable():
             output = output + "\n["
             output = output + "\"" + \
                  htmllink("/edit/user/" + data["email"], data["email"]) + "\","
-            output = output + "\""+ data["sshkeyhash"] + "\","
+            output = output + "\""+ (data["sshkeyhash"] or
+                                     "none (passhweb only)") + "\","
             output = output + "\""+ data["comment"] + "\""
             output = output + "],"
         output = output[:-1] + "]}"""

@@ -1,7 +1,9 @@
 # -*-coding:Utf-8 -*-
 """Login of passhweb ([Modules] WEB_MFA in passhweb.ini): the second factor
 is the TOTP code of the user, or a code given by "ssh bastion web-login"
-once sshd and the MFA of the user accepted the connection. The wrong
+once sshd and the MFA of the user accepted the connection. A user without
+SSH key (web account) enrolls their phone in passhweb, at the first login,
+with a code given by an admin (/mfa/web/invite). The wrong
 passwords and codes are limited here, for every passhweb process."""
 import hashlib
 import secrets
@@ -20,6 +22,7 @@ from . import mfa
 ALPHABET = "ABCDEFGHJKMNPQRSTUVWXYZ23456789"
 CODE_LENGTH = 8
 CODE_MINUTES = 2
+INVITE_HOURS = 72 # without TOTP_ENROLL_HOURS
 MAX_FAILURES = 10
 FAILURE_MINUTES = 15
 
@@ -69,6 +72,11 @@ def clear_failure(failure_id):
     return mfa.commit()
 
 
+def unlock(name):
+    """Forget the wrong codes of this user. The caller commits"""
+    WebFailure.query.filter_by(login=code_key(name)).delete()
+
+
 def web_ip():
     """Address of the browser, given by passhweb"""
     return request.form.get("client_ip", "")[:45]
@@ -94,25 +102,111 @@ def mfa_web_code():
     if fields is None:
         return utils.response("ERROR: ssh_connection, pid and node are " +
                               "required", 417)
+    if u.is_web_account(): # connection opened before: only an admin invites
+        return utils.response("ERROR: no SSH key any more", 403)
     method = u.show_mfa_method()
     if method == "choice":
         return utils.response("ERROR: MFA enrollment required", 403)
     if method == "totp" and not mfa.open_mfa_session(u, fields):
         return utils.response("ERROR: MFA required", 403)
 
+    code = new_code(u, timedelta(minutes=CODE_MINUTES))
+    res = mfa.commit()
+    if res is not True:
+        return res
+    mfa.log("web_code", u.name, fields[1], fields[3])
+    return mfa.json_response({"code": code, "minutes": CODE_MINUTES})
+
+
+def new_code(u, duration):
+    """Replace the code of this user. The caller commits"""
     code = ""
     while not code or code.isdigit(): # only digits: code of a phone
         code = "".join(secrets.choice(ALPHABET) for _ in range(CODE_LENGTH))
     WebCode.query.filter_by(user_id=u.id).delete()
     db.session.add(WebCode(user_id=u.id, codehash=code_hash(u.id, code),
-                           expires_at=mfa.now() +
-                                      timedelta(minutes=CODE_MINUTES)))
+                           expires_at=mfa.now() + duration))
+    return code[:4] + "-" + code[4:]
+
+
+def typed_code(field="code"):
+    return "".join(c for c in request.form.get(field, "").upper()
+                   if c not in " -\t")
+
+
+def this_code(u, code):
+    """Query of the code of this user, if it is the right one"""
+    return WebCode.query.filter(WebCode.user_id == u.id,
+                                WebCode.codehash == code_hash(u.id, code),
+                                WebCode.expires_at > mfa.now())
+
+
+###############################################################################
+# Web account: first login
+###############################################################################
+@app.route("/mfa/web/invite", methods=["POST"])
+def mfa_web_invite():
+    """An admin gives a code to a user without SSH key, for their first login
+       or a new phone: the current one is forgotten"""
+    u, error = mfa.post_user()
+    if error:
+        return error
+    if not u.is_web_account():
+        return utils.response("ERROR: " + u.name + " has an SSH key: " +
+                              "ssh -t passhport@bastion web-login", 403)
+    hours = config.TOTP_ENROLL_HOURS
+    if hours <= 0:
+        hours = INVITE_HOURS
+    mfa.method_change(u.id, "totp")
+    mfa.delete_phones(u.id)
+    u.mfa_method = "totp"
+    u.mfa_enroll_before = mfa.now() + timedelta(hours=hours)
+    code = new_code(u, timedelta(hours=hours))
     res = mfa.commit()
     if res is not True:
         return res
-    mfa.log("web_code", u.name, fields[1], fields[3])
-    return mfa.json_response({"code": code[:4] + "-" + code[4:],
-                              "minutes": CODE_MINUTES})
+    msg = mfa.log("web_invite", u.name)
+    utils.notif(msg, "PaSSHport MFA: code given for passhweb", request)
+    return mfa.json_response({"code": code, "hours": hours})
+
+
+def invited_user():
+    """Return (User, None) if the code given by the admin is right, or
+       (None, error). The code is kept until the phone is confirmed"""
+    u, error = mfa.post_user()
+    if error:
+        return None, error
+    name, ip, key = u.name, web_ip(), code_key(u.name)
+    # Counted before the check: parallel attempts don't get more
+    attempt = add_failure(key, ip)
+    if not isinstance(attempt, int):
+        return None, attempt
+    if failures(key, ip) > MAX_FAILURES:
+        res = clear_failure(attempt)
+        return None, res if res is not True else \
+                     utils.response(too_many_response(), 403)
+    if not u.is_web_account() or this_code(u, typed_code()).count() != 1:
+        mfa.log("web_fail", name, ip)
+        return None, utils.response("ERROR: invalid or expired code", 403)
+    clear_failures(key, ip)
+    res = mfa.commit()
+    return (u, None) if res is True else (None, res)
+
+
+@app.route("/mfa/web/enroll/start", methods=["POST"])
+def mfa_web_enroll_start():
+    """QR code of the phone of a web account"""
+    u, error = invited_user()
+    return error or mfa.new_phone(u, web_ip(), keep=True)
+
+
+@app.route("/mfa/web/enroll/confirm", methods=["POST"])
+def mfa_web_enroll_confirm():
+    """First code of this phone: the code of the admin is used"""
+    u, error = invited_user()
+    return error or mfa.confirm_phone(
+        u, typed_code("phone_code"), web_ip(), "passhweb",
+        lambda: mfa.forget_code(u.id))
 
 
 @app.route("/mfa/web/verify", methods=["POST"])
@@ -122,8 +216,7 @@ def mfa_web_verify():
     if error:
         return error
     name, ip = u.name, web_ip()
-    code = "".join(c for c in request.form.get("code", "").upper()
-                   if c not in " -\t")
+    code = typed_code()
     phone = code.isascii() and code.isdigit()
     # A code of 6 digits can be guessed from many addresses: they share the
     # counter. This only closes passhweb, never SSH.
@@ -155,10 +248,9 @@ def mfa_web_verify():
             return res
     else:
         # Deleted by the first one who gives it: never accepted twice
-        accepted = WebCode.query.filter(
-            WebCode.user_id == u.id,
-            WebCode.codehash == code_hash(u.id, code),
-            WebCode.expires_at > mfa.now()).delete(synchronize_session=False)
+        # The one of a web account only enrolls a phone
+        accepted = not u.is_web_account() and \
+            this_code(u, code).delete(synchronize_session=False)
         if accepted != 1:
             db.session.rollback()
             mfa.log("web_fail", name, ip)

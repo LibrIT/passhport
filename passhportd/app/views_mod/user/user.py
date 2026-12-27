@@ -340,7 +340,8 @@ def check_user_form(mandatory, request):
 
     form = request.form
     # Check mandatory fields
-    if utils.miss_mandatory(mandatory, form):
+    web = web_account(form)
+    if utils.miss_mandatory(["name"] if web else mandatory, form):
         return utils.response("ERROR: The name and SSH key are required ", 417)
 
     # User can't have same username
@@ -351,7 +352,9 @@ def check_user_form(mandatory, request):
         return utils.response("ERROR: The name can't contain spaces.", 417)
     if not utils.name_good_format(form["name"]):
         return utils.response(utils.NAME_FORMAT_ERROR, 417)
-    
+    if web:
+        return True
+
     # Check SSHkey format
     hashkey = utils.sshkey_good_format(form["sshkey"])
     if not hashkey:
@@ -365,8 +368,16 @@ def check_user_form(mandatory, request):
     return utils.check_mfa_method(create_mfa_method(form), form["sshkey"])
 
 
+def web_account(form):
+    """Return True if an account without SSH key is asked (web=1): never by
+       mistake, a script with an empty key still gets an error"""
+    return form.get("web") == "1" and not form.get("sshkey", "").strip()
+
+
 def create_mfa_method(form):
     """Return the MFA method asked at user creation, or the default one"""
+    if web_account(form):
+        return "totp"
     if form.get("mfa_method"):
         return form["mfa_method"].strip().lower()
     return utils.default_mfa_method()
@@ -382,21 +393,23 @@ def user_create():
     if res is not True:
         return res
 
-    hashkey = utils.sshkey_good_format(request.form["sshkey"])
+    sshkey = utils.clean_sshkey(request.form.get("sshkey", ""))
+    # None and not "": the hashes are unique
+    hashkey = utils.sshkey_good_format(sshkey) if sshkey else None
     mfa_method = create_mfa_method(request.form)
 
     if request.form.get("logfilesize"):
         u = user.User(
             name=request.form["name"],
-            sshkey=utils.clean_sshkey(request.form["sshkey"]),
-            sshkeyhash= utils.sshkey_good_format(request.form["sshkey"]),
+            sshkey=sshkey,
+            sshkeyhash=hashkey,
             comment=request.form["comment"],
             logfilesize=request.form.get("logfilesize"),
             mfa_method=mfa_method)
     else:
         u = user.User(
             name=request.form["name"],
-            sshkey=utils.clean_sshkey(request.form["sshkey"]),
+            sshkey=sshkey,
             sshkeyhash=hashkey,
             comment=request.form["comment"],
             mfa_method=mfa_method)
@@ -417,10 +430,11 @@ def user_create():
                         " method=" + mfa_method)
 
     # Add the SSH key in the file authorized_keys
-    res = utils.write_authorized_keys(request.form["name"],
-                                      request.form["sshkey"], mfa_method)
-    if res is not True:
-        return res
+    if sshkey:
+        res = utils.write_authorized_keys(request.form["name"], sshkey,
+                                          mfa_method)
+        if res is not True:
+            return res
 
     return utils.response('OK: "' + request.form["name"] + '" -> created', 200)
 
@@ -532,6 +546,12 @@ def check_user_editform(mandatory, request):
     # A fido2 user needs at least one security key, see use_security_key()
     current = utils.get_user(form["name"])
     mfa_method = edit_mfa_method(form, current)
+    if current.is_web_account() and form["new_sshkey"]:
+        return utils.response("ERROR: this user has no SSH key: add it " + \
+                              "with user addkey.", 417)
+    if current.is_web_account() and mfa_method != "totp":
+        return utils.response("ERROR: a user without SSH key needs the " + \
+                              "totp method.", 417)
     # The additional classic keys of a fido2 user are disabled, except during
     # the grace time: see utils.grace_key_line()
     sshkey = form["new_sshkey"] or current.sshkey
@@ -632,7 +652,7 @@ def edit_user():
     warnings = ""
     if need_authorizedkey_update:
         # Additional keys: same command (name) and options (MFA method)
-        for sshkey in [legacysshkey] + extrakeys:
+        for sshkey in [k for k in [legacysshkey] + extrakeys if k]:
             res = update_authorized_keys(form["name"], sshkey,
                       form["new_name"],
                       form["new_sshkey"] if sshkey == legacysshkey else "",
@@ -723,7 +743,7 @@ def generate_sshkeyhash():
     query = db.session.query(user.User).order_by(user.User.name).all()
     
     for u in query:
-        u.sshkeyhash=u.hash(u.sshkey)
+        u.sshkeyhash = u.hash(u.sshkey) if u.sshkey else None
 
     try:
         db.session.commit()
@@ -768,7 +788,14 @@ def add_sshkey(u, sshkey, comment="", new=False):
     if utils.sshkey_already_taken(hashkey):
         return utils.response("ERROR: This SSHkey is already used ", 417)
 
-    u.extrakeys.append(user.UserSshkey(
+    if u.is_web_account():
+        # First key: SSH is open. The phone is kept, the code of the first
+        # login is not
+        u.sshkey, u.sshkeyhash = utils.clean_sshkey(sshkey), hashkey
+        u.sshkey_date = datetime.now()
+        mfa.forget_code(u.id)
+    else:
+        u.extrakeys.append(user.UserSshkey(
                                        sshkey=utils.clean_sshkey(sshkey),
                                        sshkeyhash=hashkey,
                                        comment=comment))
@@ -796,7 +823,7 @@ def add_sshkey(u, sshkey, comment="", new=False):
 @app.route("/user/sshkey/remove", methods=["POST"])
 def user_sshkey_remove():
     """Remove an SSH key of a user, given its hash. The last key they can log
-       in with is kept."""
+       in with is kept, unless web=1: the user will only use passhweb."""
     if not utils.is_post(request):
         return utils.response("ERROR: POST method is required ", 405)
     form = request.form
@@ -808,11 +835,12 @@ def user_sshkey_remove():
     if not u:
         return utils.response("ERROR: User doesn't exist.", 417)
 
-    return remove_sshkey(u, form["sshkeyhash"])
+    return remove_sshkey(u, form["sshkeyhash"], form.get("web") == "1")
 
 
-def remove_sshkey(u, sshkeyhash):
-    """Remove this key of the user, return the response"""
+def remove_sshkey(u, sshkeyhash, web=False):
+    """Remove this key of the user, return the response. web: the last one
+       can be removed"""
     extrakey = utils.get_extrakey(sshkeyhash)
     if extrakey and extrakey.user_id == u.id:
         sshkey = extrakey.sshkey
@@ -822,11 +850,11 @@ def remove_sshkey(u, sshkeyhash):
         fido2 = u.show_mfa_method() == "fido2"
         others = [k for k in u.extrakeys
                   if not fido2 or utils.sshkey_is_sk(k.sshkey)]
-        if not others:
+        if not others and not (web and not u.extrakeys):
             return utils.response("ERROR: this is the last " + \
                                   ("security key" if fido2 else "SSH key") + \
                                   " of the user, add another one first.", 417)
-        extrakey = others[0]
+        extrakey = others[0] if others else None
     else:
         return utils.response("ERROR: No such key for this user.", 417)
 
@@ -838,10 +866,20 @@ def remove_sshkey(u, sshkeyhash):
     if utils.sshkey_is_sk(sshkey):
         # What the lost security key opened ends too
         mfa.end_grace(u.id)
-    if sshkey == u.sshkey:
+    if extrakey is None:
+        # Web account: an enrolled phone is kept, else an admin gives a code
+        u.sshkey, u.sshkeyhash = "", None
+        if u.show_mfa_method() == "totp":
+            mfa.forget_code(u.id)
+        else:
+            u.mfa_enroll_before = mfa.method_change(u.id, "totp") \
+                                  ["mfa_enroll_before"]
+            u.mfa_method = "totp"
+    elif sshkey == u.sshkey:
         u.sshkey, u.sshkeyhash = extrakey.sshkey, extrakey.sshkeyhash
         u.sshkey_date = extrakey.created_at
-    db.session.delete(extrakey)
+    if extrakey is not None:
+        db.session.delete(extrakey)
     commit = utils.db_commit()
     if commit is not True:
         return commit
@@ -864,7 +902,8 @@ def user_sshkey_list(name):
         return utils.response('ERROR: No user with the name "' + name + \
                               '" in the database.', 417)
 
-    lines = ["primary " + u.show_sshkeyhash() + " " + u.sshkey]
+    lines = ["primary " + u.show_sshkeyhash() + " " + u.sshkey] \
+            if u.sshkey else []
     for k in u.extrakeys:
         lines.append("additional " + k.sshkeyhash + " " + k.sshkey)
     return utils.response("\n".join(lines), 200)

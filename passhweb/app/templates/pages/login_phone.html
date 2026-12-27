@@ -1,0 +1,33 @@
+{% extends "skels/minimal.html" %}
+{% block body %}
+    <body class="hold-transition login-page">
+        <link rel="stylesheet" href="/static/librit/dashboard.css">
+        <section class="content">
+            <div class="container-fluid dashboard" style="max-width: 560px">
+                <div class="login-logo"><p>Pa<b>SSH</b>port</p></div>
+                {% for category, message in get_flashed_messages(with_categories=true) if category != "message" %}
+                <div class="alert alert-{{ category }}">{{ message }}</div>
+                {% endfor %}
+                <div class="card">
+                    <div class="card-body">
+                        <p><strong>Add your phone</strong></p>
+                        <p><strong>1.</strong> In an application like Google Authenticator, Microsoft Authenticator or FreeOTP, scan this:</p>
+                        <div id="qr" class="text-center mb-2">{{ qr | safe }}</div>
+                        <details class="text-muted small mb-3"><summary>I can't scan it</summary>Type this key in the application: <code style="overflow-wrap: anywhere">{{ secret }}</code></details>
+                        <p><strong>2.</strong> Type the 6 digits it shows:</p>
+                        <form method="post">
+                            {{ form.hidden_tag() }}
+                            <div class="input-group mb-3">
+                                <div class="input-group-prepend"><span class="input-group-text"><i class="fa fa-mobile-alt"></i></span></div>
+                                {{ form.code(class_="form-control", value="", maxlength="10", inputmode="numeric", autocomplete="one-time-code", autofocus="", **{"aria-label": "Code"}) }}
+                            </div>
+                            <button type="submit" class="btn btn-primary float-right">Continue</button>
+                        </form>
+                        <p class="text-muted small" style="clear: both; padding-top: 12px">Next time: your password, then the 6 digits of the moment.</p>
+                    </div>
+                </div>
+            </div>
+        </section>
+        {% include 'scripts/minimal.html' %}
+    </body>
+{% endblock %}
