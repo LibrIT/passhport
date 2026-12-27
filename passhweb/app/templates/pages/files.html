@@ -5,7 +5,7 @@
     <meta name="viewport" content="width=device-width, initial-scale=1">
     <title>Files of {{ target }} - PaSSHport</title>
     <meta name="csrf-token" content="{{ csrf_token() }}">
-    <link rel="stylesheet" href="/static/node_modules/font-awesome/css/font-awesome.min.css">
+    <link rel="stylesheet" href="/static/plugins/fontawesome-free/css/all.min.css">
     <style>
         :root { --main: #3c8dbc; --hover: #f1f6fa; --text: #222; --soft: #5f6b76; --line: #e8ecef }
         * { box-sizing: border-box }
@@ -22,13 +22,13 @@
         #path button:hover { background: var(--hover) }
         #path button:last-of-type { color: var(--text); font-weight: 600 }
         #path .fa-angle-right { color: #a9b3bc }
-        #path .fa-hdd-o { font-size: 20px }
+        #path .fa-hdd { font-size: 20px }
         .pill { padding: 9px 18px; border-radius: 20px; background: #e6f0f6; color: #1d5f87; font-weight: 600; white-space: nowrap }
         .pill:hover { background: #d5e6f0 }
         .pill.main { background: var(--main); color: #fff }
         .pill.main:hover { background: #327aa4 }
         .pill:disabled { opacity: .5; cursor: default }
-        .pill .fa { margin-right: 6px }
+        .pill i { margin-right: 6px }
         .tell { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin: 10px 0; padding: 10px 14px; background: #fff6dc; border-radius: 10px; overflow-wrap: anywhere }
         .tell span { flex: 1 1 260px; white-space: pre-line }
         .tell .pill { padding: 5px 14px; background: #fff }
@@ -38,7 +38,7 @@
         progress { width: 100%; height: 8px; margin-top: 8px; accent-color: var(--main) }
         table { width: 100%; border-collapse: collapse; table-layout: fixed }
         th { padding: 8px; color: var(--soft); font-weight: 400; text-align: left; border-bottom: 1px solid var(--line) }
-        th .fa { margin-left: 5px }
+        th i { margin-left: 5px }
         td { height: 54px; padding: 4px 8px; border-bottom: 1px solid var(--line) }
         .size { width: 100px; text-align: right }
         .date { width: 160px; text-align: right }
@@ -48,19 +48,19 @@
         tbody tr:hover { background: var(--hover) }
         tbody tr.over { background: #cfe4f1 }
         .name { display: flex; align-items: center; gap: 14px; width: 100% }
-        .name > .fa { flex: none; width: 34px; font-size: 27px; text-align: center; color: #8a96a1 }
+        .name > i { flex: none; width: 34px; font-size: 27px; text-align: center; color: #8a96a1 }
         .name > .fa-folder { font-size: 32px; color: var(--main) }
         .name > .image { color: #2e9e6b } .name > .pdf { color: #cf4436 } .name > .pack { color: #b9862a } .name > .code { color: #7a5cc0 }
         .name span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap }
         .get { width: 40px; height: 40px; border-radius: 50%; text-align: center; font-size: 18px; color: var(--soft) }
         .get:hover { background: #d5e6f0; color: #1d5f87 }
         #empty { padding: 70px 20px; text-align: center; color: var(--soft) }
-        #empty .fa { display: block; margin-bottom: 14px; font-size: 64px; color: #c9d3db }
+        #empty i { display: block; margin-bottom: 14px; font-size: 64px; color: #c9d3db }
         footer { padding: 14px 8px 0; color: var(--soft); font-size: 13px }
         footer button { color: #1d5f87; text-decoration: underline }
         #drop { position: fixed; inset: auto 0 28px; text-align: center; pointer-events: none }
         #drop > span { display: inline-block; max-width: 90vw; padding: 14px 26px; border-radius: 30px; background: var(--main); color: #fff; font-weight: 600; box-shadow: 0 4px 18px rgba(0, 0, 0, .3); overflow-wrap: anywhere }
-        #drop .fa { margin-right: 8px }
+        #drop i { margin-right: 8px }
         body.over main { outline: 3px dashed #fff; outline-offset: -8px; background: #edf5fa }
         @media (max-width: 640px) { .date { display: none } .size { width: 76px } main { padding: 10px; border-radius: 0 } }
     </style>
@@ -71,7 +71,7 @@
         <div class="bar">
             <nav id="path">Connecting...</nav>
             <div>
-                <button type="button" class="pill send" id="sendfolder" disabled><i class="fa fa-folder-open-o"></i>Send a folder</button>
+                <button type="button" class="pill send" id="sendfolder" disabled><i class="far fa-folder-open"></i>Send a folder</button>
                 <button type="button" class="pill main send" id="send" disabled><i class="fa fa-upload"></i>Send files</button>
             </div>
         </div>
@@ -89,10 +89,10 @@
             </tr></thead>
             <tbody id="files"></tbody>
         </table>
-        <div id="empty" hidden><i class="fa fa-folder-open-o"></i>Nothing here.<br>Drop files or folders on this page.</div>
+        <div id="empty" hidden><i class="far fa-folder-open"></i>Nothing here.<br>Drop files or folders on this page.</div>
         <footer><div id="note"></div>Each copy is logged.</footer>
     </main>
-    <div id="drop" hidden><span><i class="fa fa-cloud-upload"></i><span id="where"></span></span></div>
+    <div id="drop" hidden><span><i class="fa fa-cloud-upload-alt"></i><span id="where"></span></span></div>
     <script src="/static/node_modules/jquery/dist/jquery.min.js"></script>
     <script src="/static/librit/scripts/files.js"></script>
 </body>

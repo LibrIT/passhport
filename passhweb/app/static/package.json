@@ -14,7 +14,6 @@
     "bootstrap": "^4.4.1",
     "datatables.net": "^1.10.20",
     "datatables.net-bs4": "^1.10.20",
-    "font-awesome": "^4.7.0",
     "icheck": "^1.0.2",
     "jquery": "^3.5.0"
   }
