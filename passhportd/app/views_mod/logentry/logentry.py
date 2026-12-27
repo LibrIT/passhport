@@ -12,6 +12,7 @@ from sqlalchemy.orm import sessionmaker
 from app import app, db
 from app.models_mod import user, target, logentry
 from .. import alert, retention
+from ..target import system
 from .. import utilities as utils
 
 
@@ -70,6 +71,7 @@ def logentry_create():
         return utils.response('ERROR: logentry creation -> ' + str(e), 409)
     alert.send(unusual)
     retention.daily()
+    system.weekly()
 
     return utils.response('OK: Log entry -> created', 200)
 

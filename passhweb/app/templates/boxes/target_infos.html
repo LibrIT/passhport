@@ -4,6 +4,8 @@
     </div>
     <div class="card-body">
         <dl class="dl-horizontal">
+            {% if elt[0].get("System") %}<dt>System:</dt>
+            <dd>{{ elt[0]["System"] }}</dd>{% endif %}
             <dt>Member of this Targetgroups:</dt>
             <dd id="targetatargetgroup"><!-- Data is loaded via javascript --><dd>
         <dl>

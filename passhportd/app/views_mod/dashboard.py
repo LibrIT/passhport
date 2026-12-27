@@ -18,6 +18,7 @@ from app.models_mod.user import User
 from app.models_mod.usergroup import Usergroup
 from . import utilities as utils
 from .keyage import keyage, old_keys
+from .target.system import summary
 
 LOG_DATE = "%Y%m%dT%H%M%S"  # Logentry.connectiondate, sorted as text
 TOP = 10
@@ -235,6 +236,7 @@ def api_dashboard_admin():
         "unused_targets": unused(Target, Target_Log, Target_Log.target_id),
         "old_keys": old, "old_keys_age": keyage.max_age(),
         "unknown_keys": unknown,
+        "targets_state": summary(),
         "expires_soon_days": EXPIRES_SOON_DAYS,
         "expiring": expiring_accesses(),
         "without_mfa": methods.get("none", 0) + methods.get(None, 0),

@@ -327,6 +327,14 @@ def target_edit():
     if new_login:
         to_update.update({"login": new_login})
     
+    # Another way to go there: the result of the last check is obsolete
+    for column, value in ((target.Target.port, new_port),
+                          (target.Target.sshoptions, new_sshoptions)):
+        if value:
+            to_update.filter(db.or_(column == None, column != value)).update(
+                {"check_error": None, "down_since": None},
+                synchronize_session=False)
+
     if new_sshoptions:
         to_update.update({"sshoptions": new_sshoptions})
 
@@ -340,8 +348,10 @@ def target_edit():
         to_update.update({"port": new_port})
 
     if new_hostname:
+        # Maybe another server: its system and its fingerprint are read again
+        to_update.filter(target.Target.hostname != new_hostname).update(
+            {"os_name": None, "check_error": None, "down_since": None})
         to_update.update({"hostname": new_hostname})
-        # Maybe another server: its fingerprint is read again
         to_update.update({"hostkey": None})
 
     if new_name:

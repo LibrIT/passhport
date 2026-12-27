@@ -32,6 +32,19 @@ class FakeGet(object):
         return self.answer
 
 
+def test_post_of_the_standard_input(ini, monkeypatch):
+    import io
+    post = FakeGet(Answer("System: x"))
+    monkeypatch.setattr(call.sys, "stdin", io.TextIOWrapper(
+        io.BytesIO(b"ID=debian\n\xff")))
+    assert call.main(["--stdin", "content", "target/system/web"],
+                     post=post) == 0
+    url, kwargs = post.calls[0]
+    assert url.endswith("/target/system/web")
+    assert kwargs["data"] == {"content": "ID=debian\n\ufffd"}
+    assert kwargs["verify"] == "/etc/cert.pem"
+
+
 @pytest.fixture
 def ini(tmp_path, monkeypatch):
     path = tmp_path / "passhport.ini"

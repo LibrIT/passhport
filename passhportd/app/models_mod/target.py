@@ -34,6 +34,13 @@ class Target(db.Model):
     # Fingerprint of the server: the same one may have several names
     hostkey    = db.Column(db.String(100), nullable=True)
 
+    # Distribution ("Debian GNU/Linux 12"), and last check of the server
+    # (views_mod/target/system.py): what was wrong, unreachable since
+    os_name     = db.Column(db.String(150), nullable=True)
+    os_date     = db.Column(db.DateTime, nullable=True)
+    check_error = db.Column(db.String(200), nullable=True)
+    down_since  = db.Column(db.DateTime, nullable=True)
+
     # This is true if the target has been deleted #TODO
     deleted    = db.Column(db.Boolean, unique=False, default=False)
     
@@ -105,8 +112,10 @@ class Target(db.Model):
 
     def simplejson(self):
         """Return a simplified data of the target as json but not all the data"""
+        from app.views_mod.target.system import describe
         return to_json({"Name": self.name,
                         "Hostname": self.hostname,
+                        "System": describe(self),
                         "Target type": self.show_targettype(),
                         "Login": self.login,
                         "Port": self.port,

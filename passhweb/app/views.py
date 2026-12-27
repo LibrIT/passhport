@@ -5,6 +5,8 @@ from .models import User
 from urllib.parse import urlparse, urljoin, quote, urlencode
 from flask import request, url_for, stream_with_context, Response
 import requests
+import csv
+import io
 import json
 import re
 import time
@@ -868,6 +870,82 @@ def sessions():
                             pagelink = pagelink,
                             userid = current_user.id,
                             superadmin = True)
+
+
+def targets_csv(targets):
+    """The list for a spreadsheet"""
+    text = io.StringIO()
+    lines = csv.writer(text, delimiter=";")
+    lines.writerow(["Target", "Login", "Server", "Port", "System",
+                    "Unreachable since", "Reason", "Last connection"])
+    for t in targets:
+        last = t["last"][:8]
+        cells = [t["name"], t["login"], t["hostname"], t["port"], t["system"],
+                 t["since"], t["error"],
+                 "-".join((last[:4], last[4:6], last[6:])) if last else ""]
+        # Never a formula: some of these texts come from the servers
+        lines.writerow(["'" + str(c) if str(c)[:1] in "=+-@\t\r" and str(c)
+                        else c for c in cells])
+    # The mark at the beginning tells UTF-8 to Excel
+    return ("\ufeff" + text.getvalue()).encode("utf-8", "replace"), 200, {
+        "Content-Type": "text/csv; charset=utf-8",
+        "Content-Disposition": "attachment; filename=\"passhport-targets-" +
+                               datetime.now().strftime("%Y%m%d") + ".csv\""}
+
+
+@app.route('/targets/<state>')
+@login_required
+def targets_state(state):
+    """Targets which don't answer, or with this system (?name=). ?csv=1: as a
+       file"""
+    if not is_superadmin() or state not in ("all", "down", "system", "unknown",
+                                            "unread"):
+        return redirect('/')
+    name = request.args.get("name", "")
+    try:
+        data = json.loads(rf.get("api/targets/state/" + state + "?" +
+                                 urlencode({"name": name})))
+    except (TypeError, ValueError):
+        return redirect('/')
+    if request.args.get("csv"):
+        return targets_csv(data["targets"])
+    return render_template('pages/targets_state.html',
+                            pagename = "Targets",
+                            state = state,
+                            name = name,
+                            data = data,
+                            userid = current_user.id,
+                            superadmin = True)
+
+
+@app.route('/ajax/targets/deletedown', methods=["POST"])
+@login_required
+def atargetsdeletedown():
+    """Delete several unreachable targets"""
+    if not is_superadmin():
+        return "Not allowed", 403, \
+               {"content-type": "text/plain; charset=utf-8"}
+    result = rf.post("api/targets/deletedown",
+                     {"names": request.form.get("names", "")},
+                     current_user.id, errors=True)
+    done = str(result).startswith("{")
+    return result or "ERROR: see the passhportd logs", \
+           200 if done else 500, \
+           {"content-type": "application/json" if done
+                            else "text/plain; charset=utf-8"}
+
+
+@app.route('/ajax/targets/check', methods=["POST"])
+@login_required
+def atargetscheck():
+    """Check all the targets again, in the background"""
+    if not is_superadmin():
+        return "Not allowed", 403, \
+               {"content-type": "text/plain; charset=utf-8"}
+    result = rf.post("target/check", {}, current_user.id)
+    return "OK" if result else "ERROR: see the passhportd logs", \
+           200 if result else 500, \
+           {"content-type": "text/plain; charset=utf-8"}
 
 
 def ask_again(page):

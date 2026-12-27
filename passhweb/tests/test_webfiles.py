@@ -622,7 +622,8 @@ def test_the_command_ends_with_the_page(service, tmp_path):
                               stdout=subprocess.PIPE).stdout.split()
 
     async def scenario(page):
-        (tmp_path / "x").write_bytes(b"x" * 50000000)
+        with open(tmp_path / "x", "wb") as f:
+            f.truncate(500000000) # long enough to be stopped
         p = page()
         command = "cd '%s'; : marker_%s; %s; exit" % (tmp_path, tmp_path.name,
                                                       SFTP)
@@ -632,8 +633,10 @@ def test_the_command_ends_with_the_page(service, tmp_path):
         copy = asyncio.ensure_future(p.fetch(address))
         await asyncio.sleep(0.05)
         p.ws.close()
-        with pytest.raises(HTTPStreamClosedError):
-            await copy
+        try: # refused if it had not started yet, else cut
+            assert (await copy).code in (404, 409)
+        except HTTPStreamClosedError:
+            pass
         end = time.time() + 8
         while running() and time.time() < end:
             await asyncio.sleep(0.1)
