@@ -129,8 +129,8 @@ The update script checks most of them and proposes the fix.
 ### Migration
 
 - **Supported path:** updates from 3.0.x, with SQLite or PostgreSQL ([upgrade guide](docs/installation-and-configuration/upgrade.rst)).
-- **From 3.0, once:** get the new update script, then run it (the 3.0 script doesn't know the new steps):
-  `git show origin/master:tools/bin/update-passhport.sh > /tmp/update-passhport.sh && bash /tmp/update-passhport.sh -r master` (details in the guide).
+- **From 3.0, one command**, as root (the 3.0 script doesn't know the new steps):
+  `bash <(curl -fsSL https://raw.githubusercontent.com/LibrIT/passhport/master/tools/bin/update-passhport.sh) -r master`
 - **Next updates, one command:** `tools/bin/update-passhport.sh`, or `git pull` then `tools/updates_scripts/update-latest.sh`.
 - **What it does:** backup, code, `requirements.txt` (new: `pyotp`, `qrcode`), database migrations (head `e7a1c4b9d2f6`), version scripts (authorized_keys hardening), restart, then one question per new feature with its impact (passhweb login, sshd `DisableForwarding`, TOTP key file, MFA), checks, and a summary of what is left to do.
 - **No ini key is required.** Every new setting has a default.
