@@ -1,3 +1,0 @@
-nose2
-nose
-pytest
