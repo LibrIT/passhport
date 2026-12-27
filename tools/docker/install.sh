@@ -164,7 +164,10 @@ then
 fi
 
 install -d -m 700 backups
-docker compose up -d --build
+# Everything again, for the security updates of Debian too
+docker compose pull -q db
+docker compose build -q --pull --no-cache
+docker compose up -d
 echo "Waiting for PaSSHport..."
 for i in $(seq 60)
 do
