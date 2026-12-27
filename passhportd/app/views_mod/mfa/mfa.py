@@ -903,6 +903,8 @@ def mfa_totp_unlock():
     if t is not None:
         t.locked_until = None
         t.failed_count = 0
+    from .web import unlock
+    unlock(u.name)
     res = commit()
     if res is not True:
         return res

@@ -23,6 +23,14 @@ set_ini() {
         ini-set "${INI}" Modules WEB_SSH "$1"
 }
 
+remove() {
+    set_ini False
+    a2disconf -q "${NAME}" 2>/dev/null || true
+    systemctl disable --quiet --now "${NAME}" 2>/dev/null || true
+    rm -f "${UNIT}" "${APACHE}"
+    systemctl daemon-reload
+}
+
 [ $# -eq 1 ] || set -- help
 case "$1" in
     on|off) ;;
@@ -35,11 +43,7 @@ command -v a2enconf >/dev/null && [ -d /run/systemd/system ] || \
 
 if [ "$1" = "off" ]
 then
-    set_ini False
-    a2disconf -q "${NAME}" 2>/dev/null || true
-    systemctl disable --quiet --now "${NAME}" 2>/dev/null || true
-    rm -f "${UNIT}" "${APACHE}"
-    systemctl daemon-reload
+    remove
     systemctl restart apache2
     echo "SSH in the browser is off."
     exit 0
@@ -84,11 +88,13 @@ TEXT
 systemctl daemon-reload
 systemctl enable --quiet "${NAME}"
 systemctl restart "${NAME}"
+sleep 2
+systemctl is-active --quiet "${NAME}" || \
+    { remove; die "the service doesn't start: journalctl -u ${NAME}"; }
 a2enmod -q proxy proxy_wstunnel >/dev/null
 a2enconf -q "${NAME}" >/dev/null
-apache2ctl configtest 2>/dev/null || { a2disconf -q "${NAME}"; die "apache2 refuses ${APACHE}: apache2ctl configtest"; }
+apache2ctl configtest 2>/dev/null || \
+    { remove; die "apache2 refuses its configuration, SSH in the browser is off: apache2ctl configtest"; }
 set_ini True
 systemctl restart apache2
-sleep 1
-systemctl is-active --quiet "${NAME}" || die "the service doesn't start: journalctl -u ${NAME}"
 echo "SSH in the browser is on: button \"Connect\" in passhweb."

@@ -120,6 +120,18 @@ def mfa_status(name):
         return {}
 
 
+def web_account(name):
+    """User without SSH key: their password is never enough. Also true if
+       passhportd doesn't answer"""
+    r = rf.get("mfa/status/" + quote(name, safe=""), errors=True)
+    if str(r).startswith("ERROR: No user"):
+        return False # LDAP account, without any access
+    try:
+        return bool(json.loads(r).get("web"))
+    except (AttributeError, TypeError, ValueError):
+        return True
+
+
 def give_code(name):
     """Code for the first login of a user without SSH key. Return a message
        for the admin"""
@@ -143,6 +155,9 @@ def fresh_code():
         return False
     try:
         status = mfa_status(current_user.id)
+        # Locked, or phone forgotten by an admin since the code
+        if status.get("locked") or status.get("state") == "pending":
+            return False
         minutes = int(status["fido2_grace_minutes"
                              if status["method"] == "fido2"
                              else "grace_minutes"])
@@ -382,7 +397,7 @@ def login():
             name = form.email.data
             # Without a clear answer of passhportd, the code is asked
             if config.WEB_MFA == "all" or \
-               mfa_status(name).get("web") or \
+               web_account(name) or \
                config.WEB_MFA == "superadmins" and \
                rf.get("user/issuperadmin/" + name) != "False":
                 logout_user()
@@ -510,7 +525,7 @@ def lone_superadmin_processor():
                                 quote(current_user.id, safe=""))
         if not data or data["superadmins"] != [current_user.id]:
             return ""
-        if data["keys"] < 2:
+        if data["keys"] < 2 and (data["keys"] or not data.get("phones")):
             return "key"
         return "phone" if data.get("phones") == 1 else ""
     return {"lone_superadmin": lone_superadmin}

@@ -72,6 +72,11 @@ def clear_failure(failure_id):
     return mfa.commit()
 
 
+def unlock(name):
+    """Forget the wrong codes of this user. The caller commits"""
+    WebFailure.query.filter_by(login=code_key(name)).delete()
+
+
 def web_ip():
     """Address of the browser, given by passhweb"""
     return request.form.get("client_ip", "")[:45]
@@ -97,6 +102,8 @@ def mfa_web_code():
     if fields is None:
         return utils.response("ERROR: ssh_connection, pid and node are " +
                               "required", 417)
+    if u.is_web_account(): # connection opened before: only an admin invites
+        return utils.response("ERROR: no SSH key any more", 403)
     method = u.show_mfa_method()
     if method == "choice":
         return utils.response("ERROR: MFA enrollment required", 403)

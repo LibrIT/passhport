@@ -9,6 +9,7 @@ few seconds (tickets.py)."""
 import json
 import logging
 import os
+from collections import deque
 
 from tornado.ioloop import IOLoop
 from tornado.web import Application
@@ -36,6 +37,8 @@ class Terminals(UniqueTermManager):
             shell_command=COMMAND + [username, "web"],
             extra_env={"SSH_ORIGINAL_COMMAND": target,
                        "SSH_CONNECTION": address + " 0 127.0.0.1 443"})
+        # terminado keeps the last texts for a page opened again: never here
+        terminal.read_buffer = deque(maxlen=0)
         os.set_blocking(terminal.ptyproc.fd, False)
         self.start_reading(terminal)
         return terminal
@@ -49,6 +52,7 @@ class Terminal(TermSocket):
         self.typed = b"" # not read yet by the command
         self.waiting = 0
         self.paused = False
+        self.username = None
 
     def open(self, ticket):
         wanted = tickets.read_ticket(ticket)
@@ -56,6 +60,12 @@ class Terminal(TermSocket):
             logging.warning("webssh: ticket refused")
             self.close(4403, "ticket refused")
             return
+        if not tickets.enter(wanted[0]):
+            logging.warning("webssh: too many terminals, %s refused",
+                            wanted[0])
+            self.close(4429, "too many terminals")
+            return
+        self.username = wanted[0]
         logging.warning("webssh: %s on %s from %s", *wanted)
         super().open(wanted)
 
@@ -112,6 +122,9 @@ class Terminal(TermSocket):
         self.paused = False
 
     def on_close(self):
+        if self.username:
+            tickets.leave(self.username)
+            self.username = None
         self.resume() # the end of the command must be read
         super().on_close()
 
