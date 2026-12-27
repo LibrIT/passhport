@@ -337,21 +337,44 @@ def test_the_author_is_the_one_of_the_token(api, client, some, token_auth,
     assert "by bob -> 201" in caplog.text and "eve" not in caplog.text
 
 
-def test_documentation(app):
-    """Every address of the page exists, and all of them are in it"""
+def test_documentation(app, api, key, connect):
+    """Every command of the page works, and every address is in it"""
     page = (Path(__file__).parents[3] / "docs" /
             "installation-and-configuration" / "api.rst")
     if not page.exists():
         pytest.skip("passhportd alone")
-    text = page.read_text(encoding="utf8")
-    documented = set(re.findall(
-        r"``(GET|POST|PUT|PATCH|DELETE) (/[^`?\s]*)", text))
-    adapter = app.url_map.bind("")
-    used = set()
-    for method, path in documented:
-        rule, _ = adapter.match(V1[:-1] + path.replace("NAME", "x").replace(
-            "KEY", "x").replace("USER", "x"), method=method, return_rule=True)
+    commands = re.findall(r"^    api ([A-Z]+) (\S+)(?: '(.*)')?$",
+                          page.read_text(encoding="utf8"), re.M)
+    assert len(commands) > 35
+    adapter, used = app.url_map.bind(""), set()
+    for name in ("bob", "alice"):
+        api("DELETE", "users/" + name) # created by connect
+
+    def run(method, path, data):
+        path = path.strip("'")
+        rule, _ = adapter.match(V1[:-1] + path.split("?")[0], method=method,
+                                return_rule=True)
         used.add((method, rule.endpoint))
+        if "ssh-ed25519" in data: # shortened in the page
+            data = re.sub('ssh-ed25519[^"]*', key(), data)
+        if "/keys/" in path:
+            path = "/users/alice/keys/" + api(
+                "GET", "users/alice/keys")[1]["items"][-1]["id"]
+        status, answer = api(method, path[1:],
+                             json.loads(data) if data else None)
+        assert status in (200, 201, 204), (method, path, answer)
+
+    # The page explains one thing at a time: what it uses is created first,
+    # a group before its members, and deleted last
+    def order(command):
+        method, path, _ = command
+        alone = path.count("/") == 1 if method == "POST" else \
+            path.count("/") == 2 and method == "DELETE"
+        return (0 if method == "POST" else 2) if alone else 1
+    for command in sorted(commands, key=order):
+        run(*command)
+        if command[1] == "/users/alice.martin": # renamed in the page
+            api("PATCH", "users/alice.martin", {"name": "alice"})
     known = {(m, r.endpoint) for r in app.url_map.iter_rules()
              if r.endpoint.startswith("v1.")
              for m in r.methods - {"HEAD", "OPTIONS"}}

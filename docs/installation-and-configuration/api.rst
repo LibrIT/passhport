@@ -1,128 +1,275 @@
 API
 ===
 
-Users, servers, groups, accesses and connections, for your scripts. Everything is JSON, and
-``GET`` never changes anything.
+Manage the users, the servers, the groups and the accesses from your scripts.
+
+One word for each action
+------------------------
+
+.. list-table::
+   :header-rows: 1
+
+   * - You want to
+     - Word
+     - Example
+   * - Read
+     - ``GET``
+     - ``GET /users``: list the users
+   * - **Create**
+     - ``POST``
+     - ``POST /users``: create a user
+   * - Change
+     - ``PATCH``
+     - ``PATCH /users/alice``: change alice
+   * - Give an access, add to a group
+     - ``PUT``
+     - ``PUT /targets/web01/users/alice``: alice can reach web01
+   * - Delete, remove
+     - ``DELETE``
+     - ``DELETE /users/alice``: delete alice
+
+It is the same for the servers (``/targets``), the groups of users (``/usergroups``) and the groups of
+servers (``/targetgroups``).
+
+Before you start
+----------------
+
+:doc:`Open the API to your machine <api-remote-access>`, then copy these lines in your terminal. The next examples
+use them:
+
+.. code-block:: bash
+
+    BASTION=bastion.example.org
+    TOKEN=$(ssh passhport@$BASTION api-token)
+
+    api() {
+        curl -sS -X "$1" "https://$BASTION:5000/api/v1$2" \
+             -H "Authorization: Bearer $TOKEN" \
+             -H "Content-Type: application/json" ${3:+-d "$3"}
+    }
 
 .. warning::
 
-   A token has **all the rights of a superadmin**. For monitoring or reports, use one which can
-   only read.
+   This token has **all the rights of a superadmin** for 12 hours. To read only, ask for
+   ``api-token read``: it can't change anything.
 
-First call
-----------
+Users
+-----
 
-On the bastion, no token is needed. From another machine, open the API first
-(:doc:`api-remote-access`), then ask for a token with the SSH key of a superadmin:
+Create a user
+~~~~~~~~~~~~~
 
-.. code-block:: none
+.. code-block:: api
 
-    API=https://bastion.example.org:5000/api/v1
-    TOKEN=$(ssh passhport@bastion.example.org api-token read)
-    curl -H "Authorization: Bearer $TOKEN" $API/users
+    api POST /users '{"name": "alice", "ssh_key": "ssh-ed25519 AAAAC3Nz... alice@laptop"}'
 
-``api-token read`` gives a token which only reads, ``api-token`` one which can change everything.
-Both end after 12 hours: ``api-token read 48`` for 48 hours.
+The answer is the new user:
 
-Example: somebody arrives, somebody leaves
-------------------------------------------
+.. code-block:: json
 
-.. code-block:: none
+    {
+      "name": "alice",
+      "comment": "",
+      "superadmin": false,
+      "mfa_method": "none",
+      "mfa_state": null,
+      "ssh_keys": [
+        {"id": "dGygXlQR...", "type": "ssh-ed25519", "comment": "", "added": "2026-12-27T18:27:04"}
+      ]
+    }
 
-    TOKEN=$(ssh passhport@bastion.example.org api-token)
-    api() { curl -sS --fail-with-body -X "$1" "$API$2" -H "Authorization: Bearer $TOKEN" \
-            ${3:+-H "Content-Type: application/json" -d "$3"}; }
+You can also give ``comment``, ``superadmin`` (``true`` or ``false``) and ``mfa_method`` (``none``,
+``choice``, ``totp`` or ``fido2``). For somebody who only uses passhweb, replace ``ssh_key`` by
+``"web_only": true``.
 
-    # Alice arrives, with an access to web01 for 3 months, and to the servers of her team
-    api POST /users "{\"name\": \"alice\", \"ssh_key\": \"$(cat alice.pub)\", \"mfa_method\": \"choice\"}"
-    api PUT /targets/web01/users/alice '{"expires": "2027-03-31"}'
-    api PUT /usergroups/developers/users/alice
+Read the users
+~~~~~~~~~~~~~~
 
-    # What can she reach?
+.. code-block:: api
+
+    api GET /users
+    api GET /users/alice
+
+Every server alice can reach now, through her groups too:
+
+.. code-block:: api
+
     api GET /users/alice/access
 
-    # She leaves: her account, her keys and her accesses are removed. The log of her
-    # connections stays
+.. code-block:: json
+
+    {"items": [{"target": "web01", "expires": "2027-03-31T00:00:00"}]}
+
+Change a user
+~~~~~~~~~~~~~
+
+Only give what changes:
+
+.. code-block:: api
+
+    api PATCH /users/alice '{"comment": "Developer", "superadmin": true}'
+
+``name`` renames the user: her address changes too.
+
+.. code-block:: api
+
+    api PATCH /users/alice '{"name": "alice.martin"}'
+    api GET /users/alice.martin
+
+Delete a user
+~~~~~~~~~~~~~
+
+Her keys and her accesses are removed. Her connections stay in the log.
+
+.. code-block:: api
+
     api DELETE /users/alice
 
-Addresses
----------
+SSH keys of a user
+~~~~~~~~~~~~~~~~~~
 
-After ``/api/v1``. ``POST`` creates, ``PATCH`` changes only the fields you give, ``DELETE`` can't
-be undone.
+Add a second key, list the keys, remove one with its ``id``:
 
-.. list-table::
-   :header-rows: 1
+.. code-block:: api
 
-   * - Address
-     - What it does
-   * - ``GET /users``, ``POST /users``
-     - List, create
-   * - ``GET /users/NAME``, ``PATCH /users/NAME``, ``DELETE /users/NAME``
-     - One user
-   * - ``GET /users/NAME/access``
-     - Every server this user can reach now, through the groups too
-   * - ``GET /users/NAME/keys``, ``POST /users/NAME/keys``, ``DELETE /users/NAME/keys/KEY``
-     - SSH keys. ``KEY`` is the ``id`` of the list
-   * - ``GET /targets``, ``POST /targets``
-     - List, create
-   * - ``GET /targets/NAME``, ``PATCH /targets/NAME``, ``DELETE /targets/NAME``
-     - One server
-   * - ``GET /usergroups``, ``POST /usergroups``
-     - List, create. The same for ``/targetgroups``
-   * - ``GET /usergroups/NAME``, ``PATCH /usergroups/NAME``, ``DELETE /usergroups/NAME``
-     - One group. The same for ``/targetgroups``
-   * - ``GET /targets/NAME/users``, ``PUT /targets/NAME/users/USER``,
-       ``DELETE /targets/NAME/users/USER``
-     - Who is attached to it, give an access, remove it
-   * - ``GET /connections``
-     - The most recent first, 50 by page
+    api POST /users/alice/keys '{"ssh_key": "ssh-ed25519 AAAAC3Nz... alice@home", "comment": "home"}'
+    api GET /users/alice/keys
+    api DELETE /users/alice/keys/dGygXlQR...
 
-The last ``users`` line works in the same way for:
-
-.. list-table::
-   :header-rows: 1
-
-   * - Of
-     - What
-     - With an end
-   * - ``/targets/NAME``
-     - ``users``, ``usergroups``
-     - yes
-   * - ``/targetgroups/NAME``
-     - ``users``, ``usergroups``
-     - yes
-   * - ``/targetgroups/NAME``
-     - ``targets``, ``targetgroups``
-     - no
-   * - ``/usergroups/NAME``
-     - ``users``, ``managers``, ``usergroups``
-     - no
-
-``{"expires": "2027-03-31T18:00"}`` ends an access, in the time of the bastion. ``2027-03-31`` alone
-is the beginning of this day, ``null`` removes the end. ``PUT`` can be sent again: without
-``expires``, the date of an access which exists doesn't change.
-
-Filters of the connections: ``user`` and ``target`` (a part of the name), ``from`` and ``to`` (days),
-``open=true``, ``page``. Example: ``/connections?user=alice&from=2026-12-01``.
-
-Fields
-------
-
-- **User:** ``name``, ``comment``, ``superadmin``, ``mfa_method`` (``none``, ``choice``, ``totp``,
-  ``fido2``), and to create ``ssh_key``, or ``"web_only": true`` for an account without SSH key.
-- **Server:** ``name`` and ``hostname`` (required), ``type`` (``ssh``, ``postgresql``, ``mysql``,
-  ``oracle``), ``login`` (``root``), ``port``, ``ssh_options``, ``comment``, ``change_password``,
-  ``change_key``, ``session_hours``.
-- **Group:** ``name``, ``comment``.
-
-Answers
+Servers
 -------
 
-The lists are in ``{"items": [...]}``. An error is ``{"error": "why"}``:
+Create a server
+~~~~~~~~~~~~~~~
 
-- ``400``, ``415``: the request is not JSON.
-- ``401``, ``403``: no valid token, or a token which only reads.
-- ``404``: it doesn't exist.
-- ``409``: this name or this key is already used.
-- ``422``: a field is wrong or unknown, nothing was changed.
+.. code-block:: api
+
+    api POST /targets '{"name": "web01", "hostname": "web01.example.org"}'
+
+You can also give ``login`` (``root`` without it), ``port``, ``type`` (``ssh``, ``postgresql``, ``mysql``
+or ``oracle``), ``comment``, ``ssh_options``, ``session_hours``, ``change_key`` and
+``change_password``.
+
+Read, change, delete
+~~~~~~~~~~~~~~~~~~~~
+
+.. code-block:: api
+
+    api GET /targets
+    api GET /targets/web01
+    api PATCH /targets/web01 '{"port": 2222}'
+    api DELETE /targets/web01
+
+Accesses
+--------
+
+Give an access
+~~~~~~~~~~~~~~
+
+To a user, or to a group of users:
+
+.. code-block:: api
+
+    api PUT /targets/web01/users/alice
+    api PUT /targets/web01/usergroups/developers
+
+Until a date, in the time of the bastion. ``null`` removes the date:
+
+.. code-block:: api
+
+    api PUT /targets/web01/users/alice '{"expires": "2027-03-31T18:00"}'
+    api PUT /targets/web01/users/alice '{"expires": null}'
+
+Who has an access?
+~~~~~~~~~~~~~~~~~~
+
+.. code-block:: api
+
+    api GET /targets/web01/users
+    api GET /targets/web01/usergroups
+
+Remove an access
+~~~~~~~~~~~~~~~~
+
+.. code-block:: api
+
+    api DELETE /targets/web01/users/alice
+
+Groups
+------
+
+A group of users:
+
+.. code-block:: api
+
+    api POST /usergroups '{"name": "developers", "comment": "Web team"}'
+    api PUT /usergroups/developers/users/alice
+    api GET /usergroups/developers/users
+    api DELETE /usergroups/developers/users/alice
+
+``managers`` instead of ``users``: who can manage this group in passhweb.
+
+A group of servers, opened to a group of users:
+
+.. code-block:: api
+
+    api POST /targetgroups '{"name": "production"}'
+    api PUT /targetgroups/production/targets/web01
+    api PUT /targetgroups/production/usergroups/developers '{"expires": "2027-03-31"}'
+
+A group can also be put in another one: ``PUT /usergroups/developers/usergroups/interns``. The groups are
+listed, changed and deleted as the users:
+
+.. code-block:: api
+
+    api GET /usergroups
+    api GET /usergroups/developers
+    api PATCH /usergroups/developers '{"comment": "Web and mobile"}'
+    api DELETE /usergroups/developers
+
+Connections
+-----------
+
+The most recent first, 50 by page:
+
+.. code-block:: api
+
+    api GET /connections
+    api GET '/connections?user=alice&from=2026-12-01&to=2026-12-31'
+    api GET '/connections?target=web01&open=true&page=1'
+
+.. code-block:: json
+
+    {
+      "page": 1,
+      "more": false,
+      "items": [
+        {"id": 42, "user": "alice", "target": "web01", "start": "2026-12-27T10:15:00", "end": null,
+         "open": true, "command": "ssh"}
+      ]
+    }
+
+If something is refused
+-----------------------
+
+The answer says why, and nothing is changed:
+
+.. code-block:: json
+
+    {"error": "the user \"alice\" already exists"}
+
+.. list-table::
+   :header-rows: 1
+
+   * - Code
+     - Meaning
+   * - ``400``, ``415``
+     - What you sent is not JSON
+   * - ``401``, ``403``
+     - No valid token, or a token which only reads
+   * - ``404``
+     - It doesn't exist
+   * - ``409``
+     - This name or this key is already used
+   * - ``422``
+     - A field is wrong or unknown

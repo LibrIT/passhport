@@ -1,0 +1,9 @@
+/* Page "API": the action first */
+.highlight-api .nb { color: #6a737d; }
+.highlight-api .nf { color: #24292f; font-weight: 600; }
+.highlight-api [class*="k-"] { color: #fff; font-weight: 700; padding: 1px 6px; border-radius: 4px; }
+.highlight-api .k-Get { background: #0969da; }
+.highlight-api .k-Post { background: #1a7f37; }
+.highlight-api .k-Patch { background: #9a6700; }
+.highlight-api .k-Put { background: #8250df; }
+.highlight-api .k-Delete { background: #cf222e; }
