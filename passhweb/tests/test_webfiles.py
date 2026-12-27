@@ -247,6 +247,120 @@ def test_copies(service, tmp_path):
     service(scenario)
 
 
+def test_links_in_the_log(service, tmp_path):
+    """The log says which file is copied"""
+    (tmp_path / "secret").write_bytes(b"secret")
+    (tmp_path / "notes").symlink_to(tmp_path / "secret")
+    (tmp_path / "real").mkdir()
+    (tmp_path / "folder").symlink_to(tmp_path / "real")
+
+    async def scenario(page):
+        p = page()
+        await p.open()
+        address = (await p.ask("get", tmp_path / "notes"))["get"]
+        (tmp_path / "secret").write_bytes(b"longer secret")
+        r = await p.fetch(address)
+        assert r.body == b"longer secret"
+        assert "\"notes\"" in r.headers["Content-Disposition"]
+        await p.put(tmp_path / "folder" / "new", b"1")
+        await p.put(tmp_path / "notes", b"2", overwrite=True)
+        assert [(l["path"], l["size"]) for l in p.log.lines] == [
+            (str(tmp_path / "secret"), 13), (str(tmp_path / "real/new"), 1),
+            (str(tmp_path / "secret"), 1)]
+    service(scenario)
+
+
+def test_end_of_the_access(service, tmp_path, monkeypatch):
+    import webfiles
+    answers, asked = ["True", None, "error", "False"], []
+
+    class Answer(object):
+        status_code = 200
+
+    def get(url, **more):
+        asked.append(url)
+        r, r.text = Answer(), answers.pop(0)
+        if r.text is None:
+            raise webfiles.requests.exceptions.ConnectionError
+        if r.text == "error":
+            r.status_code = 500
+        return r
+    monkeypatch.setattr(webfiles.requests, "get", get)
+    monkeypatch.setattr(webfiles, "CHECK_SECONDS", 0.2)
+
+    async def scenario(page):
+        p = page()
+        await p.open()
+        assert "files" in await p.ask("list", tmp_path)
+        assert await p.read() is None and p.ws.close_code == 4403
+        assert asked[0].endswith("/accessible_target/bob/root%40web01")
+        assert len(asked) == 4
+    service(scenario)
+
+
+def test_too_many(service, tmp_path, monkeypatch):
+    (tmp_path / "x").write_bytes(b"content")
+
+    async def scenario(page):
+        monkeypatch.setattr(tickets, "MAX_OPEN_USER", 1)
+        p = page()
+        await p.open()
+        r = await p.fetch((await p.ask("get", tmp_path / "x"))["get"])
+        assert r.code == 429 and "Too many" in (await p.read())["error"]
+        other = page()
+        assert await other.open() is None and other.ws.close_code == 4429
+        monkeypatch.setattr(tickets, "MAX_OPEN_USER", 2)
+        for _ in range(3): # counted again once it is over
+            assert (await p.get(tmp_path / "x")).body == b"content"
+        assert (await p.put(tmp_path / "y", b"1")).code == 200
+        assert (await p.put(tmp_path / "z", b"1")).code == 200
+    service(scenario)
+    assert not +tickets.opened
+
+
+def test_wrong_server():
+    """Answers made to take the time or the memory of the service"""
+    import struct
+    import webfiles
+    from paramiko import SFTPAttributes, SSHException
+    start = time.time()
+    for text in (struct.pack(">II", 0x80000000, 0xffffffff), b"\0", b""):
+        with pytest.raises(SSHException):
+            SFTPAttributes._from_msg(webfiles.Text(text), "x", "x")
+    with pytest.raises(SSHException):
+        webfiles.Text(struct.pack(">I", 100) + b"abc").get_text()
+    assert time.time() - start < 1
+    client = webfiles.Client.__new__(webfiles.Client)
+    with pytest.raises(SSHException):
+        client._read_all(16 * 1024 * 1024)
+
+
+def test_a_browser_which_reads_nothing(service, tmp_path, monkeypatch):
+    """The answers wait on the server, they don't fill the memory"""
+    import webfiles
+    for i in range(3000):
+        (tmp_path / ("x" * 200 + str(i))).touch()
+    waiting, show = [], webfiles.Files.show
+
+    async def spy(self, path):
+        waiting.append(len(self.ws_connection.stream._write_buffer))
+        await show(self, path)
+    monkeypatch.setattr(webfiles.Files, "show", spy)
+
+    async def scenario(page):
+        p = page()
+        await p.open()
+        for _ in range(100):
+            try:
+                p.ws.write_message(json.dumps({"do": "list",
+                                               "path": str(tmp_path)}))
+            except Exception: # closed: too many requests
+                break
+            await asyncio.sleep(0.05)
+        assert len(waiting) > 2 and max(waiting) == 0
+    service(scenario)
+
+
 def test_folder_downloaded(service, tmp_path):
     import io
     import webfiles

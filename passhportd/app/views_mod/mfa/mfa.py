@@ -355,7 +355,8 @@ def mfa_totp_enroll_confirm():
 
 
 def confirm_phone(u, code, ip, node, confirmed):
-    """First code of the new phone. confirmed: called before the commit"""
+    """First code of the new phone. confirmed: called before the commit,
+       refused if it returns False"""
     t = get_totp(u)
     if u.show_mfa_method() not in ENROLL_METHODS or t is None or \
        t.confirmed:
@@ -381,7 +382,9 @@ def confirm_phone(u, code, ip, node, confirmed):
     old_method = u.show_mfa_method()
     u.mfa_method = "totp"
     u.mfa_enroll_before = None
-    confirmed()
+    if confirmed() is False:
+        db.session.rollback()
+        return utils.response("ERROR: invalid or expired code", 403)
     res = commit()
     if res is not True:
         return res
@@ -915,6 +918,8 @@ def mfa_totp_unlock():
     if t is not None:
         t.locked_until = None
         t.failed_count = 0
+    from .web import unlock
+    unlock(u.name)
     res = commit()
     if res is not True:
         return res

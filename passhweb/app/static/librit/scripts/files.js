@@ -258,6 +258,7 @@ $(document).ready(function () {
     }
 
     function ended(text) {
+        if (request) text += ' ' + current.path + ' is not complete on the server.'
         if (request) { request.onload = request.onerror = null; request.abort() }
         socket = request = current = folder = last = answer = null
         queue = []
@@ -283,7 +284,7 @@ $(document).ready(function () {
                 if (message.error && !folder) reason = message.error
                 else received(message)
             }
-            socket.onclose = function () { ended(reason || (folder ? 'Connection closed.' : 'The files service doesn\'t answer.')) }
+            socket.onclose = function (event) { ended(event.code === 4429 ? 'Too many pages are open, close some of them.' : reason || (folder ? 'Connection closed.' : 'The files service doesn\'t answer.')) }
         })
         .fail(function (request) {
             // Second factor too old, or session of passhweb closed: this page asks for it
