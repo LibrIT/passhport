@@ -7,7 +7,7 @@ from __future__ import absolute_import
 from __future__ import unicode_literals
 from builtins import input
 
-import os, sys, locale, ast
+import os, sys, ast
 import requests, re
 
 from . import user as user

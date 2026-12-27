@@ -8,8 +8,8 @@ from builtins import input
 from datetime import datetime
 from tabulate import tabulate
 
-import os, sys, locale, requests, random, re, configparser, signal
-import uuid, readline, glob, getpass, socket, json
+import os, sys, requests, re, configparser, signal
+import uuid, readline, getpass, socket, json
 
 from connections_utils import ssh
 from connections_utils import scp

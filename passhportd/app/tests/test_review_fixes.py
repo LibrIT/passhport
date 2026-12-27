@@ -11,7 +11,6 @@ import config
 from app import views
 from app.models_mod import apitoken, user
 from app.models_mod.mfa import MfaSession, MfaTotp
-from app.views_mod import utilities as utils
 from app.views_mod.mfa import mfa, totp
 
 SK = "sk-ssh-ed25519@openssh.com"

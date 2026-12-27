@@ -1,10 +1,9 @@
 #-*-coding:Utf-8 -*-
 
 """Contains functions which make requests to the passhportd server"""
-import sys, locale, requests, ast, html, json, re
+import sys, requests, ast, html, json, re
 from datetime import datetime, timedelta
 from urllib.parse import quote
-from flask import jsonify
 from app import app
 import config
 
@@ -243,16 +242,6 @@ def htmldbcloseaccess(targetname, data, ishidden=True):
            "</button>"
 
 
-def htmlclosebutton(targetname):
-    """Return html code for closing opened access"""
-    msg = "X"
-    return "<button id='accessclose' type='button' " + \
-           "class='accessclose btn btn-block btn-error' data-toggle=" + \
-           "'tooltip' title='Close this access" + \
-           "'>\\n" + msg + "\\n" + \
-           "</button>"
-
-
 def get_attached_datatable(element, attached, name, editable=False):
     """Return a list of attached user/target/targetgroup/usergroup"""
     tocall = "get_attached" + attached + "_datatable"
@@ -313,25 +302,6 @@ def get_users_datatable():
             output = output + "\""+ data["comment"] + "\""
             output = output + "],"
         output = output[:-1] + "]}"""
-
-    return output
-
-
-def get_users_select2():
-    """Return a list compatible with select2"""
-    output = "{\"results\":[]}"
-    r = get_dict("user")
-    if r:
-        output = '{"results":['
-        i = 1
-        for data in r:
-            output = output + "\n{"
-            output = output + "\"id\": \"" + str(i) + "\",\n"
-            output = output + "\"text\": \"" + data["email"] + "\"\n"
-            output = output + "},\n"
-            i = i + 1
-        output = output[:-2] + "],\n"
-        output = output + "\"pagination\": {\"more\": false}\n}"""
 
     return output
 

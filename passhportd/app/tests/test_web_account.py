@@ -238,7 +238,6 @@ def test_edit(client, key, authorized_keys):
 
 
 def test_not_an_old_key(client, monkeypatch):
-    from app.models_mod import keyage as model
     from app.views_mod import keyage
     monkeypatch.setattr(config, "SSH_KEY_MAX_DAYS", 730)
     account(client)

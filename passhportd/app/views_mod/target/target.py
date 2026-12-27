@@ -2,15 +2,13 @@
 import urllib
 from flask import request
 from sqlalchemy import exc, and_
-from sqlalchemy.orm import sessionmaker
 from app import app, db
-from app.models_mod import user, target, usergroup, exttargetaccess, passentry
+from app.models_mod import target, exttargetaccess
 from app.models import Target_User, Target_Group
 from . import api, keys
 from subprocess import Popen, PIPE
 import ast, shlex, subprocess
 from datetime import datetime, timedelta
-import os
 import config
 
 from .. import utilities as utils

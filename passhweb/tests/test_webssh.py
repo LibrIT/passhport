@@ -2,7 +2,6 @@
 """SSH in the browser: who gets a ticket, and what the service does with it"""
 import json
 import os
-import sys
 import time
 
 import pytest

@@ -1,16 +1,14 @@
 from flask import render_template, flash, redirect, session, url_for
-from flask_login import LoginManager, login_user, logout_user, current_user, login_required, mixins
-from app import app, models, forms as f, requests_functions as rf, login_manager
+from flask_login import login_user, logout_user, current_user, login_required
+from app import app, forms as f, requests_functions as rf, login_manager
 from .models import User
-from urllib.parse import urlparse, urljoin, quote, urlencode
-from flask import request, url_for, stream_with_context, Response
-import requests
+from urllib.parse import quote, urlencode
+from flask import request, stream_with_context, Response
 import csv
 import io
 import json
 import re
 import time
-import ast
 import config
 import tickets
 from datetime import datetime
@@ -1079,13 +1077,6 @@ def alistelement(element, name):
     else:
         elements = getattr(rf, "get_" + element +"_datatable")()
     return elements
-
-
-@app.route('/ajax/list/select2/<element>')
-@login_required
-def alistselect2element(element):
-    """return a list of element in select2 format"""
-    return getattr(rf, "get_" + element +"_select2")()
 
 
 @app.route('/ajax/delete/<element>/<name>', methods=["POST"])
