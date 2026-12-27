@@ -927,10 +927,11 @@ def atargetsdeletedown():
                {"content-type": "text/plain; charset=utf-8"}
     result = rf.post("api/targets/deletedown",
                      {"names": request.form.get("names", "")},
-                     current_user.id)
+                     current_user.id, errors=True)
+    done = str(result).startswith("{")
     return result or "ERROR: see the passhportd logs", \
-           200 if result else 500, \
-           {"content-type": "application/json" if result
+           200 if done else 500, \
+           {"content-type": "application/json" if done
                             else "text/plain; charset=utf-8"}
 
 
