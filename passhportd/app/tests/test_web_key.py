@@ -265,3 +265,29 @@ def test_last_key_of_a_web_account_removed(client):
     s = status(client, "alice")
     assert s["method"] == "choice" and s["state"] == "pending"
     assert call(client, "add/start").status_code == 403
+
+
+def test_cancelled_code(client, key, mfakey):
+    """SSH key added meanwhile: the code of the admin is not valid any more"""
+    account(client)
+    value, k = invite(client), Key()
+    q = question(client, "add/start", code=value)
+    assert key_action(client, "add", sshkey=key(), comment="").status_code \
+        == 200
+    for given in (value, "AAAA-AAAA"):
+        assert call(client, "add/confirm", credential=k.create(q),
+                    code=given).status_code == 403
+        assert call(client, "add/start", code=given).status_code == 403
+    assert WebKey.query.count() == 0
+    assert add(client, k).status_code == 200 # after a web-login
+
+
+def test_one_code_one_factor(client, mfakey, monkeypatch):
+    """Phone and key confirmed at the same time"""
+    account(client)
+    value, k = invite(client), Key()
+    q = question(client, "add/start", code=value)
+    monkeypatch.setattr(webkey, "use_code", lambda u: False)
+    assert call(client, "add/confirm", credential=k.create(q), code=value
+                ).status_code == 403
+    assert WebKey.query.count() == 0 and alice().mfa_method == "choice"
