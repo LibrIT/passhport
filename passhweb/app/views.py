@@ -963,17 +963,22 @@ def show_session(number):
     """Replay of a session, for the superadmins"""
     if not is_superadmin():
         return redirect('/')
+    # From a search: the place of the text in the recording
+    place = request.args.get("place", 0, type=int)
     try:
-        s = json.loads(rf.get("api/session/show/" + str(number)))
+        s = json.loads(rf.get("api/session/show/" + str(number) +
+                              ("?place=" + str(place) if place else "")))
     except (TypeError, ValueError):
         return redirect('/sessions')
-    # A long recording is read in parts, from 0. at: seconds in the part
-    part = request.args.get("part", 0, type=int)
+    # A long recording is read in parts, from 0
+    part = s.get("part", request.args.get("part", 0, type=int))
+    parts = s.get("parts", 1)
     return render_template('pages/session.html',
                             pagename = "Session " + str(number),
                             s = s,
-                            part = min(max(part, 0), s.get("parts", 1) - 1),
-                            at = max(request.args.get("at", 0, type=int), 0),
+                            part = min(max(part, 0), parts - 1),
+                            parts = parts,
+                            at = s.get("at", 0),
                             userid = current_user.id,
                             superadmin = True)
 

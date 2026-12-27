@@ -176,11 +176,13 @@ def test_search(client, calls, monkeypatch):
 
 def test_parts(client, calls, monkeypatch):
     login(client, "admin")
-    text = client.get("/sessions/7?at=12").data.decode()
+    monkeypatch.setitem(SESSION, "at", 12)
+    text = client.get("/sessions/7?place=99").data.decode()
+    assert calls[-1] == "api/session/show/7?place=99"
     assert 'data-part="" data-at="12"' in text and "Long session" not in text
     monkeypatch.setitem(SESSION, "parts", 3)
     text = client.get("/sessions/7?part=1").data.decode()
-    assert "part 2 of 3" in text and 'data-part="1" data-at="0"' in text
+    assert "part 2 of 3" in text and 'data-part="1" data-at="12"' in text
     assert "?part=0" in text and "?part=2" in text
     assert "part 3 of 3" in client.get("/sessions/7?part=99").data.decode()
     client.get("/sessions/7/output?part=1")

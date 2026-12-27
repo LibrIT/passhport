@@ -30,6 +30,8 @@ $(document).ready(function () {
         var rows = $('#found tbody').empty()
         var read = 0, lines = 0, total = 0
         var pause = LINES
+        var slow = false
+        var ignorecase = $('#ignorecase').prop('checked') ? 1 : 0
 
         function say(message) { $('#progress').text(message) }
         function call(data, then) {
@@ -45,18 +47,19 @@ $(document).ready(function () {
             var d = f.start
             var date = d.slice(0, 4) + '-' + d.slice(4, 6) + '-' + d.slice(6, 8) + ' ' + d.slice(9, 11) + ':' + d.slice(11, 13)
             var link = $('<a class="btn btn-default btn-xs text-nowrap" target="_blank" rel="noopener"><i class="fa fa-play"></i> Replay</a>')
-                .attr('href', '/sessions/' + f.session + '?part=' + f.part + '&at=' + Math.floor(f.at))
+                .attr('href', '/sessions/' + f.session + '?place=' + f.place)
             rows.append($('<tr>').append($('<td class="num">').text(date), $('<td>').text(f.user),
                 $('<td>').append($('<code style="overflow-wrap: anywhere">').text(f.line)), $('<td>').append(link)))
         }
         function next(from) {
-            call($.extend({text: text, ignorecase: $('#ignorecase').prop('checked') ? 1 : 0}, from), function (answer) {
+            call($.extend({text: text, ignorecase: ignorecase}, from), function (answer) {
                 answer.found.forEach(row)
                 lines += answer.found.length
                 read += answer.read
+                slow = slow || answer.slow
                 var count = lines + (lines > 1 ? ' lines' : ' line')
                 if (!answer.next) {
-                    say(lines ? count + ' found.' : 'Nothing found.')
+                    say((lines ? count + ' found.' : 'Nothing found.') + (slow ? ' Some pieces were not searched: this expression is too slow, make it simpler.' : ''))
                     button('')
                 } else if (lines >= pause) {
                     pause += LINES

@@ -4,7 +4,6 @@ passhweb (superadmins). The recordings are the files of "script", on the node
 where the session took place."""
 import json
 import os
-import subprocess
 import time
 from datetime import datetime
 
@@ -42,11 +41,10 @@ def can_be_replayed(entry):
     return all(path and os.path.getsize(path) for path in paths)
 
 
-def parts(entry):
-    """Number of parts of the replay: 1 below 10 MB"""
-    path = recording(entry, "output")
-    return 1 + (os.path.getsize(path) - 1) // recordings.PART \
-        if path and os.path.getsize(path) else 1
+def positive(text):
+    """Number given in the request, 0 without a valid one"""
+    text = text or ""
+    return int(text[:18]) if text.isascii() and text.isdigit() else 0
 
 
 def reader():
@@ -82,8 +80,7 @@ def summary(entry, user, target):
                       " (deleted)",
             "target_exists": bool(target),
             "command": entry.connectioncmd or "",
-            "replay": can_be_replayed(entry),
-            "parts": parts(entry)}
+            "replay": can_be_replayed(entry)}
 
 
 def sessions():
@@ -149,10 +146,18 @@ def api_session_list():
 
 @app.route("/api/session/show/<int:number>")
 def api_session_show(number):
+    """?place=: also the part and the second of this place of the recording"""
     row = sessions().filter(Logentry.id == number).first()
     if not row:
         return utils.response("ERROR: no session " + str(number), 417)
     data = summary(*row)
+    if data["replay"]:
+        path = recording(row[0], "output")
+        data["parts"] = recordings.parts(path)
+        if positive(request.args.get("place")):
+            data["part"], data["at"] = recordings.moment(
+                path, recording(row[0], "timing"),
+                positive(request.args.get("place")))
     # Name of its node: it is at the beginning of the name of the file
     data["other_node"] = bool(row[0].logfilename) and \
         not recording(row[0], "output") and \
@@ -174,15 +179,13 @@ def api_session_file(number, part):
             "SESSION READ " + str(number) + " (" + str(row[1]) + " on " +
             str(row[2]) + ", " + row[0].connectiondate + ") by " + reader())
     piece = request.args.get("part", "")
-    if parts(row[0]) > 1 and piece.isascii() and piece.isdigit():
-        files = recordings.part(recording(row[0], "output"),
-                                recording(row[0], "timing"),
-                                int(piece[:9])) \
-            if recording(row[0], "timing") else None
-        if not files:
+    if piece and can_be_replayed(row[0]):
+        data = recordings.part(recording(row[0], "output"),
+                               recording(row[0], "timing"),
+                               positive(piece), part)
+        if data is None:
             return utils.response("ERROR: no such part", 417)
-        return Response(files[part == "timing"],
-                        content_type="application/octet-stream")
+        return Response(data, content_type="application/octet-stream")
     return send_file(path, mimetype="application/octet-stream", max_age=0)
 
 
@@ -206,18 +209,18 @@ def api_session_search():
     target = target if target in names else "".join(names)
     rows = [row for row in rows if row[2] == target and
             can_be_replayed(row[0])]
+    if "\\d" in text:
+        return utils.response("ERROR: \\d doesn't exist here, use [0-9]", 417)
     if not text.strip():
         return answer({"target": target, "sessions": len(rows), "size": sum(
             os.path.getsize(recording(row[0], "output")) for row in rows)})
 
-    def number(name):
-        value = form.get(name, "")
-        return int(value[:18]) if value.isascii() and value.isdigit() else 0
     ignore_case = form.get("ignorecase") == "1"
-    first, place = number("session"), number("place")
+    first, place = positive(form.get("session")), positive(form.get("place"))
     deadline = time.monotonic() + SEARCH_TIME
-    found, read, following = [], 0, None
+    found, read, following, slow = [], 0, None, False
     try:
+        # Alone first: a mistake in the expression
         recordings.grep(text, ignore_case, b"")
     except ValueError as e:
         return utils.response("ERROR: " + str(e), 417)
@@ -232,21 +235,15 @@ def api_session_search():
             following = {"session": entry.id, "place": place}
             break
         path = recording(entry, "output")
-        try:
-            lines, stop = recordings.search(path, text, ignore_case, place,
-                                            SEARCH_LINES - len(found),
-                                            deadline)
-        except subprocess.TimeoutExpired:
-            return utils.response("ERROR: this expression takes too long",
-                                  417)
+        lines, stop, skipped = recordings.search(
+            path, text, ignore_case, place, SEARCH_LINES - len(found),
+            deadline)
+        slow = slow or skipped
         read += (os.path.getsize(path) if stop is None else stop) - place
-        when = recordings.moments(path, recording(entry, "timing"),
-                                  [line[0] for line in lines]) if lines else []
         found += [{"session": entry.id, "start": entry.connectiondate,
                    "user": user or (entry.deleted_user or "None") +
                            " (deleted)",
-                   "line": line, "part": part, "at": at}
-                  for (_, line), (part, at) in zip(lines, when)]
+                   "line": line, "place": at} for at, line in lines]
         if stop is not None:
             following = {"session": entry.id, "place": stop}
             break
@@ -254,4 +251,5 @@ def api_session_search():
         # Not the text: it may be a password looked for
         app.logger.warning(
             "SESSION SEARCH on " + target + " by " + reader() + ", lines shown of " + ", ".join(str(n) for n in sorted({f["session"] for f in found})))
-    return answer({"found": found, "read": read, "next": following})
+    return answer({"found": found, "read": read, "next": following,
+                   "slow": slow})

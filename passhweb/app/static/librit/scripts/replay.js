@@ -12,7 +12,7 @@ $(document).ready(function () {
     // Read once: a change of speed doesn't download the session again
     function load() {
         return Promise.all(['timing', 'output'].map(function (part) {
-            return fetch(url + part + '?part=' + place.dataset.part, {cache: 'no-store'}).then(function (r) {
+            return fetch(url + part + (place.dataset.part && '?part=' + place.dataset.part), {cache: 'no-store'}).then(function (r) {
                 if (!r.ok || r.redirected) throw new Error(r.status)
                 return r.arrayBuffer()
             })

@@ -177,6 +177,11 @@ def record(connect):
     return run
 
 
+def moment(client, f):
+    return json.loads(client.get("/api/session/show/%d?place=%d" % (
+        f["session"], f["place"])).data)
+
+
 def find(client, text, target="web", **data):
     """Every line found, in as many calls as needed"""
     found, following = [], {}
@@ -198,7 +203,7 @@ def test_search(client, record, caplog):
     record([b"secret\r\n"], target="db_1")
 
     def lines(text, **data):
-        return [(f["session"], f["line"], f["at"])
+        return [(f["session"], f["line"], moment(client, f)["at"])
                 for f in find(client, text, **data)]
     caplog.clear()
     assert lines("SECRET", ignorecase="1", by="admin") == [
@@ -253,6 +258,7 @@ def test_long_recording(client, record, monkeypatch):
     s = json.loads(client.get("/api/session/show/%d" % n).data)
     assert s["parts"] == 6
     for f in (found[0], found[57], found[299]):
+        f.update(moment(client, f))
         files = [client.get("/api/session/file/%d/%s?part=%d" % (
             n, name, f["part"])).data for name in ("output", "timing")]
         head, output = files[0].split(b"\n", 1)
@@ -272,3 +278,41 @@ def test_long_recording(client, record, monkeypatch):
         assert start + elapsed == second
     assert client.get("/api/session/file/%d/output?part=99" % n
                       ).status_code == 417
+
+
+def test_search_on_the_screen(client, record, monkeypatch):
+    """What grep sees is the text, without the codes of the terminal"""
+    from app.views_mod import recordings
+    record([b"\x1b]0;title /etc\x07$ id\r\n", b"\x1b[31mro\x1b[1mot\x1b[0m\r\n",
+            b"\x1b[2;1Hpassword=one" + b"\x1b[3;1Hzz" * 9000 +
+            b"\x1b[4;1Hpassword=two"])
+
+    def lines(text):
+        return [f["line"] for f in find(client, text)]
+    assert lines("^root$") == ["root"]
+    assert lines("31") == lines("/etc") == lines("title") == []
+    assert lines("password") == ["password=one", "password=two"]
+    monkeypatch.setattr(recordings, "CHUNK", 1000)
+    found = find(client, "password")
+    assert [f["line"] for f in found] == ["password=one", "password=two"]
+    with open(db.session.get(Logentry, 1).logfilepath +
+              db.session.get(Logentry, 1).logfilename, "rb") as f:
+        data = f.read()
+    for f in found:
+        assert data[f["place"]:].startswith(f["line"].encode())
+
+
+def test_expensive_expressions(client, record, monkeypatch):
+    from app.views_mod import recordings
+    monkeypatch.setattr(recordings, "TIMEOUT", 1)
+    record([b"needle\r\n"])
+    record([b"passwrd " + b"passw " * 60000 + b"\r\n", b"needle\r\n"],
+           date="20261202T080000")
+    r = client.post("/api/session/search", data={
+        "target": "web", "text": "(.{1,1000}){1,1000}"})
+    assert r.status_code == 417 or json.loads(r.data)["slow"]
+    # The piece is skipped, the search goes on
+    assert find(client, r"(p.*a.*s.*s.*w.*)\1rd|needle")
+    r = client.post("/api/session/search", data={"target": "web",
+                                                 "text": "\\d+"})
+    assert r.status_code == 417 and b"[0-9]" in r.data

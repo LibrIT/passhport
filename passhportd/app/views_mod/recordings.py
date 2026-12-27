@@ -1,22 +1,24 @@
 # -*-coding:Utf-8 -*-
-"""Search in the recordings of "script", like grep, and replay by parts: they
-can be of several GB."""
+"""Search in the recordings of "script", with grep, and replay by parts: they
+can be of several GB. Small pieces: the SSH logins use the same process."""
 import os
 import re
 import subprocess
 import time
 from datetime import datetime, timedelta
 
-CHUNK = 16 * 1024 * 1024
-TIMEOUT = 10 # seconds for a piece
-MATCHES = 50000 # read from one grep
+CHUNK = 2 * 1024 * 1024
+TIMEOUT = 5 # seconds for a piece
+MATCHES = 10000 # read from one grep
 # A longer recording is replayed in parts: a browser can't load several GB
 PART = 10 * 1024 * 1024
 # Bytes shown before and after the text, if the line is longer
 BEFORE, AFTER = 200, 300
+# The text goes on elsewhere on the screen: another line
+MOVE = re.compile(rb"\x1b\[[0-9;]*[ABEFGHJdf]")
 # Colors, title of the window...: nothing on the screen
-CODES = re.compile(r"\x1b\][^\x07\x1b]*(?:\x07|\x1b\\)"
-                   r"|\x1b\[[0-?]*[ -/]*[@-~]|\x1b[()*+].|\x1b[^\[\]]")
+CODES = re.compile(rb"\x1b(?:(\[[0-9;]*[ABEFGHJdf])|\[[0-?]*[ -/]*[@-~]"
+                   rb"|\][^\x07\x1b\n]*(?:\x07|\x1b\\)|[()*+].|[^\[\]\n])")
 
 
 def header(path):
@@ -26,77 +28,115 @@ def header(path):
     return line if line.startswith(b"Script started") else b""
 
 
-def line_at(data, place, length):
-    """The line at this place, without the codes of the terminal"""
-    start = max(0, place - BEFORE)
-    before = data[start:place]
-    cut = before.rfind(b"\n") + 1
-    if not cut and start:
-        # Not in the middle of a code
-        cut = max(before.find(b"\x1b"), 0)
-    after = data[place:place + min(length, AFTER) + AFTER].split(b"\n")[0]
-    text = CODES.sub("", (before[cut:] + after).decode(errors="replace"))
-    # Character erased while typing
-    text = re.sub(r"[^\x08]\x08", "", text)
-    return "".join(c if c.isprintable() else " " for c in text).strip()
+def parts(path):
+    """Number of parts of the replay, without the lines of "script" """
+    with open(path, "rb") as f:
+        size = f.seek(0, os.SEEK_END)
+        f.seek(max(0, size - 300))
+        end = f.read()
+    last = end.rfind(b"\nScript done on ")
+    size -= len(header(path)) + (len(end) - last if last >= 0 else 0)
+    return max(size - 1, 0) // PART + 1
+
+
+def on_screen(raw):
+    """The text without the codes of the terminal"""
+    # "^" and "$" work: the terminal ends the lines with \r\n
+    if b"\x1b" in raw:
+        raw = CODES.sub(b"", MOVE.sub(b"\n", raw))
+    return raw.replace(b"\r", b"\n")
+
+
+def raw_places(raw, places):
+    """Places in the recording of these places of its text, in order"""
+    found, codes = [], CODES.finditer(raw)
+    removed, code = 0, next(codes, None)
+    for place in places:
+        while code and code.start() - removed <= place:
+            removed += code.end() - code.start() - (1 if code[1] else 0)
+            code = next(codes, None)
+        found.append(place + removed)
+    return found
 
 
 def grep(regex, ignore_case, data):
-    """Places of the regular expression in these bytes. In another process:
-       an expression which takes forever doesn't block the connections"""
-    options = "-aobE" + ("i" if ignore_case else "")
+    """[(place, length)] of the regular expression in these bytes, None if it
+       is too slow or takes too much memory. In another process: it can't
+       block the connections"""
     process = subprocess.run(
-        ["sh", "-c", 'grep "$1" -e "$2" | head -n "$3"', "sh", options,
-         regex, str(MATCHES)], input=data, capture_output=True, timeout=TIMEOUT,
-        env=dict(os.environ, LC_ALL="C.UTF-8"))
-    if process.stderr:
-        raise ValueError(process.stderr.decode(errors="replace")
-                         .strip().split("grep: ")[-1])
+        ["sh", "-c", 'ulimit -v 1000000; { timeout -s KILL "$1" grep "$2" '
+         '-e "$3"; echo "status $?" >&2; } | head -n "$4"', "sh",
+         str(TIMEOUT), "-aobE" + ("i" if ignore_case else ""), regex,
+         str(MATCHES)],
+        input=data, capture_output=True, env=dict(os.environ,
+                                                  LC_ALL="C.UTF-8"))
+    errors = process.stderr.decode(errors="replace")
+    if "status 2\n" in errors and not data:
+        raise ValueError("this expression is too heavy, make it simpler"
+                         if "emory exhausted" in errors else
+                         errors.split("grep: ")[-1].split("\n")[0])
+    if "status 2\n" in errors or "status 137\n" in errors:
+        return None
     return [(int(place), len(text)) for place, _, text in
             (line.partition(b":") for line in process.stdout.split(b"\n"))
             if place.isdigit()]
 
 
+def line_at(text, place, length):
+    """The line at this place, to show"""
+    start = max(text.rfind(b"\n", 0, place) + 1, place - BEFORE)
+    line = text[start:place + min(length, AFTER) + AFTER].split(b"\n")[0]
+    # Character erased while typing
+    line = re.sub(r"[^\x08]\x08", "", line.decode(errors="replace"))
+    return "".join(c if c.isprintable() else " " for c in line).strip()
+
+
 def search(path, regex, ignore_case, place, most, deadline):
     """Lines with this regular expression, from this place of the recording:
-       ([(place, line)], place where to go on, None at the end)"""
-    found, previous = [], None
+       ([(place, line)], place where to go on or None at the end, True if a
+       piece was too slow to be searched)"""
+    found, slow = [], False
     place = max(place, len(header(path)))
     with open(path, "rb") as f:
         while True:
             f.seek(place)
-            # "^" and "$" work: the terminal ends the lines with \r\n
-            data = f.read(CHUNK).replace(b"\r", b"\n")
-            last = len(data) < CHUNK
+            raw = f.read(CHUNK)
+            last = len(raw) < CHUNK
             if last:
                 # Last line, written by "script"
-                data = re.sub(rb"\nScript done on [^\n]*\n?$", b"", data)
-            end = len(data) if last else data.rfind(b"\n") + 1 or len(data)
-            done = 0
-            places = grep(regex, ignore_case, data[:end])
-            for at, length in places:
+                raw = re.sub(rb"\nScript done on [^\n]*\n?$", b"", raw)
+            else:
+                # Not in the middle of a line, nor of a code
+                raw = raw[:raw.rfind(b"\n") + 1 or
+                          max(raw.rfind(b"\x1b"), 0) or None]
+            text = on_screen(raw)
+            matches = grep(regex, ignore_case, text)
+            slow = slow or matches is None
+            matches = matches or []
+            done, lines = 0, []
+            for at, length in matches:
                 if at < done:
-                    continue # same line
-                done = data.find(b"\n", at + length)
-                done = done if done >= 0 else end
+                    continue # already shown
+                line = line_at(text, at, length)
+                done = text.find(b"\n", at + length)
+                done = min(done if done >= 0 else len(text),
+                           at + length + AFTER)
                 # The same line again and again: only once
-                raw = data[max(data.rfind(b"\n", 0, at) + 1, at - BEFORE):
-                           min(done, at + length + AFTER)]
-                if raw == previous:
-                    continue
-                previous = raw
-                line = line_at(data, at, length)
-                if line and (not found or found[-1][1] != line):
-                    found.append((place + at, line))
-                if len(found) == most:
-                    return found, place + done
-            if len(places) == MATCHES:
-                end = done # there may be others
-            elif last:
-                return found, None
-            place += end
-            if time.monotonic() > deadline:
-                return found, place
+                if line and line != (lines or found or [(0, "")])[-1][1]:
+                    lines.append((at, line))
+                if len(found) + len(lines) == most:
+                    break
+            full = len(found) + len(lines) == most
+            # There may be others in this piece
+            again = full or len(matches) == MATCHES
+            places = raw_places(raw, [at for at, _ in lines] + [done])
+            found += [(place + at, line) for at, (_, line)
+                      in zip(places, lines)]
+            if last and not again:
+                return found, None, slow
+            place += places[-1] if again else len(raw)
+            if full or time.monotonic() > deadline:
+                return found, place, slow
 
 
 def outputs(timing):
@@ -113,26 +153,24 @@ def outputs(timing):
                 continue
 
 
-def moments(path, timing, places):
-    """[(part, seconds since its beginning)] of these places, in order"""
-    head, found = len(header(path)), []
+def moment(path, timing, place):
+    """(part, seconds since its beginning) of a place of the recording"""
+    place -= len(header(path))
     part, elapsed, written = 0, 0.0, 0
     for delay, size in outputs(timing):
-        if len(found) == len(places):
-            break
         elapsed += delay
         if written // PART > part:
             part, elapsed = written // PART, 0.0
         written += size
-        while len(found) < len(places) and \
-                head + written > places[len(found)]:
-            found.append((part, round(elapsed, 1)))
-    return found + [(part, round(elapsed, 1))] * (len(places) - len(found))
+        if written > place:
+            break
+    return part, round(elapsed, 1)
 
 
-def part(path, timing, number):
-    """(output, timing) of a part, as if "script" had started there"""
-    title, before, written, first, lines = header(path), 0.0, 0, None, []
+def part(path, timing, number, what):
+    """The "output" or the "timing" of a part, as if "script" had started
+       there. None: no such part"""
+    before, written, first, lines = 0.0, 0, None, bytearray()
     for delay, size in outputs(timing):
         if written // PART > number:
             break
@@ -141,10 +179,14 @@ def part(path, timing, number):
             before, delay = before + delay, 0.0
         if written // PART == number:
             first = written if first is None else first
-            lines.append("%f %d\n" % (delay, size))
+            if what == "timing":
+                lines += b"%f %d\n" % (delay, size)
         written += size
     if first is None:
         return None
+    if what == "timing":
+        return bytes(lines)
+    title = header(path)
     with open(path, "rb") as f:
         f.seek(len(title) + first)
         output = f.read(written - first)
@@ -154,4 +196,4 @@ def part(path, timing, number):
         start = datetime.strptime(date[0].decode(), "%Y-%m-%d %H:%M:%S") + \
                 timedelta(seconds=before)
         title = title.replace(date[0], str(start)[:19].encode(), 1)
-    return title + output, "".join(lines).encode()
+    return title + output
