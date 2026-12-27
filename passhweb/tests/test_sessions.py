@@ -11,7 +11,7 @@ from test_security import api, client, login  # noqa: F401
 SESSION = {"id": 7, "start": "20261201T080000", "end": "20261201T111500",
            "user": "<b>bob</b>", "user_exists": True, "target": "old (deleted)",
            "target_exists": False, "command": "ssh", "replay": True,
-           "other_node": False}
+           "other_node": False, "parts": 1}
 
 
 class File:
@@ -69,7 +69,7 @@ def test_replay(client, calls):
     assert client.get("/sessions/8").headers["Location"] == "/sessions"
     r = client.get("/sessions/7/output")
     assert r.data == b"content" and r.headers["Cache-Control"] == "no-store"
-    assert calls[-1] == "api/session/file/7/output?by=admin"
+    assert calls[-1] == "api/session/file/7/output?by=admin&part="
     assert client.get("/sessions/8/timing").status_code == 404
     assert client.get("/sessions/7/other").status_code == 404
 
@@ -147,3 +147,41 @@ def test_menu(client, calls):
     text = menu("bob")
     assert "nav-header" not in text and "/list/user" not in text
     assert "/list/target" in text and "/guides" in text
+
+
+def test_search(client, calls, monkeypatch):
+    sent = []
+
+    def post(path, data, errors):
+        sent.append((path, data))
+        return "ERROR: choose a target" if not data["target"] else \
+               '{"found": []}'
+    monkeypatch.setattr(rf, "post", post)
+    url = "/ajax/sessions/search"
+    login(client, "bob")
+    assert client.post(url, data={"target": "web"}).status_code == 403
+    assert sent == []
+    login(client, "admin")
+    r = client.post(url, data={"target": "web", "text": "a.*b", "by": "x"})
+    assert r.data == b'{"found": []}'
+    assert r.headers["Cache-Control"] == "no-store"
+    assert sent[0][0] == "api/session/search"
+    assert sent[0][1]["text"] == "a.*b" and sent[0][1]["by"] == "admin"
+    r = client.post(url, data={})
+    assert (r.status_code, r.data) == (417, b"choose a target")
+    # The text is never sent in the address
+    text = client.get("/sessions").data.decode()
+    assert 'id="text"' in text and 'name="text"' not in text
+
+
+def test_parts(client, calls, monkeypatch):
+    login(client, "admin")
+    text = client.get("/sessions/7?at=12").data.decode()
+    assert 'data-part="" data-at="12"' in text and "Long session" not in text
+    monkeypatch.setitem(SESSION, "parts", 3)
+    text = client.get("/sessions/7?part=1").data.decode()
+    assert "part 2 of 3" in text and 'data-part="1" data-at="0"' in text
+    assert "?part=0" in text and "?part=2" in text
+    assert "part 3 of 3" in client.get("/sessions/7?part=99").data.decode()
+    client.get("/sessions/7/output?part=1")
+    assert calls[-1] == "api/session/file/7/output?by=admin&part=1"

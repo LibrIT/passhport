@@ -157,3 +157,118 @@ def test_open_sessions_first(client, connect, monkeypatch):
     assert [(s["id"], s["open"], s["pid"]) for s in rows] == \
            [(c, True, None), (a, True, 42), (b, False, None)]
     assert [s["id"] for s in listed(client, "?user=bob")["sessions"]] == [c, b]
+
+
+HEADER = b'Script started on 2026-12-01 08:00:00+01:00 [COMMAND="ssh"]\n'
+
+
+@pytest.fixture
+def record(connect):
+    """Session with these outputs, one second apart: return its id"""
+    def run(outputs, user="alice", target="web", date="20261201T080000"):
+        n = connect(user, target, date)
+        e = db.session.get(Logentry, n)
+        path = e.logfilepath + e.logfilename
+        with open(path, "wb") as f:
+            f.write(HEADER + b"".join(outputs) + b"\nScript done on x\n")
+        with open(path + ".timing", "w") as f:
+            f.writelines("1.0 %d\n" % len(o) for o in outputs)
+        return n
+    return run
+
+
+def find(client, text, target="web", **data):
+    """Every line found, in as many calls as needed"""
+    found, following = [], {}
+    while following is not None:
+        r = client.post("/api/session/search", data=dict(
+            data, target=target, text=text, **following))
+        assert r.status_code == 200, r.data
+        r = json.loads(r.data)
+        found += r["found"]
+        following = r["next"]
+    return found
+
+
+def test_search(client, record, caplog):
+    a = record([b"$ ls\r\n", b"\x1b[01;34mSecret\x1b[0m.txt\r\n",
+                b"$ rm hellp\x08\x1b[Ko\r\n"])
+    b = record([b"secret one\r\n" * 3, b"secret two\r\n"], "bob",
+               date="20261202T080000")
+    record([b"secret\r\n"], target="db_1")
+
+    def lines(text, **data):
+        return [(f["session"], f["line"], f["at"])
+                for f in find(client, text, **data)]
+    caplog.clear()
+    assert lines("SECRET", ignorecase="1", by="admin") == [
+        (b, "secret one", 1.0), (b, "secret two", 2.0),
+        (a, "Secret.txt", 2.0)]
+    assert "SESSION SEARCH on web by admin, lines shown of %d, %d" % (a, b) \
+           in caplog.text
+    assert "SECRET" not in caplog.text
+    assert [x[1] for x in lines("Secret")] == ["Secret.txt"]
+    assert [x[1] for x in lines("t(wo|hree)$")] == ["secret two"]
+    assert [x[1] for x in lines("^. rm")] == ["$ rm hello"]
+    assert lines("ssh") == lines("Script") == [] # written by "script"
+    assert len(lines("secret", user="bob")) == 2
+    assert lines("secret", to="2026-11-30") == []
+
+
+def test_search_refused(client, record):
+    record([b"x\r\n"])
+    record([b"x\r\n"], target="db_1")
+    record([b"x\r\n"], target="dbx1")
+
+    def post(**data):
+        r = client.post("/api/session/search", data=data)
+        return r.status_code, r.data.decode()
+    assert post(text="x") == (417, "ERROR: choose a target")
+    assert post(text="x", target="db") == \
+           (417, "ERROR: choose one target: db_1, dbx1")
+    # A part of the name is enough if there is only one
+    code, size = post(target="_1")
+    assert code == 200 and json.loads(size)["target"] == "db_1"
+    assert json.loads(size)["sessions"] == 1
+    code, message = post(text="(x", target="web")
+    assert code == 417 and "(" in message and "grep" not in message
+    assert json.loads(post(text="x", target="none")[1])["found"] == []
+    # Options of grep and commands are only text
+    for text in ("--help", "$(id)", "';id;'"):
+        assert post(text=text, target="web")[0] == 200
+
+
+def test_long_recording(client, record, monkeypatch):
+    from app.views_mod import recordings, sessions
+    monkeypatch.setattr(recordings, "CHUNK", 100)
+    monkeypatch.setattr(recordings, "MATCHES", 3)
+    monkeypatch.setattr(recordings, "PART", 1000)
+    monkeypatch.setattr(sessions, "SEARCH_TIME", 0)
+    monkeypatch.setattr(sessions, "SEARCH_LINES", 7)
+    n = record([b"line %03d aaaaaaa\r\n" % i for i in range(300)])
+    found = find(client, "a")
+    assert [f["line"] for f in found] == \
+           ["line %03d aaaaaaa" % i for i in range(300)]
+    # The place in the replay
+    s = json.loads(client.get("/api/session/show/%d" % n).data)
+    assert s["parts"] == 6
+    for f in (found[0], found[57], found[299]):
+        files = [client.get("/api/session/file/%d/%s?part=%d" % (
+            n, name, f["part"])).data for name in ("output", "timing")]
+        head, output = files[0].split(b"\n", 1)
+        shown = 0
+        elapsed = 0.0
+        for line in files[1].splitlines():
+            delay, size = line.split()
+            elapsed += float(delay)
+            shown += int(size)
+            if elapsed >= f["at"]:
+                break
+        assert output[:shown].endswith(f["line"].encode() + b"\r\n")
+        # The clock of the page
+        second = int(f["line"][5:8]) + 1
+        start = int(head[29:31]) * 3600 + int(head[32:34]) * 60 + \
+                int(head[35:37]) - 8 * 3600
+        assert start + elapsed == second
+    assert client.get("/api/session/file/%d/output?part=99" % n
+                      ).status_code == 417

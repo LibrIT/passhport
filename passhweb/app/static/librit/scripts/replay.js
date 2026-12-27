@@ -12,7 +12,7 @@ $(document).ready(function () {
     // Read once: a change of speed doesn't download the session again
     function load() {
         return Promise.all(['timing', 'output'].map(function (part) {
-            return fetch(url + part, {cache: 'no-store'}).then(function (r) {
+            return fetch(url + part + '?part=' + place.dataset.part, {cache: 'no-store'}).then(function (r) {
                 if (!r.ok || r.redirected) throw new Error(r.status)
                 return r.arrayBuffer()
             })
@@ -106,7 +106,8 @@ $(document).ready(function () {
         var header = new TextDecoder().decode(files[1].slice(0, 200))
         var date = header.match(/^Script started on (\d{4}-\d\d-\d\d) (\d\d:\d\d:\d\d)/)
         if (date) started = Date.parse(date[1] + 'T' + date[2] + 'Z')
-        show(0, true)
+        // From a search: a little before the text
+        show(Math.max(Number(place.dataset.at) - 2, 0), true)
         setInterval(clock, 200)
         $('#speed, #size, #idle').change(function () {
             try { localStorage.setItem('replaysize', $('#size').val()) } catch (e) {}

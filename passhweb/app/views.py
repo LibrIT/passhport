@@ -935,6 +935,28 @@ def awebfiles(target):
     return server_ticket(target, "files")
 
 
+@app.route('/ajax/sessions/search', methods=["POST"])
+def asearch_sessions():
+    """Search in the recordings of a target, in several calls. In a POST: the
+       text is never in the log of Apache nor in the browser history"""
+    text = {"content-type": "text/plain; charset=utf-8",
+            "Cache-Control": "no-store"}
+    if not is_superadmin():
+        return "Not allowed", 403, text
+    names = ("target", "user", "from", "to", "text", "ignorecase", "session",
+             "place")
+    data = {name: request.form.get(name, "") for name in names}
+    result = rf.post("api/session/search", dict(data, by=current_user.id),
+                     errors=True)
+    try:
+        json.loads(result)
+    except (TypeError, ValueError):
+        return (result or "passhportd doesn't answer").replace(
+            "ERROR: ", ""), 417, text
+    return result, 200, {"content-type": "application/json",
+                         "Cache-Control": "no-store"}
+
+
 @app.route('/sessions/<int:number>')
 @login_required
 def show_session(number):
@@ -945,9 +967,13 @@ def show_session(number):
         s = json.loads(rf.get("api/session/show/" + str(number)))
     except (TypeError, ValueError):
         return redirect('/sessions')
+    # A long recording is read in parts, from 0. at: seconds in the part
+    part = request.args.get("part", 0, type=int)
     return render_template('pages/session.html',
                             pagename = "Session " + str(number),
                             s = s,
+                            part = min(max(part, 0), s.get("parts", 1) - 1),
+                            at = max(request.args.get("at", 0, type=int), 0),
                             userid = current_user.id,
                             superadmin = True)
 
@@ -960,7 +986,8 @@ def session_file(number, part):
         return "Not allowed", 403, \
                {"content-type": "text/plain; charset=utf-8"}
     r = rf.stream("api/session/file/" + str(number) + "/" + part + "?" +
-                  urlencode({"by": current_user.id}))
+                  urlencode({"by": current_user.id,
+                             "part": request.args.get("part", "")}))
     if r is None:
         return "No recording", 404, \
                {"content-type": "text/plain; charset=utf-8"}

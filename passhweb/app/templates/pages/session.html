@@ -24,6 +24,13 @@
             <span class="num">{{ s.start | logdate }}</span>{% if s.end %}, {{ s | sessionlength }}{% else %} <span class="badge badge-success">connected</span>{% if s.replay %} only what is recorded so far{% endif %}{% endif %}
         </p>
         {% if s.replay %}
+        {% if s.parts > 1 %}
+        <div class="toolbar">
+            {% if part %}<a class="btn btn-default btn-sm" href="/sessions/{{ s.id }}?part={{ part - 1 }}">Previous part</a>{% endif %}
+            <span>Long session: part {{ part + 1 }} of {{ s.parts }}</span>
+            {% if part + 1 < s.parts %}<a class="btn btn-default btn-sm" href="/sessions/{{ s.id }}?part={{ part + 1 }}">Next part</a>{% endif %}
+        </div>
+        {% endif %}
         <div class="toolbar">
             <label>Speed
                 <select class="form-control form-control-sm d-inline-block w-auto" id="speed">
@@ -39,7 +46,7 @@
             <label><input type="checkbox" id="idle" checked> Skip the idle times</label>
             <span class="num" id="clock" title="Time of the bastion"></span>
         </div>
-        <div id="replaybox"><div id="replay" data-session="{{ s.id }}"></div></div>
+        <div id="replaybox"><div id="replay" data-session="{{ s.id }}" data-part="{{ part if s.parts > 1 }}" data-at="{{ at }}"></div></div>
         <p class="empty">Space: play or pause. Arrows: 5 seconds back or forward. 0 to 9: jump in the session. f: full screen.</p>
         {% elif s.other_node %}
         <div class="alert alert-warning">This session is recorded on another bastion: open passhweb there.</div>
