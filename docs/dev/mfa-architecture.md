@@ -26,8 +26,8 @@ Goal: without activation nothing changes — not a single byte of the existing `
 | `User.__repr__` / `simplejson` | ✅. They feed `/user/show`, `/api/user/show` and `/api/user/list`, hence passhport-admin and passhweb |
 | Single `sshkey`, `sshpubkeys==3.3.1` | ✅ |
 | `cryptography` | ✅ **already a dependency** (46.0.7): Fernet is available without a new dependency |
-| Tests | `passhportd/app/tests`, nose-based (unmaintained, broken on Python ≥ 3.12) |
-| `requirements.txt` | Runtime: root `requirements.txt`. Tests: `passhportd/app/tests/requirements.txt` (nose/nose2 only) |
+| Tests | `passhportd/app/tests`, pytest (`pip install pytest`; the old nose tests are gone) |
+| `requirements.txt` | Runtime: root `requirements.txt`. Tests: `pip install pytest` |
 | Alembic head | `b9f2e6c9d1a3` (add_access_expiration) |
 
 Pre-existing issues (fixed in `fix/preexisting-bugs`, before any MFA work): missing
@@ -437,7 +437,7 @@ with FIDO2 the key cannot be exported and requires presence + PIN.
 
 - Root `requirements.txt`: `pyotp` (2.9.x) and `qrcode` (8.x, pure Python; ASCII rendering needs no
   Pillow). `cryptography` is already there. The client script needs nothing new.
-- `passhportd/app/tests/requirements.txt`: `pytest` for the new tests.
+- Tests: `pytest`, not in `requirements.txt` (a bastion doesn't need it).
 
 Exact versions pinned at implementation time.
 

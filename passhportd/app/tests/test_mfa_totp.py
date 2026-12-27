@@ -10,7 +10,6 @@ import pytest
 from cryptography.fernet import Fernet
 
 import config
-from app import db
 from app.models_mod import user
 from app.models_mod.mfa import MfaTotp, MfaSession
 from app.views_mod.mfa import mfa, totp

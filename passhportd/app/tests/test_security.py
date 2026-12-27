@@ -50,42 +50,6 @@ def test_download_quotes_file_name(client, web01, calls):
     assert calls[1][-1] == "cat -- '/etc/$(id)'"
 
 
-@pytest.mark.parametrize("player", [
-    "-oProxyCommand=touch /tmp/pwned",
-    "-oProxyCommand=id",
-    "host;id",
-    "a b",
-])
-def test_download_refuses_bad_player(client, web01, calls, player):
-    for url in ("/prepdownload", "/download"):
-        r = client.post(url, data={"target": "web01", "filename": "/f",
-                                   "player": player})
-        assert r.status_code == 417
-    assert calls == []
-
-
-def test_download_refuses_key_path_traversal(client, calls):
-    client.post("/target/create", data={
-        "name": "..@x", "hostname": "h", "targettype": "ssh", "login": "",
-        "port": "", "sshoptions": "", "comment": "", "changepwd": "False"})
-    r = client.post("/download", data={"target": "..@x", "filename": "/f",
-                                       "player": "jcd01"})
-    assert r.status_code == 417
-    assert calls == []
-
-
-def test_download_player(client, calls):
-    client.post("/target/create", data={
-        "name": "alice@x", "hostname": "h", "targettype": "ssh", "login": "",
-        "port": "", "sshoptions": "", "comment": "", "changepwd": "False"})
-    r = client.post("/download", data={"target": "alice@x", "filename": "/f",
-                                       "player": "jcd01@10.1.1.1"})
-    assert r.status_code == 200
-    assert calls[0] == ["ssh", "-oBatchMode=yes", "-i",
-                        "/home/passhport/players_keys/alice/.ssh/alice",
-                        "--", "jcd01@10.1.1.1", "cat -- /f"]
-
-
 def test_download_refuses_newline(client, web01, calls):
     r = client.post("/download", data={"target": "web01",
                                        "filename": "/f\nid"})

@@ -5,7 +5,6 @@ import pytest
 import config
 
 config.LDAP = True                 # passhportd authentication
-config.FIRSTLAUNCH = False
 from app import app as flask_app, requests_functions as rf  # noqa: E402
 
 REASON = 'ERROR: no user "<b>x</b>" in the database '

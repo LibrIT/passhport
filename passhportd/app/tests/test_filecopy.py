@@ -1,6 +1,5 @@
 # -*-coding:Utf-8 -*-
 """Files copied with passhweb: always in the log"""
-import json
 from datetime import datetime, timedelta
 
 import pytest

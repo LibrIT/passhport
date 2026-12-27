@@ -8,7 +8,6 @@ import pytest
 import config
 
 config.LDAP = True
-config.FIRSTLAUNCH = False
 from app import app as flask_app, requests_functions as rf  # noqa: E402
 
 ROLES = {"admin": "superadmin", "mgr": "manager", "bob": "user"}

@@ -1,14 +1,9 @@
 # -*- coding:Utf-8 -*-
 
 
-import os, sys, stat
-import config
 
-from io import open
-from ldap3 import Server, Connection, ALL
 from flask import request
 from sqlalchemy import exc
-from sqlalchemy.orm import sessionmaker
 from app import app, db
 from app.models_mod import user, target, logentry
 from .. import alert, retention

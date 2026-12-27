@@ -35,13 +35,6 @@ def checkaccess(param):
     return{"<pattern>": param}
 
 
-def prompt_checkaccess():
-    """Prompt a pattern to search targets and check access"""
-    pattern = input("Pattern used to search the targets to test:")
-
-    return{"<pattern>": pattern}
-
-
 def prompt_create():
     """Prompt user to obtain data to create a target"""
     port       = ""

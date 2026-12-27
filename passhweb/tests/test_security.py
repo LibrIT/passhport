@@ -9,7 +9,6 @@ import pytest
 import config
 
 config.LDAP = True                 # passhportd authentication
-config.FIRSTLAUNCH = False
 from app import app as flask_app, requests_functions as rf  # noqa: E402
 
 ROLES = {"admin": "superadmin", "mgr": "manager", "bob": "user"}
@@ -31,7 +30,7 @@ def api(monkeypatch):
         if path.startswith("user/accessible_target/"):
             return str(path.split("/")[-1] not in ROLES)
         if path.startswith("user/access/"):
-            return "['web01', 'jcd01@10.1.1.1']"
+            return "['web01']"
         if path.startswith("api/") and "/show/" in path:
             return '[{"Target type": "ssh", "Name": "web01"}]'
         return None
@@ -140,24 +139,13 @@ def test_unknown_element_refused(client, api):
     assert r.status_code == 302
 
 
-# S3: configuration files (bastion private key) --------------------------------
+# S4: downloads restricted to the user's targets --------------------------------
 
-def test_config_refused_to_users(client, api, monkeypatch, tmp_path):
-    monkeypatch.setattr(config, "PRIVSSH", str(tmp_path / "key"))
+def test_download_refuses_foreign_target(client, api):
     login(client, "bob")
-    client.post("/config", data={"pubsshkey": "x", "privsshkey": "EVIL",
-                "sslkey": "x", "sslcert": "x"})
-    assert not (tmp_path / "key").exists()
-
-
-# S4: downloads restricted to the user's players ---------------------------------
-
-def test_download_refuses_foreign_player(client, api):
-    login(client, "bob")
-    client.post("/download", data={"targetname": "web01", "filename": "/f",
-                "player": "-oProxyCommand=id"})
-    client.post("/ajax/prepdownload", data={"targetname": "web01",
-                "filename": "/f", "player": "jcd99"})
+    data = {"targetname": "bob", "filename": "/f"} # the fake API refuses it
+    assert client.post("/download", data=data).status_code == 403
+    assert client.post("/ajax/prepdownload", data=data).status_code == 403
     assert api == []
 
 

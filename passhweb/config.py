@@ -33,8 +33,6 @@ certificate_path = conf.get("SSL", "SSL_CERTIFICAT")
 DEBUG = conf.getboolean("Misc", "DEBUG", fallback=False)
 # Allow a username to connect without the right password when LDAP enabled
 LOGINNOPWD  = conf.get("Misc", "LOGINNOPWD", fallback=False)
-FIRSTLAUNCH = conf.getboolean("Misc", "FIRSTLAUNCH",
-            fallback=os.path.exists("/home/passhport/passhport/.firstlaunch"))
 SECRET = conf.get("Misc", "SECRET", fallback="").strip()
 # Secret given in the sources: anybody could sign a session cookie with it
 PUBLIC_SECRETS = ("", "bsqdttyqiuceccmcmpgg")
@@ -72,7 +70,6 @@ def persistent_secret(path):
 
 if SECRET in PUBLIC_SECRETS:
     SECRET = persistent_secret(SECRET_FILE)
-CONFIGSCRIPT = conf.get("Misc", "CONFIGSCRIPT", fallback="/home/passhport/passhport/passhweb/passhconfig/deployconf.sh")
 
 # Address of the bastion in the commands of the guides (default: the address
 # of this page and 22)
@@ -101,14 +98,3 @@ SESSION_HOURS = conf.getint("Modules", "SESSION_HOURS",
 # Databases protection module is reserved for enterprise version
 DBP            = conf.getboolean("Modules", "DBP",
                             fallback=os.path.exists("/home/passhport/passhdb"))
-
-""" Configuration paths """
-PUBSSH = conf.get("ConfigFiles", "PUBSSH",
-            fallback="/home/passhport/passhweb/passhconfig/sshkey.pub")
-PRIVSSH = conf.get("ConfigFiles", "PRIVSSH",
-            fallback="/home/passhport/passhweb/passhconfig/sshkey")
-SSLCERT = conf.get("ConfigFiles", "SSLCERT",
-            fallback="/home/passhport/passhweb/passhconfig/ssl.cert")
-SSLKEY  = conf.get("ConfigFiles", "SSLKEY",
-            fallback="/home/passhport/passhweb/passhconfig/ssl.key")
-

@@ -5,8 +5,6 @@ import json
 import pytest
 
 import config
-from app import db
-from app.models_mod import user
 from app.models_mod.mfa import MfaSession, MfaTotp, MfaTotpSpare
 
 from .test_mfa_totp import (SK, clock, code, create,  # noqa: F401

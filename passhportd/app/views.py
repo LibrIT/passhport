@@ -1,6 +1,5 @@
 # -*-coding:Utf-8 -*-
 import psutil
-import re
 import shlex
 import subprocess
 import os
@@ -400,26 +399,10 @@ def sshdisconnection(pid):
 
 ########################
 #### FILES DOWNLOAD ####
-# Players (targets not registered in passhport, reached with a dedicated key)
-# and file names come from passhweb users: they are checked and never given
-# to a shell on the bastion. The file name is quoted for the target's shell.
-SAFE_PLAYER = re.compile(r"^[A-Za-z0-9._-]+(@[A-Za-z0-9._-]+)?$")
-SAFE_KEYNAME = re.compile(r"^[A-Za-z0-9._-]+$")
-
-
-def download_ssh_command(t, targetname, player):
-    """Return the ssh argument list to reach the target (or the player),
-       or None if the player is invalid"""
-    if player:
-        keyname = targetname.split("@", 1)[0]
-        # No option (-oProxyCommand...) nor path traversal in the key path
-        if not SAFE_PLAYER.match(player) or not SAFE_KEYNAME.match(keyname) \
-           or keyname in (".", ".."):
-            return None
-        # You need the key in the right place as shown below
-        return ["ssh", "-oBatchMode=yes", "-i",
-                "/home/passhport/players_keys/" + keyname + "/.ssh/" + \
-                keyname, "--", player]
+# File names come from passhweb users: they are never given to a shell on the
+# bastion, and quoted for the target's shell.
+def download_ssh_command(t):
+    """Return the ssh argument list to reach the target"""
     return ["ssh", "-p" + str(t.show_port())] + \
            target_keys.identity_options(t) + \
            shlex.split(t.show_options()) + \
@@ -430,17 +413,13 @@ def download_request():
     """Return [target, ssh command, quoted file name] or an error response"""
     targetname = request.form["target"]
     filename = request.form["filename"]
-    player = request.form.get("player")
 
     t = target.Target.query.filter_by(name=targetname).first()
     if t is None:
         return utils.response('ERROR: No target with this name', 417)
     if not filename or "\n" in filename or "\0" in filename:
         return utils.response('ERROR: invalid file name', 417)
-    command = download_ssh_command(t, targetname, player)
-    if command is None:
-        return utils.response('ERROR: invalid player', 417)
-    return [t, command, shlex.quote(filename)]
+    return [t, download_ssh_command(t), shlex.quote(filename)]
 
 
 @app.route("/prepdownload", methods=["POST"])
@@ -471,8 +450,7 @@ def directdownload():
     t, command, filename = req
 
     # In the log first: no copy without trace
-    res = filecopy.download_session(t, request.form["filename"],
-                                    request.form.get("player") or "")
+    res = filecopy.download_session(t, request.form["filename"])
     if res is not True:
         return res
 

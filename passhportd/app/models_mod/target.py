@@ -1,12 +1,10 @@
 # -*-coding:Utf-8 -*-
-import secrets, os, shlex, subprocess, config
+import secrets, shlex, subprocess, config
 from datetime import datetime, timedelta, date
 from app import app, db
 from app.models_mod import targetgroup, passentry, user, usergroup
 from app.models_mod.jsontext import to_json, to_json_list
 from app.models import Target_User, Target_Group
-from flask import jsonify
-from subprocess import Popen, PIPE
 from sqlalchemy import exc
 
 
@@ -240,13 +238,6 @@ class Target(db.Model):
         return output[:-2] + "\n}"
 
 
-    def rmlogentry(self, logentry):
-        """Remove a logentry from the relation table"""
-        self.logentries.remove(logentry)
-
-        return self
-
-
     # User management
     def is_member(self, user):
         """Return true if the given user is a member of the target,
@@ -367,13 +358,6 @@ class Target(db.Model):
                 return True
 
         return False
-
-
-    def usergroups_users(self):
-        """Return all the users of the target's usergroups"""
-        Users = {}
-
-        return Users
 
 
     def usergroupname_list(self):

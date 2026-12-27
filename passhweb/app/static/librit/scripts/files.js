@@ -11,7 +11,7 @@ $(document).ready(function () {
     }
 
     function inside(name, where) { return (where || folder).replace(/\/$/, '') + '/' + name }
-    function icon(name) { return $('<i class="fa">').addClass('fa-' + name) }
+    function icon(name) { return $('<i>').addClass((/^(file|hdd)/.test(name) ? 'far' : 'fa') + ' fa-' + name) }
 
     // buttons: {text: function}. The question about a copy has its own box: a
     // message must not replace it
@@ -38,18 +38,18 @@ $(document).ready(function () {
 
     // The list ------------------------------------------------------------
 
-    var LOOKS = [[/\.(png|jpe?g|gif|svg|webp|bmp|ico|tiff?)$/i, 'file-image-o image'],
-                 [/\.pdf$/i, 'file-pdf-o pdf'],
-                 [/\.(zip|tar|gz|tgz|bz2|xz|zst|7z|rar|deb|rpm|jar)$/i, 'file-archive-o pack'],
-                 [/\.(sh|py|js|html?|css|php|c|h|go|rs|java|pl|rb|sql|json|xml|ya?ml)$/i, 'file-code-o code'],
-                 [/\.(mp4|mkv|avi|mov|webm)$/i, 'file-video-o'], [/\.(mp3|ogg|wav|flac)$/i, 'file-audio-o'],
-                 [/\.(docx?|odt)$/i, 'file-word-o'], [/\.(xlsx?|ods|csv)$/i, 'file-excel-o image'],
-                 [/\.(txt|log|md|conf|cfg|ini)$/i, 'file-text-o']]
+    var LOOKS = [[/\.(png|jpe?g|gif|svg|webp|bmp|ico|tiff?)$/i, 'file-image image'],
+                 [/\.pdf$/i, 'file-pdf pdf'],
+                 [/\.(zip|tar|gz|tgz|bz2|xz|zst|7z|rar|deb|rpm|jar)$/i, 'file-archive pack'],
+                 [/\.(sh|py|js|html?|css|php|c|h|go|rs|java|pl|rb|sql|json|xml|ya?ml)$/i, 'file-code code'],
+                 [/\.(mp4|mkv|avi|mov|webm)$/i, 'file-video'], [/\.(mp3|ogg|wav|flac)$/i, 'file-audio'],
+                 [/\.(docx?|odt)$/i, 'file-word'], [/\.(xlsx?|ods|csv)$/i, 'file-excel image'],
+                 [/\.(txt|log|md|conf|cfg|ini)$/i, 'file-alt']]
 
     function look(file) {
         if (file.kind !== 'file') return file.kind === 'folder' ? 'folder' : 'cog'
         for (var i = 0; i < LOOKS.length; i++) if (LOOKS[i][0].test(file.name)) return LOOKS[i][1]
-        return 'file-o'
+        return 'file'
     }
 
     function compare(a, b) {
@@ -61,7 +61,7 @@ $(document).ready(function () {
     function show(message) {
         last = message
         folder = message.path
-        var bar = $('#path').empty().append($('<button type="button" title="/">').append(icon('hdd-o')).click(function () { open('/') })), path = ''
+        var bar = $('#path').empty().append($('<button type="button" title="/">').append(icon('hdd')).click(function () { open('/') })), path = ''
         $.each(folder.split('/').filter(Boolean), function (i, name) {
             var here = path += '/' + name
             bar.append(icon('angle-right'), $('<button type="button">').text(name).click(function () { open(here) }))
@@ -69,7 +69,7 @@ $(document).ready(function () {
         var dots = message.files.filter(function (f) { return f.name[0] === '.' }).length
         var files = message.files.filter(function (f) { return hidden || f.name[0] !== '.' }).sort(compare)
         $('th button').each(function () {
-            $(this).find('.fa').remove()
+            $(this).find('i').remove()
             if ($(this).data('sort') === sort) $(this).append(icon(down ? 'caret-down' : 'caret-up'))
         })
         var rows = $('#files').empty()

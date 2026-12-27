@@ -15,10 +15,6 @@ import tempfile
 PASSHPORTD_DIR = os.path.dirname(os.path.abspath(__file__))
 TEST_DIR = tempfile.mkdtemp(prefix="passhportd-tests-")
 
-# Legacy nose tests, to be rewritten with pytest later
-collect_ignore_glob = ["app/tests/test_models_mod/*",
-                       "app/tests/test_views_mod/*"]
-
 
 def _write_test_config():
     conf = configparser.ConfigParser()

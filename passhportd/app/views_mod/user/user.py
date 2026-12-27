@@ -1,7 +1,7 @@
 # -*- coding:Utf-8 -*-
 
 
-import os, sys, stat, re, bcrypt, ssl
+import re, bcrypt, ssl
 import config
 import urllib
 from datetime import datetime
@@ -13,9 +13,8 @@ from ldap3.core.exceptions import LDAPException
 from ldap3.utils.conv import escape_filter_chars
 from flask import request
 from sqlalchemy import exc
-from sqlalchemy.orm import sessionmaker
 from app import app, db
-from app.models_mod import user, target, apitoken
+from app.models_mod import user, target
 from . import api
 from .. import utilities as utils
 from ..mfa import mfa, web

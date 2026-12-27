@@ -1,13 +1,10 @@
 # -*-coding:Utf-8 -*-
 """Login of passhweb: codes of web-login, TOTP, wrong attempts"""
 import json
-from datetime import timedelta
 
 import pytest
 
 import config
-from app import app as flask_app, db
-from app.models_mod import user
 from app.models_mod.mfa import WebCode, WebFailure
 from app.views_mod.mfa import web
 from app.views_mod.user import user as user_view
