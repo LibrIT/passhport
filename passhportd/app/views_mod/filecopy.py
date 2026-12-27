@@ -4,14 +4,16 @@ refused if it can't be"""
 from datetime import datetime
 
 from flask import request
-from sqlalchemy import exc
+from sqlalchemy import exc, func
 
 import config
 from app import app, db
 from app.models import Target_Log, User_Log
 from app.models_mod.logentry import FileCopy, Logentry
+from . import alert
 from . import utilities as utils
 
+MAX_SHOWN = 200 # files of a session in passhweb
 WAYS = ("download", "upload")
 LOG_DATE = "%Y%m%dT%H%M%S"
 
@@ -42,13 +44,15 @@ def log(way, path, size, user, target, ip):
 
 
 def of_sessions(numbers):
-    """{session: [{way, path, size, date}]}"""
-    copies = {}
-    for c in FileCopy.query.filter(FileCopy.logentry_id.in_(numbers)
-                                   ).order_by(FileCopy.id):
-        copies.setdefault(c.logentry_id, []).append(
-            {"way": c.way, "path": c.path, "size": c.size, "date": c.date})
-    return copies
+    """{session: (number of files, [{way, path, size, date}])}, the first ones
+       only"""
+    counts = db.session.query(FileCopy.logentry_id, func.count(FileCopy.id)) \
+        .filter(FileCopy.logentry_id.in_(numbers)) \
+        .group_by(FileCopy.logentry_id).all()
+    return {number: (count, [
+        {"way": c.way, "path": c.path, "size": c.size, "date": c.date}
+        for c in FileCopy.query.filter_by(logentry_id=number)
+        .order_by(FileCopy.id).limit(MAX_SHOWN)]) for number, count in counts}
 
 
 @app.route("/logentry/file", methods=["POST"])
@@ -94,6 +98,7 @@ def download_session(t, path):
     if not u:
         return utils.response("ERROR: no such user", 417)
     date = datetime.now().strftime(LOG_DATE)
+    unusual = alert.check(u, t, date, ip) # before this line is in the log
     entry = Logentry(pid=0, connectiondate=date, endsessiondate=date,
                      connectioncmd="download",
                      logfilepath="", logfilename="")
@@ -101,4 +106,7 @@ def download_session(t, path):
     u.addlogentry(entry)
     t.addlogentry(entry)
     db.session.flush()
-    return add(entry.id, "download", path, None)
+    res = add(entry.id, "download", path, None)
+    if res is True:
+        alert.send(unusual)
+    return res

@@ -22,7 +22,7 @@ def on(server, monkeypatch):
     server.minutes = {"grace_minutes": 60, "fido2_grace_minutes": 60}
     server.access = [("bob", "root%40web01"), ("admin", "root%40web01")]
 
-    def fake(path):
+    def fake(path, errors=False):
         if path.startswith("mfa/status/"):
             return json.dumps(dict(json.loads(get(path)), **server.minutes))
         if path.startswith("user/accessible_target/"):
@@ -89,6 +89,16 @@ def test_the_code_is_asked_again(client, on):
     assert ticket(client).status_code == 200
     older(client, -100) # clock
     assert ticket(client).status_code == 401
+
+
+def test_factor_reset_by_an_admin(client, on):
+    login(client, "bob")
+    code(client)
+    for changed in ({"locked": True}, {"state": "pending"}):
+        on.minutes.update(changed)
+        assert ticket(client).status_code == 401
+        on.minutes.update(locked=False, state="enrolled")
+        assert ticket(client).status_code == 200
 
 
 def test_a_code_for_each_terminal(client, on):
@@ -275,6 +285,30 @@ def test_service_refuses(service):
             await p.reading
             assert p.text == "" and p.ws.close_code == 4403
     service(scenario)
+
+
+def test_too_many_terminals(service, monkeypatch):
+    import asyncio
+    monkeypatch.setattr(tickets, "MAX_OPEN_USER", 2)
+    monkeypatch.setattr(tickets, "MAX_OPEN", 3)
+
+    async def scenario(page):
+        async def start(user):
+            p = await page().open("echo ready; read x", tickets.new_ticket(
+                user, TARGET, "::1"))
+            if not await p.wait("ready", 1):
+                return p.ws.close_code
+            return p
+        first = await start("bob")
+        await start("bob")
+        assert await start("bob") == 4429
+        await start("alice")
+        assert await start("carol") == 4429 # for everybody
+        first.ws.close()
+        await asyncio.sleep(0.5)
+        assert await start("carol") != 4429
+    service(scenario)
+    assert not +tickets.opened
 
 
 def test_one_terminal_does_not_block_the_others(service):

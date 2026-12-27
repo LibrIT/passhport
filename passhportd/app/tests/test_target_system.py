@@ -1,7 +1,8 @@
 # -*-coding:Utf-8 -*-
 """State of the targets: distribution, unreachable ones, dashboard"""
 import json
-import subprocess
+import os
+import time
 from datetime import datetime
 
 import pytest
@@ -100,7 +101,12 @@ ANSWERS = {
     "switch.lan": (1, "% Unknown command\n", ""),
     "behind.lan": (255, "", "channel 0: open failed: connect failed: No route"
                             " to host\nstdio forwarding failed\n"),
-    "slow.lan": subprocess.TimeoutExpired("ssh", 15)}
+    "banner.lan": (255, "", "Connection timed out during banner exchange\n"),
+    "dns.lan": (255, "", "ssh: Could not resolve hostname dns.lan: Temporary "
+                         "failure in name resolution\r\n"),
+    "network.lan": (255, "", "ssh: connect to host network.lan port 22: "
+                             "Network is unreachable\r\n"),
+    "slow.lan": (None, "", "")}
 
 
 @pytest.fixture
@@ -110,15 +116,11 @@ def ssh(tmp_path, monkeypatch):
     monkeypatch.setattr(keys, "bastion_keys", lambda: ["/id_ed25519"])
     calls = []
 
-    def run(command, **options):
+    def run(command):
         calls.append(command)
         answer = ANSWERS[command[-2]]
-        if isinstance(answer, Exception):
-            raise answer
-        return subprocess.CompletedProcess(command, answer[0],
-                                           answer[1].encode(),
-                                           answer[2].encode())
-    monkeypatch.setattr(system.subprocess, "run", run)
+        return answer[0], answer[1] + answer[2]
+    monkeypatch.setattr(system, "run", run)
     return calls
 
 
@@ -132,7 +134,7 @@ def test_check(client, ssh):
     assert system.check_all()
 
     s = state(client)
-    assert (s["down"], s["unknown"], s["unread"]) == (3, 4, 0)
+    assert (s["down"], s["unknown"], s["unread"]) == (3, 7, 0)
     assert s["systems"] == [{"name": "Debian GNU/Linux 13", "count": 2},
                             {"name": "Debian GNU/Linux 9", "count": 1}]
     assert s["check"]["done"] == s["check"]["total"] == len(ANSWERS)
@@ -140,8 +142,8 @@ def test_check(client, ssh):
     assert names(client, "down") == ["behind", "dead", "gone"]
     assert len(names(client, "all")) == len(ANSWERS)
     # Alive: never in the list of the targets to delete
-    assert names(client, "unknown") == ["antique", "password", "slow",
-                                        "switch"]
+    assert names(client, "unknown") == ["antique", "banner", "dns", "network",
+                                        "password", "slow", "switch"]
     assert names(client, "system", "Debian GNU/Linux 13") == ["new", "new2"]
     assert client.get("/api/targets/state/x").status_code == 417
     down = {t["name"]: t["error"] for t in json.loads(client.get(
@@ -243,6 +245,73 @@ def test_deletion(client, ssh, key):
     assert json.loads(r.data) == {"deleted": 1, "kept": ["gone", "new"]}
     assert sorted(names(client, "all")) == ["behind", "gone", "new"]
     assert b"dead" not in client.get("/user/show/bob").data
+
+
+def test_never_deleted(client, ssh, key):
+    client.post("/user/create", data={"name": "bob", "sshkey": key(),
+                                      "comment": ""})
+    for name in ("dead", "gone", "behind"):
+        create(client, name)
+
+    def delete():
+        return client.post("/api/targets/deletedown", data={
+            "names": json.dumps(["dead", "gone", "behind"]), "author": "a"})
+    assert delete().status_code == 417 # no check
+    system.check_all()
+    # Used since the check, whatever the connection
+    client.post("/logentry/create", data={
+        "connectiondate": time.strftime("%Y%m%dT%H%M%S"),
+        "connectioncmd": "scp", "pid": "1", "logfilepath": "/",
+        "logfilename": "f", "user": "bob", "target": "dead"})
+    # Repaired
+    edit = dict.fromkeys(("new_name", "new_hostname", "new_targettype",
+                          "new_login", "new_port", "new_sshoptions",
+                          "new_comment", "new_changepwd"), "")
+    client.post("/target/edit", data=dict(edit, name="gone", new_port="2222"))
+    client.post("/target/edit", data=dict(edit, name="behind",
+                                          new_sshoptions="-J x"))
+    assert names(client, "down") == ["dead"]
+    assert json.loads(delete().data) == {
+        "deleted": 0, "kept": ["dead", "gone", "behind"]}
+    system.save({"start": 1, "at": 1, "done": 0, "total": 9, "end": 0}, [])
+    assert delete().status_code == 417 # in progress
+
+
+def test_simple_characters(client):
+    """Nothing which starts a formula in a spreadsheet"""
+    create(client)
+    send(client, 'ID=x\nNAME="A,=HYPERLINK(1);\\"@b"')
+    assert names(client, "system", "A HYPERLINK(1) b") == ["web"]
+
+
+def test_wrong_key(client, ssh, monkeypatch):
+    """One target never stops the check of the others"""
+    create(client, "new")
+    create(client, "old")
+    arguments = system.arguments
+
+    def fail(t):
+        if t.name == "old":
+            raise RuntimeError
+        return arguments(t)
+    monkeypatch.setattr(system, "arguments", fail)
+    system.check_all()
+    assert names(client, "unknown") == ["old"]
+    assert state(client)["systems"][0]["count"] == 1
+
+
+@pytest.mark.skipif(os.name == "nt", reason="processes of Unix")
+def test_run(monkeypatch):
+    monkeypatch.setattr(system, "TOTAL_SECONDS", 1)
+    assert system.run(["sh", "-c", "echo a; echo b >&2; exit 3"]) == \
+        (3, "a\nb\n")
+    start = time.time()
+    status, text = system.run(["cat", "/dev/zero"])
+    assert len(text) == system.MAX_SIZE and time.time() - start < 1
+    # Its children too
+    assert system.run(["sh", "-c", "echo a; sleep 20 & wait"]) == \
+        (None, "a\n")
+    assert time.time() - start < 5
 
 
 def test_weekly(client, monkeypatch):

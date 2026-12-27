@@ -92,8 +92,6 @@ Installation and deployment
   [Apache/WSGI](docs/installation-and-configuration/apache-wsgi-for-production.rst),
   [PostgreSQL backend](docs/installation-and-configuration/use-postgresql-as-backend.rst),
   [certificate renewal](docs/installation-and-configuration/renew-certificate.rst).
-- **Docker image** (build): `docker build -t passhport .` (Debian 13, installation script in
-  container mode).
 - **Several nodes** sharing a PostgreSQL database: same configuration and key files on every node,
   a unique `NODE_NAME` each (see the [MFA](docs/installation-and-configuration/mfa.rst) and
   [upgrade](docs/installation-and-configuration/upgrade.rst) pages).

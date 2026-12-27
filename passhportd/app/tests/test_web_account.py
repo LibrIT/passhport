@@ -244,3 +244,20 @@ def test_not_an_old_key(client, monkeypatch):
     alice().sshkey_date = None
     db.session.commit()
     assert keyage.old_keys() == ([], 0)
+
+
+def test_unlock_opens_passhweb(client, mfakey):
+    secret = ready(client)
+    for _ in range(config.TOTP_MAX_FAILURES):
+        verify(client, "000000")
+    assert verify(client, code(secret)).status_code == 403
+    assert post(client, "/mfa/totp/unlock", "alice").status_code == 200
+    assert verify(client, code(secret)).status_code == 200
+
+
+def test_web_login_never_invites(client):
+    """SSH connection still open when the last key was removed"""
+    account(client)
+    r = post(client, "/mfa/web/code", "alice", node="n", pid="1",
+             ssh_connection="192.0.2.10 1 192.0.2.1 22")
+    assert r.status_code == 403 and WebCode.query.count() == 0
