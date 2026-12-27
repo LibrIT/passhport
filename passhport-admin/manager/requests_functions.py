@@ -7,14 +7,16 @@ from __future__ import absolute_import
 from __future__ import unicode_literals
 from builtins import input
 
-import os, sys, ast
-import requests, re
+import os, re, sys
+import requests
+from urllib.parse import quote
 
 from . import user as user
 from . import target as target
 from . import usergroup as usergroup
 from . import targetgroup as targetgroup
 from . import apitoken
+from . import show as text
 import config
 
 
@@ -66,10 +68,21 @@ def ask_confirmation(prompt_confirmation):
     return False
 
 
-def get(url):
-    """Send the GET request to the server and print a result"""
+# API v1 (docs/installation-and-configuration/api.rst) #########################
+KINDS = {"user": "users", "target": "targets", "usergroup": "usergroups",
+         "targetgroup": "targetgroups"}
+
+
+def call(method, *path, **options):
+    """Call the API v1: call("GET", "users", name). data: JSON to send,
+       query: filters. Return its answer, None (and print why) if it is
+       refused"""
+    url = config.url_passhport + "api/v1/" + "/".join(
+        quote(part, safe="") for part in path)
     try:
-        r = send("GET", url, verify=config.certificate_path, timeout=10)
+        r = send(method, url, json=options.get("data"),
+                 params=options.get("query"),
+                 verify=config.certificate_path, timeout=60)
     except requests.exceptions.Timeout:
         print("ERROR: Connection timed out. Check your configuration.")
     except requests.exceptions.ConnectionError as e:
@@ -79,260 +92,229 @@ def get(url):
     except requests.exceptions.RequestException as e:
         print("Error: " + str(e))
     else:
-        print(r.text)
+        if r.status_code == 204:
+            return {}
+        try:
+            answer = r.json()
+            if r.ok:
+                return answer
+            print("ERROR: " + answer["error"])
+        except (ValueError, KeyError, TypeError):
+            print("ERROR: unexpected answer of passhportd (" +
+                  str(r.status_code) + "). It must have the same version " +
+                  "as passhport-admin.")
+    return None
 
-        if r.status_code == requests.codes.ok:
-            return 0
 
-    return 1
+def done(answer, message):
+    """Print the message if the call succeeded. Return 0 or 1"""
+    if answer is None:
+        return 1
+    print("OK: " + message)
+    return 0
 
 
-def silentget(url):
-    """Send the GET request to the server and return a result"""
-    try:
-        r = send("GET", url, verify=config.certificate_path, timeout=10)
-    except requests.exceptions.Timeout:
-        return "ERROR: Connection timed out. Check your configuration."
-    except requests.exceptions.ConnectionError as e:
-        return "ERROR: Connection error. Check your configuration.\n" + str(e)
-    except requests.exceptions.TooManyRedirects:
-        return "ERROR: Too many redirects."
-    except requests.exceptions.RequestException as e:
-        return "Error: " + str(e)
-    else:
-        return r.text
+def names(answer):
+    return [item["name"] for item in answer["items"]]
+
 
 def list(obj):
     """Get the list of all objects of this type"""
-    return get(config.url_passhport + obj + "/list")
+    answer = call("GET", KINDS[obj])
+    if answer is None:
+        return 1
+    print("\n".join(names(answer)) or "No " + obj + " in database.")
+    return 0
 
 
 def search(obj, param):
     """Get the list of objects matching the pattern"""
-    if isinstance(param["<pattern>"], bytes):
-        param["<pattern>"] = param["<pattern>"].decode("utf8")
-
-    return get(config.url_passhport + obj + "/search/" + param["<pattern>"])
+    pattern = param["<pattern>"]
+    answer = call("GET", KINDS[obj], query={"search": pattern})
+    if answer is None:
+        return 1
+    print("\n".join(names(answer)) or "No " + obj +
+          ' matching the pattern "' + pattern + '" found.')
+    return 0
 
 
 def checkaccess(obj, param):
     """Check access to the target with a name or hostname with this pattern"""
-    if isinstance(param["<pattern>"], bytes):
-        param["<pattern>"] = param["<pattern>"].decode("utf8")
-
-    return get(config.url_passhport + obj + "/checkaccess/" + param["<pattern>"])
+    pattern = param["<pattern>"]
+    answer = call("GET", "targets")
+    if answer is None:
+        return 1
+    # % and _ as in a search
+    wanted = re.compile(re.escape(pattern).replace("%", ".*").replace(
+        "_", "."), re.IGNORECASE)
+    found = [t for t in answer["items"] if t["type"] == "ssh" and
+             (wanted.search(t["name"]) or wanted.search(t["hostname"]))]
+    if not found:
+        print('No target hostname matching the pattern "' + pattern +
+              '" found.')
+    for t in found:
+        result = call("POST", "targets", t["name"], "check")
+        if result is None:
+            continue
+        line = t["hostname"] + "\t" + t["name"]
+        if result["ok"]:
+            print("OK:   " + line)
+        else:
+            print("ERROR:" + line + "\tError with this ssh command " +
+                  "(return code -> " + str(result["code"]) + "): " +
+                  result["command"])
+    return 0
 
 
 def toggleadmin(obj, param):
     """Add/remove admin rights on a user"""
-    if isinstance(param["<name>"], bytes):
-        param["<name>"] = param["<name>"].decode("utf8")
-
-    return get(config.url_passhport + obj + "/togglesuperadmin/" + param["<name>"])
+    name = param["<name>"]
+    user = call("GET", "users", name)
+    if user is None:
+        return 1
+    wanted = not user["superadmin"]
+    return done(call("PATCH", "users", name, data={"superadmin": wanted}),
+                '"' + name + '" is ' + ("now" if wanted else "no more") +
+                " a superadmin")
 
 
 def show(obj, param):
     """Get data of the given object"""
-    if isinstance(param["<name>"], bytes):
-        param["<name>"] = param["<name>"].decode("utf8")
-    
-    ret = get(config.url_passhport + obj + "/show/" + param["<name>"])
-
-    if ret == 0 and obj == "target":
-        # literal_eval: the answer of a remote server is never executed
-        passwords = ast.literal_eval(silentget(config.url_passhport + obj + \
-                         "/getpassword/" + param["<name>"]))
-        if len(passwords) >= 1:
-            passout = "Last root passwords for this targets by date:"
-            for password in passwords:
-                passout = passout + "\n" + password["date"] + ": " + \
-                          password["password"]
-            print(passout)
-    
-    return ret
+    lines = getattr(text, obj)(call, param["<name>"])
+    if lines is None:
+        return 1
+    print("\n".join(lines))
+    return 0
 
 
 def delete(obj, param):
     """Deletion on passhportd via API"""
-    if isinstance(param["<name>"], bytes):
-        param["<name>"] = param["<name>"].decode("utf8")
-
-    if show(obj, {"<name>": param["<name>"]}) == 0:
-        if "-f" in param or "--force" in param:
-            return get(config.url_passhport + obj + "/delete/" + \
-                       param["<name>"])
-        else:
-            confirmed = ask_confirmation(
-                "Are you sure you want to delete " + \
-                param["<name>"] + "? [y/N] ")
-
-            if confirmed:
-                return get(config.url_passhport + obj + "/delete/" + \
-                    param["<name>"])
-            else:
-                print("Operation aborted.")
-
-    return None
+    name = param["<name>"]
+    if show(obj, param) != 0:
+        return None
+    if "-f" not in param and "--force" not in param and \
+       not ask_confirmation("Are you sure you want to delete " + name +
+                            "? [y/N] "):
+        print("Operation aborted.")
+        return None
+    return done(call("DELETE", KINDS[obj], name), '"' + name +
+                '" -> deleted')
 
 
-def post(url, data):
-    """Send the POST request to the server and print a result"""
-    try:
-        r = send("POST", url, data = data, verify=config.certificate_path)
-    except requests.exceptions.Timeout:
-        print("ERROR: Connection timed out. Check your configuration.")
-    except requests.exceptions.ConnectionError as e:
-        print("ERROR: Connection error. Check your configuration.\n" + str(e))
-    except requests.exceptions.TooManyRedirects:
-        print("ERROR: Too many redirects.")
-    except requests.exceptions.RequestException as e:
-        print("Error: " + str(e))
-    else:
-        print(r.text)
-
-        if r.status_code == requests.codes.ok:
-            # Copy sshkey on new targets
-            AUTO_DEPLOY_SSHKEY = False
-            if re.findall(r"\/target\/create", url) and AUTO_DEPLOY_SSHKEY:
-                print("Trying to deploy sshkey")
-            return 0
-        #TODO first connection to a target to deploy a key
-        # if url  content target
-        # ask_user_if_first_connection
-        # connect / prompt pass
-        # done => print result.
-
-    return 1
+FORMS = {"user": user, "target": target, "usergroup": usergroup,
+         "targetgroup": targetgroup}
 
 
 def create(obj, param):
     """Object creation on passhportd via API"""
-    objects = {"user": user, "target": target, "usergroup": usergroup,
-            "targetgroup": targetgroup}
-    data = getattr(objects[obj], "create")(param)
-    url = config.url_passhport + obj + "/create"
-
-    return post(url, data)
+    return done(call("POST", KINDS[obj], data=FORMS[obj].create(param)),
+                '"' + param["<name>"] + '" -> created')
 
 
 def edit(obj, param):
     """Object modification on passhportd via API"""
-    objects = {"user": user, "target": target, "usergroup": usergroup,
-            "targetgroup": targetgroup}
-    data = getattr(objects[obj], "edit")(param)
-    url = config.url_passhport + obj + "/edit"
+    name = param["<name>"]
+    return done(call("PATCH", KINDS[obj], name, data=FORMS[obj].edit(param)),
+                '"' + name + '" -> edited')
 
-    return post(url, data)
+
+# Members and accesses #########################################################
+def member(kind, obj, param):
+    """Return (name of the member, name of the object it is in)"""
+    # A group in another one of the same kind: <subusergroupname>
+    field = "<" + ("sub" if kind == obj else "") + kind + "name>"
+    return param[field], param["<" + obj + "name>"]
+
+
+def complete_date(date):
+    """2027-3 -> 2027-03-01, None: no end"""
+    if date.strip().lower() in ("none", "null", "unlimited"):
+        return None
+    day, _, hour = date.strip().partition("T")
+    day = ([d.zfill(2) for d in day.split("-") if d] + ["01", "01"])[:3] \
+        if day.count("-") < 3 else [day]
+    hour = ([h.zfill(2) for h in hour.split(":") if h] + ["00", "00"])[:3] \
+        if hour.count(":") < 3 else [hour]
+    return "-".join(day) + ("T" + ":".join(hour) if len(hour) == 3 else "")
+
+
+def add(kind, obj, param):
+    name, group = member(kind, obj, param)
+    data = {}
+    if param.get("--expires-at"):
+        data["expires"] = complete_date(param["--expires-at"])
+    return done(call("PUT", KINDS[obj], group, KINDS[kind], name, data=data),
+                '"' + name + '" added to "' + group + '"')
+
+
+def remove(kind, obj, param):
+    name, group = member(kind, obj, param)
+    return done(call("DELETE", KINDS[obj], group, KINDS[kind], name),
+                '"' + name + '" removed from "' + group + '"')
 
 
 def adduser(obj, param):
-    """Add a user to an object on passhportd via API"""
-    objects = {"target": target, "usergroup": usergroup,
-            "targetgroup": targetgroup}
-    data = getattr(objects[obj], "adduser")(param)
-    url = config.url_passhport + obj + "/adduser"
-
-    return post(url, data)
+    return add("user", obj, param)
 
 
 def rmuser(obj, param):
-    """Remove a user from an object on passhportd via API"""
-    objects = {"target": target, "usergroup": usergroup,
-            "targetgroup": targetgroup}
-    data = getattr(objects[obj], "rmuser")(param)
-    url = config.url_passhport + obj + "/rmuser"
-
-    return post(url, data)
+    return remove("user", obj, param)
 
 
 def addtarget(obj, param):
-    """Add a target to an object on passhportd via API"""
-    objects = {"targetgroup": targetgroup}
-    data = getattr(objects[obj], "addtarget")(param)
-    url = config.url_passhport + obj + "/addtarget"
-
-    return post(url, data)
+    return add("target", obj, param)
 
 
 def rmtarget(obj, param):
-    """Remove a target from an object on passhportd via API"""
-    objects = {"targetgroup": targetgroup}
-    data = getattr(objects[obj], "rmtarget")(param)
-    url = config.url_passhport + obj + "/rmtarget"
-
-    return post(url, data)
+    return remove("target", obj, param)
 
 
 def addusergroup(obj, param):
-    """Add a usergroup to an object on passhportd via API"""
-    objects = {"target": target, "usergroup": usergroup,
-            "targetgroup": targetgroup}
-    data = getattr(objects[obj], "addusergroup")(param)
-    url = config.url_passhport + obj + "/addusergroup"
-
-    return post(url, data)
+    return add("usergroup", obj, param)
 
 
 def rmusergroup(obj, param):
-    """Remove a usergroup from an object on passhportd via API"""
-    objects = {"target": target, "usergroup": usergroup,
-            "targetgroup": targetgroup}
-    data = getattr(objects[obj], "rmusergroup")(param)
-    url = config.url_passhport + obj + "/rmusergroup"
-
-    return post(url, data)
+    return remove("usergroup", obj, param)
 
 
 def addtargetgroup(obj, param):
-    """Add a targetgroup to an object on passhportd via API"""
-    objects = {"targetgroup": targetgroup}
-    data = getattr(objects[obj], "addtargetgroup")(param)
-    url = config.url_passhport + obj + "/addtargetgroup"
-
-    return post(url, data)
+    return add("targetgroup", obj, param)
 
 
 def rmtargetgroup(obj, param):
-    """Remove a targetgroup from an object on passhportd via API"""
-    objects = {"targetgroup": targetgroup}
-    data = getattr(objects[obj], "rmtargetgroup")(param)
-    url = config.url_passhport + obj + "/rmtargetgroup"
-
-    return post(url, data)
+    return remove("targetgroup", obj, param)
 
 
+# Second factor and SSH keys ###################################################
 def mfareset(obj, param):
     """Forget the TOTP secret of a user: they enroll again at their next
        interactive login (new enrollment window)"""
-    if isinstance(param["<name>"], bytes):
-        param["<name>"] = param["<name>"].decode("utf8")
-
+    name = param["<name>"]
     if "-f" not in param and "--force" not in param and \
-       not ask_confirmation("Reset the MFA of " + param["<name>"] +
+       not ask_confirmation("Reset the MFA of " + name +
                             "? They will enroll again. [y/N] "):
         print("Operation aborted.")
         return None
-
-    return post(config.url_passhport + "mfa/totp/reset",
-                {"name": param["<name>"]})
+    return done(call("DELETE", "users", name, "mfa"),
+                '"' + name + '" -> MFA reset')
 
 
 def mfaunlock(obj, param):
     """Unlock a user locked by too many wrong MFA codes"""
-    if isinstance(param["<name>"], bytes):
-        param["<name>"] = param["<name>"].decode("utf8")
-
-    return post(config.url_passhport + "mfa/totp/unlock",
-                {"name": param["<name>"]})
+    name = param["<name>"]
+    return done(call("DELETE", "users", name, "lock"),
+                '"' + name + '" -> unlocked')
 
 
 def setmfa(obj, param):
     """MFA method of several users: shows what would change, then applies
        after confirmation (nothing applied with --dry-run)"""
     data = user.setmfa(param)
-    url = config.url_passhport + "mfa/batch"
-    preview = dict(data, dryrun="1")
-    if post(url, preview) != 0 or "--dry-run" in param:
+    answer = call("PATCH", "users", data=dict(data, dry_run=True))
+    if answer is None:
+        return 1
+    print("\n".join(text.setmfa(answer, data["mfa_method"], True)))
+    if "--dry-run" in param or not answer["changed"]:
         return None
 
     if "-f" not in param and "--force" not in param and \
@@ -340,24 +322,35 @@ def setmfa(obj, param):
         print("Operation aborted.")
         return None
 
-    return post(url, data)
+    answer = call("PATCH", "users", data=data)
+    if answer is None:
+        return 1
+    print("\n".join(text.setmfa(answer, data["mfa_method"], False)))
+    return 0
 
 
 def addkey(obj, param):
     """Add an SSH key to a user (backup security key, second computer...)"""
-    return post(config.url_passhport + "user/sshkey/add",
-                user.addkey(param))
+    return done(call("POST", "users", param["<name>"], "keys",
+                     data=user.addkey(param)),
+                'SSH key added to "' + param["<name>"] + '"')
 
 
 def rmkey(obj, param):
-    """Remove an additional SSH key of a user"""
-    return post(config.url_passhport + "user/sshkey/remove",
-                {"name": param["<name>"], "sshkeyhash": param["<sshkeyhash>"]})
+    """Remove an SSH key of a user"""
+    # The base64 written by ssh-keygen -l is accepted too
+    key = param["<sshkeyhash>"].replace("SHA256:", "").rstrip("=").replace(
+        "+", "-").replace("/", "_")
+    return done(call("DELETE", "users", param["<name>"], "keys", key),
+                'SSH key removed from "' + param["<name>"] + '"')
 
 
 def listkeys(obj, param):
     """List the SSH keys of a user, with their hash"""
-    if isinstance(param["<name>"], bytes):
-        param["<name>"] = param["<name>"].decode("utf8")
-
-    return get(config.url_passhport + "user/sshkey/list/" + param["<name>"])
+    answer = call("GET", "users", param["<name>"], "keys")
+    if answer is None:
+        return 1
+    for number, key in enumerate(answer["items"]):
+        print(("additional " if number else "primary ") + key["id"] + " " +
+              key["ssh_key"])
+    return 0

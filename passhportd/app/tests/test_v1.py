@@ -10,9 +10,10 @@ import pytest
 import config
 from app import app as flask_app, db
 from app.models_mod.logentry import Logentry
+from app.models_mod.passentry import Passentry
 from app.models_mod.target import Target
 from app.models_mod.user import User
-from app.views_mod import utilities
+from app.views_mod import utilities, v1 as v1_views
 
 from .test_apitoken import REMOTE, bearer, token_auth  # noqa: F401
 from .test_sessions import connect  # noqa: F401
@@ -137,6 +138,67 @@ def test_keys(api, key, some, authorized_keys):
             "POST", "users/bob/keys", {"ssh_key": key()})[1]["id"])
 
 
+def test_change_the_key(api, key, some, authorized_keys):
+    """The first one is replaced"""
+    k, taken = key(), key()
+    api("POST", "users", {"name": "al", "ssh_key": taken})
+    old = api("GET", "users/bob")[1]["ssh_keys"][0]["ssh_key"]
+    assert api("PATCH", "users/bob", {"ssh_key": taken})[0] == 409
+    assert api("PATCH", "users/bob", {"ssh_key": "x"})[0] == 422
+    assert api("PATCH", "users/bob", {"ssh_key": k})[1]["ssh_keys"][0][
+        "ssh_key"] == k
+    assert k.split()[1] in authorized_keys()
+    assert old.split()[1] not in authorized_keys()
+    # The same one again
+    assert api("PATCH", "users/bob", {"ssh_key": k})[0] == 200
+
+
+def test_search(api, some):
+    api("POST", "targets", {"name": "db", "hostname": "web"})
+    assert names(api("GET", "targets?search=WEB")) == ["root@web01"]
+    assert names(api("GET", "usergroups?search=x")) == []
+    assert api("GET", "users?name=bob")[0] == 422
+
+
+def test_several_users(api, some, key, mails, authorized_keys):
+    api("POST", "users", {"name": "al", "ssh_key": key()})
+    api("PUT", "usergroups/team/users/bob")
+    ask = {"mfa_method": "totp", "usergroup": "team", "dry_run": True}
+    expected = {"changed": [{"name": "bob", "from": "none"}], "unchanged": [],
+                "no_security_key": [], "no_ssh_key": [], "warnings": []}
+    assert api("PATCH", "users", ask) == (200, expected)
+    assert api("GET", "users/bob")[1]["mfa_method"] == "none"
+    del mails[:]
+    del ask["dry_run"]
+    assert api("PATCH", "users", ask) == (200, expected)
+    assert api("GET", "users/bob")[1]["mfa_method"] == "totp"
+    assert len(mails) == 1
+    assert api("PATCH", "users", {"mfa_method": "totp",
+                                  "names": ["al", "bob"]})[1][
+        "unchanged"] == ["bob"]
+    for data, status in (({"mfa_method": "totp"}, 422), ({}, 422),
+                         ({"mfa_method": "x", "names": ["al"]}, 422),
+                         ({"mfa_method": "totp", "names": [1]}, 422),
+                         ({"mfa_method": "totp", "names": "al"}, 422),
+                         ({"mfa_method": "totp", "names": ["no"]}, 404),
+                         ({"mfa_method": "totp", "usergroup": "no"}, 404)):
+        assert api("PATCH", "users", data)[0] == status, data
+
+
+def test_through_the_groups(api, some):
+    for kind, member in (("usergroups", "users/bob"),
+                         ("targetgroups", "targets/root@web01")):
+        api("POST", kind, {"name": "top"})
+        api("PUT", kind + "/team/" + member)
+        api("PUT", kind + "/top/" + kind + "/team")
+        what = member.split("/")[0]
+        assert names(api("GET", kind + "/top/" + what)) == []
+        assert names(api("GET", kind + "/top/" + what + "?all=true")) == [
+            member.split("/")[1]]
+        assert names(api("GET", member + "/" + kind)) == ["team", "top"]
+    assert api("GET", "usergroups/top/managers?all=true")[0] == 422
+
+
 # Targets ---------------------------------------------------------------------
 def test_target(api):
     status, t = api("POST", "targets", {"name": "db", "hostname": "db.lan",
@@ -145,6 +207,7 @@ def test_target(api):
         "name": "db", "hostname": "db.lan", "type": "postgresql",
         "login": "root", "port": 5432, "ssh_options": "", "comment": "",
         "change_password": False, "change_key": True,
+        "ssh_key": "key of the bastion",
         "session_hours": int(config.DB_SESSIONS_TO), "system": None,
         "unreachable_since": None}
     Target.query.update({"down_since": datetime(2026, 1, 2), "os_name": "x"})
@@ -327,6 +390,24 @@ def test_tokens(api, client, some, token_auth):
     assert "(read only)" in client.get("/apitoken/list/bob").data.decode()
 
 
+def test_passwords(api, client, some, token_auth):
+    """Never for a token which only reads"""
+    t = Target.query.one()
+    t.passentries += [Passentry("20260101T1015", "old"),
+                      Passentry("20260102T1015", "new")]
+    db.session.commit()
+    address = "targets/root@web01/passwords"
+    assert api("GET", address)[1]["items"] == [
+        {"date": "2026-01-02T10:15:00", "password": "new"},
+        {"date": "2026-01-01T10:15:00", "password": "old"}]
+    api("PATCH", "users/bob", {"superadmin": True})
+    for readonly, status in (("", 200), ("1", 403)):
+        token = json.loads(client.post("/apitoken/create", data={
+            "name": "bob", "readonly": readonly}).data)["token"]
+        assert api("GET", address, environ_base=REMOTE,
+                   headers=bearer(token))[0] == status
+
+
 def test_the_author_is_the_one_of_the_token(api, client, some, token_auth,
                                             caplog):
     api("PATCH", "users/bob", {"superadmin": True})
@@ -337,7 +418,7 @@ def test_the_author_is_the_one_of_the_token(api, client, some, token_auth,
     assert "by bob -> 201" in caplog.text and "eve" not in caplog.text
 
 
-def test_documentation(app, api, key, connect):
+def test_documentation(app, api, key, connect, monkeypatch):
     """Every command of the page works, and every address is in it"""
     page = (Path(__file__).parents[3] / "docs" /
             "installation-and-configuration" / "api.rst")
@@ -347,6 +428,7 @@ def test_documentation(app, api, key, connect):
                           page.read_text(encoding="utf8"), re.M)
     assert len(commands) > 35
     adapter, used = app.url_map.bind(""), set()
+    monkeypatch.setattr(v1_views, "try_connection", lambda t: (0, "ssh"))
     for name in ("bob", "alice"):
         api("DELETE", "users/" + name) # created by connect
 
@@ -365,12 +447,14 @@ def test_documentation(app, api, key, connect):
         assert status in (200, 201, 204), (method, path, answer)
 
     # The page explains one thing at a time: what it uses is created first,
-    # a group before its members, and deleted last
+    # then its members, and deleted last
     def order(command):
         method, path, _ = command
         alone = path.count("/") == 1 if method == "POST" else \
             path.count("/") == 2 and method == "DELETE"
-        return (0 if method == "POST" else 2) if alone else 1
+        if alone:
+            return 0 if method == "POST" else 3
+        return 1 if method == "PUT" else 2
     for command in sorted(commands, key=order):
         run(*command)
         if command[1] == "/users/alice.martin": # renamed in the page

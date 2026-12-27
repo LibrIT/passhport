@@ -818,15 +818,21 @@ def mfa_batch():
        A fido2 user needs security keys only: the others are skipped."""
     if not utils.is_post(request):
         return utils.response("ERROR: POST method is required ", 405)
-    method = request.form.get("method", "").strip().lower()
+    return change_methods(request.form)[0]
+
+
+def change_methods(form):
+    """Same fields as mfa_batch(). Return (response, result): result is None
+       if it is refused"""
+    method = form.get("method", "").strip().lower()
     if method not in utils.MFA_METHODS:
         return utils.response('ERROR: Unknown MFA method "' + method +
                               '". Available: ' + ", ".join(utils.MFA_METHODS),
-                              417)
-    users, error = batch_users(request.form)
+                              417), None
+    users, error = batch_users(form)
     if error:
-        return error
-    dryrun = request.form.get("dryrun", "") in ("1", "true", "yes")
+        return error, None
+    dryrun = form.get("dryrun", "") in ("1", "true", "yes")
 
     changed, unchanged, skipped, web = [], [], [], []
     for u in users:
@@ -849,7 +855,7 @@ def mfa_batch():
                 u.use_security_key()
         res = commit()
         if res is not True:
-            return res
+            return res, None
 
     lines = []
     errors = []
@@ -887,7 +893,11 @@ def mfa_batch():
     if changed and not dryrun:
         utils.notif("MFA batch: " + output, "PaSSHport MFA: method changed",
                     request)
-    return utils.response(output, 200)
+    return utils.response(output, 200), {
+        "changed": [{"name": u.name, "from": old} for u, old in changed],
+        "unchanged": [u.name for u in unchanged],
+        "no_security_key": [u.name for u in skipped],
+        "no_ssh_key": [u.name for u in web], "warnings": errors}
 
 
 
@@ -896,8 +906,10 @@ def mfa_totp_reset():
     """Forget the TOTP secret and the sessions: a totp (or choice) user
        enrolls again, with a new enrollment window"""
     u, error = post_user()
-    if error:
-        return error
+    return error or reset(u)
+
+
+def reset(u):
     u.mfa_enroll_before = method_change(u.id, u.show_mfa_method()) \
                           ["mfa_enroll_before"]
     delete_phones(u.id)
@@ -912,8 +924,10 @@ def mfa_totp_reset():
 @app.route("/mfa/totp/unlock", methods=["POST"])
 def mfa_totp_unlock():
     u, error = post_user()
-    if error:
-        return error
+    return error or unlock_user(u)
+
+
+def unlock_user(u):
     t = get_totp(u)
     if t is not None:
         t.locked_until = None

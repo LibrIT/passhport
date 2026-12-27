@@ -75,6 +75,7 @@ def check_token(token, now=None):
         # The older addresses change things with GET too
         raise AuthError(403, "ERROR: this token can only read, " + \
                              "with GET on /api/v1")
+    g.readonly = bool(t.readonly)
     if t.last_used is None or now - t.last_used >= LAST_USED_STEP:
         t.last_used = now
         try:

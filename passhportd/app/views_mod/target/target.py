@@ -77,30 +77,8 @@ def target_checkaccess(pattern):
 
     for targetobj in query:
         hostname = targetobj.hostname
-        login = targetobj.login
-        port = targetobj.port
-        sshoptions = targetobj.sshoptions
-        #Check minimal infos
         if hostname:
-            if not login:
-                login = "root"
-            if not port:
-                port = 22
-            if not sshoptions:
-                sshoptions = ""
-            # Need to trick ssh: we don't want to check fingerprints
-            # neither to interfer with the local fingerprints file
-            # No shell: target fields are never interpreted on the bastion
-            sshargs = ["ssh", "-p" + str(port)] + shlex.split(sshoptions) + \
-                      ["-o", "PasswordAuthentication=no",
-                       "-o", "UserKnownHostsFile=/dev/null",
-                       "-o", "StrictHostKeyChecking=no",
-                       "-o", "ConnectTimeout=10",
-                       "--", login + "@" + hostname, "echo OK"]
-            sshcommand = " ".join(shlex.quote(a) for a in sshargs)
-
-            # Try to connect and get the result
-            r = subprocess.call(sshargs, stdout=subprocess.DEVNULL)
+            r, sshcommand = try_connection(targetobj)
             if r == 0:
                 result.append("OK:   " + hostname + "\t" + \
                         targetobj.name)
@@ -114,6 +92,24 @@ def target_checkaccess(pattern):
                               pattern + '" found.', 200)
 
     return utils.response("\n".join(result), 200)
+
+
+def try_connection(t):
+    """Open an SSH connection to this target. Return (exit code of ssh,
+       command)"""
+    # Need to trick ssh: we don't want to check fingerprints
+    # neither to interfer with the local fingerprints file
+    # No shell: target fields are never interpreted on the bastion
+    sshargs = ["ssh", "-p" + str(t.port or 22)] + \
+              shlex.split(t.sshoptions or "") + keys.identity_options(t) + \
+              ["-o", "PasswordAuthentication=no",
+               "-o", "UserKnownHostsFile=/dev/null",
+               "-o", "StrictHostKeyChecking=no",
+               "-o", "ConnectTimeout=10",
+               "--", (t.login or "root") + "@" + t.hostname, "echo OK"]
+    return subprocess.call(sshargs, stdin=subprocess.DEVNULL,
+                           stdout=subprocess.DEVNULL), \
+           " ".join(shlex.quote(a) for a in sshargs)
 
 
 @app.route("/target/show/<name>")

@@ -7,7 +7,7 @@ factor, recordings, keys of the targets) is not here: it can change at any
 time."""
 from datetime import datetime
 
-from flask import Blueprint, request
+from flask import Blueprint, g, request
 from werkzeug.exceptions import HTTPException
 
 import config
@@ -19,6 +19,8 @@ from app.models_mod.targetgroup import Targetgroup
 from app.models_mod.user import User
 from app.models_mod.usergroup import Usergroup
 from . import sessions, utilities as utils
+from .mfa import mfa
+from .target.target import try_connection
 from .user import user as users
 
 v1 = Blueprint("v1", __name__, url_prefix="/api/v1")
@@ -107,7 +109,8 @@ def body(fields, required=()):
                                                         None)
         if type(value) is not kind:
             raise Problem(422, name + ": " + {
-                str: "text", int: "number", bool: "true or false"}[kind] +
+                str: "text", int: "number", bool: "true or false",
+                list: "list"}[kind] +
                 " expected")
         if kind is str:
             if any(not c.isprintable() for c in value) and \
@@ -137,7 +140,15 @@ def new_name(model, name, current=None):
 
 
 def listed(model, show):
-    return {"items": [show(o) for o in model.query.order_by(model.name)]}
+    """?search=: part of the name"""
+    query = model.query
+    for name in request.args:
+        if name != "search":
+            raise Problem(422, 'unknown filter "' + name + '", use: search')
+    if request.args.get("search"):
+        query = query.filter(model.name.ilike(
+            "%" + request.args["search"] + "%"))
+    return {"items": [show(o) for o in query.order_by(model.name)]}
 
 
 # Users ########################################################################
@@ -152,6 +163,7 @@ def key_id(sshkeyhash):
 
 def show_key(sshkey, sshkeyhash, comment, date):
     return {"id": key_id(sshkeyhash), "type": sshkey.split()[0],
+            "ssh_key": sshkey,
             "comment": comment or "", "added": iso(date)}
 
 
@@ -166,7 +178,8 @@ def user_keys(u):
 def show_user(u):
     return {"name": u.name, "comment": u.comment or "",
             "superadmin": bool(u.superadmin),
-            "mfa_method": u.show_mfa_method(), "mfa_state": u.show_mfa_state() or None,
+            "mfa_method": u.show_mfa_method(),
+            "mfa_state": u.show_mfa_state() or None,
             "ssh_keys": user_keys(u)}
 
 
@@ -220,16 +233,41 @@ def users_show(name):
     return show_user(one(User, name))
 
 
+@v1.route("/users", methods=["PATCH"])
+def users_edit_all():
+    """Second factor of several users at once: the members of a usergroup,
+       with its subgroups, and/or names. dry_run: only what would change"""
+    data = body({"mfa_method": str, "usergroup": Usergroup.name,
+                 "names": list, "dry_run": bool}, ["mfa_method"])
+    names = data.get("names", [])
+    if not all(isinstance(n, str) for n in names):
+        raise Problem(422, "names: list of names expected")
+    if data.get("usergroup"):
+        one(Usergroup, data["usergroup"])
+    for name in names:
+        one(User, name)
+    response, result = mfa.change_methods({
+        "method": data["mfa_method"], "usergroup": data.get("usergroup", ""),
+        "names": " ".join(names), "dryrun": "1" if data.get("dry_run") else ""})
+    checked(response)
+    return result
+
+
 @v1.route("/users/<name>", methods=["PATCH"])
 def users_edit(name):
-    u, data = one(User, name), body(USER)
+    """ssh_key: replaces the first key"""
+    u, data = one(User, name), body(dict(USER, ssh_key=User.sshkey))
+    if "ssh_key" in data and utils.sshkey_good_format(
+            data["ssh_key"]) != u.sshkeyhash:
+        check_key(data["ssh_key"])
     if "name" in data:
         new_name(User, data["name"], u.name)
     number = u.id
     if set(data) - {"superadmin"}:
         comment = data.get("comment", "")
         checked(users.edit_user({
-            "name": name, "new_name": data.get("name", ""), "new_sshkey": "",
+            "name": name, "new_name": data.get("name", ""), 
+            "new_sshkey": data.get("ssh_key", ""),
             "new_comment": comment or ("PASSHPORTREMOVECOMMENT"
                                        if "comment" in data else ""),
             "new_mfa_method": data.get("mfa_method", "")}))
@@ -282,6 +320,27 @@ def users_access(name):
                              for a in found), key=lambda a: a["target"])}
 
 
+@v1.route("/users/<name>/mfa", methods=["DELETE"])
+def users_mfa_reset(name):
+    """New phone: the user enrolls again at the next login"""
+    checked(mfa.reset(one(User, name)))
+    return "", 204
+
+
+@v1.route("/users/<name>/lock", methods=["DELETE"])
+def users_unlock(name):
+    """After too many wrong codes"""
+    checked(mfa.unlock_user(one(User, name)))
+    return "", 204
+
+
+@v1.route("/users/<name>/usergroups")
+def users_groups(name):
+    """The groups of this user, and the ones which contain these groups"""
+    return {"items": [{"name": n} for n in sorted(
+        g.name for g in one(User, name).all_usergroups())]}
+
+
 # Targets ######################################################################
 TARGET = {"name": Target.name, "hostname": Target.hostname,
           "type": Target.targettype, "login": Target.login,
@@ -296,6 +355,7 @@ def show_target(t):
             "port": t.show_port(), "ssh_options": t.sshoptions or "",
             "comment": t.comment or "", "change_password": bool(t.changepwd),
             "change_key": t.changekey is not False,
+            "ssh_key": t.show_keystate(),
             "session_hours": int(t.show_sessionduration()) // 60,
             "system": t.os_name, "unreachable_since": iso(t.down_since)}
 
@@ -358,6 +418,33 @@ def targets_edit(name):
     t = one(Target, name)
     write_target(t, body(TARGET))
     return show_target(t)
+
+
+@v1.route("/targets/<name>/targetgroups")
+def targets_groups(name):
+    """The groups of this target, and the ones which contain these groups"""
+    return {"items": [{"name": n} for n in
+                      one(Target, name).list_all_targetgroupnames()]}
+
+
+@v1.route("/targets/<name>/check", methods=["POST"])
+def targets_check(name):
+    """Open a real SSH connection"""
+    t = one(Target, name)
+    if t.show_targettype() != "ssh":
+        raise Problem(422, "only for the ssh targets")
+    code, command = try_connection(t)
+    return {"name": t.name, "ok": code == 0, "code": code, "command": command}
+
+
+@v1.route("/targets/<name>/passwords")
+def targets_passwords(name):
+    """Passwords given to root by change_password, the most recent first"""
+    if g.get("readonly"):
+        raise Problem(403, "this token can't read the passwords")
+    return {"items": [{"date": log_date(p.connectiondate),
+                       "password": p.decryptpassword()}
+                      for p in reversed(one(Target, name).passentries[-20:])]}
 
 
 # Groups #######################################################################
@@ -462,9 +549,23 @@ def announce(group, member, what, text):
                 text.split(" (")[0], request)
 
 
+def all_members(group, what):
+    """Names, through the groups which are in this one too"""
+    if what == "managers":
+        raise Problem(422, "all: not for the managers")
+    kind = what[:-1]
+    names = getattr(group, ("list_all_" + kind + "names")
+                    if isinstance(group, Target) else
+                    "all_" + kind + "name_list")()
+    return {"items": [{"name": n} for n in sorted(names)]}
+
+
 @v1.route(MEMBERS)
 def members_list(kind, name, what):
+    """?all=true: see all_members()"""
     group, model, relation, columns = link_of(kind, name, what)
+    if request.args.get("all") == "true":
+        return all_members(group, what)
     if not columns:
         return {"items": [{"name": n} for n in sorted(
             m.name for m in getattr(group, relation))]}
@@ -551,7 +652,9 @@ def members_remove(kind, name, what, member):
 def log_date(text):
     """Date of the log: 20261227T101500"""
     try:
-        return iso(datetime.strptime(text or "", "%Y%m%dT%H%M%S"))
+        # No seconds for the passwords: 20261227T1015
+        return iso(datetime.strptime((text or "").ljust(15, "0"),
+                                     "%Y%m%dT%H%M%S"))
     except ValueError:
         return None
 

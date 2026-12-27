@@ -90,6 +90,12 @@ Read the users
     api GET /users
     api GET /users/alice
 
+``?search=ali`` finds a part of the name, here and in every list:
+
+.. code-block:: api
+
+    api GET /users?search=ali
+
 Every server alice can reach now, through her groups too:
 
 .. code-block:: api
@@ -109,7 +115,7 @@ Only give what changes:
 
     api PATCH /users/alice '{"comment": "Developer", "superadmin": true}'
 
-``name`` renames the user: her address changes too.
+``ssh_key`` replaces her key. ``name`` renames the user: her address changes too.
 
 .. code-block:: api
 
@@ -136,6 +142,29 @@ Add a second key, list the keys, remove one with its ``id``:
     api GET /users/alice/keys
     api DELETE /users/alice/keys/dGygXlQR...
 
+Second factor
+~~~~~~~~~~~~~
+
+Alice has a new phone, she enrolls again at her next login:
+
+.. code-block:: api
+
+    api DELETE /users/alice/mfa
+
+She is locked after too many wrong codes:
+
+.. code-block:: api
+
+    api DELETE /users/alice/lock
+
+Several users at once: the members of a group, with the groups inside, or a list of ``names``. With
+``dry_run``, the answer says what would change, and nothing is written:
+
+.. code-block:: api
+
+    api PATCH /users '{"mfa_method": "totp", "names": ["alice"], "dry_run": true}'
+    api PATCH /users '{"mfa_method": "totp", "usergroup": "developers"}'
+
 Servers
 -------
 
@@ -159,6 +188,28 @@ Read, change, delete
     api GET /targets/web01
     api PATCH /targets/web01 '{"port": 2222}'
     api DELETE /targets/web01
+
+Does the connection work?
+~~~~~~~~~~~~~~~~~~~~~~~~~
+
+The bastion opens a real SSH connection to the server:
+
+.. code-block:: api
+
+    api POST /targets/web01/check
+
+.. code-block:: json
+
+    {"name": "web01", "ok": true, "code": 0, "command": "ssh -p22 ..."}
+
+Passwords of root
+~~~~~~~~~~~~~~~~~
+
+Only for a server with ``change_password``, the most recent first. A token which only reads can't see them:
+
+.. code-block:: api
+
+    api GET /targets/web01/passwords
 
 Accesses
 --------
@@ -206,6 +257,14 @@ A group of users:
     api PUT /usergroups/developers/users/alice
     api GET /usergroups/developers/users
     api DELETE /usergroups/developers/users/alice
+
+``?all=true`` adds the members of the groups inside. The groups of a user, or of a server:
+
+.. code-block:: api
+
+    api GET /usergroups/developers/users?all=true
+    api GET /users/alice/usergroups
+    api GET /targets/web01/targetgroups
 
 ``managers`` instead of ``users``: who can manage this group in passhweb.
 

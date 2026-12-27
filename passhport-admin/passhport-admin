@@ -95,7 +95,7 @@ mfareset, setmfa).
     --sshoptions=<sshoptions>       Set SSH options to the target.
     --port=<port>                   Set port used to connect with \
 the target.
-    --sessiondur=<sessiondur>       Set the session duration in minutes for \
+    --sessiondur=<sessiondur>       Set the session duration in hours for \
 when supported.
     --newname=<name>                Set the new name of the object.
     --newcomment=<comment>          Set the new comment of the object.
@@ -114,7 +114,7 @@ regularly (default: yes).
     --newsshoptions=<sshoptions>    Set the new SSH options \
 of the target.
     --newport=<port>                Set the new port used
-    --newsessiondur=<sessiondur>    Set the new session duration in minutes for \
+    --newsessiondur=<sessiondur>    Set the new session duration in hours for \
 when supported.
     --expires-at=<expiresat>        Set access expiration (local time, \
 YYYY-mm-ddTHH:MM:SS or partial).
