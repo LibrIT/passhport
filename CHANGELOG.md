@@ -6,6 +6,12 @@ this repository (published on [docs.passhport.org](https://docs.passhport.org)).
 
 ## [Unreleased]
 
+## [4.2.0] - 2026-12-27
+
+### Security
+
+- **Security flaws in passhweb:** 3.0.0 and 4.1.0 are affected, the update is recommended. After it, check the list of the superadmins.
+
 ### Added
 
 - **SSH in the browser:** button "Connect" next to the servers in passhweb, no SSH client needed. It starts the same script as `ssh bastion server`: same accesses, same recording and replay. The second factor is always asked, then not again during `GRACE_MINUTES` (`FIDO2_GRACE_MINUTES` with a security key). Asked at the installation (default: yes) and at the update (default: no), or `tools/bin/passhport-webssh.sh on|off`. An update closes the open terminals: don't start it from one of them. Made with [xterm.js](https://xtermjs.org) and [terminado](https://github.com/jupyter/terminado).
