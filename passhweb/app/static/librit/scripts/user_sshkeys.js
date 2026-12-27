@@ -43,7 +43,11 @@ $(document).ready(function () {
                                   "Remove this key? The user can't log in " +
                                   "with it any more.<br>") +
                                   text($(this).attr('data-comment')) +
-                                  "<br>SHA256:" + text(hash),
+                                  "<br>SHA256:" + text(hash) +
+                                  ($('.webkeyremove').length ?
+                                  "<br>Stolen? Remove also the security " +
+                                  "keys of passhweb which this person " +
+                                  "doesn't know." : ""),
                          className: "modal modal-danger fade in",
                          callback: function(answer) {
                             if (answer) {

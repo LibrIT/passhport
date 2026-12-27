@@ -418,8 +418,9 @@ def bastion_address():
        if it is set, else the address and port of the current connection"""
     host, port = SSH_CONFIG_HOSTNAME, SSH_CONFIG_PORT.strip()
     connection = os.environ.get("SSH_CONNECTION", "").split()
+    # In the browser, this connection is not the one of ssh
     if not conf.get("MISC", "SSH_CONFIG_HOSTNAME", fallback="").strip() and \
-       len(connection) == 4:
+       len(connection) == 4 and ORIGIN != mfa.WEB:
         host, port = connection[2:]
     return ("" if port in ("", "22") else "-p " + port + " ") + \
            getpass.getuser() + "@" + host

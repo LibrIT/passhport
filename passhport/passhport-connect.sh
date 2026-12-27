@@ -16,6 +16,9 @@ EXPIRES_AT="${10}"
 ORIGIN="${11}"
 export EXPIRES_AT
 CONTROLPATH="/tmp/socket-%u-to-%r@%h:%p"
+# SSH in the browser: its service stops its connections with it, never the ones
+# of the other sessions
+[ "${ORIGIN}" = "web" ] && CONTROLPATH="/tmp/socket-web-%u-to-%r@%h:%p"
 OPTIONS="-C -o ControlMaster=auto -o ControlPersist=60s -o ControlPath=${CONTROLPATH}"
 KEEPCONNECT="$(grep '^KEEPCONNECT[[:space:]]=[[:space:]]True$' /etc/passhport/passhport.ini | wc -l)"
 PASSHHOMEDIR="/home/passhport"

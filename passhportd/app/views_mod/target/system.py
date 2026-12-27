@@ -10,8 +10,10 @@ import json
 import os
 import re
 import shlex
+import signal
 import subprocess
 import sys
+import threading
 import time
 from concurrent.futures import ThreadPoolExecutor, as_completed
 from datetime import datetime
@@ -45,8 +47,10 @@ SCRIPT = os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "..",
 # Messages of ssh when the server itself doesn't answer. The others (key
 # refused, very old algorithms...) come from a server which is alive
 DOWN = re.compile(r"ssh: connect to host |Could not resolve hostname|"
-                  r"timed out during banner exchange|"
                   r"open failed: connect failed")
+# ... unless the problem is on the bastion
+HERE = re.compile(r"Temporary failure in name resolution|"
+                  r"Network is unreachable")
 
 
 def clean(text):
@@ -162,7 +166,7 @@ def api_targets_state(state):
 @app.route("/api/targets/deletedown", methods=["POST"])
 def api_targets_deletedown():
     """Delete these targets (names: JSON list), except the ones which answered
-       since the list was shown"""
+       or were used since the last check"""
     try:
         names = json.loads(request.form.get("names", ""))
         if not all(isinstance(name, str) for name in names):
@@ -170,12 +174,19 @@ def api_targets_deletedown():
     except (TypeError, ValueError):
         return utils.response("ERROR: names is not a list", 417)
     author = clean(request.form.get("author", ""))
+    check = progress()
+    if not check or not check["end"]:
+        return utils.response("The check of the targets is not finished, " +
+                              "try again after it.", 417)
+    start = datetime.fromtimestamp(check["start"]).strftime("%Y%m%dT%H%M%S")
+    last = last_connections()
     result = {"deleted": 0, "kept": []}
     for name in names:
         t = Target.query.filter_by(name=name).first()
         if t is None: # deleted by somebody else
             continue
-        if not t.down_since or utils.delete_with_links(t) is not True:
+        if not t.down_since or last.get(t.id, "") >= start or \
+           utils.delete_with_links(t) is not True:
             result["kept"].append(name)
             continue
         result["deleted"] += 1
@@ -211,6 +222,8 @@ def target_system(name):
 def store(ids, state, text):
     """Result for these targets. A refusal doesn't hide a known system"""
     now = datetime.now()
+    # Shown in passhweb and in the CSV file: only simple characters
+    text = " ".join(re.sub(r"[^\w ./:()+-]", " ", text).split())
     for start in range(0, len(ids), 500):
         targets = Target.query.filter(Target.id.in_(ids[start:start + 500]))
         if state == "system":
@@ -243,26 +256,55 @@ def arguments(t):
          "cat /etc/os-release"]
 
 
+def run(command):
+    """Return (status, text), status None if it takes too long. A server may
+       answer without end: only the beginning is read"""
+    late = threading.Event()
+    p = subprocess.Popen(command, stdin=subprocess.DEVNULL,
+                         stdout=subprocess.PIPE, stderr=subprocess.STDOUT,
+                         start_new_session=True,
+                         env=dict(os.environ, LC_ALL="C"))
+
+    def stop():
+        try: # with its ProxyCommand
+            os.killpg(p.pid, signal.SIGKILL)
+        except OSError:
+            pass
+
+    def too_long():
+        late.set()
+        stop()
+    timer = threading.Timer(TOTAL_SECONDS, too_long)
+    timer.start()
+    try:
+        text = p.stdout.read(MAX_SIZE)
+        if len(text) == MAX_SIZE:
+            stop()
+        p.wait()
+    finally:
+        timer.cancel()
+        p.stdout.close()
+    return None if late.is_set() else p.returncode, \
+        text.decode("utf-8", "replace")
+
+
 def probe(command):
     """Try one server, once. Return (state, text)"""
     if command is None:
-        return "unknown", "wrong SSH options"
+        return "unknown", "wrong SSH options or key"
     try:
-        p = subprocess.run(command, capture_output=True,
-                           stdin=subprocess.DEVNULL, timeout=TOTAL_SECONDS,
-                           env=dict(os.environ, LC_ALL="C"))
-    except subprocess.TimeoutExpired:
-        return "unknown", "no answer after %d seconds" % TOTAL_SECONDS
+        status, text = run(command)
     except OSError as e:
         return "unknown", str(e)
-    system = read(p.stdout[:MAX_SIZE].decode("utf-8", "replace"))
+    system = read(text)
     if system:
         return "system", system
-    if p.returncode != 255:
+    if status is None:
+        return "unknown", "no answer after %d seconds" % TOTAL_SECONDS
+    if status != 255:
         return "unknown", "no /etc/os-release"
-    lines = [clean(l) for l in p.stderr[-2000:].decode(
-                 "utf-8", "replace").splitlines() if clean(l)]
-    down = [l for l in lines if DOWN.search(l)]
+    lines = [clean(l) for l in text.splitlines() if clean(l)]
+    down = [l for l in lines if DOWN.search(l) and not HERE.search(l)]
     if down:
         # "ssh: connect to host web port 22: Connection timed out"
         return "down", down[0].split(": ")[-1]
@@ -284,7 +326,9 @@ def servers():
                                            t.id in own, last.get(t.id, "")))
         try:
             command = arguments(best)
-        except ValueError: # quote not closed in the options
+        except Exception as e: # quote not closed, key which can't be read...
+            app.logger.error("TARGETS check of " + clean(best.name) + ": " +
+                             (str(e) or type(e).__name__))
             command = None
         result.append(([t.id for t in targets], command))
     return result

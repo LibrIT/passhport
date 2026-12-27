@@ -325,6 +325,14 @@ def target_edit():
     if new_login:
         to_update.update({"login": new_login})
     
+    # Another way to go there: the result of the last check is obsolete
+    for column, value in ((target.Target.port, new_port),
+                          (target.Target.sshoptions, new_sshoptions)):
+        if value:
+            to_update.filter(db.or_(column == None, column != value)).update(
+                {"check_error": None, "down_since": None},
+                synchronize_session=False)
+
     if new_sshoptions:
         to_update.update({"sshoptions": new_sshoptions})
 

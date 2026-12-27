@@ -39,6 +39,8 @@ MAX_NAMES = 4000000 # and size of their names
 MAX_ARCHIVE = 20000 # files and folders in a downloaded folder
 MAX_WANTED = 20 # commands of a page waiting for the server
 MAX_LINKS = 500 # followed in a folder, to know if they are folders
+MAX_ANSWER = 524288 # OpenSSH: 256 KB at most
+CHECK_SECONDS = 60 # is the access still open?
 LINK_SECONDS = 60 # to start a copy, once it is accepted
 # Copies accepted, not started yet: {token: Copy}
 copies = {}
@@ -53,6 +55,22 @@ class Text(Message):
        them must not hide its folder"""
     def get_text(self):
         return self.get_string().decode("utf-8", "surrogateescape")
+
+    def get_bytes(self, n):
+        """paramiko reads zeros after the end: a wrong server could announce
+           billions of attributes"""
+        data = self.packet.read(n)
+        if len(data) < n:
+            raise SSHException("wrong answer")
+        return data
+
+
+class Client(SFTPClient):
+    """paramiko accepts answers of 16 MB, for the 32 KB asked"""
+    def _read_all(self, n):
+        if n > MAX_ANSWER:
+            raise SSHException("answer too long")
+        return super()._read_all(n)
 
 
 sftp_client.Message = Text
@@ -86,6 +104,7 @@ class Copy(object):
         self.page, self.way, self.path, self.size = page, way, path, size
         self.overwrite = overwrite
         self.content = self.left = None # folder: files, and what is not taken
+        self.name = path.rstrip("/").split("/")[-1] # for the browser
         self.end = time.monotonic() + LINK_SECONDS
 
 
@@ -160,7 +179,7 @@ class Files(WebSocketHandler):
         self.sftp = self.process = self.wanted = self.socket = None
         self.closed = False
         self.commands = asyncio.Queue(MAX_WANTED)
-        self.task = None
+        self.task = self.watcher = self.username = self.sent = None
         self.worker = ThreadPoolExecutor(max_workers=1)
 
     def run(self, function, *args):
@@ -173,10 +192,39 @@ class Files(WebSocketHandler):
             logging.warning("webfiles: ticket refused")
             self.close(4403, "ticket refused")
             return
+        if not tickets.enter(self.wanted[0]):
+            logging.warning("webfiles: too many pages, %s refused",
+                            self.wanted[0])
+            self.close(4429, "too many pages")
+            return
+        self.username = self.wanted[0]
         logging.warning("webfiles: %s on %s from %s", *self.wanted)
         # tornado reads nothing else, answers to its pings included, while
         # open() and on_message() run: a slow server would close the page
         self.task = asyncio.ensure_future(self.work())
+        self.watcher = asyncio.ensure_future(self.watch())
+
+    def allowed(self):
+        """False once the access is removed or expired"""
+        username, target, _ = self.wanted
+        try:
+            r = requests.get(
+                config.url_passhportd + "user/accessible_target/" +
+                quote(username, safe="") + "/" + quote(target, safe=""),
+                timeout=20, verify=config.certificate_path)
+        except requests.exceptions.RequestException:
+            return True # restart of passhportd: checked again soon
+        return r.status_code != 200 or r.text.strip() != "False"
+
+    async def watch(self):
+        """The page can stay open for hours, the access may end before"""
+        while not self.closed:
+            await asyncio.sleep(CHECK_SECONDS)
+            if not await asyncio.get_running_loop().run_in_executor(
+                    None, self.allowed):
+                logging.warning("webfiles: end of the access of %s to %s",
+                                *self.wanted[:2])
+                self.close(4403, "end of the access")
 
     async def work(self):
         """Connection, then the commands of the page, one by one"""
@@ -189,6 +237,11 @@ class Files(WebSocketHandler):
             return
         while not self.closed:
             await self.obey(*await self.commands.get())
+            # A browser which reads nothing must not fill the memory
+            try:
+                await self.sent
+            except Exception: # closed page
+                pass
 
     def connect(self):
         """Return the folder of the login"""
@@ -207,7 +260,7 @@ class Files(WebSocketHandler):
             stderr=errors, env=environment, start_new_session=True)
         theirs.close()
         try:
-            sftp = SFTPClient(Wire(ours))
+            sftp = Client(Wire(ours))
             home = sftp.normalize(".")
         except (EOFError, SSHException, OSError):
             ours.close()
@@ -222,7 +275,8 @@ class Files(WebSocketHandler):
 
     def say(self, **content):
         try:
-            self.write_message(json.dumps(content))
+            self.sent = asyncio.ensure_future(
+                self.write_message(json.dumps(content)))
         except Exception: # closed page
             pass
 
@@ -313,16 +367,22 @@ class Files(WebSocketHandler):
         found.sort(key=lambda f: (f["kind"] != "folder", f["name"].lower()))
         return path, found, more
 
+    def file_size(self, path):
+        a = self.sftp.stat(raw(path))
+        # Never a device (/dev/zero has no end)
+        if not stat.S_ISREG(a.st_mode or 0):
+            raise Refused("This is not a file.")
+        return a.st_size or 0
+
     async def prepare_get(self, path):
         def look():
-            a = self.sftp.stat(raw(path))
-            # Never a device (/dev/zero has no end)
-            if not stat.S_ISREG(a.st_mode or 0):
-                raise Refused("This is not a file.")
-            return a.st_size or 0
-        size = await self.run(look)
-        self.say(get="/webfiles/" + new_copy(Copy(self, "download", path,
-                                                  size)))
+            # The log says which file is read, not the name of a link
+            real = self.sftp.normalize(raw(path))
+            return real, self.file_size(real)
+        real, size = await self.run(look)
+        copy = Copy(self, "download", real, size)
+        copy.name = path.split("/")[-1]
+        self.say(get="/webfiles/" + new_copy(copy))
 
     async def prepare_archive(self, path):
         """Folder downloaded as one zip file. Its content is listed first: the
@@ -387,19 +447,24 @@ class Files(WebSocketHandler):
 
     async def prepare_put(self, path, size, overwrite):
         def look():
+            """Real path, and if there is already a file"""
             try:
                 a = self.sftp.stat(raw(path))
             except IOError as e:
                 if getattr(e, "errno", None) == 2:
-                    return False
+                    where, name = path.rsplit("/", 1)
+                    return self.sftp.normalize(raw(where or "/")
+                                               ).rstrip("/") + "/" + name, \
+                        False
                 raise
             if not stat.S_ISREG(a.st_mode or 0):
                 raise Refused("There is already something else with this name.")
-            return True
-        if await self.run(look) and not overwrite:
+            return self.sftp.normalize(raw(path)), True
+        real, exists = await self.run(look)
+        if exists and not overwrite:
             self.say(exists=path)
             return
-        self.say(put="/webfiles/" + new_copy(Copy(self, "upload", path, size,
+        self.say(put="/webfiles/" + new_copy(Copy(self, "upload", real, size,
                                                   overwrite)), path=path)
 
     def log(self, copy):
@@ -423,8 +488,12 @@ class Files(WebSocketHandler):
     def on_close(self):
         self.sftp = None
         self.closed = True
-        if self.task:
-            self.task.cancel()
+        if self.username:
+            tickets.leave(self.username)
+            self.username = None
+        for task in (self.task, self.watcher):
+            if task:
+                task.cancel()
         try:
             if self.socket:
                 self.socket.shutdown(socket.SHUT_RDWR) # wakes the thread up
@@ -475,6 +544,7 @@ class Transfer(RequestHandler):
     """The file itself. The address is given by the open page, for one copy"""
     copy = file = None
     received = 0
+    username = None
     waiting = b""
     problem = None
 
@@ -490,6 +560,11 @@ class Transfer(RequestHandler):
             raise HTTPError(405)
         self.copy = take_copy(self.path_args[0], way)
         self.page = self.copy.page
+        if not tickets.enter(self.page.wanted[0]):
+            self.problem = "Too many copies at the same time."
+            self.page.say(error=self.problem)
+            raise HTTPError(429)
+        self.username = self.page.wanted[0]
         if way == "upload":
             self.request.connection.set_max_body_size(self.copy.size + 1)
             await self.attempt(self.start_upload)
@@ -508,12 +583,12 @@ class Transfer(RequestHandler):
         if self.copy.content:
             await self.get_archive()
             return
-        path, size = self.copy.path, self.copy.size
         data = await self.attempt(self.start_download)
+        path, size = self.copy.path, self.copy.size
         if self.problem:
             self.page.say(error=self.problem)
             raise HTTPError(409)
-        self.attached(path.split("/")[-1])
+        self.attached(self.copy.name)
         # Files of /proc say 0: sent without size
         if size:
             self.set_header("Content-Length", str(size))
@@ -583,6 +658,10 @@ class Transfer(RequestHandler):
         out, sftp, start = Pieces(), self.page.sftp, time.monotonic()
         with zipfile.ZipFile(out, "w") as archive:
             for path, name, size, a in self.copy.content:
+                # Small or refused files: the page can also use the connection
+                if time.monotonic() - start > 0.3:
+                    yield out.take()
+                    start = time.monotonic()
                 if a is None:
                     archive.writestr(zipfile.ZipInfo(name,
                                                      time.localtime()[:6]), b"")
@@ -610,10 +689,6 @@ class Transfer(RequestHandler):
                             yield out.take()
                 file, self.file = self.file, None
                 self.close_quietly(file)
-                # Small files: the page can also use the connection
-                if time.monotonic() - start > 0.3:
-                    yield out.take()
-                    start = time.monotonic()
         yield out.take()
 
     def next_part(self, sftp, path, done, size):
@@ -631,6 +706,8 @@ class Transfer(RequestHandler):
         return b""
 
     def start_download(self):
+        # It may have grown since the click
+        self.copy.size = self.page.file_size(self.copy.path)
         self.page.log(self.copy)
         self.file = self.page.sftp.open(raw(self.copy.path), "rb")
         return self.page.read_part(self.file, 0, self.copy.size or None)
@@ -684,7 +761,16 @@ class Transfer(RequestHandler):
         except Exception:
             pass
 
+    def leave(self):
+        if self.username:
+            tickets.leave(self.username)
+            self.username = None
+
+    def on_finish(self):
+        self.leave()
+
     def on_connection_close(self):
+        self.leave()
         # Upload interrupted by the browser: get() closes its own file
         if self.request.method == "PUT":
             self.close_file()

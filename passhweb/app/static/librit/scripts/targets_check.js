@@ -16,12 +16,11 @@ $(document).ready(function () {
     }
     $('#selectall').change(function () { $('.select').prop('checked', this.checked); count() })
     $('.select').change(count)
-    count() // boxes kept by the browser after a reload
 
     function remove(names, total, kept) {
         if (!names.length) {
             if (!kept.length) return window.location.reload()
-            return bootbox.alert({message: $('<div>').text('Not deleted, they answered since or see the passhportd logs: ' + kept.join(', ')).html(),
+            return bootbox.alert({message: $('<div>').text('Not deleted, used since the check or see the passhportd logs: ' + kept.join(', ')).html(),
                                   callback: function () { window.location.reload() }})
         }
         $('#deleteselected').text('Deleting: ' + (total - names.length) + ' of ' + total)
