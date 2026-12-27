@@ -119,12 +119,11 @@ its impact), and ends with a summary of what is left to do and how to go back if
 bash /home/passhport/passhport/tools/bin/update-passhport.sh
 ```
 
-From 3.0.x, get the new update script once (the 3.0 one doesn't know the new steps):
+From 3.0.x, use this one instead (the 3.0 script doesn't know the new steps):
 
 ```
-su passhport -c "git -C /home/passhport/passhport fetch --tags origin"
-su passhport -c "git -C /home/passhport/passhport show origin/master:tools/bin/update-passhport.sh" > /tmp/update-passhport.sh
-bash /tmp/update-passhport.sh -r master
+apt install -y curl
+bash <(curl -fsSL https://raw.githubusercontent.com/LibrIT/passhport/master/tools/bin/update-passhport.sh) -r master
 ```
 
 Read the **[upgrade guide](docs/installation-and-configuration/upgrade.rst)** first (breaking

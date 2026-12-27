@@ -63,8 +63,8 @@ msgid "3.0.x"
 msgstr "3.0.x"
 
 #: ../../installation-and-configuration/upgrade.rst:16
-msgid "`From 3.0`_: get the new update script once"
-msgstr "`From 3.0`_ : récupérer une fois le nouveau script de mise à jour"
+msgid "`From 3.0`_: one command"
+msgstr "`From 3.0`_ : une seule commande"
 
 #: ../../installation-and-configuration/upgrade.rst:17
 msgid "2.5"
@@ -134,23 +134,14 @@ msgstr ""
 msgid "From 3.0"
 msgstr "Depuis la 3.0"
 
-#: ../../installation-and-configuration/upgrade.rst:54
+#: ../../installation-and-configuration/upgrade.rst:60
 msgid ""
-"The update script of 3.0 doesn't know the new steps (it would skip the "
-"backup, the new Python packages and the configuration). Get the one of the"
-" new version, then run it:"
+"It runs the update script of the new version: the one of 3.0 would skip "
+"the backup. The next updates use the command above."
 msgstr ""
-"Le script de mise à jour de la 3.0 ne connaît pas les nouvelles étapes (il"
-" sauterait la sauvegarde, les nouveaux paquets Python et la "
-"configuration). Récupérez celui de la nouvelle version, puis lancez-le :"
-
-#: ../../installation-and-configuration/upgrade.rst:63
-msgid ""
-"(``-r <tag>`` for a release). The next updates use the one-line command "
-"above."
-msgstr ""
-"(``-r <tag>`` pour une version publiée). Les mises à jour suivantes "
-"utilisent la commande d'une ligne ci-dessus."
+"Elle lance le script de mise à jour de la nouvelle version : celui de la "
+"3.0 sauterait la sauvegarde. Les mises à jour suivantes utilisent la "
+"commande ci-dessus."
 
 #: ../../installation-and-configuration/upgrade.rst:66
 msgid "What the update does"
@@ -644,12 +635,12 @@ msgstr "Versions plus anciennes"
 msgid ""
 "``update-passhport.sh`` stopped with \"not managed by the migrations\"? "
 "The Debian 12 installer didn't write the revision of the database. The new"
-" update script repairs it by itself: get it as described in `From 3.0`_."
+" update script repairs it by itself: use the command of `From 3.0`_."
 msgstr ""
 "``update-passhport.sh`` s'est arrêté avec \"not managed by the "
 "migrations\" ? L'installateur Debian 12 n'écrivait pas la révision de la "
 "base de données. Le nouveau script de mise à jour la répare tout seul : "
-"récupérez-le comme décrit dans `From 3.0`_."
+"utilisez la commande de `From 3.0`_."
 
 #: ../../installation-and-configuration/upgrade.rst:242
 msgid "Versions older than 2.5 can't be updated."
