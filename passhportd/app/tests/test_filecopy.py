@@ -13,12 +13,11 @@ from .test_sessions import connect, listed  # noqa: F401 (fixture)
 
 @pytest.fixture
 def copy(client, connect):
-    client.post("/target/adduser", data={"username": "alice",
-                                         "targetname": "web"})
+    client.put("/api/v1/targets/web/users/alice")
     number = connect("alice", "web", datetime.now().strftime("%Y%m%dT%H%M%S"))
 
     def post(**data):
-        return client.post("/logentry/file", data=dict({
+        return client.post("/internal/logentry/file", data=dict({
             "way": "upload", "path": "/tmp/\u00e9 <x>", "size": "12",
             "pid": "42", "user": "alice", "target": "web",
             "ip": "192.0.2.1"}, **data))
@@ -45,11 +44,9 @@ def test_refused(client, copy):
     for data in ({"user": "nobody"}, {"target": "db_1"}, {"user": "bob"}):
         assert copy(**data).status_code == 403
     # The access is removed while the page is open
-    client.post("/target/rmuser", data={"username": "alice",
-                                        "targetname": "web"})
+    client.delete("/api/v1/targets/web/users/alice")
     assert copy().status_code == 403
-    client.post("/target/adduser", data={"username": "alice",
-                                         "targetname": "web"})
+    client.put("/api/v1/targets/web/users/alice")
     assert copy().status_code == 200
     Logentry.query.one().endsessiondate = "20990101T000000"
     db.session.commit()
@@ -63,15 +60,15 @@ def test_direct_download(client, copy, monkeypatch):
             self.stdout = iter([b"data"])
     monkeypatch.setattr(views.subprocess, "Popen", Popen)
     form = {"target": "web", "filename": "/etc/x"}
-    assert client.post("/download", data=form).data == b"data" # API
+    assert client.post("/internal/download", data=form).data == b"data" # API
     assert FileCopy.query.count() == 0
-    r = client.post("/download", data=dict(form, user="alice", ip="::1"))
+    r = client.post("/internal/download", data=dict(form, user="alice", ip="::1"))
     assert r.data == b"data"
     entry = Logentry.query.order_by(Logentry.id.desc()).first()
     session = [s for s in listed(client)["sessions"] if s["id"] == entry.id][0]
     assert session["user"] == "alice" and session["target"] == "web" and \
         not session["open"] and session["files"][0]["path"] == "/etc/x"
-    assert client.post("/download", data=dict(form, user="nobody")
+    assert client.post("/internal/download", data=dict(form, user="nobody")
                        ).status_code == 417
 
 
@@ -93,7 +90,7 @@ def test_direct_download_alert(client, copy, monkeypatch):
     monkeypatch.setattr(filecopy.alert, "check", lambda u, t, date, ip:
                         (u.name, t.name, ip, Logentry.query.count()))
     monkeypatch.setattr(filecopy.alert, "send", sent.append)
-    client.post("/download", data={"target": "web", "filename": "/x",
+    client.post("/internal/download", data={"target": "web", "filename": "/x",
                                    "user": "alice", "ip": "::1"})
     assert sent == [("alice", "web", "::1", 1)]
 

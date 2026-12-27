@@ -2,7 +2,6 @@
 
 import uuid
 from datetime import datetime
-from datetime import date
 from sshpubkeys import SSHKey
 
 from app import app
@@ -10,7 +9,6 @@ from app import db
 from app.models_mod import target
 from app.models_mod import usergroup
 from app.models_mod import targetgroup
-from app.models_mod.jsontext import to_json
 from app.models import Target_User, Target_Group, TGroup_User, Tgroup_Group
    
 class User(db.Model):
@@ -75,47 +73,6 @@ class User(db.Model):
         order_by="UserSshkey.id")
 
 
-    def __repr__(self):
-        """Return main data of the user as a string"""
-        output = []
-
-        output.append("Email: {}".format(self.name))
-        dates = [k["created"] or "unknown" for k in self.show_sshkeys()]
-        output.append("SSH key: {}".format(self.sshkey or
-                                           "none (passhweb only)"))
-        if self.sshkey:
-            output.append("SSH key date: {}".format(dates[0]))
-        for k, date in zip(self.extrakeys, dates[1:]):
-            output.append("Additional SSH key: {}".format(k.sshkey))
-            output.append("Additional SSH key date: {}".format(date))
-        output.append("Comment: {}".format(self.comment))
-        output.append("MFA: {}".format(self.show_mfa()))
-        output.append("Accessible target list: " + \
-            " ".join(self.accessible_targetname_list()))
-        output.append("\nDetails in access:\n" + \
-            "".join(self.accessible_target_list("details")))
-        if self.superadmin:
-            output.append("This user is a web interface superadmin")
-
-        return "\n".join(output)
-
-
-    def simplejson(self):
-        """Return a simplified data of the user as json but not all the data"""
-        return to_json({"email": self.name,
-                        "sshkey": self.sshkey,
-                        "sshkeyhash": self.show_sshkeyhash(),
-                        "logfilesize": self.show_logfilesize(),
-                        "mfa_method": self.show_mfa_method(),
-                        "mfa_state": self.show_mfa_state(),
-                        "extra_sshkeyhashes": [k.sshkeyhash
-                                       for k in self.extrakeys],
-                        "sshkeys": self.show_sshkeys(),
-                        "phones": self.show_phones(),
-                        "webkeys": self.show_webkeys(),
-                        "comment": self.comment})
-
-
     def show_name(self):
         """Return a string containing the user's name"""
         return self.name
@@ -148,14 +105,6 @@ class User(db.Model):
         return text
 
 
-    def show_mfa(self):
-        """Return the MFA method and its state, e.g. totp (enrolled)"""
-        state = self.show_mfa_state()
-        if state:
-            return self.show_mfa_method() + " (" + state + ")"
-        return self.show_mfa_method()
-
-
     def all_sshkeys(self):
         """Return every SSH key of the user, the primary one first. Empty:
            web account, see is_web_account()"""
@@ -182,21 +131,6 @@ class User(db.Model):
         return mfa.user_webkeys(self)
 
 
-    def show_sshkeys(self):
-        """Return every SSH key of the user, described for passhweb"""
-        from app.models_mod import keyage
-        since = keyage.dates_since()
-        keys = [(self.sshkey, self.show_sshkeyhash(), "",
-                 self.sshkey_date)] + \
-               [(k.sshkey, k.sshkeyhash, k.comment, k.created_at)
-                for k in self.extrakeys]
-        return [{"type": sshkey.split(" ")[0], "sshkeyhash": sshkeyhash,
-                 "comment": comment or " ".join(sshkey.split()[2:]),
-                 "created": keyage.show_date(created, since),
-                 "old": keyage.is_old(sshkey, created, since)}
-                for sshkey, sshkeyhash, comment, created in keys if sshkey]
-
-
     def use_security_key(self):
         """fido2 needs a security key as User.sshkey: swap it with an
            additional one if needed. Return False if the user has none."""
@@ -221,13 +155,6 @@ class User(db.Model):
     def show_comment(self):
         """Return a string containing the user's comment"""
         return self.comment
-
-
-    def is_manager(self):
-        """Return True if this user is a manager of any usergroup"""
-        if self.adminofug:
-            return True
-        return False
 
 
     def show_logfilesize(self):
@@ -398,12 +325,6 @@ class User(db.Model):
         return ret[:-1] + "]"
 
 
-    def togglesuperadmin(self):
-        """Change the superadmin flag"""
-        self.superadmin = not self.superadmin
-        return "This user is now:" + " NOT"*(1-self.superadmin) + " administrator"
-
-
     # Log management
     def addlogentry(self, logentry):
         """Add a reference on a connexion made on this target"""
@@ -467,4 +388,3 @@ class UserSshkey(db.Model):
     created_at  = db.Column(db.DateTime, default=datetime.now)
 
     user = db.relationship("User", back_populates="extrakeys")
-

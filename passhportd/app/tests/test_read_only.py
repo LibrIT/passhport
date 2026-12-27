@@ -33,11 +33,14 @@ def nested(app):
 
 
 @pytest.mark.parametrize("path", [
-    "/user/accessible_idtargets/alice", "/user/accessible_targets/alice",
-    "/user/accessible_target/alice/t2", "/user/access/alice",
-    "/user/show/alice", "/api/user/show/alice", "/api/user/access/alice",
-    "/usergroup/show/g1", "/usergroup/access/g1", "/targetgroup/show/parent",
-    "/targetgroup/access/parent", "/target/show/t1"])
+    "/internal/user/accessible_idtargets/alice",
+    "/internal/user/accessible_targets/alice",
+    "/internal/user/access_expiration/alice/t2", "/api/v1/users",
+    "/api/v1/users/alice", "/api/v1/users/alice/access",
+    "/api/v1/users/alice/memberof?all=true", "/api/v1/targets/t1",
+    "/api/v1/usergroups/g1", "/api/v1/usergroups/g1/access",
+    "/api/v1/usergroups/g1/users?all=true", "/api/v1/targetgroups/parent",
+    "/api/v1/targetgroups/parent/targets?all=true"])
 def test_no_write(client, nested, path):
     writes = []
 
@@ -54,7 +57,7 @@ def test_no_write(client, nested, path):
 
 
 def test_subgroups_still_give_access(client, nested):
-    data = client.get("/user/accessible_idtargets/alice").data
+    data = client.get("/internal/user/accessible_idtargets/alice").data
     assert b"t1" in data and b"t2" in data
 
 

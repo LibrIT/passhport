@@ -8,7 +8,7 @@ $(document).ready(function () {
     async function apicall() {
         addurl = '/ajax/addrm/add/targetgroup/target'
         var pathArray = window.location.pathname.split( '/' );
-        var targetgroupname = pathArray[pathArray.length -1];
+        var targetgroupname = decodeURIComponent(pathArray[pathArray.length -1]);
         toadd = document.getElementById('inputaddtarget').value.split(",")
         var failed = "Error during the process for this targets: "
 

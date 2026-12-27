@@ -209,12 +209,15 @@ class Files(WebSocketHandler):
         username, target, _ = self.wanted
         try:
             r = requests.get(
-                config.url_passhportd + "user/accessible_target/" +
-                quote(username, safe="") + "/" + quote(target, safe=""),
+                config.url_passhportd + "api/v1/users/" +
+                quote(username, safe="") + "/access",
                 timeout=20, verify=config.certificate_path)
-        except requests.exceptions.RequestException:
+            if r.status_code != 404: # deleted user
+                return r.status_code != 200 or any(
+                    a["target"] == target for a in r.json()["items"])
+            return False
+        except (requests.exceptions.RequestException, ValueError, KeyError):
             return True # restart of passhportd: checked again soon
-        return r.status_code != 200 or r.text.strip() != "False"
 
     async def watch(self):
         """The page can stay open for hours, the access may end before"""
@@ -473,7 +476,7 @@ class Files(WebSocketHandler):
         username, target, address = self.wanted
         try:
             r = requests.post(
-                config.url_passhportd + "logentry/file", timeout=20,
+                config.url_passhportd + "internal/logentry/file", timeout=20,
                 verify=config.certificate_path, data={
                     "pid": self.process.pid, "user": username,
                     "target": target, "ip": address, "way": copy.way,

@@ -27,9 +27,22 @@
             <input class="form-control form-control-sm" type="search" name="target" value="{{ filters.target }}" placeholder="Target" aria-label="Target">
             <label>From <input class="form-control form-control-sm" type="date" name="from" value="{{ filters.from }}"></label>
             <label>to <input class="form-control form-control-sm" type="date" name="to" value="{{ filters.to }}"></label>
+            {# No name: never in the address, it may be a secret #}
+            <input class="form-control form-control-sm" type="search" id="text" maxlength="200" autocomplete="off" placeholder="Text on the screen (regex)" title="In the sessions of one target. Regular expression: \. for a dot" aria-label="Text on the screen">
+            <label><input type="checkbox" id="ignorecase" checked autocomplete="off"> Ignore case</label>
             <button class="btn btn-primary btn-sm" type="submit">Search</button>
             <a class="btn btn-default btn-sm" href="/sessions">All</a>
         </form>
+        <div id="found" hidden>
+            <div class="toolbar"><span id="progress" role="status"></span> <button type="button" class="btn btn-default btn-sm" id="next"></button></div>
+            <div class="card"><div class="card-body table-responsive p-0">
+                <table class="table table-sm">
+                    <thead><tr><th>Start</th><th>User</th><th>Text</th><th></th></tr></thead>
+                    <tbody></tbody>
+                </table>
+            </div></div>
+        </div>
+        <div id="list">
         {% if data is none %}
         <div class="alert alert-warning">The sessions are not available: passhportd doesn't answer, or its version is older than passhweb.</div>
         {% else %}
@@ -72,6 +85,7 @@
             {% if data.more %}<a class="btn btn-default btn-sm" href="{{ pagelink(data.page + 1) }}">Older</a>{% endif %}
         </div>
         {% endif %}
+        </div>
     </div>
 </section>
 {% endblock %}

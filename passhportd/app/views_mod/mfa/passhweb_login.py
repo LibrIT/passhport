@@ -91,7 +91,7 @@ def code_hash(user_id, code):
     return hashlib.sha256((str(user_id) + ":" + code).encode()).hexdigest()
 
 
-@app.route("/mfa/web/code", methods=["POST"])
+@app.route("/internal/mfa/web/code", methods=["POST"])
 def mfa_web_code():
     """New code for the passhweb login. Called by the passhport script, once
        the SSH connection and the MFA of the user are accepted."""
@@ -150,7 +150,7 @@ def use_code(u):
 ###############################################################################
 # Web account: first login
 ###############################################################################
-@app.route("/mfa/web/invite", methods=["POST"])
+@app.route("/internal/mfa/web/invite", methods=["POST"])
 def mfa_web_invite():
     """An admin gives a code to a user without SSH key, for their first login
        or a new phone or key: the current ones are forgotten"""
@@ -198,14 +198,14 @@ def invited_user():
     return (u, None) if res is True else (None, res)
 
 
-@app.route("/mfa/web/enroll/start", methods=["POST"])
+@app.route("/internal/mfa/web/enroll/start", methods=["POST"])
 def mfa_web_enroll_start():
     """QR code of the phone of a web account"""
     u, error = invited_user()
     return error or mfa.new_phone(u, web_ip(), keep=True)
 
 
-@app.route("/mfa/web/enroll/confirm", methods=["POST"])
+@app.route("/internal/mfa/web/enroll/confirm", methods=["POST"])
 def mfa_web_enroll_confirm():
     """First code of this phone: the code of the admin is used"""
     u, error = invited_user()
@@ -214,7 +214,7 @@ def mfa_web_enroll_confirm():
         lambda: use_code(u))
 
 
-@app.route("/mfa/web/verify", methods=["POST"])
+@app.route("/internal/mfa/web/verify", methods=["POST"])
 def mfa_web_verify():
     """Code typed in passhweb, after the password: TOTP or web-login code"""
     u, error = mfa.post_user()

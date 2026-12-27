@@ -3,47 +3,47 @@
         <h3 class="card-title">MFA</h3>
     </div>
     <div class="card-body">
-        {% if elt[0]['sshkey'] == "" %}
+        {% if not elt.ssh_keys %}
         <p>New code: for the first login of this person in passhweb, or when
            they change their phone or their key. The current ones are
            forgotten.
            Unlock: after too many wrong codes.</p>
         {% else %}
-        {% if elt[0]['mfa_method'] in ('totp', 'choice') %}
+        {% if elt.mfa_method in ('totp', 'choice') %}
         <p>Reset: the TOTP secret is forgotten, the user enrolls again at
            their next interactive login (new enrollment window).
            Both phones are forgotten.
            Unlock: after too many wrong codes.</p>
         {% endif %}
         {% endif %}
-        {% if elt[0]['webkeys'] %}
+        {% if elt.browser_keys %}
         <table class="table table-sm">
             <thead><tr><th>Security key in passhweb</th><th>Added</th><th></th></tr></thead>
             <tbody>
-            {% for key in elt[0]['webkeys'] %}
+            {% for key in elt.browser_keys %}
                 <tr><td>{{ loop.index }} <small class="text-muted">{{ key.site }}</small></td><td>{{ key.created }}</td>
                     <td class="text-right"><button type="button" class="btn btn-default btn-sm webkeyremove" data-id="{{ key.id }}" data-text="Key {{ loop.index }}, added {{ key.created }}">Remove</button></td></tr>
             {% endfor %}
             </tbody>
         </table>
         {% endif %}
-        {% if elt[0]['phones'] %}
+        {% if elt.phones %}
         <table class="table table-sm">
             <thead><tr><th>Phone</th><th>Added</th><th></th></tr></thead>
             <tbody>
-            {% for phone in elt[0]['phones'] %}
+            {% for phone in elt.phones %}
                 <tr><td>{{ loop.index }}</td><td>{{ phone.created }}</td>
-                    <td class="text-right">{% if elt[0]['phones'] | length > 1 %}<button type="button" class="btn btn-default btn-sm phoneremove" data-phone="{{ phone.id }}" data-text="Phone {{ loop.index }}, added {{ phone.created }}">Remove</button>{% endif %}</td></tr>
+                    <td class="text-right">{% if elt.phones | length > 1 %}<button type="button" class="btn btn-default btn-sm phoneremove" data-phone="{{ phone.id }}" data-text="Phone {{ loop.index }}, added {{ phone.created }}">Remove</button>{% endif %}</td></tr>
             {% endfor %}
             </tbody>
         </table>
         {% endif %}
         <div class="card-footer bg-white">
             <div class="col text-center">
-                {% if elt[0]['mfa_method'] in ('totp', 'choice') %}<button id="mfaunlock" type="button" class="btn btn-default">Unlock</button>{% endif %}
-                {% if elt[0]['sshkey'] == "" %}
+                {% if elt.mfa_method in ('totp', 'choice') %}<button id="mfaunlock" type="button" class="btn btn-default">Unlock</button>{% endif %}
+                {% if not elt.ssh_keys %}
                 <button id="mfainvite" type="button" class="btn btn-warning float-right">New code</button>
-                {% elif elt[0]['mfa_method'] in ('totp', 'choice') %}
+                {% elif elt.mfa_method in ('totp', 'choice') %}
                 <button id="mfareset" type="button" class="btn btn-warning float-right">Reset MFA</button>
                 {% endif %}
             </div>

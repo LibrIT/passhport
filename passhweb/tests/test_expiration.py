@@ -6,51 +6,34 @@ from datetime import datetime, timedelta
 import pytest
 
 import config
+import fake_v1
 
 config.LDAP = True
 from app import app as flask_app, requests_functions as rf  # noqa: E402
 
-ROLES = {"admin": "superadmin", "mgr": "manager", "bob": "user"}
 NOW = datetime(2026, 12, 21, 12, 0, 0)
 FUTURE = (datetime.now() + timedelta(days=3)).strftime("%Y-%m-%dT%H:%M:%S")
 
 
 @pytest.fixture
 def api(monkeypatch):
-    posts = []
-    members = json.dumps([
-        {"Name": "alice", "Comment": "", "Expires": FUTURE},
-        {"Name": "bob", "Comment": "", "Expires": ""}])
-
-    def get(path):
-        if path.startswith("user/issuperadmin/"):
-            return str(ROLES.get(path.split("/")[-1]) == "superadmin")
-        if path.startswith("user/ismanager/") or \
-           path.startswith("usergroup/ismanager/"):
-            return str(path.split("/")[-1] == "mgr")
-        if path.startswith("user/accessible_target/"):
-            return "True"
-        if path in ("api/target/user/web01", "api/targetgroup/user/prod",
-                    "api/usergroup/user/ops"):
-            return members
-        if path.startswith("api/user/access/"):
-            return json.dumps([{"Name": "web01", "Expires": FUTURE},
-                               {"Name": "<b>x</b>", "Expires": ""}])
-        if path.startswith("api/") and "/show/" in path:
-            # Every field used by the edit pages
-            return json.dumps([dict.fromkeys([
-                "Change password", "Comment", "Hostname", "Login", "Port",
-                "Privatekey", "Publickey", "SSH options", "SSLCert",
-                "SSLkey", "Session duration", "URL", "comment", "email",
-                "logfilesize", "sshkey"], ""),
-                ])[:-2] + ', "Target type": "ssh", "Name": "web01"}]'
-        return None
+    posts = fake_v1.install(monkeypatch)
+    members = [{"name": "alice", "comment": "", "expires": FUTURE},
+               {"name": "bob", "comment": "", "expires": None}]
+    for place in ("targets/web01", "targetgroups/prod"):
+        posts.answers[place + "/users"] = {"items": members}
+    posts.answers["usergroups/ops/users"] = {"items": [
+        {"name": "alice", "comment": ""}]}
+    for name in ("bob", "alice"):
+        posts.answers["users/" + name + "/access"] = {"items": [
+            {"target": "web01", "type": "ssh", "expires": FUTURE},
+            {"target": "<b>x</b>", "type": "ssh", "expires": None}]}
 
     def post(path, data, author=None, errors=False):
         posts.append((path, dict(data)))
         return "OK: done"
 
-    monkeypatch.setattr(rf, "get", get)
+    monkeypatch.setattr(rf, "get", lambda path, errors=False: None)
     monkeypatch.setattr(rf, "post", post)
     flask_app.config.update(TESTING=True, WTF_CSRF_ENABLED=False)
     return posts
@@ -146,9 +129,34 @@ def test_add_with_expiration_forwarded(client, api):
         "username": "alice", "targetname": "web01",
         "expires_at": "2026-12-31T18:00"})
     assert r.status_code == 200
-    assert api[-1] == ("target/adduser", {"username": "alice",
-                       "targetname": "web01",
-                       "expires_at": "2026-12-31T18:00"})
+    assert api[-1] == ("PUT targets/web01/users/alice",
+                       {"expires": "2026-12-31T18:00"})
+    for data, sent in (({"expires_at": "unlimited"}, {"expires": None}),
+                       ({}, None)): # the date doesn't change
+        client.post("/ajax/addrm/add/target/user", data=dict(
+            data, username="alice", targetname="web01"))
+        assert api[-1] == ("PUT targets/web01/users/alice", sent)
+
+
+@pytest.mark.parametrize("kind, member, data, path", [
+    ("target", "usergroup", {"usergroupname": "a", "targetname": "b"},
+     "targets/b/usergroups/a"),
+    ("usergroup", "manager", {"username": "a", "usergroupname": "b"},
+     "usergroups/b/managers/a"),
+    ("usergroup", "usergroup", {"subusergroupname": "a",
+                                "usergroupname": "b"},
+     "usergroups/b/usergroups/a"),
+    ("targetgroup", "target", {"targetname": "a", "targetgroupname": "b"},
+     "targetgroups/b/targets/a"),
+    ("targetgroup", "targetgroup", {"subtargetgroupname": "a",
+                                    "targetgroupname": "b"},
+     "targetgroups/b/targetgroups/a")])
+def test_members(client, api, kind, member, data, path):
+    login(client, "admin")
+    for act, method in (("add", "PUT "), ("rm", "DELETE ")):
+        assert client.post("/ajax/addrm/" + act + "/" + kind + "/" + member,
+                           data=data).status_code == 200
+        assert api[-1][0] == method + path
 
 
 def test_expiration_change_refused_for_users(client, api):

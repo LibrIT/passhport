@@ -141,7 +141,7 @@ def last_connections():
                 .group_by(Target_Log.target_id).all())
 
 
-@app.route("/api/targets/state/<state>")
+@app.route("/internal/targets/state/<state>")
 def api_targets_state(state):
     """The targets in this state (?name= of the system), the ones not used
        for the longest time first"""
@@ -163,7 +163,7 @@ def api_targets_state(state):
         "check": progress()}), 200, {"content-type": "application/json"}
 
 
-@app.route("/api/targets/deletedown", methods=["POST"])
+@app.route("/internal/targets/deletedown", methods=["POST"])
 def api_targets_deletedown():
     """Delete these targets (names: JSON list), except the ones which answered
        or were used since the last check"""
@@ -201,7 +201,7 @@ def same_place(t):
     return (t.hostname.lower(), str(t.show_port()), t.sshoptions or "")
 
 
-@app.route("/target/system/<name>", methods=["POST"])
+@app.route("/internal/target/system/<name>", methods=["POST"])
 def target_system(name):
     """End of a session: content of /etc/os-release of this target"""
     t = Target.query.filter_by(name=name).first()
@@ -407,7 +407,7 @@ def weekly():
         start_check()
 
 
-@app.route("/target/check", methods=["POST"])
+@app.route("/internal/target/check", methods=["POST"])
 def target_check():
     p = progress()
     if not p or not p["running"]:

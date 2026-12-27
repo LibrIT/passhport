@@ -27,20 +27,6 @@ class Logentry(db.Model):
         secondary="user_log",
         back_populates="logentries")
 
-    def __repr__(self):
-        """Return main data of the Log entry as a string"""
-        output = []
-
-        output.append("Start date: {}".format(self.connectiondate))
-        output.append("End date  : {}".format(self.endsessiondate))
-        output.append("PID       : {}".format(str(self.pid)))
-        output.append("Command   : {}".format(self.connectioncmd))
-        output.append("Logfile:" + self.logfilepath + self.logfilename)
-        output.append("User      : {}".format(self.show_username()))
-        output.append("Target    : {}".format(self.show_targetname()))
-        return "\n".join(output)
-
-
     def simplejson(self):
         """Return a json of logentry infos"""
         return to_json({"ID": self.id,

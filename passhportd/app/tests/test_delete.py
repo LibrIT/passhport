@@ -40,15 +40,13 @@ def get(kind, name):
 def web(client, key, foreign_keys):
     """Two of each, everything attached to everything"""
     for i in "12":
-        client.post("/user/create", data={"name": "user" + i,
-                    "sshkey": key(), "comment": ""})
-        client.post("/target/create", data={
-            "name": "target" + i, "hostname": "h" + i, "targettype": "ssh",
-            "login": "root", "port": "22", "sshoptions": "", "comment": "",
-            "changepwd": "", "sessiondur": "0"})
+        client.post("/api/v1/users",
+            json={"name": "user" + i, "ssh_key": key()})
+        client.post("/api/v1/targets",
+            json={"name": "target" + i, "hostname": "h" + i, "type": "ssh",
+            "login": "root", "port": 22})
         for kind in ("usergroup", "targetgroup"):
-            client.post("/" + kind + "/create", data={"name": kind + i,
-                                                      "comment": ""})
+            client.post("/api/v1/" + kind + "s", json={"name": kind + i})
     u, t, ug, tg = ({i: get(kind, kind + i) for i in "12"} for kind in
                     ("user", "target", "usergroup", "targetgroup"))
     for i in "12":
@@ -90,8 +88,8 @@ def dangling():
 @pytest.mark.parametrize("which", "12") # container and member of a group
 def test_delete_attached(web, kind, which):
     name = kind + which
-    r = web.get("/" + kind + "/delete/" + name)
-    assert r.status_code == 200, r.data
+    r = web.delete("/api/v1/" + kind + "s/" + name)
+    assert r.status_code == 204, r.data
     db.session.expire_all()
     assert get(kind, name) is None and dangling() == []
     # the rest is still there, and still attached
@@ -105,47 +103,45 @@ def test_delete_attached(web, kind, which):
 def test_delete_everything(web):
     for kind in ("user", "usergroup", "target", "targetgroup"):
         for i in "12":
-            r = web.get("/" + kind + "/delete/" + kind + i)
-            assert r.status_code == 200, r.data
+            r = web.delete("/api/v1/" + kind + "s/" + kind + i)
+            assert r.status_code == 204, r.data
     assert dangling() == []
 
 
 def test_new_user_doesnt_inherit(web, key):
     """SQLite gives the id of the last deleted row to the next one"""
-    web.get("/user/delete/user2")
-    web.post("/user/create", data={"name": "new", "sshkey": key(),
-                                   "comment": ""})
+    web.delete("/api/v1/users/user2")
+    web.post("/api/v1/users", json={"name": "new", "ssh_key": key()})
     new = get("user", "new")
     assert new.targets == new.usergroups == new.targetgroups == []
     assert new.adminofug == new.adminoftg == new.logentries == []
 
 
 def test_new_target_isnt_open_to_the_old_users(web):
-    web.get("/target/delete/target2")
-    web.post("/target/create", data={
-        "name": "new", "hostname": "h", "targettype": "ssh",
-        "login": "root", "port": "22", "sshoptions": "", "comment": "",
-        "changepwd": "", "sessiondur": "0"})
+    web.delete("/api/v1/targets/target2")
+    web.post("/api/v1/targets",
+        json={"name": "new", "hostname": "h", "type": "ssh", "login": "root",
+        "port": 22})
     new = get("target", "new")
     assert new.members == new.gmembers == new.memberoftg == []
 
 
 def test_what_is_attached(web, client, key):
     def attached(kind, name):
-        return web.get("/api/" + kind + "/attached/" + name)
-    assert attached("user", "user1").json == [
+        r = web.delete("/api/v1/" + kind + "s/" + name + "?dry_run=true")
+        return r.json["attached"] if r.status_code == 200 else r.status_code
+    assert attached("user", "user1") == [
         "2 targets", "2 usergroups", "2 targetgroups", "2 managed usergroups",
         "2 managed targetgroups"]
-    assert attached("target", "target1").json == [
+    assert attached("target", "target1") == [
         "2 users", "2 usergroups", "2 targetgroups"]
-    assert attached("usergroup", "usergroup1").json == [
+    assert attached("usergroup", "usergroup1") == [
         "2 users", "2 managers", "1 subgroup", "2 targets", "2 targetgroups"]
     assert "1 parent targetgroup" in attached("targetgroup",
-                                              "targetgroup2").json
-    assert attached("target", "nothing").status_code == 417
-    client.post("/user/create", data={"name": "alone", "sshkey": key(),
-                                      "comment": ""})
-    assert attached("user", "alone").json == []
+                                              "targetgroup2")
+    assert attached("target", "nothing") == 404
+    client.post("/api/v1/users", json={"name": "alone", "ssh_key": key()})
+    assert attached("user", "alone") == []
 
 
 def test_every_link_table_is_in_the_migration():
@@ -172,7 +168,7 @@ def test_failure_is_rolled_back(web, monkeypatch):
     def commit():
         raise OperationalError("x", {}, Exception("locked"))
     monkeypatch.setattr(db.session, "commit", commit)
-    r = web.get("/target/delete/target1")
+    r = web.delete("/api/v1/targets/target1")
     assert r.status_code == 409 and b"not deleted" in r.data
     monkeypatch.undo()
     assert len(get("target", "target1").members) == 2
@@ -184,12 +180,12 @@ def test_names_kept_in_the_log(web):
         db.session.expire_all()
         return sorted((e.show_username(), e.show_targetname())
                       for e in logentry.Logentry.query.all())
-    web.get("/user/delete/user1")
+    web.delete("/api/v1/users/user1")
     assert log() == [("user1 (deleted)", "target1"),
                      ("user1 (deleted)", "target2"),
                      ("user2", "target1"), ("user2", "target2")]
-    assert b"user1 (deleted)" in web.get("/target/lastlog/target1").data
-    web.get("/target/delete/target1")
+    assert b"user1 (deleted)" in web.get("/internal/target/lastlog/target1").data
+    web.delete("/api/v1/targets/target1")
     assert log()[0] == ("user1 (deleted)", "target1 (deleted)")
     assert log()[2:] == [("user2", "target1 (deleted)"),
                          ("user2", "target2")]

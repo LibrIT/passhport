@@ -14,6 +14,8 @@ from ui_utils import apitoken  # noqa: E402
     ("api-token", ("create", "")),
     (" api-token ", ("create", "")),
     ("api-token 48", ("create", "48")),
+    ("api-token read", ("read", "")),
+    ("api-token read 48", ("read", "48")),
     ("api-token list", ("list", "")),
     ("api-token revoke 0a1b2c3d4e5f", ("revoke", "0a1b2c3d4e5f")),
     ("api-token revoke all", ("revoke", "all")),
@@ -25,7 +27,7 @@ def test_parse(cmd, expected):
 @pytest.mark.parametrize("cmd", [
     "api-token -1", "api-token 1h", "api-token list all",
     "api-token revoke", "api-token revoke ../x", "api-token revoke a b",
-    "api-token revoke ZZ", "api-token create",
+    "api-token revoke ZZ", "api-token read x", "api-token read 1 2", "api-token create",
 ])
 def test_parse_errors(cmd):
     action, message = apitoken.parse(cmd, ["web01"])

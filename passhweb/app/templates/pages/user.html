@@ -26,7 +26,7 @@
                 {% if elt and (superadmin or me) %}
                     {% include "boxes/user_sshkeys.html" %}
                 {% endif %}
-                {% if superadmin and elt and (elt[0]['mfa_method'] in ('totp', 'choice') or elt[0]['webkeys'] or elt[0]['sshkey'] == "") %}
+                {% if superadmin and elt and (elt.mfa_method in ('totp', 'choice') or elt.browser_keys or not elt.ssh_keys) %}
                     {% include "boxes/user_mfa.html" %}
                 {% endif %}
                 {% if superadmin and elt %}

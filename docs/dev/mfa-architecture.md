@@ -1,5 +1,7 @@
 # PaSSHport: per-user MFA (none / totp / fido2) — architecture
 
+> The addresses named here are the ones of the version 4.0. Since 4.5: `/api/v1` ([REST API](../installation-and-configuration/api.rst)) and `/internal`.
+
 > Status: implemented on `feature/mfa` (lots 1 to 6, see §14 and §17). User and admin docs:
 > `docs/installation-and-configuration/mfa.rst`, `docs/user-side-usage/mfa.rst`.
 
@@ -401,7 +403,7 @@ with FIDO2 the key cannot be exported and requires presence + PIN.
 - compromise of passhportd/database **and** of the Fernet key file;
 - a compromised client machine during an open session (hijacking a multiplexed connection or an SSH
   agent);
-- the password typed in passhweb (its second factor: `WEB_MFA`, see `views_mod/mfa/web.py`);
+- the password typed in passhweb (its second factor: `WEB_MFA`, see `views_mod/mfa/passhweb_login.py`);
 - the targets themselves (the bastion→target key is unchanged).
 
 **Bypass attempts and countermeasures**:

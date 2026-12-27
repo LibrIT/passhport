@@ -6,9 +6,8 @@ from app.models_mod import user
 
 def lost_user(client, key, name="bob"):
     """The user disappears from the database only (old backup restored...)"""
-    client.post("/user/create", data={"name": name, "sshkey": key(),
-                                      "comment": ""})
-    client.post("/user/sshkey/add", data={"name": name, "sshkey": key()})
+    client.post("/api/v1/users", json={"name": name, "ssh_key": key()})
+    client.post(f"/api/v1/users/{name}/keys", json={"ssh_key": key()})
     user.UserSshkey.query.delete()
     user.User.query.filter_by(name=name).delete()
     db.session.commit()
@@ -17,8 +16,7 @@ def lost_user(client, key, name="bob"):
 def test_old_key_doesnt_open_a_new_account(client, key, authorized_keys):
     lost_user(client, key)
     new = key()
-    assert client.post("/user/create", data={"name": "bob", "sshkey": new,
-                                             "comment": ""}).status_code == 200
+    assert client.post("/api/v1/users", json={"name": "bob", "ssh_key": new}).status_code == 201
     lines = authorized_keys().splitlines()
     assert len(lines) == 1 and lines[0].endswith(new)
 
@@ -26,29 +24,25 @@ def test_old_key_doesnt_open_a_new_account(client, key, authorized_keys):
 def test_nor_a_renamed_one(client, key, authorized_keys):
     lost_user(client, key)
     alice = key()
-    client.post("/user/create", data={"name": "alice", "sshkey": alice,
-                                      "comment": ""})
-    client.post("/user/edit", data={"name": "alice", "new_name": "bob",
-                                    "new_sshkey": "", "new_comment": ""})
+    client.post("/api/v1/users", json={"name": "alice", "ssh_key": alice})
+    client.patch("/api/v1/users/alice", json={"name": "bob"})
     lines = authorized_keys().splitlines()
     assert len(lines) == 1 and lines[0].endswith(alice)
     # same name: nothing is lost
-    client.post("/user/edit", data={"name": "bob", "new_name": "bob",
-                                    "new_sshkey": "", "new_comment": "x"})
+    client.patch("/api/v1/users/bob", json={"name": "bob", "comment": "x"})
     assert authorized_keys().splitlines() == lines
 
 
 def test_delete_without_user(client, key, authorized_keys):
     lost_user(client, key)
     other = key()
-    client.post("/user/create", data={"name": "bobby", "sshkey": other,
-                                      "comment": ""})
-    r = client.get("/user/delete/bob")
-    assert r.status_code == 200 and b"2 SSH key(s) removed" in r.data
+    client.post("/api/v1/users", json={"name": "bobby", "ssh_key": other})
+    r = client.delete("/api/v1/users/bob")
+    assert r.status_code == 204
     # names which start the same way, and other lines, are kept
     lines = authorized_keys().splitlines()
     assert len(lines) == 1 and lines[0].endswith(other)
-    assert client.get("/user/delete/bob").status_code == 417
+    assert client.delete("/api/v1/users/bob").status_code == 404
 
 
 def test_old_format_and_grace_lines(client, key, authorized_keys,

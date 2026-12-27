@@ -6,7 +6,7 @@ this repository (published on [docs.passhport.org](https://docs.passhport.org)).
 
 ## [Unreleased]
 
-## [4.2.0] - 2026-12-27
+## [4.5.0]
 
 ### Security
 
@@ -14,6 +14,10 @@ this repository (published on [docs.passhport.org](https://docs.passhport.org)).
 
 ### Added
 
+- **REST API** (`/api/v1`): users, targets, groups, accesses and connections in JSON, for the scripts of the admins ([documentation](docs/installation-and-configuration/api.rst)). `GET` never changes anything.
+- `passhport-admin` and passhweb use this REST API: they need a passhportd of the same version.
+- **API tokens which only read:** `ssh passhport@bastion api-token read`.
+- **Search in the recordings of the sessions** (page "Sessions", superadmins only): choose a target and type a text, the answer gives the sessions where it was displayed, with a link to the replay.
 - **SSH in the browser:** button "Connect" next to the servers in passhweb, no SSH client needed. It starts the same script as `ssh bastion server`: same accesses, same recording and replay. The second factor is always asked, then not again during `GRACE_MINUTES` (`FIDO2_GRACE_MINUTES` with a security key). Asked at the installation (default: yes) and at the update (default: no), or `tools/bin/passhport-webssh.sh on|off`. An update closes the open terminals: don't start it from one of them. Made with [xterm.js](https://xtermjs.org) and [terminado](https://github.com/jupyter/terminado).
 - **Accounts without SSH key**, for the people who only use passhweb (needs SSH in the browser): leave the key empty when you create the user, and give them the code shown. At their first login they type their password, this code, then choose: a code from their phone, or a security key. Add an SSH key to open SSH to them, remove the last key to close it.
 - **Security key in the browser** (YubiKey or any other FIDO2 key, Windows Hello, Touch ID): the second factor of passhweb is a touch, no more `ssh web-login`. It is proposed after a `web-login`, and at the first login of an account without SSH key. The browser needs the name of the bastion (not its address) and a certificate it trusts: without them, nothing changes. An admin removes a lost key in the page of the user. Made with [python-fido2](https://github.com/Yubico/python-fido2).
@@ -24,12 +28,15 @@ this repository (published on [docs.passhport.org](https://docs.passhport.org)).
 
 ### Changed
 
+- **The former API is removed** (`/user/list`, `/target/create`...): a script which used it must use the REST API. What PaSSHport keeps for itself is now in `/internal`, closed to the API tokens. With several nodes, update them together. During the update, the new SSH connections are refused until passhportd restarts.
 - **Download of a file from the page of a target** (without the page "Files"): the second factor is asked, as for the terminal, and the download is written in "Sessions".
 - **Menu of passhweb:** in groups (people, servers, help). The page "Administration" is removed: the open sessions are at the top of the list in "Sessions", with "Replay" and "Disconnect", the SSH keys of the targets in "Targets".
 - **Home page of passhweb:** a box lists the users not connected for more than 30 days, with the number of days, the longest first. It replaces the line "Users not connected for 90 days".
 
 ### Fixed
 
+- A user whose log size limit is 0 ("no limit") had their sessions cut.
+- passhweb: adding or removing the members of a group whose name has a space or an accent.
 - **Summary of the update:** "Done" only lists what the update did. What was already right is no longer listed.
 - **Update refused by git** (local branch with its own history, after a change of repository): it is checked before any change, with the command to repair. The code was left on the old branch.
 

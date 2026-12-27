@@ -20,22 +20,6 @@ def prompt_create():
             "--mfa": mfa}
 
 
-def create(param):
-    """Format param for user creation"""
-    comment = ""
-
-    if "--comment" in param:
-        comment = param["--comment"]
-
-    data = {"name": param["<name>"],
-            "sshkey": param["<sshkey>"],
-            "comment": comment}
-    if param.get("--mfa"):
-        data["mfa_method"] = param["--mfa"]
-
-    return data
-
-
 def prompt_edit(req):
     """Prompt user to obtain data to request"""
     name = input("Name of the user you want to modify: ")
@@ -60,29 +44,6 @@ def prompt_edit(req):
     return None
 
 
-def edit(param):
-    """Format param for user edition"""
-    new_name = ""
-    new_sshkey = ""
-    new_comment = ""
-
-    if "--newname" in param:
-        new_name = param["--newname"]
-    if "--newsshkey" in param:
-        new_sshkey = param["--newsshkey"]
-    if "--newcomment" in param:
-        new_comment = param["--newcomment"]
-
-    data = {"name": param["<name>"],
-            "new_name": new_name,
-            "new_sshkey": new_sshkey,
-            "new_comment": new_comment}
-    if param.get("--newmfa"):
-        data["new_mfa_method"] = param["--newmfa"]
-
-    return data
-
-
 def prompt_setmfa():
     """Prompt user to obtain data for a batch MFA assignment"""
     method = input("MFA method (" + MFA_METHODS + "): ")
@@ -94,13 +55,6 @@ def prompt_setmfa():
             "<names>": names.split()}
 
 
-def setmfa(param):
-    """Format param for a batch MFA assignment"""
-    return {"method": param["<method>"],
-            "usergroup": param.get("--usergroup") or "",
-            "names": " ".join(param.get("<names>") or [])}
-
-
 def prompt_addkey():
     """Prompt user to obtain data for an additional SSH key"""
     name = input("Name of the user: ")
@@ -110,7 +64,38 @@ def prompt_addkey():
     return {"<name>": name, "<sshkey>": sshkey, "--comment": comment}
 
 
+def create(param):
+    """JSON of the API v1"""
+    data = {"name": param["<name>"], "ssh_key": param["<sshkey>"],
+            "comment": param.get("--comment") or ""}
+    if param.get("--mfa"):
+        data["mfa_method"] = param["--mfa"]
+    return data
+
+
+def edit(param):
+    """JSON of the API v1: what is empty doesn't change"""
+    data = {}
+    for option, field in (("--newname", "name"), ("--newsshkey", "ssh_key"),
+                          ("--newcomment", "comment"),
+                          ("--newmfa", "mfa_method")):
+        if param.get(option):
+            data[field] = param[option]
+    if data.get("comment") == "PASSHPORTREMOVECOMMENT":
+        data["comment"] = ""
+    return data
+
+
+def setmfa(param):
+    """JSON of the API v1 for several users"""
+    data = {"mfa_method": param["<method>"],
+            "names": [n for n in param.get("<names>") or []]}
+    if param.get("--usergroup"):
+        data["usergroup"] = param["--usergroup"]
+    return data
+
+
 def addkey(param):
-    """Format param for an additional SSH key"""
-    return {"name": param["<name>"], "sshkey": param["<sshkey>"],
+    """JSON of the API v1 for an additional SSH key"""
+    return {"ssh_key": param["<sshkey>"],
             "comment": param.get("--comment") or ""}

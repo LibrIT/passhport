@@ -5,26 +5,11 @@
 from flask import request
 from sqlalchemy import exc
 from app import app, db
-from app.models_mod import user, target, logentry
+from app.models_mod import logentry
 from .. import alert, retention
 from ..target import system
 from .. import utilities as utils
 
-
-
-@app.route("/logentry/list")
-def logentry_list():
-    """Return the logentries list of database"""
-    result = []
-    query = db.session.query(logentry.Logentry).all()
-
-    for row in query:
-        result.append(str(row))
-
-    if not result:
-        return utils.response("No Log entry in database.", 200)
-
-    return utils.response("\n\n".join(result), 200)
 
 
 def linklog(logentry, user, target):
@@ -35,7 +20,7 @@ def linklog(logentry, user, target):
     t.addlogentry(logentry)
 
 
-@app.route("/logentry/create", methods=["POST"])
+@app.route("/internal/logentry/create", methods=["POST"])
 def logentry_create():
     """Add a logentry in the database"""
     # Only POST data are handled
@@ -69,4 +54,3 @@ def logentry_create():
     system.weekly()
 
     return utils.response('OK: Log entry -> created', 200)
-

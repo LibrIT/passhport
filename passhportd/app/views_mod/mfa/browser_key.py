@@ -18,7 +18,7 @@ from app import app, db
 from app.models_mod.mfa import WebChallenge, WebKey
 from .. import utilities as utils
 from . import mfa
-from .web import invited_user, use_code, web_ip
+from .passhweb_login import invited_user, use_code, web_ip
 
 CHALLENGE_MINUTES = 5
 
@@ -116,7 +116,7 @@ def new_key_user():
     return invited_user()
 
 
-@app.route("/mfa/web/key/add/start", methods=["POST"])
+@app.route("/internal/mfa/web/key/add/start", methods=["POST"])
 def mfa_web_key_add_start():
     u, error = new_key_user()
     if error:
@@ -134,7 +134,7 @@ def mfa_web_key_add_start():
     return challenge(u, "add", options, state)
 
 
-@app.route("/mfa/web/key/add/confirm", methods=["POST"])
+@app.route("/internal/mfa/web/key/add/confirm", methods=["POST"])
 def mfa_web_key_add_confirm():
     u, error = new_key_user()
     if error:
@@ -171,7 +171,7 @@ def mfa_web_key_add_confirm():
 ###############################################################################
 # Login
 ###############################################################################
-@app.route("/mfa/web/key/start", methods=["POST"])
+@app.route("/internal/mfa/web/key/start", methods=["POST"])
 def mfa_web_key_start():
     u, error = mfa.post_user()
     if error:
@@ -185,7 +185,7 @@ def mfa_web_key_start():
     return challenge(u, "use", options, state)
 
 
-@app.route("/mfa/web/key/verify", methods=["POST"])
+@app.route("/internal/mfa/web/key/verify", methods=["POST"])
 def mfa_web_key_verify():
     u, error = mfa.post_user()
     if error:
@@ -219,15 +219,8 @@ def mfa_web_key_verify():
     return utils.response("OK", 200)
 
 
-@app.route("/mfa/web/key/remove", methods=["POST"])
-def mfa_web_key_remove():
-    """An admin removes a lost key"""
-    u, error = mfa.post_user()
-    if error:
-        return error
-    number = request.form.get("id", "")
-    key = WebKey.query.filter_by(user_id=u.id, id=int(number)).first() \
-        if number.isascii() and number.isdigit() else None
+def remove_key(u, number):
+    key = WebKey.query.filter_by(user_id=u.id, id=number).first()
     if key is None:
         return utils.response("ERROR: no such key", 417)
     db.session.delete(key)

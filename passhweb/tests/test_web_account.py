@@ -117,39 +117,43 @@ def create(client, key=""):
         "name": "alice", "sshkey": key, "comment": "", "mfa_method": "none"})
 
 
-def test_creation(client, server, monkeypatch):
+def test_creation(client, server, api, monkeypatch):
     login(client, "admin")
     assert "leave it empty" in client.get("/edit/user").data.decode().lower()
     create(client)
-    (path, data), invited = server.posts[-2:]
-    assert path == "user/create" and data["web"] == "1"
-    assert "mfa_method" not in data and invited[0] == "mfa/web/invite"
+    assert api == [("POST users", {"name": "alice", "comment": "",
+                                   "log_size_mb": None, "web_only": True})]
+    assert server.posts[-1][0] == "mfa/web/invite"
     with client.session_transaction() as s:
         assert any(GOOD in message for _, message in s["_flashes"])
     create(client, "ssh-ed25519 AAAA")
-    assert server.posts[-1][0] == "user/create"
-    assert "web" not in server.posts[-1][1]
+    assert api[-1][1]["ssh_key"] == "ssh-ed25519 AAAA"
+    assert "web_only" not in api[-1][1]
+    # Not created: no code
+    count, api.result = len(server.posts), (409, {"error": "used"})
+    create(client)
+    assert len(server.posts) == count
     monkeypatch.setattr(config, "WEB_SSH", False)
     create(client)
-    assert "web" not in server.posts[-1][1]
+    assert "web_only" not in api[-1][1]
     assert "leave it empty" not in \
         client.get("/edit/user").data.decode().lower()
 
 
-def test_admin_actions(client, server, monkeypatch):
+def test_admin_actions(client, server, api, monkeypatch):
     login(client, "bob")
     assert client.post("/ajax/user/mfa/invite/alice").status_code == 403
     assert create(client).status_code == 403
-    assert not [p for p in server.posts if p[0] == "mfa/web/invite"]
+    assert api == [] and server.posts == []
     login(client, "admin")
     r = client.post("/ajax/user/mfa/invite/alice")
     assert r.status_code == 200 and GOOD in r.data.decode()
     remove = {"sshkeyhash": "h", "web": "1"}
     client.post("/ajax/user/sshkey/remove/alice", data=remove)
-    assert server.posts[-1][1]["web"] == "1"
+    assert api[-1] == ("DELETE users/alice/keys/h", {"web_only": "true"})
     monkeypatch.setattr(config, "WEB_SSH", False)
     client.post("/ajax/user/sshkey/remove/alice", data=remove)
-    assert "web" not in server.posts[-1][1]
+    assert api[-1] == ("DELETE users/alice/keys/h", None)
 
 
 # Security key in the browser -------------------------------------------------

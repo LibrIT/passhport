@@ -2,7 +2,7 @@ $(document).ready(function () {
 
     //to handle the target name (used in attachedusers datatable)
     var pathArray = window.location.pathname.split( '/' );
-    var targetname = pathArray[pathArray.length -1];
+    var targetname = decodeURIComponent(pathArray[pathArray.length -1]);
     var attachedusergroupurl = "/ajax/attached/target/usergroups/";
 
     //Datatables definitions
@@ -23,7 +23,7 @@ $(document).ready(function () {
             "width"    : "33px"
         } ],
         'ajax'        : {
-            url     : attachedusergroupurl.concat(targetname),
+            url     : attachedusergroupurl.concat(encodeURIComponent(targetname)),
             dataSrc : 'data'
         }
     })    

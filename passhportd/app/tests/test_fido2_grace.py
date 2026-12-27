@@ -12,6 +12,8 @@ from app.models_mod.mfa import MfaSession
 from app.views_mod import utilities as utils
 from app.views_mod.mfa import mfa
 
+from .conftest import key_path
+
 SK = "sk-ssh-ed25519@openssh.com"
 IP = "192.0.2.10"
 NOW = datetime(2026, 12, 22, 10, 0, 0)
@@ -30,29 +32,31 @@ def grace(monkeypatch, clock):
     return clock
 
 
+def edit(client, **fields):
+    return client.patch("/api/v1/users/bob", json=fields)
+
+
 def add_key(client, name, sshkey):
-    return client.post("/user/sshkey/add", data={"name": name,
-                                                 "sshkey": sshkey})
+    return client.post(f"/api/v1/users/{name}/keys", json={"ssh_key": sshkey})
 
 
 @pytest.fixture
 def bob(client, key):
     """fido2 user: security key + classic key"""
     sk, classic = key(SK), key()
-    assert client.post("/user/create", data={
-        "name": "bob", "sshkey": sk, "comment": "",
-        "mfa_method": "fido2"}).status_code == 200
+    assert client.post("/api/v1/users",
+        json={"name": "bob", "ssh_key": sk, "mfa_method": "fido2"}).status_code == 201
     return sk, classic
 
 
 def login(client, ip=IP, name="bob", port="50000", pid="42"):
-    return client.post("/mfa/fido2/login", data={
+    return client.post("/internal/mfa/fido2/login", data={
         "name": name, "ssh_connection": ip + " " + port + " 192.0.2.1 22",
         "pid": pid, "node": "n1"})
 
 
 def check(client, ip=IP, name="bob"):
-    return client.post("/mfa/grace/check", data={
+    return client.post("/internal/mfa/grace/check", data={
         "name": name, "ssh_connection": ip + " 50001 192.0.2.1 22"}
         ).status_code == 200
 
@@ -68,7 +72,7 @@ DISABLED = 'bob grace-key",expiry-time="20000101" '
 
 def test_off_by_default(client, bob, authorized_keys):
     assert config.FIDO2_GRACE_MINUTES == 0
-    assert add_key(client, "bob", bob[1]).status_code == 200
+    assert add_key(client, "bob", bob[1]).status_code == 201
     assert DISABLED in line_of(authorized_keys, bob[1])
     assert login(client).status_code == 403
     assert not check(client)
@@ -79,7 +83,7 @@ def test_off_by_default(client, bob, authorized_keys):
 def test_classic_key_needs_the_security_key(client, bob, grace,
                                             authorized_keys):
     sk, classic = bob
-    assert add_key(client, "bob", classic).status_code == 200
+    assert add_key(client, "bob", classic).status_code == 201
     # never accepted by sshd before a login with the security key
     assert DISABLED in line_of(authorized_keys, classic)
     assert not check(client)
@@ -114,10 +118,10 @@ def test_two_addresses(client, bob, grace, authorized_keys):
 
 def test_other_users_get_nothing(client, key, bob, grace):
     login(client)
-    client.post("/user/create", data={"name": "eve", "sshkey": key(SK),
-                                      "comment": "", "mfa_method": "fido2"})
-    client.post("/user/create", data={"name": "tom", "sshkey": key(),
-                                      "comment": "", "mfa_method": "totp"})
+    client.post("/api/v1/users",
+        json={"name": "eve", "ssh_key": key(SK), "mfa_method": "fido2"})
+    client.post("/api/v1/users",
+        json={"name": "tom", "ssh_key": key(), "mfa_method": "totp"})
     assert not check(client, name="eve")
     assert login(client, name="tom").status_code == 403
     assert not check(client, name="tom")
@@ -126,11 +130,9 @@ def test_other_users_get_nothing(client, key, bob, grace):
 def test_method_change_ends_the_grace(client, bob, grace, authorized_keys):
     add_key(client, "bob", bob[1])
     login(client)
-    data = {"name": "bob", "new_name": "", "new_sshkey": "",
-            "new_comment": ""}
-    client.post("/user/edit", data=dict(data, new_mfa_method="none"))
+    edit(client, mfa_method="none")
     assert "grace-key" not in authorized_keys()
-    client.post("/user/edit", data=dict(data, new_mfa_method="fido2"))
+    edit(client, mfa_method="fido2")
     assert DISABLED in line_of(authorized_keys, bob[1])
     assert not check(client)
 
@@ -138,22 +140,18 @@ def test_method_change_ends_the_grace(client, bob, grace, authorized_keys):
 def test_rename_remove_and_delete(client, key, bob, grace, authorized_keys):
     add_key(client, "bob", bob[1])
     login(client)
-    client.post("/user/edit", data={"name": "bob", "new_name": "bobby",
-                                    "new_sshkey": "", "new_comment": ""})
+    client.patch("/api/v1/users/bob", json={"name": "bobby"})
     assert 'bobby grace-key",expiry-time="20000101" ' in \
            line_of(authorized_keys, bob[1])
-    client.post("/user/sshkey/remove", data={
-        "name": "bobby", "sshkeyhash": utils.sshkey_good_format(bob[1])})
+    client.delete(key_path("bobby", bob[1]))
     assert bob[1] not in authorized_keys()
     add_key(client, "bobby", key())
-    client.get("/user/delete/bobby")
+    client.delete("/api/v1/users/bobby")
     assert authorized_keys() == ""
 
 
 def test_primary_key_stays_a_security_key(client, key, bob, grace):
-    data = {"name": "bob", "new_name": "", "new_sshkey": key(),
-            "new_comment": ""}
-    assert client.post("/user/edit", data=data).status_code == 417
+    assert edit(client, ssh_key=key()).status_code == 422
 
 
 @pytest.mark.parametrize("minutes", [0, 60])
@@ -161,10 +159,10 @@ def test_choice_keeps_the_old_keys(client, key, grace, authorized_keys,
                                    monkeypatch, minutes):
     monkeypatch.setattr(config, "FIDO2_GRACE_MINUTES", minutes)
     old, extra, sk = key(), key(), key(SK)
-    client.post("/user/create", data={"name": "bob", "sshkey": old,
-                                      "comment": "", "mfa_method": "choice"})
+    client.post("/api/v1/users",
+        json={"name": "bob", "ssh_key": old, "mfa_method": "choice"})
     add_key(client, "bob", extra)
-    r = client.post("/mfa/choice/fido2", data={
+    r = client.post("/internal/mfa/choice/fido2", data={
         "name": "bob", "sshkey": sk,
         "ssh_connection": IP + " 1 192.0.2.1 22"})
     assert r.status_code == 200, r.data
@@ -180,24 +178,20 @@ def test_choice_keeps_the_old_keys(client, key, grace, authorized_keys,
 def test_choice_keeps_the_security_keys(client, key, grace,
                                         authorized_keys):
     first, spare, classic, new = key(SK), key(SK), key(), key(SK)
-    client.post("/user/create", data={"name": "bob", "sshkey": first,
-                                      "comment": "", "mfa_method": "fido2"})
+    client.post("/api/v1/users",
+        json={"name": "bob", "ssh_key": first, "mfa_method": "fido2"})
     add_key(client, "bob", spare)
     add_key(client, "bob", classic)
-    client.post("/user/edit", data={"name": "bob", "new_name": "",
-                                    "new_sshkey": "", "new_comment": "",
-                                    "new_mfa_method": "choice"})
-    assert client.post("/mfa/choice/fido2", data={
+    client.patch("/api/v1/users/bob", json={"mfa_method": "choice"})
+    assert client.post("/internal/mfa/choice/fido2", data={
         "name": "bob", "sshkey": new,
         "ssh_connection": IP + " 1 192.0.2.1 22"}).status_code == 200
     assert authorized_keys().count("verify-required") == 3
     assert DISABLED in line_of(authorized_keys, classic)
 
     # a key which is already there isn't added twice
-    client.post("/user/edit", data={"name": "bob", "new_name": "",
-                                    "new_sshkey": "", "new_comment": "",
-                                    "new_mfa_method": "choice"})
-    assert client.post("/mfa/choice/fido2", data={
+    client.patch("/api/v1/users/bob", json={"mfa_method": "choice"})
+    assert client.post("/internal/mfa/choice/fido2", data={
         "name": "bob", "sshkey": spare + "-other-comment",
         "ssh_connection": IP + " 1 192.0.2.1 22"}).status_code == 200
     u = user.User.query.filter_by(name="bob").first()
@@ -211,23 +205,19 @@ def test_generated_file_never_opens_classic_keys(client, bob, grace):
     add_key(client, "bob", bob[1])
     login(client)
     assert DISABLED in client.get(
-        "/user/generate/authorized_keys").data.decode()
+        "/internal/user/generate/authorized_keys").data.decode()
 
 
 def test_batch(client, key, bob, grace, authorized_keys):
-    client.post("/user/edit", data={"name": "bob", "new_name": "",
-                                    "new_sshkey": "", "new_comment": "",
-                                    "new_mfa_method": "none"})
+    client.patch("/api/v1/users/bob", json={"mfa_method": "none"})
     add_key(client, "bob", bob[1])
-    client.post("/user/create", data={"name": "tom", "sshkey": key(),
-                                      "comment": ""})
-    r = client.post("/mfa/batch", data={"method": "fido2",
-                                        "names": "bob tom"}).data.decode()
-    assert "Skipped (no security key): tom" in r
+    client.post("/api/v1/users", json={"name": "tom", "ssh_key": key()})
+    r = client.patch("/api/v1/users",
+        json={"mfa_method": "fido2", "names": ["bob", "tom"]}).data.decode()
+    assert '"no_security_key":["tom"]' in r
     assert DISABLED in line_of(authorized_keys, bob[1])
 
 
-EDIT = {"name": "bob", "new_name": "", "new_sshkey": "", "new_comment": ""}
 
 
 def rewrite(change):
@@ -261,15 +251,15 @@ def by_hand(sshkey):
 def test_no_classic_key_left_open(client, key, bob, authorized_keys, change,
                                   batch):
     sk, classic = bob
-    client.post("/user/edit", data=dict(EDIT, new_mfa_method="none"))
+    edit(client, mfa_method="none")
     add_key(client, "bob", classic)
     rewrite(lambda lines: ["# " + classic] + by_hand(classic)[change](lines))
     if batch:
-        r = client.post("/mfa/batch", data={"method": "fido2",
-                                            "names": "bob"})
+        r = client.patch("/api/v1/users",
+            json={"mfa_method": "fido2", "names": ["bob"]})
     else:
-        r = client.post("/user/edit", data=dict(EDIT, new_mfa_method="fido2"))
-    assert r.status_code == 200 and r.data.startswith(b"OK")
+        r = edit(client, mfa_method="fido2")
+    assert r.status_code == 200
     assert user.User.query.first().show_mfa_method() == "fido2"
     lines = [l for l in authorized_keys().splitlines()
              if classic.split()[1] in l]
@@ -279,10 +269,10 @@ def test_no_classic_key_left_open(client, key, bob, authorized_keys, change,
 
 def test_unusual_line_is_told(client, bob, authorized_keys):
     """The options of the security key itself are not lost, but told"""
-    client.post("/user/edit", data=dict(EDIT, new_mfa_method="none"))
+    edit(client, mfa_method="none")
     rewrite(by_hand(bob[0])[0])
-    r = client.post("/user/edit", data=dict(EDIT, new_mfa_method="fido2"))
-    assert r.status_code == 200 and b"WARNING" in r.data
+    r = edit(client, mfa_method="fido2")
+    assert r.status_code == 200 and "no usual line" in str(r.json["warnings"])
     assert authorized_keys().startswith('from="10.0.0.0/8",')
     assert user.User.query.first().show_mfa_method() == "fido2"
 
@@ -306,27 +296,23 @@ def test_removed_security_key_ends_the_grace(client, key, bob, grace):
     add_key(client, "bob", key(SK))
     login(client)
     assert check(client)
-    assert client.post("/user/sshkey/remove", data={
-        "name": "bob", "sshkeyhash": utils.sshkey_good_format(bob[0])}
-        ).status_code == 200
+    assert client.delete(key_path("bob", bob[0])).status_code == 204
     assert not check(client)
     login(client) # connection still open with the lost key
     assert not check(client)
     login(client, port="50009")
     assert check(client)
-    client.post("/user/edit", data=dict(EDIT, new_sshkey=key(SK)))
+    edit(client, ssh_key=key(SK))
     assert not check(client)
 
 
 def test_remove_every_line_of_the_key(client, key, bob, authorized_keys):
     lost = key()
-    client.post("/user/edit", data=dict(EDIT, new_mfa_method="none"))
+    edit(client, mfa_method="none")
     add_key(client, "bob", lost)
     rewrite(by_hand(lost)[0])
     rewrite(by_hand(lost)[2])
-    assert client.post("/user/sshkey/remove", data={
-        "name": "bob", "sshkeyhash": utils.sshkey_good_format(lost)}
-        ).status_code == 200
+    assert client.delete(key_path("bob", lost)).status_code == 204
     assert lost.split()[1] not in authorized_keys()
 
 
@@ -337,8 +323,7 @@ def test_method_change_during_a_login(client, bob, grace, authorized_keys,
     real = mfa.open_grace_keys
 
     def late(name, fields):
-        assert client.post("/user/edit", data=dict(
-            EDIT, new_mfa_method="none")).status_code == 200
+        assert edit(client, mfa_method="none").status_code == 200
         return real(name, fields)
     monkeypatch.setattr(mfa, "open_grace_keys", late)
     assert login(client).status_code == 403
@@ -370,13 +355,13 @@ def test_lock(app):
 def test_choice_writes_once(client, key, authorized_keys, monkeypatch):
     """Never a moment without any key"""
     old, sk, saved = key(), key(SK), []
-    client.post("/user/create", data={"name": "bob", "sshkey": old,
-                                      "comment": "", "mfa_method": "choice"})
+    client.post("/api/v1/users",
+        json={"name": "bob", "ssh_key": old, "mfa_method": "choice"})
     real = utils.save_authorized_keys
     monkeypatch.setattr(utils, "save_authorized_keys",
                         lambda content: (saved.append(content),
                                          real(content)))
-    assert client.post("/mfa/choice/fido2", data={
+    assert client.post("/internal/mfa/choice/fido2", data={
         "name": "bob", "sshkey": sk,
         "ssh_connection": IP + " 1 192.0.2.1 22"}).status_code == 200
     assert len(saved) == 1 and sk in saved[0]

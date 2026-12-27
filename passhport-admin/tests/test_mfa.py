@@ -31,20 +31,20 @@ def test_create_with_and_without_mfa():
 
 def test_edit_mfa_only_when_given():
     opt = parse(["user", "edit", "alice", "--newmfa=choice"])
-    assert user.edit(opt)["new_mfa_method"] == "choice"
-    assert "new_mfa_method" not in user.edit(parse(["user", "edit", "alice",
-                                                    "--newcomment=x"]))
+    assert user.edit(opt) == {"mfa_method": "choice"}
+    assert user.edit(parse(["user", "edit", "alice", "--newcomment=x"])) == \
+        {"comment": "x"}
 
 
 def test_setmfa():
     opt = parse(["user", "setmfa", "totp", "--usergroup=ext", "--dry-run",
                  "bob", "carol"])
     assert opt["--dry-run"]
-    assert user.setmfa(opt) == {"method": "totp", "usergroup": "ext",
-                                "names": "bob carol"}
+    assert user.setmfa(opt) == {"mfa_method": "totp", "usergroup": "ext",
+                                "names": ["bob", "carol"]}
     opt = parse(["user", "setmfa", "choice", "--usergroup=ext"])
-    assert user.setmfa(opt) == {"method": "choice", "usergroup": "ext",
-                                "names": ""}
+    assert user.setmfa(opt) == {"mfa_method": "choice", "usergroup": "ext",
+                                "names": []}
 
 
 @pytest.mark.parametrize("argv", [["user", "mfareset", "alice"],
@@ -60,8 +60,7 @@ def test_setmfa_force_and_keys():
         or "-f" in parse(["user", "setmfa", "totp", "-f", "--usergroup=x"])
     opt = parse(["user", "addkey", "alice", "sk-ssh-ed25519@openssh.com AAAA",
                  "--comment=spare"])
-    assert user.addkey(opt) == {"name": "alice",
-                                "sshkey": "sk-ssh-ed25519@openssh.com AAAA",
+    assert user.addkey(opt) == {"ssh_key": "sk-ssh-ed25519@openssh.com AAAA",
                                 "comment": "spare"}
     assert parse(["user", "rmkey", "alice", "abc="])["<sshkeyhash>"] == "abc="
     assert "listkeys" in parse(["user", "listkeys", "alice"])

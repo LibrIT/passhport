@@ -7,23 +7,28 @@ from __future__ import unicode_literals
 from builtins import input
 
 
+def create(param):
+    """JSON of the API v1"""
+    return {"name": param["<name>"], "comment": param.get("--comment") or ""}
+
+
+def edit(param):
+    """JSON of the API v1: what is empty doesn't change"""
+    data = {}
+    if param.get("--newname"):
+        data["name"] = param["--newname"]
+    if param.get("--newcomment"):
+        data["comment"] = param["--newcomment"].replace(
+            "PASSHPORTREMOVECOMMENT", "")
+    return data
+
+
 def prompt_create():
     """Prompt user to obtain data for request"""
     name = input("Name: ")
     comment = input("Comment: ")
 
     return {"<name>": name, "--comment": comment}
-
-
-def create(param):
-    """Format param for targetgroup creation"""
-    comment = ""
-
-    if "--comment" in param:
-        comment = param["--comment"]
-    
-    return {"name": param["<name>"],
-            "comment": comment}
 
 
 def prompt_edit(req):
@@ -45,21 +50,6 @@ def prompt_edit(req):
     return None
 
 
-def edit(param):
-    """Format param for targetgroup edition"""
-    new_name = ""
-    new_comment = ""
-
-    if "--newname" in param:
-        new_name = param["--newname"]
-
-    if "--newcomment" in param:
-        new_comment = param["--newcomment"]
-
-    return {"name": param["<name>"],
-            "new_name": new_name,
-            "new_comment": new_comment}
-
 def prompt_adduser():
     """Prompt user to obtain data to add a user"""
     username = input("Username: ")
@@ -71,15 +61,6 @@ def prompt_adduser():
             "--expires-at": expires_at}
 
 
-def adduser(param):
-    """Format param to add a user"""
-    data = {"username": param["<username>"],
-            "targetgroupname": param["<targetgroupname>"]}
-    if "--expires-at" in param and param["--expires-at"]:
-        data["expires_at"] = param["--expires-at"]
-    return data
-
-
 def prompt_rmuser():
     """Prompt user to obtain data to remove a user"""
     username = input("Username: ")
@@ -87,12 +68,6 @@ def prompt_rmuser():
 
     return {"<username>": username,
             "<targetgroupname>": targetgroupname}
-
-
-def rmuser(param):
-    """Format param to remove a user"""
-    return {"username": param["<username>"],
-            "targetgroupname": param["<targetgroupname>"]}
 
 
 def prompt_addtarget():
@@ -104,12 +79,6 @@ def prompt_addtarget():
             "<targetgroupname>": targetgroupname}
 
 
-def addtarget(param):
-    """Format param to add a target"""
-    return {"targetname": param["<targetname>"],
-            "targetgroupname": param["<targetgroupname>"]}
-
-
 def prompt_rmtarget():
     """Prompt user to obtain data to remove a target"""
     targetname = input("Targetname: ")
@@ -117,12 +86,6 @@ def prompt_rmtarget():
 
     return {"<targetname>": targetname,
             "<targetgroupname>": targetgroupname}
-
-
-def rmtarget(param):
-    """Format param to remove a target"""
-    return {"targetname": param["<targetname>"],
-            "targetgroupname": param["<targetgroupname>"]}
 
 
 def prompt_addusergroup():
@@ -136,15 +99,6 @@ def prompt_addusergroup():
             "--expires-at": expires_at}
 
 
-def addusergroup(param):
-    """Format param to add a usergroup"""
-    data = {"usergroupname": param["<usergroupname>"],
-            "targetgroupname": param["<targetgroupname>"]}
-    if "--expires-at" in param and param["--expires-at"]:
-        data["expires_at"] = param["--expires-at"]
-    return data
-
-
 def prompt_rmusergroup():
     """Prompt user to obtain data to remove a usergroup"""
     usergroupname = input("Usergroupname: ")
@@ -152,12 +106,6 @@ def prompt_rmusergroup():
 
     return {"<usergroupname>": usergroupname,
             "<targetgroupname>": targetgroupname}
-
-
-def rmusergroup(param):
-    """Format param to remove a usergroup"""
-    return {"usergroupname": param["<usergroupname>"],
-            "targetgroupname": param["<targetgroupname>"]}
 
 
 def prompt_addtargetgroup():
@@ -169,12 +117,6 @@ def prompt_addtargetgroup():
             "<targetgroupname>": targetgroupname}
 
 
-def addtargetgroup(param):
-    """Format param to add a targetgroup"""
-    return {"subtargetgroupname": param["<subtargetgroupname>"],
-            "targetgroupname": param["<targetgroupname>"]}
-
-
 def prompt_rmtargetgroup():
     """Prompt user to obtain data to remove a targetgroup"""
     subtargetgroupname = input("Subtargetgroupname: ")
@@ -182,9 +124,3 @@ def prompt_rmtargetgroup():
 
     return {"<subtargetgroupname>": subtargetgroupname,
             "<targetgroupname>": targetgroupname}
-
-
-def rmtargetgroup(param):
-    """Format param to remove a targetgroup"""
-    return {"subtargetgroupname": param["<subtargetgroupname>"],
-            "targetgroupname": param["<targetgroupname>"]}

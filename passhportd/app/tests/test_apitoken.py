@@ -17,9 +17,8 @@ LOCAL = {"REMOTE_ADDR": "127.0.0.1"}
 def users(client, key):
     """alice is superadmin, bob is not"""
     for name in ("alice", "bob"):
-        r = client.post("/user/create", data={"name": name, "sshkey": key(),
-                                              "comment": ""})
-        assert r.status_code == 200, r.data
+        r = client.post("/api/v1/users", json={"name": name, "ssh_key": key()})
+        assert r.status_code == 201, r.data
     user.User.query.filter_by(name="alice").first().superadmin = True
     db.session.commit()
 
@@ -32,7 +31,7 @@ def token_auth(monkeypatch):
 
 
 def create(client, name="alice", hours=""):
-    return client.post("/apitoken/create", data={"name": name,
+    return client.post("/internal/apitoken/create", data={"name": name,
                        "hours": hours}, environ_base=LOCAL)
 
 
@@ -114,7 +113,7 @@ def test_create_purges_expired(client, users):
 
 def test_list_never_shows_secrets(client, users):
     token = json.loads(create(client).data)["token"]
-    r = client.get("/apitoken/list/alice", environ_base=LOCAL)
+    r = client.get("/internal/apitoken/list/alice", environ_base=LOCAL)
     assert r.status_code == 200
     text = r.data.decode()
     assert token.split("_")[1] in text
@@ -124,11 +123,11 @@ def test_list_never_shows_secrets(client, users):
 def test_revoke_one_and_all(client, users):
     first = json.loads(create(client).data)
     create(client)
-    r = client.post("/apitoken/revoke", data={"name": "alice",
+    r = client.post("/internal/apitoken/revoke", data={"name": "alice",
                     "id": first["id"]}, environ_base=LOCAL)
     assert r.status_code == 200
     assert apitoken.Apitoken.query.count() == 1
-    r = client.post("/apitoken/revoke", data={"name": "alice", "id": "all"},
+    r = client.post("/internal/apitoken/revoke", data={"name": "alice", "id": "all"},
                     environ_base=LOCAL)
     assert b"1 token(s)" in r.data
     assert apitoken.Apitoken.query.count() == 0
@@ -136,7 +135,7 @@ def test_revoke_one_and_all(client, users):
 
 def test_revoke_only_own_tokens(client, users):
     first = json.loads(create(client).data)
-    r = client.post("/apitoken/revoke", data={"name": "bob",
+    r = client.post("/internal/apitoken/revoke", data={"name": "bob",
                     "id": first["id"]}, environ_base=LOCAL)
     assert r.status_code == 417
     assert apitoken.Apitoken.query.count() == 1
@@ -146,15 +145,15 @@ def test_revoke_only_own_tokens(client, users):
 
 def test_auth_none_by_default(client, users):
     assert config.API_AUTH == "none"
-    assert client.get("/user/list", environ_base=REMOTE).status_code == 200
+    assert client.get("/api/v1/users", environ_base=REMOTE).status_code == 200
 
 
 def test_trusted_network_without_token(client, users, token_auth):
-    assert client.get("/user/list", environ_base=LOCAL).status_code == 200
+    assert client.get("/api/v1/users", environ_base=LOCAL).status_code == 200
 
 
 def test_remote_without_token(client, users, token_auth):
-    r = client.get("/user/list", environ_base=REMOTE)
+    r = client.get("/api/v1/users", environ_base=REMOTE)
     assert r.status_code == 401
     assert "Bearer" in r.headers["WWW-Authenticate"]
     assert b"api-token" in r.data
@@ -162,7 +161,7 @@ def test_remote_without_token(client, users, token_auth):
 
 def test_remote_with_token(client, users, token_auth):
     token = json.loads(create(client).data)["token"]
-    r = client.get("/user/list", environ_base=REMOTE, headers=bearer(token))
+    r = client.get("/api/v1/users", environ_base=REMOTE, headers=bearer(token))
     assert r.status_code == 200
     assert b"alice" in r.data
     t = apitoken.Apitoken.query.first()
@@ -172,7 +171,9 @@ def test_remote_with_token(client, users, token_auth):
 def test_remote_with_bad_token(client, users, token_auth):
     token = json.loads(create(client).data)["token"]
     for bad in (token[:-2] + "zz", "ppt_x_y", "notatoken"):
-        r = client.get("/user/list", environ_base=REMOTE, headers=bearer(bad))
+        r = client.get("/api/v1/users",
+            environ_base=REMOTE,
+            headers=bearer(bad))
         assert r.status_code == 401
 
 
@@ -182,16 +183,17 @@ def test_remote_with_expired_token(client, users, token_auth):
         datetime.now() - timedelta(hours=2))
     db.session.add(t)
     db.session.commit()
-    r = client.get("/user/list", environ_base=REMOTE, headers=bearer(token))
+    r = client.get("/api/v1/users", environ_base=REMOTE, headers=bearer(token))
     assert r.status_code == 401
 
 
 def test_remote_with_revoked_token(client, users, token_auth):
     answer = json.loads(create(client).data)
-    client.post("/apitoken/revoke", data={"name": "alice",
+    client.post("/internal/apitoken/revoke", data={"name": "alice",
                 "id": answer["id"]}, environ_base=LOCAL)
-    r = client.get("/user/list", environ_base=REMOTE,
-                   headers=bearer(answer["token"]))
+    r = client.get("/api/v1/users",
+        environ_base=REMOTE,
+        headers=bearer(answer["token"]))
     assert r.status_code == 401
 
 
@@ -199,7 +201,7 @@ def test_token_of_demoted_superadmin(client, users, token_auth):
     token = json.loads(create(client).data)["token"]
     user.User.query.filter_by(name="alice").first().superadmin = False
     db.session.commit()
-    r = client.get("/user/list", environ_base=REMOTE, headers=bearer(token))
+    r = client.get("/api/v1/users", environ_base=REMOTE, headers=bearer(token))
     assert r.status_code == 403
 
 
@@ -207,7 +209,7 @@ def test_token_of_deleted_user(client, users, token_auth):
     token = json.loads(create(client).data)["token"]
     db.session.delete(user.User.query.filter_by(name="alice").first())
     db.session.commit()
-    r = client.get("/user/list", environ_base=REMOTE, headers=bearer(token))
+    r = client.get("/api/v1/users", environ_base=REMOTE, headers=bearer(token))
     assert r.status_code in (401, 403)
 
 
@@ -215,9 +217,9 @@ def test_token_endpoints_refused_from_remote(client, users, token_auth):
     """A token can't create other tokens or list/revoke them remotely"""
     token = json.loads(create(client).data)["token"]
     for method, path, data in (
-            ("post", "/apitoken/create", {"name": "alice"}),
-            ("get", "/apitoken/list/alice", None),
-            ("post", "/apitoken/revoke", {"name": "alice", "id": "all"})):
+            ("post", "/internal/apitoken/create", {"name": "alice"}),
+            ("get", "/internal/apitoken/list/alice", None),
+            ("post", "/internal/apitoken/revoke", {"name": "alice", "id": "all"})):
         r = getattr(client, method)(path, data=data, environ_base=REMOTE,
                                     headers=bearer(token))
         assert r.status_code == 403
@@ -225,6 +227,7 @@ def test_token_endpoints_refused_from_remote(client, users, token_auth):
 
 
 def test_forwarded_for_ignored(client, users, token_auth):
-    r = client.get("/user/list", environ_base=REMOTE,
-                   headers={"X-Forwarded-For": "127.0.0.1"})
+    r = client.get("/api/v1/users",
+        environ_base=REMOTE,
+        headers={"X-Forwarded-For": "127.0.0.1"})
     assert r.status_code == 401

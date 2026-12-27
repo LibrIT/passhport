@@ -46,7 +46,7 @@ def connect(target, filelog, login, port, sshoptions, pid, url_passhport,
             status = os.waitpid(newpid, 0)[1]
 
             # Log stuff
-            url = url_passhport + "connection/ssh/endsession/" + str(pid)
+            url = url_passhport + "internal/connection/ssh/endsession/" + str(pid)
             try:
                 if cert != "/dev/null": 
                     r = requests.get(url, verify=cert)

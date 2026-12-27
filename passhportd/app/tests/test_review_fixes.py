@@ -26,20 +26,17 @@ def mfakey(tmp_path, monkeypatch):
 
 
 def create(client, name, key, **extra):
-    data = {"name": name, "sshkey": key, "comment": ""}
-    data.update(extra)
-    return client.post("/user/create", data=data)
+    return client.post("/api/v1/users", json=dict(
+        extra, name=name, ssh_key=key))
 
 
-def edit(client, name, **extra):
-    data = {"name": name, "new_name": "", "new_sshkey": "", "new_comment": ""}
-    data.update(extra)
-    return client.post("/user/edit", data=data)
+def edit(client, user, **fields):
+    return client.patch("/api/v1/users/" + user, json=fields)
 
 
 def test_rename_and_change_method_together(client, key, mfakey):
     create(client, "alice", key(), mfa_method="totp")
-    r = edit(client, "alice", new_name="alice2", new_mfa_method="choice")
+    r = edit(client, "alice", name="alice2", mfa_method="choice")
     assert r.status_code == 200, r.data
     u = user.User.query.filter_by(name="alice2").first()
     assert u.mfa_method == "choice" and u.mfa_enroll_before
@@ -51,15 +48,15 @@ def test_rename_and_change_method_together(client, key, mfakey):
                                   "~root", "a*", "#a", "-x", "a%41"])
 def test_names_breaking_authorized_keys_refused(client, key, authorized_keys,
                                                 name):
-    assert create(client, name, key()).status_code == 417
+    assert create(client, name, key()).status_code == 422
     create(client, "bob", key())
-    assert edit(client, "bob", new_name=name).status_code == 417
+    assert edit(client, "bob", name=name).status_code == 422
     assert "port-forwarding" not in authorized_keys()
 
 
 def test_usual_names_still_accepted(client, key):
     for name in ("jean.dupont@example.com", "ext-contractor_1", "Éloïse+ops"):
-        assert create(client, name, key()).status_code == 200
+        assert create(client, name, key()).status_code == 201
 
 
 def test_user_created_before_the_name_rule_can_be_edited(client, key):
@@ -68,34 +65,23 @@ def test_user_created_before_the_name_rule_can_be_edited(client, key):
     user.User.query.filter_by(name="old").update({"name": "o'neil"})
     db.session.commit()
     # passhweb always sends the name
-    assert edit(client, "o'neil", new_name="o'neil",
-                new_comment="x").status_code == 200
-    assert edit(client, "o'neil", new_name="o'neil2").status_code == 417
+    assert edit(client, "o'neil", name="o'neil",
+                comment="x").status_code == 200
+    assert edit(client, "o'neil", name="o'neil2").status_code == 422
 
 
 COMMENT = 'say "hi" \\ C:\\new\nline é'
 
 
-@pytest.mark.parametrize("path", ["api/user/list", "api/user/show/bob",
-                                  "api/target/list", "api/target/show/web",
-                                  "api/accesstarget/list/bob",
-                                  "api/usergroup/list",
-                                  "api/targetgroup/list"])
-def test_special_characters_in_comments_keep_a_valid_json(client, key, path):
-    create(client, "bob", key(), comment=COMMENT)
-    client.post("/target/create", data={
-        "name": "web", "hostname": "h", "targettype": "ssh", "login": "root",
-        "port": "22", "sshoptions": '-o "ProxyCommand=nc \\"%h\\" 22"',
-        "comment": COMMENT, "changepwd": "", "sessiondur": "0"})
-    client.post("/target/adduser", data={"username": "bob",
-                                         "targetname": "web"})
-    for group in ("usergroup", "targetgroup"):
-        client.post("/" + group + "/create", data={"name": "g",
-                                                   "comment": COMMENT})
-    r = client.get("/" + path)
-    data = json.loads(r.data.decode())
-    assert len(data) == 1
-    assert data[0].get("comment", data[0].get("Comment")) == COMMENT
+def test_special_characters_in_comments(client, key):
+    objects = {"users": {"ssh_key": key()}, "targets": {"hostname": "h"},
+               "usergroups": {}, "targetgroups": {}}
+    for kind, data in objects.items():
+        r = client.post("/api/v1/" + kind, json=dict(data, name="x",
+                                                     comment=COMMENT))
+        assert r.status_code == 201, r.data
+        items = client.get("/api/v1/" + kind).json["items"]
+        assert [i["comment"] for i in items] == [COMMENT]
 
 
 def test_deleted_user_tokens_are_deleted(client, key):
@@ -105,19 +91,19 @@ def test_deleted_user_tokens_are_deleted(client, key):
     from app import db
     db.session.add(t)
     db.session.commit()
-    assert client.get("/user/delete/alice").status_code == 200
+    assert client.delete("/api/v1/users/alice").status_code == 204
     assert apitoken.Apitoken.query.count() == 0
 
 
 def test_non_ascii_digits(client, key, mfakey):
     assert totp.match_counter(totp.new_secret(), "¹²³⁴⁵⁶") is None
     create(client, "alice", key(), mfa_method="totp")
-    secret = json.loads(client.post("/mfa/totp/enroll/start",
+    secret = json.loads(client.post("/internal/mfa/totp/enroll/start",
                                     data={"name": "alice"}).data)["secret"]
-    r = client.post("/mfa/totp/enroll/confirm",
+    r = client.post("/internal/mfa/totp/enroll/confirm",
                     data=dict(CONN, name="alice", code="¹²³⁴⁵⁶"))
     assert r.status_code == 403
-    r = client.post("/mfa/totp/enroll/confirm",
+    r = client.post("/internal/mfa/totp/enroll/confirm",
                     data=dict(CONN, name="alice", pid="²",
                               code=pyotp.TOTP(secret).now()))
     assert r.status_code == 417
@@ -129,17 +115,17 @@ def test_ipv6_scope():
 
 def test_lockout_ends_grace_sessions(client, key, mfakey):
     create(client, "alice", key(), mfa_method="totp")
-    secret = json.loads(client.post("/mfa/totp/enroll/start",
+    secret = json.loads(client.post("/internal/mfa/totp/enroll/start",
                                     data={"name": "alice"}).data)["secret"]
-    client.post("/mfa/totp/enroll/confirm",
+    client.post("/internal/mfa/totp/enroll/confirm",
                 data=dict(CONN, name="alice", code=pyotp.TOTP(secret).now()))
     assert MfaSession.query.count() == 1
     for _ in range(config.TOTP_MAX_FAILURES):
-        client.post("/mfa/totp/verify", data=dict(CONN, name="alice",
+        client.post("/internal/mfa/totp/verify", data=dict(CONN, name="alice",
                                                   code="000000"))
     assert MfaTotp.query.first().failed_count == config.TOTP_MAX_FAILURES
     assert MfaSession.query.count() == 0
-    assert client.post("/mfa/grace/check", data=dict(CONN, name="alice")
+    assert client.post("/internal/mfa/grace/check", data=dict(CONN, name="alice")
                        ).status_code == 403
 
 
@@ -151,7 +137,7 @@ def test_choice_fido2_removes_lines_added_by_hand(client, key, mfakey,
         f.write('no-pty,command="/bin/other ext" ' + classic + "\n")
         f.write("ssh-ed25519 AAAAothermanualkey other@host\n")
     sk = key(SK)
-    r = client.post("/mfa/choice/fido2", data={"name": "ext", "sshkey": sk})
+    r = client.post("/internal/mfa/choice/fido2", data={"name": "ext", "sshkey": sk})
     assert r.status_code == 200, r.data
     content = authorized_keys()
     assert "/bin/other" not in content

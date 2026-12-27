@@ -3,7 +3,7 @@
         <h3 class="card-title">SSH keys</h3>
     </div>
     <div class="card-body">
-        {% set keys = elt[0]['sshkeys'] %}
+        {% set keys = elt.ssh_keys %}
         {% if keys %}
         <p>{% if superadmin %}One per computer, plus a spare security key: as many as needed. They all give the same accesses. To replace a key, add the new one, then remove the old one.{% else %}To add or remove a key, ask your PaSSHport admin. See <a href="/guides#second">Connect with a second key</a>.{% endif %}</p>
         {% endif %}
@@ -16,10 +16,10 @@
             <tbody>
                 {% for k in keys %}
                 <tr>
-                    <td>{% if k.type.startswith("sk-") %}<i class="fa fa-shield-alt"></i> Security key{% else %}<i class="fa fa-key"></i> SSH key{% if elt[0]['mfa_method'] == 'fido2' %}<br><small class="text-muted">disabled, except during the grace time</small>{% endif %}{% endif %}</td>
-                    <td style="overflow-wrap: anywhere">{{ k.comment }}<br><small class="text-muted">SHA256:{{ k.sshkeyhash }}</small></td>
-                    <td class="text-nowrap{% if k.old %} text-danger font-weight-bold{% endif %}">{{ k.created }}{% if k.old %}<br>to change{% endif %}</td>
-                    {% if superadmin %}<td class="text-right">{% if keys | length > 1 or webssh %}<button type="button" class="btn btn-default btn-sm sshkeyremove"{% if keys | length == 1 %} data-last="1"{% endif %} data-hash="{{ k.sshkeyhash }}" data-comment="{{ k.comment }}">Remove</button>{% endif %}</td>{% endif %}
+                    <td>{% if k.type.startswith("sk-") %}<i class="fa fa-shield-alt"></i> Security key{% else %}<i class="fa fa-key"></i> SSH key{% if elt.mfa_method == 'fido2' %}<br><small class="text-muted">disabled, except during the grace time</small>{% endif %}{% endif %}</td>
+                    <td style="overflow-wrap: anywhere">{{ k.comment }}<br><small class="text-muted">SHA256:{{ k.id | replace('-', '+') | replace('_', '/') }}</small></td>
+                    <td class="text-nowrap{% if k.old %} text-danger font-weight-bold{% endif %}">{{ k.added[:10] if k.added else 'before ' + k.added_before[:10] if k.added_before else 'unknown' }}{% if k.old %}<br>to change{% endif %}</td>
+                    {% if superadmin %}<td class="text-right">{% if keys | length > 1 or webssh %}<button type="button" class="btn btn-default btn-sm sshkeyremove"{% if keys | length == 1 %} data-last="1"{% endif %} data-hash="{{ k.id }}" data-comment="{{ k.comment }}">Remove</button>{% endif %}</td>{% endif %}
                 </tr>
                 {% endfor %}
             </tbody>

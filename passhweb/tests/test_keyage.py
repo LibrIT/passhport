@@ -13,7 +13,7 @@ from test_security import api, client, login  # noqa: F401
 def reminder(paths, monkeypatch):
     state, get = {"message": ""}, rf.get
     monkeypatch.setattr(rf, "get", lambda path: json.dumps(state)
-                        if path.startswith("api/user/keyreminder/")
+                        if path.startswith("user/keyreminder/")
                         else get(path))
     return state
 
@@ -41,6 +41,6 @@ def test_banner(client, reminder):
 def test_older_passhportd(client, paths, monkeypatch):
     get = rf.get
     monkeypatch.setattr(rf, "get", lambda path: None
-                        if path.startswith("api/user/keyreminder/")
+                        if path.startswith("user/keyreminder/")
                         else get(path))
     assert 'id="keyreminder"' not in page(client, "bob")

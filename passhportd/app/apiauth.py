@@ -6,13 +6,14 @@ on the bastion) are accepted as before. The others must give an API token:
 "Authorization: Bearer ppt_...". A superadmin gets one, through its own ssh
 key, with "ssh passhport@bastion api-token". The token must exist, not be
 expired, and belong to a user who is still a superadmin. Any error refuses
-the request (fail closed). The /apitoken/ endpoints are never reachable
-from outside the trusted networks: a token can't create tokens.
+the request (fail closed). The addresses in /internal/ (login, second factor,
+sessions, tokens...) are never reachable from outside the trusted networks:
+a token can't create tokens.
 """
 import ipaddress
 from datetime import datetime, timedelta
 
-from flask import g, request
+from flask import g, jsonify, request
 from sqlalchemy import exc
 
 import config
@@ -70,6 +71,9 @@ def check_token(token, now=None):
     if u is None or not u.superadmin:
         raise AuthError(403, "ERROR: not allowed to use the API " + \
                              "(superadmins only)")
+    if t.readonly and request.method not in ("GET", "HEAD"):
+        raise AuthError(403, "ERROR: this token can only read")
+    g.readonly = bool(t.readonly)
     if t.last_used is None or now - t.last_used >= LAST_USED_STEP:
         t.last_used = now
         try:
@@ -87,26 +91,28 @@ def authenticate():
     if is_trusted(request.remote_addr, config.API_TRUSTED_NETWORKS):
         g.api_user = None
         return None
+    path = "".join(c for c in request.path if c.isprintable()) # for the log
     try:
-        if request.path.startswith("/apitoken/"):
-            raise AuthError(403, "ERROR: API tokens are managed from " + \
-                                 "the bastion only")
-        if request.path.startswith("/mfa/web/"):
-            raise AuthError(403, "ERROR: the passhweb codes are given on " + \
-                                 "the bastion only")
+        if not request.path.startswith("/api/v1/"):
+            raise AuthError(403, "ERROR: only /api/v1 is open outside the " +
+                                 "bastion")
         g.api_user = check_token(bearer_token(
                                  request.headers.get("Authorization")))
     except AuthError as e:
         app.logger.warning("API auth refused: ip=" + str(request.remote_addr) +
-                           " " + request.method + " " + request.path +
+                           " " + request.method + " " + path +
                            " -> " + e.message)
         headers = {"content-type": "text/plain; charset=utf-8"}
         if e.status == 401:
             headers["WWW-Authenticate"] = 'Bearer realm="passhportd"'
+        if request.path.startswith("/api/v1/"):
+            headers["content-type"] = "application/json"
+            return jsonify(error=e.message.replace("ERROR: ", "")), \
+                   e.status, headers
         return e.message, e.status, headers
 
     # Remote calls are rare (admins) and audited: visible at the default level
     app.logger.warning("API auth: user=" + g.api_user + " ip=" +
                        str(request.remote_addr) + " " + request.method +
-                       " " + request.path)
+                       " " + path)
     return None

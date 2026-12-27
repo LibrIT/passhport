@@ -48,5 +48,5 @@ RUN cd /home/passhport/passhport/tools && \
 LABEL passhport=1
 ENV LANG=C.UTF-8
 EXPOSE 22 443
-HEALTHCHECK --start-period=60s CMD ["/home/passhport/passhport-run-env/bin/python3", "/home/passhport/passhport/tools/bin/passhportd-call", "user/list"]
+HEALTHCHECK --start-period=60s CMD ["/home/passhport/passhport-run-env/bin/python3", "/home/passhport/passhport/tools/bin/passhportd-call", "api/v1/users?names=true"]
 ENTRYPOINT ["tini", "--", "/home/passhport/passhport/tools/docker/start.sh"]

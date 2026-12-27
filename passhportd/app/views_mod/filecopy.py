@@ -55,7 +55,7 @@ def of_sessions(numbers):
         .order_by(FileCopy.id).limit(MAX_SHOWN)]) for number, count in counts}
 
 
-@app.route("/logentry/file", methods=["POST"])
+@app.route("/internal/logentry/file", methods=["POST"])
 def logentry_file():
     """A file is about to be copied in this open session (pid). The access is
        checked again: a page can stay open for hours"""

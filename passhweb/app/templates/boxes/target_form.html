@@ -10,9 +10,9 @@
                 <div class="input-group-prepend"><span class="input-group-text"><i class="fa fa-desktop"></i></span></div>
                 {% if elt %}
                     {% if superadmin %}
-                        {{ form.name(size=80, class_="form-control", placeholder="Name", value=elt[0]['Name']) }}
+                        {{ form.name(size=80, class_="form-control", placeholder="Name", value=elt.name) }}
                     {% else %}
-                        {{ form.name(size=80, class_="form-control", placeholder="Name", value=elt[0]['Name'], disabled="") }}
+                        {{ form.name(size=80, class_="form-control", placeholder="Name", value=elt.name, disabled="") }}
                     {% endif %}
                 {% else %}
                     {{ form.name(size=80, class_="form-control", placeholder="Name") }}
@@ -32,9 +32,9 @@
                 <div class="input-group-prepend"><span class="input-group-text"><i class="fa fa-link"></i></span></div>
                 {%if elt%}
                     {% if superadmin %}
-                        {{ form.hostname(size=80, class_="form-control", placeholder="Hostname", value=elt[0]['Hostname']) }}
+                        {{ form.hostname(size=80, class_="form-control", placeholder="Hostname", value=elt.hostname) }}
                     {% else %}
-                        {{ form.hostname(size=80, class_="form-control", placeholder="Hostname", value=elt[0]['Hostname'], disabled="") }}
+                        {{ form.hostname(size=80, class_="form-control", placeholder="Hostname", value=elt.hostname, disabled="") }}
                     {% endif %}
                 {%else%}
                     {{ form.hostname(size=80, class_="form-control", placeholder="Hostname") }}
@@ -45,9 +45,9 @@
                 <div class="input-group-prepend"><span class="input-group-text"><i class="fa fa-anchor"></i></span></div>
                 {%if elt%}
                     {% if superadmin %}
-                        {{ form.port(size=80, class_="form-control", placeholder="Port (default is 22)", value=elt[0]['Port']) }}
+                        {{ form.port(size=80, class_="form-control", placeholder="Port (default is 22)", value=elt.port) }}
                     {% else %}
-                        {{ form.port(size=80, class_="form-control", placeholder="Port (default is 22)", value=elt[0]['Port'], disabled="") }}
+                        {{ form.port(size=80, class_="form-control", placeholder="Port (default is 22)", value=elt.port, disabled="") }}
                     {% endif %}
                 {%else%}
                     {{ form.port(size=80, class_="form-control", placeholder="Port (default is 22)") }}
@@ -58,9 +58,9 @@
                 <div class="input-group-prepend"><span class="input-group-text"><i class="fa fa-user"></i></span></div>
                 {%if elt%}
                     {% if superadmin %}
-                        {{ form.login(size=80, class_="form-control", placeholder="Login (default is root)", value=elt[0]['Login']) }}
+                        {{ form.login(size=80, class_="form-control", placeholder="Login (default is root)", value=elt.login) }}
                     {% else %}
-                        {{ form.login(size=80, class_="form-control", placeholder="Login (default is root)", value=elt[0]['Login'], disabled="") }}
+                        {{ form.login(size=80, class_="form-control", placeholder="Login (default is root)", value=elt.login, disabled="") }}
                     {% endif %}
                 {%else%}
                     {{ form.login(size=80, class_="form-control", placeholder="Login (default is root)") }}
@@ -71,9 +71,9 @@
                 <div class="input-group-prepend"><span class="input-group-text"><i class="fa fa-clock"></i></span></div>
                 {%if elt%}
                     {% if superadmin %}
-                        {{ form.sessiondur(size=80, class_="form-control", placeholder="Maximum session duration (in hours)", value=(elt[0]['Session duration']|int/60)|int) }}
+                        {{ form.sessiondur(size=80, class_="form-control", placeholder="Maximum session duration (in hours)", value=elt.session_hours) }}
                     {% else %}
-                        {{ form.sessiondur(size=80, class_="form-control", placeholder="Maximum session duration (in hours)", value=(elt[0]['Session duration']|int/60)|int, disabled="") }}
+                        {{ form.sessiondur(size=80, class_="form-control", placeholder="Maximum session duration (in hours)", value=elt.session_hours, disabled="") }}
                     {% endif %}
                 {%else%}
                     {{ form.sessiondur(size=80, class_="form-control", placeholder="Maximum session duration (in hours)") }}
@@ -84,9 +84,9 @@
                 <div class="input-group-prepend"><span class="input-group-text"><i class="fa fa-lock"></i></span></div>
                 {%if elt%}
                     {% if superadmin %}
-                        {{ form.sshoptions(size=80, class_="form-control", placeholder="Options", value=elt[0]['SSH options']) }}
+                        {{ form.sshoptions(size=80, class_="form-control", placeholder="Options", value=elt.ssh_options) }}
                     {% else %}
-                        {{ form.sshoptions(size=80, class_="form-control", placeholder="Options", value=elt[0]['SSH options'], disabled="") }}
+                        {{ form.sshoptions(size=80, class_="form-control", placeholder="Options", value=elt.ssh_options, disabled="") }}
                     {% endif %}
                 {%else%}
                     {{ form.sshoptions(size=80, class_="form-control", placeholder="Options") }}
@@ -99,10 +99,9 @@
                 <div class="input-group-prepend"><span class="input-group-text">
                 {%if elt%}
                     {% if superadmin %}
-                        <!-- Trick to put a boolean in checked: we test value against True-->
-                        {{ form.changepwd(class_="flat-blue", checked= "True" == elt[0]['Change password']) }}
+                        {{ form.changepwd(class_="flat-blue", checked= elt.change_password) }}
                     {% else %}
-                        {{ form.changepwd(class_="flat-blue", checked= "True" == elt[0]['Change password'], disabled="") }}
+                        {{ form.changepwd(class_="flat-blue", checked= elt.change_password, disabled="") }}
                     {% endif %}
                 {%else%}
                     {{ form.changepwd(class_="flat-blue") }}
@@ -114,7 +113,7 @@
                 <div class="input-group-prepend"><span class="input-group-text" id="changekey"><i class="fa fa-key"></i></span></div>
                 <span class="form-control">Change the SSH key regularly</span>
                 <div class="input-group-prepend"><span class="input-group-text">
-                {% set changekey = "False" != (elt[0]['Change key'] | string) if elt else True %}
+                {% set changekey = elt.change_key if elt else True %}
                 {% if superadmin %}
                     {{ form.changekey(class_="flat-blue", checked=changekey) }}
                 {% else %}
@@ -122,15 +121,15 @@
                 {% endif %}
                 </span></div>
             </div>
-            {% if elt and elt[0]['SSH key'] %}<p class="text-muted small" id="keystate">SSH key used: {{ elt[0]['SSH key'] }}</p>{% endif %}
+            {% if elt and elt.ssh_key %}<p class="text-muted small" id="keystate">SSH key used: {{ elt.ssh_key }}</p>{% endif %}
             <br>
             <div class="input-group" data-toggle="tooltip" title="Any comment or description of the server">
                 <div class="input-group-prepend"><span class="input-group-text"><i class="fa fa-comment"></i></span></div>
                 {%if elt%}
                     {% if superadmin %}
-                        {{ form.comment(size=80, class_="form-control", placeholder="Comment", value=elt[0]['Comment']) }}
+                        {{ form.comment(size=80, class_="form-control", placeholder="Comment", value=elt.comment) }}
                     {% else %}
-                        {{ form.comment(size=80, class_="form-control", placeholder="Comment", value=elt[0]['Comment'], disabled="") }}
+                        {{ form.comment(size=80, class_="form-control", placeholder="Comment", value=elt.comment, disabled="") }}
                     {% endif %}
                 {%else%}
                     {{ form.comment(size=80, class_="form-control", placeholder="Comment") }}

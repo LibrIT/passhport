@@ -171,7 +171,7 @@ def phones(u):
     return len(u.show_phones()) or None
 
 
-@app.route("/api/dashboard/superadmins/<name>")
+@app.route("/internal/dashboard/superadmins/<name>")
 def api_dashboard_superadmins(name):
     """The superadmins, and the number of keys and phones of this one:
        passhweb warns when the loss of one of them would lock everybody out"""
@@ -184,7 +184,7 @@ def api_dashboard_superadmins(name):
                    "keys": usable_keys(u), "phones": phones(u)})
 
 
-@app.route("/api/dashboard/admin")
+@app.route("/internal/dashboard/admin")
 def api_dashboard_admin():
     """Figures for the superadmins, over the last ?days= days"""
     days = request.args.get("days", "30")
@@ -246,7 +246,7 @@ def api_dashboard_admin():
                             .order_by(User.name)]})
 
 
-@app.route("/api/dashboard/user/<name>")
+@app.route("/internal/dashboard/user/<name>")
 def api_dashboard_user(name):
     """Accesses, last connections and account of a user"""
     u = utils.get_user(name)

@@ -20,30 +20,32 @@ ID=debian
 
 
 def create(client, name="web", **extra):
-    data = {"name": name, "hostname": name + ".lan", "targettype": "ssh",
-            "login": "root", "port": "22", "sshoptions": "", "comment": "",
-            "changepwd": "", "sessiondur": "0"}
-    data.update(extra)
-    assert client.post("/target/create", data=data).status_code == 200
+    data = dict({"name": name, "hostname": name + ".lan"}, **extra)
+    assert client.post("/api/v1/targets", json=data).status_code == 201
 
 
 def send(client, content, name="web"):
-    r = client.post("/target/system/" + name, data={"content": content})
+    r = client.post("/internal/target/system/" + name, data={"content": content})
     assert r.status_code == 200, r.data
     return r.data.decode()
 
 
 def shown(client, name="web"):
-    return json.loads(client.get("/api/target/show/" + name).data)[0]["System"]
+    """What is known about the system of the target"""
+    t = client.get("/api/v1/targets/" + name).json
+    if t["unreachable_since"]:
+        return "since " + t["unreachable_since"] + ", was " + \
+            str(t["system"]) + ": " + t["unreachable_reason"]
+    return t["system"] or ""
 
 
 def state(client):
-    return json.loads(client.get("/api/dashboard/admin").data)["targets_state"]
+    return json.loads(client.get("/internal/dashboard/admin").data)["targets_state"]
 
 
 def names(client, which, name=""):
     return [t["name"] for t in json.loads(client.get(
-        "/api/targets/state/" + which, query_string={"name": name}
+        "/internal/targets/state/" + which, query_string={"name": name}
         ).data)["targets"]]
 
 
@@ -62,11 +64,11 @@ def test_read(text, expected):
 def test_end_of_a_session(client):
     create(client, hostname="web.lan")
     create(client, "same", hostname="WEB.lan", login="alice")
-    create(client, "port", hostname="web.lan", port="2222")
-    create(client, "jump", hostname="web.lan", sshoptions="-J other")
+    create(client, "port", hostname="web.lan", port=2222)
+    create(client, "jump", hostname="web.lan", ssh_options="-J other")
     assert shown(client) == ""
     assert send(client, DEBIAN) == "System: Debian GNU/Linux 12"
-    assert shown(client).startswith("Debian GNU/Linux 12 (read on ")
+    assert shown(client) == "Debian GNU/Linux 12"
     assert shown(client, "same") == shown(client)
     assert shown(client, "port") == shown(client, "jump") == ""
     # A wrong answer doesn't hide what is known
@@ -74,15 +76,13 @@ def test_end_of_a_session(client):
     assert shown(client)
     send(client, DEBIAN.replace("12", "13"))
     assert "Linux 13" in shown(client)
-    assert client.post("/target/system/none", data={}).status_code == 417
+    assert client.post("/internal/target/system/none", data={}).status_code == 417
 
-    edit = {"name": "web", "new_name": "", "new_hostname": "web.lan",
-            "new_targettype": "", "new_login": "", "new_port": "",
-            "new_sshoptions": "", "new_comment": "x", "new_changepwd": ""}
-    assert client.post("/target/edit", data=edit).status_code == 200
+    def edit(**data):
+        return client.patch("/api/v1/targets/web", json=data).status_code
+    assert edit(hostname="web.lan", comment="x") == 200
     assert shown(client)
-    edit["new_hostname"] = "new.lan"
-    assert client.post("/target/edit", data=edit).status_code == 200
+    assert edit(hostname="new.lan") == 200
     assert shown(client) == "" and shown(client, "same")
 
 
@@ -127,7 +127,7 @@ def ssh(tmp_path, monkeypatch):
 def test_check(client, ssh):
     for host in ANSWERS:
         create(client, host.split(".")[0])
-    create(client, "base", targettype="postgresql")
+    create(client, "base", type="postgresql")
     before = state(client)
     assert before["total"] == before["unread"] == len(ANSWERS)
     assert before["others"] == 1 and before["check"] is None
@@ -145,13 +145,13 @@ def test_check(client, ssh):
     assert names(client, "unknown") == ["antique", "banner", "dns", "network",
                                         "password", "slow", "switch"]
     assert names(client, "system", "Debian GNU/Linux 13") == ["new", "new2"]
-    assert client.get("/api/targets/state/x").status_code == 417
+    assert client.get("/internal/targets/state/x").status_code == 417
     down = {t["name"]: t["error"] for t in json.loads(client.get(
-        "/api/targets/state/down").data)["targets"]}
+        "/internal/targets/state/down").data)["targets"]}
     assert down == {"dead": "Connection timed out",
                     "gone": "Name or service not known",
                     "behind": "No route to host"}
-    assert "unreachable since" in shown(client, "dead")
+    assert "timed out" in shown(client, "dead")
     for command in ssh:
         assert "BatchMode=yes" in command and "/id_ed25519" in command
         assert "UserKnownHostsFile=/dev/null" in command
@@ -194,9 +194,8 @@ def test_several_logins(client, ssh, key):
     s = state(client)
     assert (s["down"], s["unknown"], s["systems"][0]["count"]) == (4, 4, 4)
     # The login used last is the most likely to work
-    client.post("/user/create", data={"name": "bob", "sshkey": key(),
-                                      "comment": ""})
-    client.post("/logentry/create", data={
+    client.post("/api/v1/users", json={"name": "bob", "ssh_key": key()})
+    client.post("/internal/logentry/create", data={
         "connectiondate": "20261220T100000", "connectioncmd": "ssh",
         "pid": "1", "logfilepath": "/", "logfilename": "f", "user": "bob",
         "target": "c"})
@@ -207,18 +206,20 @@ def test_several_logins(client, ssh, key):
 
 
 def test_wrong_options(client, ssh):
-    create(client, "new", sshoptions="-o 'x")
+    create(client, "new")
+    # Refused by the API now, but it can be in the database
+    Target.query.filter_by(name="new").first().sshoptions = "-o 'x"
+    db.session.commit()
     system.check_all()
     assert ssh == [] and names(client, "unknown") == ["new"]
 
 
 def test_the_least_used_first(client, ssh, key):
-    client.post("/user/create", data={"name": "bob", "sshkey": key(),
-                                      "comment": ""})
+    client.post("/api/v1/users", json={"name": "bob", "ssh_key": key()})
     for name in ("dead", "gone", "behind"):
         create(client, name)
     for name, day in (("behind", "20261220"), ("dead", "20260101")):
-        assert client.post("/logentry/create", data={
+        assert client.post("/internal/logentry/create", data={
             "connectiondate": day + "T100000", "connectioncmd": "ssh",
             "pid": "1", "logfilepath": "/", "logfilename": "f",
             "user": "bob", "target": name}).status_code == 200
@@ -227,49 +228,42 @@ def test_the_least_used_first(client, ssh, key):
 
 
 def test_deletion(client, ssh, key):
-    client.post("/user/create", data={"name": "bob", "sshkey": key(),
-                                      "comment": ""})
+    client.post("/api/v1/users", json={"name": "bob", "ssh_key": key()})
     for name in ("dead", "gone", "new", "behind"):
         create(client, name)
-    client.post("/target/adduser", data={"username": "bob",
-                                         "targetname": "dead"})
+    client.put("/api/v1/targets/dead/users/bob")
     system.check_all()
     send(client, DEBIAN, "gone") # answers since the page was opened
 
     def delete(names):
-        return client.post("/api/targets/deletedown", data={
+        return client.post("/internal/targets/deletedown", data={
             "names": names, "author": "admin"})
     for wrong in ("", "x", "[1]", "3"):
         assert delete(wrong).status_code == 417
     r = delete(json.dumps(["dead", "gone", "new", "other"]))
     assert json.loads(r.data) == {"deleted": 1, "kept": ["gone", "new"]}
     assert sorted(names(client, "all")) == ["behind", "gone", "new"]
-    assert b"dead" not in client.get("/user/show/bob").data
+    assert b"dead" not in client.get("/api/v1/users/bob").data
 
 
 def test_never_deleted(client, ssh, key):
-    client.post("/user/create", data={"name": "bob", "sshkey": key(),
-                                      "comment": ""})
+    client.post("/api/v1/users", json={"name": "bob", "ssh_key": key()})
     for name in ("dead", "gone", "behind"):
         create(client, name)
 
     def delete():
-        return client.post("/api/targets/deletedown", data={
+        return client.post("/internal/targets/deletedown", data={
             "names": json.dumps(["dead", "gone", "behind"]), "author": "a"})
     assert delete().status_code == 417 # no check
     system.check_all()
     # Used since the check, whatever the connection
-    client.post("/logentry/create", data={
+    client.post("/internal/logentry/create", data={
         "connectiondate": time.strftime("%Y%m%dT%H%M%S"),
         "connectioncmd": "scp", "pid": "1", "logfilepath": "/",
         "logfilename": "f", "user": "bob", "target": "dead"})
     # Repaired
-    edit = dict.fromkeys(("new_name", "new_hostname", "new_targettype",
-                          "new_login", "new_port", "new_sshoptions",
-                          "new_comment", "new_changepwd"), "")
-    client.post("/target/edit", data=dict(edit, name="gone", new_port="2222"))
-    client.post("/target/edit", data=dict(edit, name="behind",
-                                          new_sshoptions="-J x"))
+    client.patch("/api/v1/targets/gone", json={"port": 2222})
+    client.patch("/api/v1/targets/behind", json={"ssh_options": "-J x"})
     assert names(client, "down") == ["dead"]
     assert json.loads(delete().data) == {
         "deleted": 0, "kept": ["dead", "gone", "behind"]}
@@ -336,6 +330,6 @@ def test_button(client, monkeypatch):
     monkeypatch.setattr(system.subprocess, "Popen",
                         lambda command, **options: started.append(command))
     for _ in range(2): # the second one is already in progress
-        assert client.post("/target/check").status_code == 200
+        assert client.post("/internal/target/check").status_code == 200
     assert len(started) == 1 and started[0][1].endswith("check_targets.py")
     assert state(client)["check"]["running"]

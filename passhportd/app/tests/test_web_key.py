@@ -11,7 +11,7 @@ from cryptography.hazmat.primitives.asymmetric import ec
 
 from app import db
 from app.models_mod.mfa import WebChallenge, WebKey
-from app.views_mod.mfa import webkey
+from app.views_mod.mfa import browser_key
 
 from .test_mfa_totp import (SK, clock, create, enrolled,  # noqa: F401
                             mfakey, post, status)
@@ -136,7 +136,7 @@ def test_question_used_once_and_expires(client, mine, clock):
     assert call(client, "verify", credential="{}").status_code == 403
     assert call(client, "verify", credential=mine.get(q)).status_code == 403
     q = question(client, "start")
-    clock.shift(minutes=webkey.CHALLENGE_MINUTES, seconds=1)
+    clock.shift(minutes=browser_key.CHALLENGE_MINUTES, seconds=1)
     assert call(client, "verify", credential=mine.get(q)).status_code == 403
     # Question for a new key, answer of a login
     q = question(client, "add/start")
@@ -210,7 +210,7 @@ def test_ssh_opened(client, key, authorized_keys, keytype, method):
     account(client)
     add(client, Key(), code=invite(client))
     k = key(keytype)
-    assert key_action(client, "add", sshkey=k).status_code == 200
+    assert key_action(client, "add", sshkey=k).status_code == 201
     u = alice()
     assert u.show_mfa_method() == method and k in authorized_keys()
     assert (u.mfa_enroll_before is not None) == (method == "choice")
@@ -234,26 +234,25 @@ def test_forgotten(client, mine, key):
     key_action(client, "remove", sshkeyhash=sk)
     assert count() == 0
     add(client, mine)
-    client.post("/mfa/batch", data={"method": "totp", "names": "alice"})
+    client.patch("/api/v1/users",
+        json={"mfa_method": "totp", "names": ["alice"]})
     assert count() == 0
     add(client, mine)
-    post(client, "/mfa/totp/reset", "alice")
+    client.delete("/api/v1/users/alice/mfa")
     assert count() == 0
     add(client, mine)
     question(client, "start")
-    assert client.get("/user/delete/alice").status_code == 200
+    assert client.delete("/api/v1/users/alice").status_code == 204
     assert count() == 0
 
 
 def test_removed_by_an_admin(client, mine):
-    data = json.loads(client.get("/api/user/show/alice").data)
-    data = data[0] if isinstance(data, list) else data
-    number = data["webkeys"][0]["id"]
-    assert data["webkeys"][0]["site"] == "bastion.example.com"
+    shown = client.get("/api/v1/users/alice").json["browser_keys"]
+    assert shown[0]["site"] == "bastion.example.com"
     account(client, "bob")
-    assert call(client, "remove", "bob", id=number).status_code == 417
-    assert call(client, "remove", id="x").status_code == 417
-    assert call(client, "remove", id=number).status_code == 200
+    path = "/browser_keys/" + str(shown[0]["id"])
+    assert client.delete("/api/v1/users/bob" + path).status_code == 422
+    assert client.delete("/api/v1/users/alice" + path).status_code == 204
     assert call(client, "start").status_code == 417
 
 
@@ -261,7 +260,8 @@ def test_last_key_of_a_web_account_removed(client):
     account(client)
     add(client, Key(), code=invite(client))
     number = WebKey.query.first().id
-    assert call(client, "remove", id=number).status_code == 200
+    assert client.delete("/api/v1/users/alice/browser_keys/" + str(number)
+                         ).status_code == 204
     s = status(client, "alice")
     assert s["method"] == "choice" and s["state"] == "pending"
     assert call(client, "add/start").status_code == 403
@@ -273,7 +273,7 @@ def test_cancelled_code(client, key, mfakey):
     value, k = invite(client), Key()
     q = question(client, "add/start", code=value)
     assert key_action(client, "add", sshkey=key(), comment="").status_code \
-        == 200
+        == 201
     for given in (value, "AAAA-AAAA"):
         assert call(client, "add/confirm", credential=k.create(q),
                     code=given).status_code == 403
@@ -287,7 +287,7 @@ def test_one_code_one_factor(client, mfakey, monkeypatch):
     account(client)
     value, k = invite(client), Key()
     q = question(client, "add/start", code=value)
-    monkeypatch.setattr(webkey, "use_code", lambda u: False)
+    monkeypatch.setattr(browser_key, "use_code", lambda u: False)
     assert call(client, "add/confirm", credential=k.create(q), code=value
                 ).status_code == 403
     assert WebKey.query.count() == 0 and alice().mfa_method == "choice"

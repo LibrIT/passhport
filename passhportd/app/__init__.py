@@ -7,6 +7,8 @@ from flask_migrate import Migrate
 # Initialize Flask application
 app = Flask(__name__)
 app.config.from_object("config")
+# "/users//mfa" (empty name) is never "/users/mfa"
+app.url_map.merge_slashes = False
 
 # Initialize database
 db = SQLAlchemy(app)

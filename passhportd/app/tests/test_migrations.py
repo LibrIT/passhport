@@ -19,6 +19,7 @@ from alembic.migration import MigrationContext
 from flask_migrate import upgrade
 from app import app, db
 from app.models_mod import logentry, target, user
+from app.views_mod import v1
 with app.app_context():
     upgrade(directory="migrations")
     with db.engine.connect() as connection:
@@ -26,8 +27,8 @@ with app.app_context():
             connection, opts={"compare_type": True}), db.metadata)
     print("RESULT" + json.dumps({
         "differences": [str(d) for d in differences],
-        "users": [json.loads(u.simplejson()) for u in user.User.query],
-        "targets": [json.loads(t.simplejson()) for t in target.Target.query],
+        "users": [v1.show_user(u) for u in user.User.query],
+        "targets": [v1.show_target(t) for t in target.Target.query],
         "log": [[e.show_username(), e.show_targetname()]
                 for e in logentry.Logentry.query]}))
 """
@@ -101,9 +102,9 @@ def test_update_from_3_0_0(tmp_path):
     assert result["differences"] == []
     # The objects are still there
     ann, bob = result["users"]
-    assert (ann["email"], bob["email"]) == ("ann", "bob")
-    assert ann["sshkey"] == "ssh-ed25519 AAAAann"
-    assert [t["Name"] for t in result["targets"]] == ["web"]
+    assert (ann["name"], bob["name"]) == ("ann", "bob")
+    assert ann["ssh_keys"][0]["ssh_key"] == "ssh-ed25519 AAAAann"
+    assert [t["name"] for t in result["targets"]] == ["web"]
     assert result["log"] == [["ann", "web"], ["jean-luc (deleted)", "web"]]
 
     def rows(query):

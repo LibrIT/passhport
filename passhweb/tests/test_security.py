@@ -7,39 +7,21 @@ import os
 import pytest
 
 import config
+import fake_v1
 
 config.LDAP = True                 # passhportd authentication
 from app import app as flask_app, requests_functions as rf  # noqa: E402
 
-ROLES = {"admin": "superadmin", "mgr": "manager", "bob": "user"}
-
-
 @pytest.fixture
 def api(monkeypatch):
-    """Fake passhportd: records the POSTs, answers the role questions"""
-    posts = []
-
-    def get(path):
-        if path.startswith("user/issuperadmin/"):
-            return str(ROLES.get(path.split("/")[-1]) == "superadmin")
-        if path.startswith("usergroup/ismanager/"):
-            return str(path.split("/")[-1] == "mgr" and
-                       path.split("/")[-2] == "team")
-        if path.startswith("user/ismanager/"):
-            return str(path.split("/")[-1] == "mgr")
-        if path.startswith("user/accessible_target/"):
-            return str(path.split("/")[-1] not in ROLES)
-        if path.startswith("user/access/"):
-            return "['web01']"
-        if path.startswith("api/") and "/show/" in path:
-            return '[{"Target type": "ssh", "Name": "web01"}]'
-        return None
+    """Fake passhportd: records the changes, see fake_v1.py"""
+    posts = fake_v1.install(monkeypatch)
 
     def post(path, data, author=None, errors=False):
         posts.append((path, dict(data)))
         return "OK: done"
 
-    monkeypatch.setattr(rf, "get", get)
+    monkeypatch.setattr(rf, "get", lambda path, errors=False: None)
     monkeypatch.setattr(rf, "post", post)
     monkeypatch.setattr(rf, "proxypost",
                         lambda path, data: posts.append((path, dict(data))))
@@ -104,33 +86,38 @@ def test_edit_target_refused_to_non_superadmin(client, api, user):
 
 def test_edit_target_by_superadmin(client, api):
     login(client, "admin")
-    try:
-        client.post("/edit/target/web01", data=TARGET)
-    except Exception:
-        pass   # the page needs a complete target: only the POST matters here
-    assert api[0][0] == "target/edit"
+    client.post("/edit/target/web01", data=TARGET)
+    assert api == [("PATCH targets/web01", {
+        "name": "web01", "hostname": "h", "type": "ssh", "login": "root",
+        "port": 22, "ssh_options": "-oProxyCommand=touch /tmp/pwned",
+        "comment": "", "change_password": False, "change_key": False})]
 
 
 def test_user_edits_own_comment_only(client, api):
+    """No rename, no log size, no SSH key"""
     login(client, "bob")
     client.post("/edit/user/bob", data={"name": "admin", "sshkey": "k2",
                 "comment": "c", "logfilesize": "0"})
-    path, data = api[0]
-    assert path == "user/edit"
-    assert data["new_name"] == "bob"          # no rename
-    assert "new_logfilesize" not in data      # no log size change
-    assert data["new_sshkey"] == ""           # no SSH key change
-    assert data["new_comment"].strip() == "c"
+    assert api == [("PATCH users/bob", {"comment": "c"})]
     assert client.post("/edit/user/admin", data={"name": "admin",
                        "sshkey": "k3", "comment": ""}).status_code == 403
 
 
 def test_manager_edits_own_usergroup(client, api):
     login(client, "mgr")
-    client.post("/edit/usergroup/team", data={"name": "team", "comment": ""})
-    assert api[0][0] == "usergroup/edit"
+    client.post("/edit/usergroup/team", data={"name": "x", "comment": "c"})
+    assert api == [("PATCH usergroups/team", {"comment": "c"})]
     assert client.post("/edit/usergroup/other", data={"name": "other",
                        "comment": ""}).status_code == 403
+
+
+def test_refusal_of_an_edition(client, api):
+    login(client, "admin")
+    api.result = 422, {"error": "port: <wrong>"}
+    r = client.post("/edit/target/web01", data=TARGET)
+    assert b"Not saved: port: &lt;wrong&gt;" in r.data
+    api.answers["targets/nothing"] = 404, {"error": "no target"}
+    assert client.get("/edit/target/nothing").status_code == 404
 
 
 def test_unknown_element_refused(client, api):
@@ -143,7 +130,7 @@ def test_unknown_element_refused(client, api):
 
 def test_download_refuses_foreign_target(client, api):
     login(client, "bob")
-    data = {"targetname": "bob", "filename": "/f"} # the fake API refuses it
+    data = {"targetname": "other", "filename": "/f"}
     assert client.post("/download", data=data).status_code == 403
     assert client.post("/ajax/prepdownload", data=data).status_code == 403
     assert api == []
@@ -174,18 +161,16 @@ def test_check_list_escapes_html():
     assert raw == [{"Comment": "<b>"}]
 
 
-def test_datatable_comment_escaped(monkeypatch):
-    import json
-    # passhportd builds this JSON by concatenation (raw comment)
-    monkeypatch.setattr(rf, "get", lambda path: '[{"email": "a@b", ' +
-        '"sshkeyhash": "h", "comment": "<script>alert(1)</script>"}]')
+def test_datatable_comment_escaped(api):
+    api.answers["users"] = {"items": [dict(
+        fake_v1.USER, name="a@b", comment="<script>alert(1)</script>")]}
     out = json.loads(rf.get_users_datatable())
     assert out["data"][0][2] == "&lt;script&gt;alert(1)&lt;/script&gt;"
 
 
 def test_member_links_escaped():
-    out = rf.listeltlink("target", "['<script>x</script>']")
-    assert "<script>" not in out
+    assert "<script>" not in rf.listeltlink("target", ["<script>x</script>"])
+    assert rf.listeltlink("target", []) == "None"
 
 
 # S7: no anonymous superadmin by default -----------------------------------------

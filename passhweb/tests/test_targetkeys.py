@@ -15,7 +15,7 @@ STATE = {"enabled": True, "rescue": True, "targets": 3, "own": 1,
 def state(api, monkeypatch):
     s, get = dict(STATE), rf.get
     monkeypatch.setattr(rf, "get", lambda path: json.dumps(s)
-                        if path == "api/targetkeys" else get(path))
+                        if path == "targetkeys" else get(path))
     s["posts"] = api
     return s
 
@@ -46,7 +46,7 @@ def test_switch(client, state):
     login(client, "admin")
     assert client.post("/ajax/targetkeys", data={"enabled": "False"}
                        ).status_code == 200
-    assert state["posts"][-1] == ("api/targetkeys", {"enabled": "False"})
+    assert state["posts"][-1] == ("targetkeys", {"enabled": "False"})
     for user in ("mgr", "bob"):
         login(client, user)
         assert client.post("/ajax/targetkeys", data={"enabled": "True"}
@@ -60,9 +60,9 @@ def test_target_form(client, state):
             "login": "root", "port": "22", "sessiondur": "0",
             "sshoptions": "", "comment": ""}
     client.post("/edit/target/web01", data=dict(data, changekey="y"))
-    assert state["posts"][-1][1]["new_changekey"] is True
+    assert state["posts"][-1][1]["change_key"] is True
     client.post("/edit/target/web01", data=data) # box not checked
-    assert state["posts"][-1][1]["new_changekey"] is False
+    assert state["posts"][-1][1]["change_key"] is False
     page = client.get("/edit/target").data.decode()
     box = page[page.index('name="changekey"') - 80:][:160]
     assert "checked" in box
@@ -75,7 +75,7 @@ def test_previous_keys(client, api, monkeypatch):
            {"id": 2, "status": "old", "created": "2026-11-20 09:00",
             "fingerprint": "SHA256:b"}]
     monkeypatch.setattr(rf, "get", lambda path: json.dumps(old)
-                        if path == "api/targetkeys/web01" else get(path))
+                        if path == "targetkeys/web01" else get(path))
 
     def post(path, data, author=None, errors=False):
         posts.append((path, data))
@@ -89,7 +89,7 @@ def test_previous_keys(client, api, monkeypatch):
                        ).status_code == 200
     r = client.post("/ajax/targetkeys/web01", data={"key": "9"})
     assert r.status_code == 400 and b"no such key" in r.data
-    assert posts[0] == ("api/targetkeys/web01", {"key": "find"})
+    assert posts[0] == ("targetkeys/web01", {"key": "find"})
     login(client, "mgr")
     assert "targetkeyuse" not in client.get("/edit/target/web01"
                                             ).data.decode()
