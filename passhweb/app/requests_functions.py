@@ -6,6 +6,8 @@ from datetime import datetime, timedelta
 from flask import jsonify
 from app import app
 import config
+from urllib.parse import unquote
+from werkzeug.exceptions import abort
 
 
 def safe_list(text):
@@ -27,10 +29,20 @@ def escape(value):
         return re.sub(r"[\x00-\x1f]", " ", value)
     return value
 
+def address(path):
+    """Address of this page of passhportd. What a user typed never leads to
+       another page"""
+    page = unquote(path.partition("?")[0])
+    if {".", ".."} & set(re.split(r"[/\\?#]", page)):
+        app.logger.warning("Address refused: " + repr(path))
+        abort(400)
+    return config.url_passhportd + path
+
+
 def get(path, errors = False):
     """Send the GET request to the passhport server and print a result. None
        if it is refused, or the message of passhportd if errors is True."""
-    url = config.url_passhportd + path
+    url = address(path)
     app.logger.info("==> Connection to passhportd: " + url)
     try:
         r = requests.get(url, verify=config.certificate_path)
@@ -47,7 +59,7 @@ def get(path, errors = False):
 def post(path, data, author = None, errors = False):
     """Send the POST request to the server and print a result. None if it is
        refused, or the message of passhportd if errors is True."""
-    url = config.url_passhportd + path
+    url = address(path)
     app.logger.info("Connection to passhportd: " + url)
 
     # Add request author on data
@@ -82,7 +94,7 @@ def post(path, data, author = None, errors = False):
 def stream(path):
     """GET of a file, not loaded in memory. None if it is refused"""
     try:
-        r = requests.get(config.url_passhportd + path, stream=True,
+        r = requests.get(address(path), stream=True,
                          verify=config.certificate_path)
     except requests.RequestException as e:
         app.logger.error("ERROR connecting to PaSSHportd: " + str(e))
@@ -95,7 +107,7 @@ def stream(path):
 
 def proxypost(path, data):
     """Return a streaming object"""
-    url = config.url_passhportd + path
+    url = address(path)
     print("==> Connection to passhportd via stream: " + url)
     return requests.post(url, data = data, stream = True, verify=config.certificate_path)
 

@@ -11,6 +11,7 @@ import time
 import ast
 import config
 from datetime import datetime
+import ipaddress
 
 ### Utils ###
 def is_safe_url(target):
@@ -82,8 +83,8 @@ def is_manager(element=None, usergroupname=None):
 
     #Users can be managers of usergroups only
     elif element == "usergroup" :
-        result = rf.get("usergroup/ismanager/" + usergroupname+ "/" + \
-                        current_user.id)
+        result = rf.get("usergroup/ismanager/" + quote(usergroupname, safe="") +
+                        "/" + quote(current_user.id, safe=""))
         if result == "True":
             return True
     return False
@@ -121,8 +122,9 @@ def player():
 
 def is_allowed(target):
     """ Return true if the user has access to this target """
-    result = rf.get("user/accessible_target/" + \
-                    current_user.id + "/" + target)
+    result = rf.get("user/accessible_target/" +
+                    quote(current_user.id, safe="") + "/" +
+                    quote(target, safe=""))
     if result == "True":
         return True
     else:
@@ -801,7 +803,9 @@ def aattachedelements(element, attached, eltname):
     return str(attachedelts)
 
 
-@app.route('/ajax/addrm/<act>/<element>/<todel>', methods=["POST"])
+@app.route('/ajax/addrm/<any(add, rm):act>/<element>/' +
+           '<any(user, usergroup, manager, target, targetgroup):todel>',
+           methods=["POST"])
 @login_required
 def rm_todel(act, element, todel):
     """Add or remove a "todel" (user/usergroup...) from element 
@@ -979,6 +983,11 @@ def aaskaccess(targetname):
     else:
         ip = request.remote_addr
     
+    try:
+        ip = str(ipaddress.ip_address(ip.strip()))
+    except ValueError:
+        return "Not allowed", 403, \
+               {"content-type": "text/plain; charset=utf-8"}
     return rf.get("exttargetaccess/open/" + ip + \
                   "/" + targetname + \
                   "/" + current_user.id)
