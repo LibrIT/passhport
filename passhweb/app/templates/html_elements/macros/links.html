@@ -7,7 +7,7 @@
 {%- endmacro %}
 
 {# The titles would be useless for the few pages of a simple user #}
-{% macro sidebarlinks(link='', superadmin='', manager='', player='') -%}
+{% macro sidebarlinks(link='', superadmin='', manager='') -%}
     {% set all = manager or superadmin %}
     {{ entry(link, '/index', 'home', 'Dashboard') }}
     {% if superadmin %}{{ entry(link, '/sessions', 'film', 'Sessions') }}{% endif %}
@@ -19,7 +19,6 @@
     {% endif %}
     {{ entry(link, '/list/target', 'desktop', 'Targets') }}
     {% if all %}{{ entry(link, '/list/targetgroup', 'server', 'Targetgroups') }}{% endif %}
-    {% if player %}{{ entry(link, '/list/player', 'paper-plane', 'Players') }}{% endif %}
     {% if all %}<li class="nav-header">HELP</li>{% endif %}
     {{ entry(link, '/guides', 'book', 'Guides') }}
 {%- endmacro %}

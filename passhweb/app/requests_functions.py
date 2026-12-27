@@ -306,38 +306,6 @@ def get_users_datatable():
     return output
 
 
-def get_player_datatable(name=None):
-    """Return the list of the players accessible to the user "name" #jcd"""
-    output = "{\"data\":[]}"
-    if not name:
-        return output
-
-    # List all the players the user can access
-    r =  get("user/access/" + name)
-    print(r)
-    if not r or len(r) == 0:
-        return output
-    players = [p for p in escape(safe_list(r)) if p[:3] == "jcd"]
-
-    # List all the targets
-    r = get_dict("target")
-    if not r or len(r) == 0:
-        return output
-    
-    output = '{"data":['
-    # Get the players details by comparing the lists
-    for target in r:
-        if target["Name"] in players:
-            output = output + "\n["
-            output = output + "\"" + \
-                 htmllink("/show/player/" + target["Name"], 
-                          target["Name"]) + "\","
-            output = output + "\""+ target["Comment"] + "\""
-            output = output + "],"
-    output = output[:-1] + "]}"
-    return output
-
-
 def htmlconnect(name):
     """Buttons which open a terminal and the files in a new tab (name already
        escaped)"""

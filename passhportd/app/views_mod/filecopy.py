@@ -83,11 +83,11 @@ def logentry_file():
     return utils.response("OK", 200)
 
 
-def download_session(t, path, player):
+def download_session(t, path):
     """Direct download (passhweb without the page Files): its own line in the
        log. Return True or an error response. Without user: call of the API"""
     name, ip = request.form.get("user", ""), request.form.get("ip", "")
-    log("download", path, None, name or "?", player or t.name, ip)
+    log("download", path, None, name or "?", t.name, ip)
     if not name:
         return True
     u = utils.get_user(name)
@@ -95,7 +95,7 @@ def download_session(t, path, player):
         return utils.response("ERROR: no such user", 417)
     date = datetime.now().strftime(LOG_DATE)
     entry = Logentry(pid=0, connectiondate=date, endsessiondate=date,
-                     connectioncmd=("download " + player).strip()[:200],
+                     connectioncmd="download",
                      logfilepath="", logfilename="")
     db.session.add(entry)
     u.addlogentry(entry)

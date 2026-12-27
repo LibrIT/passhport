@@ -78,9 +78,9 @@ Fix: passhportd checks the player (`host` or `user@host`, no option) and the key
 newlines, puts `--` before the host and quotes the file name (`shlex.quote`) for the target's
 shell; the file is streamed with `ssh ... cat -- <file>` (no scp, whose path handling differs
 between protocols). passhweb only accepts a player of the user's own list. The
-`Content-Disposition` file name is sanitised.
+`Content-Disposition` file name is sanitised. (The players have been removed since.)
 Tests: `passhportd/app/tests/test_security.py::test_download_*`,
-`passhweb/tests/test_security.py::test_download_refuses_foreign_player`.
+`passhweb/tests/test_security.py::test_download_refuses_foreign_target`.
 
 ## S5 — `eval()` on data (High)
 
