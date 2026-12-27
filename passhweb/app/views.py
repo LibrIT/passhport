@@ -1,4 +1,4 @@
-from flask import render_template, flash, redirect, session, url_for
+from flask import abort, render_template, flash, redirect, session, url_for
 from flask_login import login_user, logout_user, current_user, login_required
 from app import app, forms as f, requests_functions as rf, login_manager
 from .models import User
@@ -22,75 +22,46 @@ def is_safe_url(target):
 
 
 def edit_form(element, form, name=None):
-    """Return the form in a format acceptable for the post of this element"""
-    if name:
-        formated = {"name"        : name,
-                    "new_name"    : form.name.data,
-                    "new_comment" : form.comment.data+ " "}
-    else:
-        formated = {"name"    : form.name.data,
-                    "comment" : form.comment.data}
-
+    """Return the form as the JSON of the API v1. name: edition. An empty
+       number is not sent: default value, or no change"""
+    data = {"name": form.name.data or "", "comment": form.comment.data or ""}
     if element == "target":
-        if name: 
-            formated["new_hostname"]   = form.hostname.data
-            formated["new_login"]      = form.login.data
-            formated["new_port"]       = form.port.data
-            formated["new_sshoptions"] = form.sshoptions.data + " "
-            formated["new_targettype"] = form.targettype.data
-            formated["new_changepwd"]  = form.changepwd.data
-            formated["new_changekey"]  = form.changekey.data
-            formated["new_sessiondur"] = form.sessiondur.data
-        else:
-            formated["hostname"]   = form.hostname.data
-            formated["login"]      = form.login.data
-            formated["port"]       = form.port.data
-            formated["sshoptions"] = form.sshoptions.data
-            formated["targettype"] = form.targettype.data
-            formated["changepwd"]  = form.changepwd.data
-            formated["changekey"]  = form.changekey.data
-            formated["sessiondur"] = form.sessiondur.data
+        for field in ("hostname", "login"):
+            data[field] = (getattr(form, field).data or "").replace(" ", "")
+        data["name"] = data["name"].replace(" ", "")
+        if not data["login"]:
+            del data["login"]
+        data.update({"type": form.targettype.data,
+                     "ssh_options": form.sshoptions.data or "",
+                     "change_password": form.changepwd.data,
+                     "change_key": form.changekey.data})
+        if form.port.data:
+            data["port"] = form.port.data
+        if form.sessiondur.data:
+            data["session_hours"] = form.sessiondur.data
     elif element == "user":
-        if name:
-            # The page changes the keys with /ajax/user/sshkey
-            formated["new_sshkey"] = form.sshkey.data or ""
-            if form.mfa_method.data:
-                formated["new_mfa_method"] = form.mfa_method.data
-            # For log file size 3 possibilities : 0=unlimited,
-            # any number=size in MB, Empty = Default
-            if not form.logfilesize.data and  form.logfilesize.data != 0 :
-                formated["new_logfilesize"] = "Default"
-            else:
-                formated["new_logfilesize"] = form.logfilesize.data
-        else:
-            formated["sshkey"] = form.sshkey.data
-            if config.WEB_SSH and not (form.sshkey.data or "").strip():
-                formated["web"] = "1" # no SSH, see give_code()
-            elif form.mfa_method.data:
-                formated["mfa_method"] = form.mfa_method.data
-            if not form.logfilesize.data and form.logfilesize.data != 0 :
-                formated["logfilesize"] = "Default"
-            else:
-                formated["logfilesize"] = form.logfilesize.data
-
-    return formated
+        # 0: no limit, empty: default size
+        data["log_size_mb"] = form.logfilesize.data
+        if not name:
+            sshkey = (form.sshkey.data or "").strip()
+            if config.WEB_SSH and not sshkey:
+                data["web_only"] = True # no SSH, see give_code()
+                return data
+            data["ssh_key"] = sshkey
+        # The page changes the keys with /ajax/user/sshkey
+        if form.mfa_method.data:
+            data["mfa_method"] = form.mfa_method.data
+    return data
 
 
 def is_manager(element=None, usergroupname=None):
     """ Return true if the user is manager and can handle the usergroup
     If nothing is passed in argument, we just check if he manages something"""
+    groups = (rf.user(current_user.id) or {}).get("manager_of", [])
     if element == None:
-        result = rf.get("user/ismanager/" + current_user.id)
-        if result == "True":
-            return True
-
-    #Users can be managers of usergroups only
-    elif element == "usergroup" :
-        result = rf.get("usergroup/ismanager/" + quote(usergroupname, safe="") +
-                        "/" + quote(current_user.id, safe=""))
-        if result == "True":
-            return True
-    return False
+        return bool(groups)
+    # Users can be managers of usergroups only
+    return element == "usergroup" and usergroupname in groups
 
 
 def is_superadmin():
@@ -105,7 +76,7 @@ def is_superadmin():
 
 def user_is_superadmin(name):
     """Return true if this user is a superadmin in passhportd"""
-    return rf.get("user/issuperadmin/" + name) == "True"
+    return (rf.user(name) or {}).get("superadmin") is True
 
 
 def strong_session(name):
@@ -176,23 +147,23 @@ def can_open_terminal(target):
        The name becomes the command of the passhport script: no space"""
     return config.WEB_SSH and \
         re.fullmatch(r"[^\s/\x00-\x1f\x7f]+", target) is not None and \
-        rf.get("user/accessible_target/" + quote(current_user.id, safe="") +
-               "/" + quote(target, safe="")) == "True"
+        rf.access(current_user.id, target)
 
 
 def is_allowed(target):
     """ Return true if the user has access to this target """
-    result = rf.get("user/accessible_target/" +
-                    quote(current_user.id, safe="") + "/" +
-                    quote(target, safe=""))
-    if result == "True":
-        return True
-    else:
-        return False
+    return rf.access(current_user.id, target)
 
 
 # Time to type the second factor, enrollment included
 PENDING_MINUTES = 15
+
+def answer(error, message):
+    """Plain text for the scripts of the pages"""
+    return "ERROR: " + error if error else "OK: " + message, \
+           400 if error else 200, \
+           {"content-type": "text/plain; charset=utf-8"}
+
 
 ### Routes ###
 @login_manager.user_loader
@@ -483,7 +454,7 @@ def login():
             if config.WEB_MFA == "all" or \
                web_account(name) or \
                config.WEB_MFA == "superadmins" and \
-               rf.get("user/issuperadmin/" + name) != "False":
+               not (rf.user(name) and not rf.user(name)["superadmin"]):
                 logout_user()
                 session.pop("strong", None)
                 session["pending"] = {"name": name, "at": int(time.time())}
@@ -708,34 +679,27 @@ def edit_element(element, name):
             return "Not allowed", 403, \
                    {"content-type": "text/plain; charset=utf-8"}
         # If we are on a specific name, it's an edition
-        if name:
-            print("Edition of " + element + ": " + name)
-            data = edit_form(element, form, name)
+        data = edit_form(element, form, name)
+        if not name:
+            error = rf.change("POST", element + "s", data=data)
+            if data.get("web_only") and not error:
+                message, given = give_code(data["name"])
+                flash(message, "info" if given else "danger")
+        else:
             if not is_superadmin():
                 # Neither rename (identity), log size limit, MFA method nor
                 # SSH key: the password of passhweb must not open SSH
-                data["new_name"] = name
-                if element == "user":
-                    data["new_sshkey"] = ""
-                data.pop("new_logfilesize", None)
-                data.pop("new_mfa_method", None)
-            r = rf.post(element + "/edit", data)
-        else:
-            print("Creation of " + element +": " + form.name.data)
-            data = edit_form(element, form)
-            r = rf.post(element + "/create", data)
-            if data.get("web") and str(r).startswith("OK:"):
-                message, given = give_code(form.name.data)
-                flash(message, "info" if given else "danger")
+                data = {"comment": data["comment"]}
+            error = rf.change("PATCH", element + "s", name, data=data)
 
-        if bool(re.search("^OK:", str(r))):
-            # We need to reload the page if the name changed
-            flash(form.name.data + " " + element +  " is saved", "success")
-            if name != form.name.data:
-                return redirect("/edit/" + element + "/" + form.name.data)
+        if error:
+            flash("Not saved: " + error, "danger")
         else:
-            flash("Error during edition process, please check the datas",
-                   "danger")
+            # We need to reload the page if the name changed
+            new = data.get("name", name)
+            flash(new + " " + element +  " is saved", "success")
+            if name != new:
+                return redirect("/edit/" + element + "/" + new)
 
     # GET - form presentation
     # Print the form with infos if a name is provided
@@ -746,11 +710,12 @@ def edit_element(element, name):
         if not own and not is_superadmin() and not is_manager():
             return redirect('/')
 
-        elt = rf.get_element(element, name)
+        elt = rf.ask(element + "s", name)
+        if elt is None:
+            abort(404)
         if element == "target":
             # Set target type for select2 field
-            targettype = elt[0]["Target type"]
-            form = f.TargetForm(targettype = targettype)
+            form = f.TargetForm(targettype = elt["type"])
         try:
             oldkeys = json.loads(rf.get("api/targetkeys/" +
                                         quote(name, safe=""))) \
@@ -1028,8 +993,7 @@ def download_data():
     target = request.form["targetname"]
     data = {"filename": request.form["filename"], "target": target,
             "user": current_user.id, "ip": request.remote_addr}
-    if not rf.get("user/accessible_target/" + quote(current_user.id, safe="")
-                  + "/" + quote(target, safe="")) == "True" or \
+    if not is_allowed(target) or \
        not data["filename"]:
         return None, ("Not allowed", 403, text)
     # Without login (ANONYMOUS_ADMIN), nobody has a second factor
@@ -1102,10 +1066,8 @@ def adelelement(element, name):
     if element not in ("user", "target", "usergroup", "targetgroup"):
         return "Not allowed", 403, \
                {"content-type": "text/plain; charset=utf-8"}
-    result = rf.get(element + "/delete/" + quote(name, safe=""), errors=True)
-    ok = str(result).startswith("OK")
-    return result or "ERROR: passhportd doesn't answer", 200 if ok else 400, \
-           {"content-type": "text/plain; charset=utf-8"}
+    return answer(rf.change("DELETE", element + "s", name),
+                  '"' + name + '" -> deleted')
 
 
 @app.route('/ajax/deletable/<element>/<name>')
@@ -1116,15 +1078,15 @@ def adeletable(element, name):
        element not in ("user", "target", "usergroup", "targetgroup"):
         return "Not allowed", 403, \
                {"content-type": "text/plain; charset=utf-8"}
-    try:
-        attached = json.loads(rf.get("api/" + element + "/attached/" +
-                                     quote(name, safe="")))
-    except (TypeError, ValueError):
-        attached = []
-    return Response(json.dumps(attached), content_type="application/json")
+    _, found = rf.v1("DELETE", element + "s", name,
+                     query={"dry_run": "true"})
+    return Response(json.dumps(found.get("attached", [])),
+                    content_type="application/json")
 
 
-@app.route('/ajax/attached/<element>/<attached>/<eltname>')
+@app.route('/ajax/attached/<any(target, usergroup, targetgroup):element>/' +
+           '<any(users, manager, usergroups, targets, targetgroups):attached>' +
+           '/<eltname>')
 @login_required
 def aattachedelements(element, attached, eltname):
     """Return list of attached things(attached) from element (eltname)"""
@@ -1134,7 +1096,8 @@ def aattachedelements(element, attached, eltname):
     return str(attachedelts)
 
 
-@app.route('/ajax/addrm/<any(add, rm):act>/<element>/' +
+@app.route('/ajax/addrm/<any(add, rm):act>/' +
+           '<any(target, usergroup, targetgroup):element>/' +
            '<any(user, usergroup, manager, target, targetgroup):todel>',
            methods=["POST"])
 @login_required
@@ -1155,18 +1118,27 @@ def rm_todel(act, element, todel):
             return "Not allowed", 403, \
                    {"content-type": "text/plain; charset=utf-8"}
 
-    result = rf.addrmelt(element, todel, act, request.form, current_user.id)
-    ok = str(result).startswith("OK")
-    return result or "ERROR: passhportd doesn't answer", 200 if ok else 400, \
-           {"content-type": "text/plain; charset=utf-8"}
+    # A group in another one of the same kind: "subusergroupname"
+    member = request.form["username" if todel == "manager" else
+                          "sub" * (todel == element) + todel + "name"]
+    group = request.form[element + "name"]
+    data = None
+    if act == "add" and "expires_at" in request.form:
+        end = request.form["expires_at"].strip()
+        data = {"expires": None if end in ("", "unlimited") else end}
+    return answer(rf.change("PUT" if act == "add" else "DELETE",
+                            element + "s", group, todel + "s", member,
+                            data=data),
+                  '"' + member + '" ' + ("added to" if act == "add" else
+                                         "removed from") + ' "' + group + '"')
 
 
-@app.route('/ajax/access/<element>/<name>')
+@app.route('/ajax/access/<any(user, usergroup):element>/<name>')
 @login_required
 def aaccesselement(element, name):
     """Return a list of all the targets accessible by this element"""
-    targets = rf.get(element + "/access/" + name)
-    return rf.listeltlink("target", targets)
+    return rf.listeltlink("target", [
+        a["target"] for a in rf.items(element + "s", name, "access")])
 
 
 @app.route('/ajax/user/effectiveaccess/<name>')
@@ -1185,9 +1157,9 @@ def aeffectiveaccess(name):
 def amfa(action, name):
     """Reset (new enrollment) or unlock the MFA of a user, or forget one of
        their two phones"""
-    paths = {"reset": "mfa/totp/reset", "unlock": "mfa/totp/unlock",
-             "removephone": "mfa/totp/phone/remove", "invite": "",
-             "removekey": "mfa/web/key/remove"}
+    paths = {"reset": ["mfa"], "unlock": ["lock"], "invite": [],
+             "removephone": ["phones", request.form.get("phone", "")],
+             "removekey": ["browser_keys", request.form.get("id", "")]}
     if request.method != "POST" or action not in paths or \
        not is_superadmin():
         return "Not allowed", 403, \
@@ -1197,37 +1169,31 @@ def amfa(action, name):
         return message, 200 if given else 400, \
                {"content-type": "text/plain; charset=utf-8",
                 "Cache-Control": "no-store"}
-    data = {"name": name}
-    if action == "removephone":
-        data["phone"] = request.form.get("phone", "")
-    if action == "removekey":
-        data["id"] = request.form.get("id", "")
-    result = rf.post(paths[action], data, current_user.id)
-    if result is None:
-        return "ERROR: see the passhportd logs", 500, \
-               {"content-type": "text/plain; charset=utf-8"}
-    return result, 200, {"content-type": "text/plain; charset=utf-8"}
+    if not all(paths[action]):
+        abort(400)
+    return answer(rf.change("DELETE", "users", name, *paths[action]),
+                  '"' + name + '" -> ' + action)
 
 
 @app.route('/ajax/user/sshkey/<action>/<name>', methods=["POST"])
 @login_required
 def asshkey(action, name):
     """Add or remove an SSH key of a user"""
-    fields = {"add": ("sshkey", "comment"), "remove": ("sshkeyhash",)}
-    if request.method != "POST" or action not in fields or \
+    if request.method != "POST" or action not in ("add", "remove") or \
        not is_superadmin():
         return "Not allowed", 403, \
                {"content-type": "text/plain; charset=utf-8"}
-    data = {field: request.form.get(field, "").strip()
-            for field in fields[action]}
-    data["name"] = name
-    if action == "remove" and config.WEB_SSH and request.form.get("web"):
-        data["web"] = "1" # last key: only passhweb afterwards
-    result = rf.post("user/sshkey/" + action, data, current_user.id,
-                     errors=True)
-    ok = str(result).startswith("OK")
-    return result or "ERROR: see the passhportd logs", 200 if ok else 400, \
-           {"content-type": "text/plain; charset=utf-8"}
+    if action == "add":
+        return answer(rf.change("POST", "users", name, "keys", data={
+            "ssh_key": request.form.get("sshkey", "").strip(),
+            "comment": request.form.get("comment", "").strip()}),
+            "SSH key added")
+    key = request.form.get("sshkeyhash") or abort(400)
+    # Last key: only passhweb afterwards
+    last = config.WEB_SSH and request.form.get("web")
+    return answer(rf.change("DELETE", "users", name, "keys", key,
+                            query={"web_only": "true"} if last else None),
+                  "SSH key removed")
 
 
 @app.route('/ajax/targetkeys/<name>', methods=["POST"])
@@ -1268,21 +1234,33 @@ def ausergroupmfa(name):
     if request.method != "POST" or not is_superadmin():
         return "Not allowed", 403, \
                {"content-type": "text/plain; charset=utf-8"}
-    data = {"method": request.form.get("method", ""), "usergroup": name,
-            "dryrun": "1" if request.form.get("dryrun") else ""}
-    result = rf.post("mfa/batch", data, current_user.id)
-    if result is None:
-        return "ERROR: see the passhportd logs", 500, \
-               {"content-type": "text/plain; charset=utf-8"}
-    return result, 200, {"content-type": "text/plain; charset=utf-8"}
+    dryrun, method = bool(request.form.get("dryrun")), \
+        request.form.get("method", "")
+    status, result = rf.v1("PATCH", "users", data={
+        "mfa_method": method, "usergroup": name, "dry_run": dryrun})
+    if status != 200:
+        return answer(result.get("error", "passhportd doesn't answer"), "")
+    text = ["DRY RUN, nothing changed:" if dryrun else "OK:"] + \
+        ["  " + u["name"] + ": " + u["from"] + " -> " + method
+         for u in result["changed"]] + \
+        [title + ": " + ", ".join(result[field]) for field, title in (
+            ("unchanged", "Already " + method),
+            ("no_security_key", "Skipped (no security key)"),
+            ("no_ssh_key", "Skipped (no SSH key)"),
+            ("warnings", "WARNING authorized_keys")) if result[field]]
+    if not result["changed"]:
+        text[0] = "Nothing to change:"
+    return "\n".join(text), 200, \
+           {"content-type": "text/plain; charset=utf-8"}
 
 
-@app.route('/ajax/memberof/<element>/<obj>/<name>')
+@app.route('/ajax/memberof/<any(user, target, usergroup, targetgroup):' +
+           'element>/<any(target, usergroup, targetgroup):obj>/<name>')
 @login_required
 def amemberof(element, obj, name):
     """Return a list of obj the element is attached to"""
-    objs = rf.get(element + "/memberof/" + obj + "/" + name)
-    return rf.listeltlink(obj, objs)
+    found = rf.ask(element + "s", name, "memberof") or {}
+    return rf.listeltlink(obj, found.get(obj + "s", []))
 
 
 @app.route('/ajax/target/lastconnections/<name>')
@@ -1363,16 +1341,7 @@ def agetpassword(targetname):
 @login_required
 def anamelist(element):
     """List all the elements of this kind"""
-    names = rf.get_names_dict(element)
-    if not names:
-        return "[]"
-    names = rf.safe_list(names)
-    # Format in json
-    ret ="["
-    for name in names:
-        ret = ret + '{"value" : "' + name + '"},'
-    ret = ret[:-1] + "]"
-    return ret
-
-
-
+    names = [u["name"] for u in rf.items("users")] if element == "user" \
+        else []
+    return Response(json.dumps([{"value": name} for name in names]),
+                    content_type="application/json")

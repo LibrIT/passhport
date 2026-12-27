@@ -11,14 +11,18 @@ def called(client, monkeypatch):
     called = []
 
     class Answer:
-        status_code, text = 200, "False"
+        status_code, text, ok = 200, "False", True
 
-    def request(url, **kwargs):
-        called.append(url.split("/", 3)[3])
+        def json(self):
+            return {"items": []}
+
+    def request(*args, **kwargs):
+        called.append(args[-1].split("/", 3)[3])
         return Answer()
     monkeypatch.undo()
     monkeypatch.setattr(rf.requests, "get", request)
     monkeypatch.setattr(rf.requests, "post", request)
+    monkeypatch.setattr(rf.requests, "request", request)
     login(client, "bob")
     return called
 
@@ -50,9 +54,8 @@ def test_names_in_the_forms(client, called, name):
                headers={"X-Forwarded-For": name})
     for url in called:
         assert "?" not in url and "#" not in url and "/../" not in url
-        assert url.split("/")[1] in ("issuperadmin", "accessible_target",
-                                     "ismanager", "access", "keyreminder",
-                                     "user") or url.startswith("mfa/"), url
+        assert url.startswith(("api/v1/users/bob", "api/user/keyreminder/",
+                               "mfa/")), url
 
 
 def test_only_members(client, called):
@@ -61,3 +64,14 @@ def test_only_members(client, called):
     for act, what in (("ed", "it"), ("cre", "ate"), ("add", "x")):
         assert client.post("/ajax/addrm/%s/usergroup/%s" % (act, what), data={
             "usergroupname": "team"}).status_code == 404
+
+
+def test_every_part_is_quoted(called):
+    for name in ("a/b", "a?b", "a#b", "a b"):
+        rf.v1("DELETE", "users", name)
+    assert called == ["api/v1/users/a%2Fb", "api/v1/users/a%3Fb",
+                      "api/v1/users/a%23b", "api/v1/users/a%20b"]
+    for name in ("..", ".", "x/../y"):
+        with pytest.raises(Exception, match="400"):
+            rf.v1("DELETE", "targets", "web", "users", name)
+    assert len(called) == 4

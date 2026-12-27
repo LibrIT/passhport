@@ -484,9 +484,10 @@ def mfa_totp_spare_confirm():
 def mfa_totp_phone_remove():
     """Admin: forget one of the two phones (phone = main or spare)"""
     u, error = post_user()
-    if error:
-        return error
-    phone = request.form.get("phone", "")
+    return error or remove_phone(u, request.form.get("phone", ""))
+
+
+def remove_phone(u, phone):
     t, spare = get_totp(u), get_spare(u)
     if phone not in ("main", "spare") or t is None or spare is None or \
        not spare.confirmed:

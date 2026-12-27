@@ -7,6 +7,7 @@ import time
 import pytest
 
 import config
+import fake_v1
 import tickets
 from app import requests_functions as rf
 from test_security import api, client, login  # noqa: F401 (fixtures)
@@ -16,17 +17,15 @@ TARGET = "root@web01"
 
 
 @pytest.fixture
-def on(server, monkeypatch):
+def on(server, api, monkeypatch):
     """bob can access root@web01 only. minutes: grace time"""
     get = rf.get
     server.minutes = {"grace_minutes": 60, "fido2_grace_minutes": 60}
-    server.access = [("bob", "root%40web01"), ("admin", "root%40web01")]
+    api.access = {"bob": [TARGET], "admin": [TARGET]}
 
     def fake(path, errors=False):
         if path.startswith("mfa/status/"):
             return json.dumps(dict(json.loads(get(path)), **server.minutes))
-        if path.startswith("user/accessible_target/"):
-            return str(tuple(path.split("/")[2:]) in server.access)
         return get(path)
     monkeypatch.setattr(rf, "get", fake)
     monkeypatch.setattr(config, "WEB_SSH", True)
@@ -140,7 +139,7 @@ def test_refused(client, on, monkeypatch):
                    "api-token", "root@web01;id"):
         assert ticket(client, target).status_code == 403
         assert client.get("/terminal/" + target).location == "/"
-    monkeypatch.setattr(rf, "get", lambda path: None)
+    monkeypatch.setattr(rf, "v1", lambda *a, **k: (None, {}))
     assert ticket(client).status_code == 403
     monkeypatch.undo()
     monkeypatch.setattr(config, "WEB_SSH", False)
@@ -158,16 +157,17 @@ def test_csrf(client, on):
         app.config["WTF_CSRF_ENABLED"] = False
 
 
-def test_buttons(client, on, monkeypatch):
+def test_buttons(client, on, api, monkeypatch):
     get = rf.get
     names = [TARGET, "db", "x'><b>"]
     accesses = [{"name": n, "hostname": "h", "comment": "", "expires": "",
                  "last": "", "type": t} for n, t in
                 zip(names, ("ssh", "postgresql", "ssh"))]
+    api.answers["targets"] = {"items": [dict(fake_v1.TARGET, name=n)
+                                        for n in names + ["other"]]}
+    api.answers["users/bob/access"] = {"items": [
+        {"target": a["name"], "type": a["type"]} for a in accesses]}
     monkeypatch.setattr(rf, "get", lambda path: json.dumps(
-        [{"Name": n, "Hostname": "h", "Target type": "ssh", "Login": "r",
-          "Port": "22", "Comment": ""} for n in names + ["other"]])
-        if path == "api/target/list" else json.dumps(
         {"accesses": accesses, "recent": [], "keys": 1, "mfa_method": "none",
          "mfa_state": "", "self_service_keys": True})
         if path.startswith("api/dashboard/user/") else get(path))

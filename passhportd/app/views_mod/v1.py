@@ -13,13 +13,14 @@ from werkzeug.exceptions import HTTPException
 import config
 from app import app, db
 from app.models import (Target_Group, Target_User, Tgroup_Group, TGroup_User)
+from app.models_mod import keyage
 from app.models_mod.logentry import Logentry
 from app.models_mod.target import Target
 from app.models_mod.targetgroup import Targetgroup
 from app.models_mod.user import User
 from app.models_mod.usergroup import Usergroup
 from . import sessions, utilities as utils
-from .mfa import mfa
+from .mfa import browser_key, mfa
 from .target.target import try_connection
 from .user import user as users
 
@@ -88,9 +89,9 @@ def checked(response):
                       message.replace("ERROR: ", "").strip())
 
 
-def body(fields, required=()):
+def body(fields, required=(), nullable=()):
     """Content of the request. fields: {name: column of the database, or
-       Python type}"""
+       Python type}. nullable: null is accepted"""
     if not request.get_data():
         data = {}
     elif not request.is_json:
@@ -100,6 +101,8 @@ def body(fields, required=()):
         if not isinstance(data, dict):
             raise Problem(400, "this is not a JSON object")
     for name, value in data.items():
+        if value is None and name in nullable:
+            continue
         if name not in fields:
             raise Problem(422, 'unknown field "' + name + '", use: ' +
                           (", ".join(fields) or "none"))
@@ -139,6 +142,14 @@ def new_name(model, name, current=None):
                       '" already exists')
 
 
+def option(name):
+    """True for ?name=true"""
+    value = request.args.get(name, "false")
+    if value not in ("true", "false"):
+        raise Problem(422, name + ": true or false expected")
+    return value == "true"
+
+
 def listed(model, show):
     """?search=: part of the name"""
     query = model.query
@@ -153,7 +164,7 @@ def listed(model, show):
 
 # Users ########################################################################
 USER = {"name": User.name, "comment": User.comment, "superadmin": bool,
-        "mfa_method": str}
+        "mfa_method": str, "log_size_mb": int}
 
 
 def key_id(sshkeyhash):
@@ -162,9 +173,12 @@ def key_id(sshkeyhash):
 
 
 def show_key(sshkey, sshkeyhash, comment, date):
+    """old: to change, see SSH_KEY_MAX_DAYS"""
     return {"id": key_id(sshkeyhash), "type": sshkey.split()[0],
             "ssh_key": sshkey,
-            "comment": comment or "", "added": iso(date)}
+            "comment": comment or " ".join(sshkey.split()[2:]),
+            "added": iso(date),
+            "old": keyage.is_old(sshkey, date, keyage.dates_since())}
 
 
 def user_keys(u):
@@ -180,7 +194,21 @@ def show_user(u):
             "superadmin": bool(u.superadmin),
             "mfa_method": u.show_mfa_method(),
             "mfa_state": u.show_mfa_state() or None,
-            "ssh_keys": user_keys(u)}
+            "log_size_mb": int(u.logfilesize) if
+                           str(u.logfilesize or "").isdigit() else None,
+            "manager_of": sorted(g.name for g in u.adminofug),
+            "ssh_keys": user_keys(u), "phones": u.show_phones(),
+            "browser_keys": u.show_webkeys()}
+
+
+def log_size(data):
+    """MB, 0: no limit, null: the default one"""
+    if "log_size_mb" not in data:
+        return ""
+    size = data["log_size_mb"]
+    if size is not None and not 0 <= size <= 65535:
+        raise Problem(422, "log_size_mb: wrong number")
+    return "Default" if size is None else str(size)
 
 
 def set_superadmin(u, wanted):
@@ -209,7 +237,8 @@ def users_list():
 @v1.route("/users", methods=["POST"])
 def users_create():
     """web_only: without SSH key, never by mistake"""
-    data = body(dict(USER, ssh_key=User.sshkey, web_only=bool), ["name"])
+    data = body(dict(USER, ssh_key=User.sshkey, web_only=bool), ["name"],
+                ["log_size_mb"])
     web = data.get("web_only", False)
     if web == bool(data.get("ssh_key")):
         raise Problem(422, "give ssh_key, or web_only: true for a user of "
@@ -222,6 +251,7 @@ def users_create():
     checked(users.create_user({
         "name": data["name"], "comment": data.get("comment", ""),
         "sshkey": data.get("ssh_key", ""), "web": "1" if web else "",
+        "logfilesize": log_size(data),
         "mfa_method": data.get("mfa_method", "")}))
     u = one(User, data["name"])
     set_superadmin(u, data.get("superadmin"))
@@ -256,7 +286,8 @@ def users_edit_all():
 @v1.route("/users/<name>", methods=["PATCH"])
 def users_edit(name):
     """ssh_key: replaces the first key"""
-    u, data = one(User, name), body(dict(USER, ssh_key=User.sshkey))
+    u = one(User, name)
+    data = body(dict(USER, ssh_key=User.sshkey), nullable=["log_size_mb"])
     if "ssh_key" in data and utils.sshkey_good_format(
             data["ssh_key"]) != u.sshkeyhash:
         check_key(data["ssh_key"])
@@ -266,7 +297,9 @@ def users_edit(name):
     if set(data) - {"superadmin"}:
         comment = data.get("comment", "")
         checked(users.edit_user({
-            "name": name, "new_name": data.get("name", ""), 
+            "name": name, "new_logfilesize": log_size(data),
+            "new_name": "" if data.get("name") == name else
+                        data.get("name", ""),
             "new_sshkey": data.get("ssh_key", ""),
             "new_comment": comment or ("PASSHPORTREMOVECOMMENT"
                                        if "comment" in data else ""),
@@ -279,7 +312,10 @@ def users_edit(name):
 
 @v1.route("/users/<name>", methods=["DELETE"])
 def users_delete(name):
-    one(User, name)
+    """dry_run: only what it is attached to"""
+    u = one(User, name)
+    if option("dry_run"):
+        return {"attached": utils.attached_to(u)}
     checked(users.delete_user(name))
     return "", 204
 
@@ -302,12 +338,13 @@ def users_keys_add(name):
 
 @v1.route("/users/<name>/keys/<key>", methods=["DELETE"])
 def users_keys_remove(name, key):
+    """web_only: the last key too, this user will only use passhweb"""
     u = one(User, name)
     found = [h for h in [u.sshkeyhash] + [k.sshkeyhash for k in u.extrakeys]
              if h and key_id(h) == key]
     if not found:
         raise Problem(404, "no such key for this user")
-    checked(users.remove_sshkey(u, found[0]))
+    checked(users.remove_sshkey(u, found[0], option("web_only")))
     return "", 204
 
 
@@ -316,6 +353,8 @@ def users_access(name):
     """Every target this user can reach now, through the groups too"""
     found = one(User, name).accessible_target_map().values()
     return {"items": sorted(({"target": a["target"].name,
+                              "type": a["target"].show_targettype(),
+                              "hostname": a["target"].hostname,
                               "expires": iso(a["expires_at"])}
                              for a in found), key=lambda a: a["target"])}
 
@@ -334,11 +373,18 @@ def users_unlock(name):
     return "", 204
 
 
-@v1.route("/users/<name>/usergroups")
-def users_groups(name):
-    """The groups of this user, and the ones which contain these groups"""
-    return {"items": [{"name": n} for n in sorted(
-        g.name for g in one(User, name).all_usergroups())]}
+@v1.route("/users/<name>/phones/<any(main, spare):phone>", methods=["DELETE"])
+def users_phones_remove(name, phone):
+    """One of two: see users_mfa_reset() for the only one"""
+    checked(mfa.remove_phone(one(User, name), phone))
+    return "", 204
+
+
+@v1.route("/users/<name>/browser_keys/<int:number>", methods=["DELETE"])
+def users_browser_keys_remove(name, number):
+    """Security key used in passhweb"""
+    checked(browser_key.remove_key(one(User, name), number))
+    return "", 204
 
 
 # Targets ######################################################################
@@ -357,7 +403,9 @@ def show_target(t):
             "change_key": t.changekey is not False,
             "ssh_key": t.show_keystate(),
             "session_hours": int(t.show_sessionduration()) // 60,
-            "system": t.os_name, "unreachable_since": iso(t.down_since)}
+            "system": t.os_name, "system_read": iso(t.os_date),
+            "unreachable_since": iso(t.down_since),
+            "unreachable_reason": t.check_error if t.down_since else None}
 
 
 def write_target(t, data):
@@ -420,13 +468,6 @@ def targets_edit(name):
     return show_target(t)
 
 
-@v1.route("/targets/<name>/targetgroups")
-def targets_groups(name):
-    """The groups of this target, and the ones which contain these groups"""
-    return {"items": [{"name": n} for n in
-                      one(Target, name).list_all_targetgroupnames()]}
-
-
 @v1.route("/targets/<name>/check", methods=["POST"])
 def targets_check(name):
     """Open a real SSH connection"""
@@ -449,6 +490,7 @@ def targets_passwords(name):
 
 # Groups #######################################################################
 GROUPS = {"usergroups": Usergroup, "targetgroups": Targetgroup}
+MODELS = dict(GROUPS, users=User, targets=Target)
 GROUP = "/<any(usergroups, targetgroups):kind>"
 
 
@@ -496,15 +538,15 @@ def groups_edit(kind, name):
 @v1.route("/<any(targets, usergroups, targetgroups):kind>/<name>",
           methods=["DELETE"])
 def others_delete(kind, name):
-    """The accesses and the links with the groups are removed"""
-    checked_deletion(one(dict(GROUPS, targets=Target)[kind], name))
-    return "", 204
-
-
-def checked_deletion(found):
+    """The accesses and the links with the groups are removed. dry_run: only
+       what it is attached to"""
+    found = one(MODELS[kind], name)
+    if option("dry_run"):
+        return {"attached": utils.attached_to(found)}
     res = utils.delete_with_links(found)
     if res is not True:
         checked(res)
+    return "", 204
 
 
 # Members and accesses #########################################################
@@ -560,20 +602,50 @@ def all_members(group, what):
     return {"items": [{"name": n} for n in sorted(names)]}
 
 
+@v1.route("/<any(users, targets, usergroups, targetgroups):kind>/<name>" +
+          "/memberof")
+def memberof(kind, name):
+    """Where it is. all: the groups which contain these groups too"""
+    found = one(MODELS[kind], name)
+    places = {
+        "users": {"targets": "targets", "usergroups": "usergroups",
+                  "targetgroups": "targetgroups"},
+        "targets": {"targetgroups": "memberoftg"},
+        "usergroups": {"targets": "targets", "usergroups": "containedin",
+                       "targetgroups": "tgmembers"},
+        "targetgroups": {"targetgroups": "containedin"}}[kind]
+    groups = {what: [g for g in getattr(found, relation)]
+              for what, relation in places.items()}
+    if option("all"):
+        above = groups["usergroups" if "usergroups" in groups
+                       else "targetgroups"]
+        for group in above: # the list grows during the loop
+            above.extend(g for g in group.containedin if g not in above)
+    return {what: sorted(g.name for g in found)
+            for what, found in groups.items()}
+
+
+@v1.route("/usergroups/<name>/access")
+def usergroups_access(name):
+    """Every target its members can reach"""
+    return {"items": [{"target": n} for n in sorted(
+        str(t) for t in one(Usergroup, name).accessible_target_list())]}
+
+
 @v1.route(MEMBERS)
 def members_list(kind, name, what):
     """?all=true: see all_members()"""
     group, model, relation, columns = link_of(kind, name, what)
-    if request.args.get("all") == "true":
+    if option("all"):
         return all_members(group, what)
     if not columns:
-        return {"items": [{"name": n} for n in sorted(
-            m.name for m in getattr(group, relation))]}
-    rows = db.session.query(model.name, relation.expires_at).join(
+        return {"items": [show_group(m) for m in sorted(
+            getattr(group, relation), key=lambda m: m.name)]}
+    rows = db.session.query(model.name, model.comment, relation.expires_at).join(
         relation, getattr(relation, columns[1]) == model.id).filter(
         getattr(relation, columns[0]) == group.id).order_by(model.name)
-    return {"items": [{"name": member, "expires": iso(end)}
-                      for member, end in rows]}
+    return {"items": [{"name": member, "comment": comment or "",
+                       "expires": iso(end)} for member, comment, end in rows]}
 
 
 @v1.route(MEMBERS + "/<member>", methods=["PUT"])

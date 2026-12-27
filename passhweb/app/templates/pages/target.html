@@ -34,7 +34,7 @@
                     {% endif %}
                     {% include "boxes/target_infos.html" %}
                     {% include "boxes/target_lastconnections.html" %}
-                    {% if  elt[0]["Target type"] == "ssh" %}
+                    {% if  elt.type == "ssh" %}
                         {% include "boxes/target_password_list.html" %}
                     {% endif %}
                 {% endif %}
@@ -42,7 +42,7 @@
             <!-- right-column -->
             <div class="col-md-6">
                 {% if elt %}
-                    {% if  elt[0]["Target type"] == "ssh" %}
+                    {% if  elt.type == "ssh" %}
                         {% if is_allowed %}
                             {% if webssh %}
                                 {% include "boxes/target_connect.html" %}

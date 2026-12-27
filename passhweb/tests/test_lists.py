@@ -8,14 +8,11 @@ from test_security import api, client, login, rf  # noqa: F401
 
 
 @pytest.fixture
-def answers(client, monkeypatch):
-    def get(path, errors=False):
-        if path.startswith("api/") and path.endswith("/list"):
-            return "[]"
-        if path.startswith("user/issuperadmin/"):
-            return "False"
-        return json.dumps([{"date": "20260102T030405", "password": "secret"}])
-    monkeypatch.setattr(rf, "get", get)
+def answers(client, api, monkeypatch):
+    monkeypatch.setattr(rf, "get", lambda path, errors=False: json.dumps(
+        [{"date": "20260102T030405", "password": "secret"}]))
+    api.answers["targets/web01/passwords"] = {"items": [
+        {"date": "2026-01-02T03:04:05", "password": "secret"}]}
     login(client, "bob")
     return client
 
@@ -32,3 +29,17 @@ def test_other_functions_are_not_lists(answers, element):
 def test_lists_of_the_pages(answers, element):
     r = answers.get("/ajax/list/" + element)
     assert r.status_code == 200 and json.loads(r.data) == {"data": []}
+
+
+def test_passwords(answers):
+    """Only of the targets of this user"""
+    r = answers.get("/ajax/target/password/web01")
+    assert json.loads(r.data)["data"] == [["2026-01-02 at 03:04:05", "secret"]]
+    assert answers.get("/ajax/target/password/other").status_code == 403
+
+
+def test_names_for_the_forms(client, api):
+    login(client, "admin")
+    api.answers["users"] = {"items": [{"name": 'a"b'}]}
+    assert client.get("/ajax/namelist/user").json == [{"value": 'a"b'}]
+    assert client.get("/ajax/namelist/target").json == []

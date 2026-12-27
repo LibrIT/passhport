@@ -272,10 +272,13 @@ def test_links_in_the_log(service, tmp_path):
 
 def test_end_of_the_access(service, tmp_path, monkeypatch):
     import webfiles
-    answers, asked = ["True", None, "error", "False"], []
+    answers, asked = [TARGET, None, "error", "other"], []
 
     class Answer(object):
         status_code = 200
+
+        def json(self):
+            return {"items": [{"target": self.text}]}
 
     def get(url, **more):
         asked.append(url)
@@ -293,7 +296,7 @@ def test_end_of_the_access(service, tmp_path, monkeypatch):
         await p.open()
         assert "files" in await p.ask("list", tmp_path)
         assert await p.read() is None and p.ws.close_code == 4403
-        assert asked[0].endswith("/accessible_target/bob/root%40web01")
+        assert asked[0].endswith("/api/v1/users/bob/access")
         assert len(asked) == 4
     service(scenario)
 

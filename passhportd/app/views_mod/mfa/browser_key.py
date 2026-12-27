@@ -226,8 +226,12 @@ def mfa_web_key_remove():
     if error:
         return error
     number = request.form.get("id", "")
-    key = WebKey.query.filter_by(user_id=u.id, id=int(number)).first() \
-        if number.isascii() and number.isdigit() else None
+    return remove_key(u, int(number) if number.isascii() and number.isdigit()
+                      else None)
+
+
+def remove_key(u, number):
+    key = WebKey.query.filter_by(user_id=u.id, id=number).first()
     if key is None:
         return utils.response("ERROR: no such key", 417)
     db.session.delete(key)

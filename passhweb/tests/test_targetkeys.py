@@ -60,9 +60,9 @@ def test_target_form(client, state):
             "login": "root", "port": "22", "sessiondur": "0",
             "sshoptions": "", "comment": ""}
     client.post("/edit/target/web01", data=dict(data, changekey="y"))
-    assert state["posts"][-1][1]["new_changekey"] is True
+    assert state["posts"][-1][1]["change_key"] is True
     client.post("/edit/target/web01", data=data) # box not checked
-    assert state["posts"][-1][1]["new_changekey"] is False
+    assert state["posts"][-1][1]["change_key"] is False
     page = client.get("/edit/target").data.decode()
     box = page[page.index('name="changekey"') - 80:][:160]
     assert "checked" in box

@@ -238,7 +238,7 @@ def currecntsshconnectionskillbiglog():
             maxsize = confmaxsize
             # First we check if the user has a specific file size
             specsize = entry.user[0].show_logfilesize()
-            if specsize != 0: # 0 means unlimited
+            if str(specsize) != "0": # 0 means unlimited (text in database)
                 if specsize != "Default":
                     maxsize = int(specsize)*1024*1024 # we set the maxsize for this user
                 # Now we check this size against the actual file

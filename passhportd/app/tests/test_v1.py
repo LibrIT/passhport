@@ -138,6 +138,63 @@ def test_keys(api, key, some, authorized_keys):
             "POST", "users/bob/keys", {"ssh_key": key()})[1]["id"])
 
 
+def test_log_size(api, some, key):
+    assert api("GET", "users/bob")[1]["log_size_mb"] is None
+    for size in (0, 50, None):
+        assert api("PATCH", "users/bob", {"log_size_mb": size})[1][
+            "log_size_mb"] == size
+        assert api("PATCH", "users/bob", {"comment": "x"})[1][
+            "log_size_mb"] == size
+    for size in (-1, "5", 70000, True):
+        assert api("PATCH", "users/bob", {"log_size_mb": size})[0] == 422
+    assert api("PATCH", "users/bob", {"comment": None})[0] == 422
+    assert api("POST", "users", {"name": "al", "ssh_key": key(),
+                                 "log_size_mb": 7})[1]["log_size_mb"] == 7
+
+
+def test_no_limit_is_never_cut(client, api, connect, monkeypatch):
+    """log_size_mb 0: the text "0" was read as a limit of 0 MB"""
+    from app import views
+    connect("alice", "web", "20261220T101500")
+    cut = []
+    monkeypatch.setattr(views, "sshdisconnect", cut.append)
+    for size, expected in ((0, 0), (1, 0), (None, 0)):
+        api("PATCH", "users/alice", {"log_size_mb": size})
+        client.get("/connection/ssh/current/killbiglog")
+        assert len(cut) == expected, size
+
+
+def test_manager(api, some):
+    assert api("GET", "users/bob")[1]["manager_of"] == []
+    api("PUT", "usergroups/team/managers/bob")
+    assert api("GET", "users/bob")[1]["manager_of"] == ["team"]
+
+
+def test_deletion_first_shown(api, some):
+    api("PUT", "targets/root@web01/users/bob")
+    for path in ("users/bob", "targets/root@web01"):
+        answer = api("DELETE", path + "?dry_run=true")
+        assert answer[0] == 200 and answer[1]["attached"][0].startswith("1 ")
+        assert api("GET", path)[0] == 200
+        assert api("DELETE", path + "?dry_run=1")[0] == 422
+        assert api("GET", path)[0] == 200
+
+
+def test_only_passhweb(api, some):
+    """The last key can be removed, if it is asked"""
+    path = "users/bob/keys/" + api("GET", "users/bob/keys")[1]["items"][0][
+        "id"]
+    assert api("DELETE", path)[0] == 422
+    assert api("DELETE", path + "?web_only=true")[0] == 204
+    assert api("GET", "users/bob")[1]["ssh_keys"] == []
+
+
+def test_phones_and_browser_keys(api, some):
+    assert api("DELETE", "users/bob/phones/main")[0] == 422 # none
+    assert api("DELETE", "users/bob/phones/x")[0] == 404
+    assert api("DELETE", "users/bob/browser_keys/1")[0] == 422
+
+
 def test_change_the_key(api, key, some, authorized_keys):
     """The first one is replaced"""
     k, taken = key(), key()
@@ -195,7 +252,16 @@ def test_through_the_groups(api, some):
         assert names(api("GET", kind + "/top/" + what)) == []
         assert names(api("GET", kind + "/top/" + what + "?all=true")) == [
             member.split("/")[1]]
-        assert names(api("GET", member + "/" + kind)) == ["team", "top"]
+        assert api("GET", member + "/memberof")[1][kind] == ["team"]
+        assert api("GET", member + "/memberof?all=true")[1][kind] == [
+            "team", "top"]
+        assert api("GET", kind + "/team/memberof")[1][kind] == ["top"]
+    api("PUT", "targets/root@web01/usergroups/top")
+    assert api("GET", "usergroups/top/memberof")[1] == {
+        "targets": ["root@web01"], "usergroups": [], "targetgroups": []}
+    assert api("GET", "usergroups/team/access")[1] == {
+        "items": [{"target": "root@web01"}]}
+    assert api("GET", "usergroups/top/users?all=yes")[0] == 422
     assert api("GET", "usergroups/top/managers?all=true")[0] == 422
 
 
@@ -209,7 +275,8 @@ def test_target(api):
         "change_password": False, "change_key": True,
         "ssh_key": "key of the bastion",
         "session_hours": int(config.DB_SESSIONS_TO), "system": None,
-        "unreachable_since": None}
+        "system_read": None, "unreachable_since": None,
+        "unreachable_reason": None}
     Target.query.update({"down_since": datetime(2026, 1, 2), "os_name": "x"})
     db.session.commit()
     t = api("GET", "targets/db")[1]
@@ -265,7 +332,7 @@ def test_access(api, some, mails, where, member):
     assert api("PUT", path)[1]["expires"] == "2027-03-31T18:00:00"
     assert len(mails) == 1
     assert api("GET", where)[1] == {"items": [
-        {"name": member, "expires": "2027-03-31T18:00:00"}]}
+        {"name": member, "comment": "", "expires": "2027-03-31T18:00:00"}]}
     assert api("PUT", path, {"expires": None})[1]["expires"] is None
     assert len(mails) == 2
     for wrong in ("tomorrow", "", "2027-02-30", 5, "2027-03-31T18:00Z"):
@@ -307,7 +374,8 @@ def test_access_of_a_user(api, some):
     api("PUT", "targets/root@web01/usergroups/team",
         {"expires": "2099-01-01"})
     assert api("GET", "users/bob/access")[1] == {"items": [
-        {"target": "root@web01", "expires": "2099-01-01T00:00:00"}]}
+        {"target": "root@web01", "type": "ssh", "hostname": "web01.lan",
+         "expires": "2099-01-01T00:00:00"}]}
     api("PUT", "targets/root@web01/usergroups/team",
         {"expires": "2020-01-01"})
     assert api("GET", "users/bob/access")[1] == {"items": []}
@@ -429,6 +497,9 @@ def test_documentation(app, api, key, connect, monkeypatch):
     assert len(commands) > 35
     adapter, used = app.url_map.bind(""), set()
     monkeypatch.setattr(v1_views, "try_connection", lambda t: (0, "ssh"))
+    monkeypatch.setattr(v1_views.mfa, "remove_phone", lambda *a: ("", 200))
+    monkeypatch.setattr(v1_views.browser_key, "remove_key",
+                        lambda *a: ("", 200))
     for name in ("bob", "alice"):
         api("DELETE", "users/" + name) # created by connect
 

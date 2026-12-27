@@ -4,8 +4,8 @@
     </div>
     <div class="card-body">
         <dl class="dl-horizontal">
-            {% if elt[0].get("System") %}<dt>System:</dt>
-            <dd>{{ elt[0]["System"] }}</dd>{% endif %}
+            {% if elt.system or elt.unreachable_since %}<dt>System:</dt>
+            <dd>{% if elt.unreachable_since %}unreachable since {{ elt.unreachable_since[:10] }} ({{ elt.unreachable_reason or "" }}){% if elt.system %}, was {% endif %}{% endif %}{% if elt.system %}{{ elt.system }} (read on {{ (elt.system_read or "")[:10] }}){% endif %}</dd>{% endif %}
             <dt>Member of this Targetgroups:</dt>
             <dd id="targetatargetgroup"><!-- Data is loaded via javascript --><dd>
         <dl>

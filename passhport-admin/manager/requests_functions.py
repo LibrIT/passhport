@@ -77,6 +77,10 @@ def call(method, *path, **options):
     """Call the API v1: call("GET", "users", name). data: JSON to send,
        query: filters. Return its answer, None (and print why) if it is
        refused"""
+    if "." in path or ".." in path or "" in path:
+        # Another address: "users/.." is the root of the API
+        print("ERROR: wrong name")
+        return None
     url = config.url_passhport + "api/v1/" + "/".join(
         quote(part, safe="") for part in path)
     try:

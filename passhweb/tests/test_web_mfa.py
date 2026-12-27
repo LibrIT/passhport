@@ -159,13 +159,12 @@ def test_next_page_of_the_site(client, server):
                     ).location.endswith("/list/user?a=1")
 
 
-def test_code_asked_without_a_clear_answer(client, server, monkeypatch):
+def test_code_asked_without_a_clear_answer(client, server, api, monkeypatch):
     mode(monkeypatch, "superadmins")
-    get = rf.get
-    monkeypatch.setattr(rf, "get", lambda path, **kw: None
-                        if "issuperadmin" in path else get(path))
-    assert "/login/code" in password(client, "admin").location
-    assert not is_in(client)
+    for answer in ((None, {}), (404, {})):
+        api.answers["users/admin"] = answer
+        assert "/login/code" in password(client, "admin").location
+        assert not is_in(client)
 
 
 def test_session_length(client, server, monkeypatch):

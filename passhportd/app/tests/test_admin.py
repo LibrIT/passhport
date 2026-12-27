@@ -229,4 +229,6 @@ def test_names_in_addresses(admin, monkeypatch):
         lambda method, url, **k: seen.append(url) or SimpleNamespace(
             status_code=204))
     admin("target rmuser", "../a?b#c", "x y")
+    for name in ("..", "."): # bob would be deleted
+        assert "wrong name" in admin("target rmuser bob", name)
     assert seen == ["http://b/api/v1/targets/x%20y/users/..%2Fa%3Fb%23c"]

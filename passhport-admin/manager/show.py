@@ -71,7 +71,9 @@ def target(call, name):
         all_members(call, "targets", name, "users"),
         "All usergroups: " + all_members(call, "targets", name, "usergroups"),
         "Member of the following targetgroups: " +
-        members(call, "targets", name, "targetgroups")]
+        " ".join((call("GET", "targets", name, "memberof",
+                       query={"all": "true"}) or {"targetgroups": []}
+                  )["targetgroups"])]
     if t["type"] == "ssh":
         found = (call("GET", "targets", name, "passwords") or {}).get("items")
         if found:

@@ -1,5 +1,5 @@
-API
-===
+REST API
+========
 
 Manage the users, the servers, the groups and the accesses from your scripts.
 
@@ -73,13 +73,25 @@ The answer is the new user:
       "superadmin": false,
       "mfa_method": "none",
       "mfa_state": null,
+      "log_size_mb": null,
+      "manager_of": [],
       "ssh_keys": [
-        {"id": "dGygXlQR...", "type": "ssh-ed25519", "comment": "", "added": "2026-12-27T18:27:04"}
-      ]
+        {
+          "id": "dGygXlQR...",
+          "type": "ssh-ed25519",
+          "ssh_key": "ssh-ed25519 AAAAC3Nz... alice@laptop",
+          "comment": "alice@laptop",
+          "added": "2026-12-27T18:27:04",
+          "old": false
+        }
+      ],
+      "phones": [],
+      "browser_keys": []
     }
 
-You can also give ``comment``, ``superadmin`` (``true`` or ``false``) and ``mfa_method`` (``none``,
-``choice``, ``totp`` or ``fido2``). For somebody who only uses passhweb, replace ``ssh_key`` by
+You can also give ``comment``, ``superadmin`` (``true`` or ``false``), ``mfa_method`` (``none``,
+``choice``, ``totp`` or ``fido2``) and ``log_size_mb`` (biggest recording of a session, ``0``: no limit,
+``null``: the one of ``passhportd.ini``). For somebody who only uses passhweb, replace ``ssh_key`` by
 ``"web_only": true``.
 
 Read the users
@@ -104,7 +116,14 @@ Every server alice can reach now, through her groups too:
 
 .. code-block:: json
 
-    {"items": [{"target": "web01", "expires": "2027-03-31T00:00:00"}]}
+    {"items": [{"target": "web01", "type": "ssh", "hostname": "web01.example.org",
+                "expires": "2027-03-31T00:00:00"}]}
+
+What the members of a group can reach:
+
+.. code-block:: api
+
+    api GET /usergroups/developers/access
 
 Change a user
 ~~~~~~~~~~~~~
@@ -125,10 +144,12 @@ Only give what changes:
 Delete a user
 ~~~~~~~~~~~~~
 
-Her keys and her accesses are removed. Her connections stay in the log.
+Her keys and her accesses are removed. Her connections stay in the log. ``dry_run`` only tells what she
+is attached to, also for the servers and the groups:
 
 .. code-block:: api
 
+    api DELETE /users/alice?dry_run=true
     api DELETE /users/alice
 
 SSH keys of a user
@@ -142,6 +163,8 @@ Add a second key, list the keys, remove one with its ``id``:
     api GET /users/alice/keys
     api DELETE /users/alice/keys/dGygXlQR...
 
+The last key is refused, except with ``?web_only=true``: she will only use passhweb.
+
 Second factor
 ~~~~~~~~~~~~~
 
@@ -150,6 +173,14 @@ Alice has a new phone, she enrolls again at her next login:
 .. code-block:: api
 
     api DELETE /users/alice/mfa
+
+She lost one of her two phones, or the security key she uses in passhweb (see ``phones`` and
+``browser_keys``):
+
+.. code-block:: api
+
+    api DELETE /users/alice/phones/spare
+    api DELETE /users/alice/browser_keys/1
 
 She is locked after too many wrong codes:
 
@@ -263,8 +294,8 @@ A group of users:
 .. code-block:: api
 
     api GET /usergroups/developers/users?all=true
-    api GET /users/alice/usergroups
-    api GET /targets/web01/targetgroups
+    api GET /users/alice/memberof
+    api GET /targets/web01/memberof
 
 ``managers`` instead of ``users``: who can manage this group in passhweb.
 

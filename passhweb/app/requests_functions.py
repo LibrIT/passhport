@@ -4,6 +4,8 @@
 import requests, ast, html, json, re
 from datetime import datetime, timedelta
 from urllib.parse import quote
+from flask import g, has_request_context
+from flask_login import current_user
 from app import app
 import config
 from urllib.parse import unquote
@@ -91,6 +93,66 @@ def post(path, data, author = None, errors = False):
     return None
 
 
+def v1(method, *path, data=None, query=None):
+    """Call the API v1 of passhportd (docs/installation-and-configuration/
+       api.rst): v1("GET", "users", name). Return (status, answer), (None, {})
+       if it doesn't answer. Each part of the path is quoted here."""
+    url = address("api/v1/" + "/".join(quote(p, safe="") for p in path))
+    headers = {}
+    if method != "GET" and has_request_context():
+        g.pop("users", None) # see user()
+        if current_user.is_authenticated:
+            headers["X-Author"] = quote(current_user.id)
+    try:
+        r = requests.request(method, url, json=data, params=query,
+                             headers=headers, timeout=60,
+                             verify=config.certificate_path)
+        answer = r.json() if r.status_code != 204 else {}
+    except (requests.RequestException, ValueError) as e:
+        app.logger.error("ERROR connecting to PaSSHportd: " + str(e))
+        return None, {}
+    if not r.ok:
+        app.logger.info("passhportd: " + method + " " + url + " " + str(answer))
+    return r.status_code, answer
+
+
+def ask(*path, **query):
+    """Answer of a GET, None if there is none"""
+    status, answer = v1("GET", *path, query=query)
+    return answer if status == 200 else None
+
+
+def items(*path):
+    """List of the API v1, empty if there is no answer"""
+    return (ask(*path) or {}).get("items", [])
+
+
+def change(method, *path, **options):
+    """Return None if it is done, else the reason as text"""
+    status, answer = v1(method, *path, **options)
+    if status is None:
+        return "passhportd doesn't answer"
+    return None if status < 300 else answer.get("error", "refused")
+
+
+def user(name):
+    """User of passhportd: {} if they don't exist, None without a clear
+       answer. Asked once for each page."""
+    if "users" not in g:
+        g.users = {}
+    if name not in g.users:
+        status, answer = v1("GET", "users", name)
+        g.users[name] = answer if status == 200 else \
+            {} if status == 404 else None
+    return g.users[name]
+
+
+def access(username, target):
+    """True if this user can open an SSH session on this target now"""
+    return any(a["target"] == target and a["type"] == "ssh"
+               for a in items("users", username, "access"))
+
+
 def stream(path):
     """GET of a file, not loaded in memory. None if it is refused"""
     try:
@@ -124,53 +186,11 @@ def check_list(api_resp, escaped=True):
         return None
 
 
-def get_dict(element):
-    """Return a list of existing element"""
-    return check_list(get("api/" + element + "/list"))
-
-def get_names_dict(element):
-    """Return a list of existing elements names"""
-    elements=check_list(get("api/" + element + "/list"))
-    if elements and element == "user":
-        return str([e["email"] for e in elements])
-    return "[]"
-
-
-def get_specific_dict(element, name):
-    """Return a list of existing element accessible by name"""
-    return check_list(get("api/" + element + "/list/" + name))
-
-
-def get_attached(element, attached, name):
-    """Return a list of attached user/target/targetgroup/usergroup"""
-    return check_list(get("api/" + element + "/" + attached + "/" + name))
-
-
-def get_element(element, name):
-    """Return an element details"""
-    # Used to fill the forms: Jinja escapes the values
-    return check_list(get("api/" + element + "/show/" + name), escaped=False)
-
-
-def addrmelt(obj, elt, operation, data, author = None):
-    """Remove or add an element from an object on passhportd via API""" 
-    return post(obj + "/" + operation + elt, data, author, errors=True)
-
-
 def listeltlink(element, data):
-    """Return a list of html links in str format created from data"""
-    output = ""
-    if not data:
-        return "None"
-    
-    for obj in data[1:-1].replace("', ",",").replace("'","").split(","):
-        # Names are user data: escaped before being put in HTML
-        obj = escape(obj)
-        link = "/edit/" + element + "/" + obj
-        output = output + htmllink(link, obj) + ", "
-
-    output = output[:-2]
-    return output
+    """Return html links to these names"""
+    # Names are user data: escaped before being put in HTML
+    return ", ".join(htmllink("/edit/" + element + "/" + name, name)
+                     for name in escape(data)) or "None"
 
 
 def get_dashboard(path):
@@ -185,18 +205,12 @@ def get_dashboard(path):
 def get_effective_access(username):
     """Return the html list of the targets a user can access now, with the
        effective expiration (merged over every access path)"""
-    try:
-        r = json.loads(get("api/user/access/" + username))
-    except (ValueError, TypeError):
-        return "None"
-    if not isinstance(r, type([])) or not r:
-        return "None"
     lines = []
-    for entry in r:
-        name = escape(entry.get("Name", ""))
+    for entry in items("users", username, "access"):
+        name = escape(entry["target"])
         lines.append(htmllink("/edit/target/" + name, name) + " " +
-                     htmlexpires(entry.get("Expires"), False))
-    return "<br>".join(lines)
+                     htmlexpires(entry["expires"], False))
+    return "<br>".join(lines) or "None"
 
 
 ### Datatables formatting ###
@@ -260,11 +274,11 @@ def htmldbcloseaccess(targetname, data, ishidden=True):
            "</button>"
 
 
-# Name in the address of the page: (name for passhportd, kind of element)
-ATTACHED = {"users": ("user", "user"), "manager": ("manager", "user"),
-            "usergroups": ("usergroup", "usergroup"),
-            "targets": ("target", "target"),
-            "targetgroups": ("targetgroup", "targetgroup")}
+# Name in the address of the page: (name in the API, kind of element)
+ATTACHED = {"users": ("users", "user"), "manager": ("managers", "user"),
+            "usergroups": ("usergroups", "usergroup"),
+            "targets": ("targets", "target"),
+            "targetgroups": ("targetgroups", "targetgroup")}
 
 
 def get_attached_datatable(element, attached, name, editable=False):
@@ -272,17 +286,15 @@ def get_attached_datatable(element, attached, name, editable=False):
        an element"""
     attached, kind = ATTACHED[attached]
     rows = []
-    for data in get_attached(element, attached, name) or []:
-        row = [htmllink("/edit/" + kind + "/" + data["Name"], data["Name"]),
-               data["Comment"]]
-        if element in EXPIRABLE and attached in ("user", "usergroup"):
-            row.append(htmlexpires(data.get("Expires"), editable))
+    for data in escape(items(element + "s", name, attached)):
+        row = [htmllink("/edit/" + kind + "/" + data["name"], data["name"]),
+               data["comment"]]
+        if "expires" in data:
+            row.append(htmlexpires(data["expires"], editable))
         rows.append(row + [htmldelbutton(kind, "target")])
     return datatable(rows)
 
 
-# Access relations with an expiration date (target and targetgroup members)
-EXPIRABLE = ("target", "targetgroup")
 EXPIRES_FORMAT = re.compile(r"^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}$")
 # An access expiring within this delay is highlighted
 EXPIRES_SOON = timedelta(hours=24)
@@ -319,9 +331,10 @@ def htmlexpires(expires, editable, now=None):
 
 def get_users_datatable():
     """Return the list of the users"""
-    return datatable([[htmllink("/edit/user/" + data["email"], data["email"]),
-                       data["sshkeyhash"] or "none (passhweb only)",
-                       data["comment"]] for data in get_dict("user") or []])
+    return datatable([[htmllink("/edit/user/" + data["name"], data["name"]),
+                       data["ssh_keys"][0]["id"] if data["ssh_keys"]
+                       else "none (passhweb only)",
+                       data["comment"]] for data in escape(items("users"))])
 
 
 def htmlconnect(name):
@@ -339,18 +352,16 @@ def htmlconnect(name):
 def get_targets_datatable(username=None):
     """Return the list of the targets. username: last column with the terminal
        of the targets this user can access"""
-    data = get_dashboard("user/" + quote(username, safe="")) if username \
-        else None
-    ssh = [str(escape(a["name"])) for a in (data or {}).get("accesses", [])
-           if a.get("type") == "ssh"]
+    ssh = [escape(a["target"]) for a in items("users", username, "access")
+           if a["type"] == "ssh"] if username else []
     rows = []
-    for data in get_dict("target") or []:
-        row = [htmllink("/edit/target/" + data["Name"], data["Name"]),
-               data["Hostname"], data["Target type"],
-               data["Login"] if data["Target type"] == "ssh" else "-",
-               data["Port"], data["Comment"]]
+    for data in escape(items("targets")):
+        row = [htmllink("/edit/target/" + data["name"], data["name"]),
+               data["hostname"], data["type"],
+               data["login"] if data["type"] == "ssh" else "-",
+               data["port"], data["comment"]]
         if username:
-            row.append(htmlconnect(data["Name"]) if data["Name"] in ssh
+            row.append(htmlconnect(data["name"]) if data["name"] in ssh
                        else "")
         rows.append(row)
     return datatable(rows)
@@ -381,17 +392,16 @@ def get_target_lastconnections_datatable(name, replay=False):
 
 def get_accesstargets_datatable(name):
     """Return the targets a user can access, with their last connection"""
-    return datatable([[htmllink("/edit/target/" + data["Name"], data["Name"]),
-                       data["Hostname"], data["Lastconnection"]]
-                      for data in get_specific_dict("accesstarget", name)
-                      or []])
+    return datatable([[htmllink("/edit/target/" + data["target"],
+                                data["target"]), data["hostname"], "#TODO"]
+                      for data in escape(items("users", name, "access"))])
 
 
 def list_groups(element):
     """Return the list of the usergroups or of the targetgroups"""
-    return datatable([[htmllink("/edit/" + element + "/" + data["Name"],
-                                data["Name"]), data["Comment"]]
-                      for data in get_dict(element) or []])
+    return datatable([[htmllink("/edit/" + element + "/" + data["name"],
+                                data["name"]), data["comment"]]
+                      for data in escape(items(element + "s"))])
 
 
 def get_usergroups_datatable():
@@ -412,19 +422,20 @@ def get_live_databases():
 def get_accessible_database_datatable(user):
     """Return the databases accessible to the user"""
     useraccess = check_list(get("api/target/openedaccess/" + user))
-    return datatable([[htmllink("/edit/target/" + data["Name"], data["Name"]),
-                       data["Hostname"], data["Target type"],
-                       htmlaskbutton(data["Name"], useraccess),
-                       htmldbcloseaccess(data["Name"], useraccess)]
-                      for data in check_list(get("api/target/list/" + user))
-                      or []])
+    return datatable([[htmllink("/edit/target/" + data["target"],
+                                data["target"]),
+                       data["hostname"], data["type"],
+                       htmlaskbutton(data["target"], useraccess),
+                       htmldbcloseaccess(data["target"], useraccess)]
+                      for data in escape(items("users", user, "access"))
+                      if data["type"] != "ssh"])
 
 
 def get_password_datatable(targetname):
     """Return the passwords of a target"""
-    return datatable([[dateisotohuman(data["date"]), data["password"]]
-                      for data in check_list(get("target/getpassword/" +
-                                                 targetname)) or []])
+    return datatable([[(data["date"] or "").replace("T", " at "),
+                        data["password"]] for data in escape(
+                            items("targets", targetname, "passwords"))])
 
 
 def dateisotohuman(d):
