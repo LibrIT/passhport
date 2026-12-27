@@ -1,0 +1,90 @@
+# PaSSHport in two containers: the bastion (SSH and web) and its database.
+#
+#   docker compose up -d
+#   docker compose exec passhport setup      first administrator
+#
+# Settings, all optional, in a file named .env next to this one:
+#   BASTION=bastion.example.com   name that the users type
+#   SSH_PORT=2222                 22 if the SSH server of this machine uses
+#                                 another port
+#   WEB_PORT=443
+#   TZ=Europe/Paris
+name: passhport
+
+# The containers only keep the rights they use
+x-common: &common
+  restart: unless-stopped
+  security_opt: ["no-new-privileges:true"]
+  cap_drop: [ALL]
+  logging:
+    options: {max-size: 10m, max-file: "5"}
+
+services:
+  passhport:
+    <<: *common
+    # The last ones are for sshd: its isolation, the login records, the port 22
+    cap_add: [CHOWN, DAC_OVERRIDE, FOWNER, KILL, SETGID, SETUID, SYS_CHROOT, AUDIT_WRITE, NET_BIND_SERVICE]
+    build: .
+    image: passhport
+    hostname: ${BASTION:-passhport}
+    environment:
+      BASTION: ${BASTION:-}
+      SSH_PORT: ${SSH_PORT:-2222}
+      WEB_PORT: ${WEB_PORT:-443}
+      TZ: ${TZ:-UTC}
+    # IPv4 only: with IPv6, Docker hides the address of the users (logs, MFA)
+    ports:
+      - "0.0.0.0:${SSH_PORT:-2222}:22"
+      - "0.0.0.0:${WEB_PORT:-443}:443"
+    volumes:
+      - conf:/etc/passhport
+      - keys:/home/passhport/.ssh
+      - certs:/home/passhport/certs
+      - var:/home/passhport/var
+      - logs:/var/log/passhport
+      - secret:/run/secret:ro
+      - ./backups:/var/backups/passhport
+    depends_on:
+      db:
+        condition: service_healthy
+    networks: [default, database]
+
+  db:
+    <<: *common
+    cap_add: [CHOWN, DAC_OVERRIDE, FOWNER, SETGID, SETUID]
+    # With its Debian version: another one could damage the indexes
+    image: postgres:17-trixie
+    # The password is made here, at the first start
+    entrypoint:
+      - bash
+      - -c
+      - |
+        [ -s /run/secret/db ] || (umask 077; od -An -N24 -tx1 /dev/urandom | tr -d ' \n' > /run/secret/db)
+        chown postgres /run/secret/db
+        exec docker-entrypoint.sh postgres
+    environment:
+      POSTGRES_USER: passhport
+      POSTGRES_PASSWORD_FILE: /run/secret/db
+    volumes:
+      - db:/var/lib/postgresql/data
+      - secret:/run/secret
+    healthcheck:
+      test: ["CMD", "pg_isready", "-h", "127.0.0.1", "-U", "passhport"]
+      interval: 5s
+      retries: 20
+    networks: [database]
+
+# The database only sees the bastion: no other container, no internet
+networks:
+  default:
+  database:
+    internal: true
+
+volumes:
+  conf:
+  keys:
+  certs:
+  var:
+  logs:
+  secret:
+  db:

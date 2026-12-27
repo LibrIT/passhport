@@ -32,7 +32,9 @@ do
     call "user/show/${NAME}" > /dev/null && break
     again "${ANSWER:-Not created}"
 done
-call "user/togglesuperadmin/${NAME}" > /dev/null || die "${NAME} is not superadmin"
+# Already superadmin if this script was interrupted: the toggle would remove it
+[ "$(call "user/issuperadmin/${NAME}")" = True ] || \
+    call "user/togglesuperadmin/${NAME}" > /dev/null || die "${NAME} is not superadmin"
 as_passhport "${CODE}/tools/bin/passhport-admin.sh" target adduser "${NAME}" root@localhost > /dev/null 2>&1
 
 echo "Password for the web interface:"
@@ -68,5 +70,10 @@ case "${ANSWER,,}" in
 esac
 
 HOST="$(hostname -f 2>/dev/null || hostname)"
+# In a container, the ports seen from outside
+SSH="ssh passhport@${HOST}"
+[ "${SSH_PORT:-22}" = 22 ] || SSH="ssh -p ${SSH_PORT} passhport@${HOST}"
+WEB="https://${HOST}/"
+[ "${WEB_PORT:-443}" = 443 ] || WEB="https://${HOST}:${WEB_PORT}/"
 echo
-echo "${BOLD}Ready.${END}  SSH: ssh passhport@${HOST}    Web: https://${HOST}/"
+echo "${BOLD}Ready.${END}  SSH: ${SSH}    Web: ${WEB}"
