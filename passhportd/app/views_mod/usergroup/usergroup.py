@@ -6,6 +6,7 @@ from app import app, db
 from app.models_mod import user, usergroup
 from . import api
 
+from .. import members
 from .. import utilities as utils
 
 
@@ -215,178 +216,59 @@ def usergroup_attached(name):
 @app.route("/usergroup/adduser", methods=["POST"])
 def usergroup_adduser():
     """Add a user in the usergroup in the database"""
-    # Only POST data are handled
-    if request.method != "POST":
-        return utils.response("ERROR: POST method is required ", 405)
-
-    # Simplification for the reading
-    username = request.form["username"]
-    usergroupname = request.form["usergroupname"]
-
-    # Check for required fields
-    if not username or not usergroupname:
-        return utils.response("ERROR: The username and usergroupname " + \
-                              "are required ", 417)
-
-    # User and usergroup have to exist in database
-    u = utils.get_user(username)
-    if not u:
-        return utils.response('ERROR: no user "' + username + \
-                              '" in the database ', 417)
-
-    ug = utils.get_usergroup(usergroupname)
-    if not ug:
-        return utils.response('ERROR: no usergroup "' + usergroupname + \
-                              '" in the database ', 417)
-
-    # Now we can add the user
+    u, ug = members.asked("username", "usergroupname")
     ug.adduser(u)
-    try:
-        db.session.commit()
-    except exc.SQLAlchemyError as e:
-        return utils.response('ERROR: "' + usergroupname + '" -> ' + \
-                              str(e), 409)
-
-    utils.notif(username + " added to usergroup " + usergroupname + ".\n" ,
-            "[PaSSHport] " + username + " added to usergroup " + usergroupname, request)
-    return utils.response('OK: "' + username + '" added to "' + \
-                          usergroupname + '"', 200)
+    members.save(ug)
+    utils.notif(u.name + " added to usergroup " + ug.name + ".\n",
+                "[PaSSHport] " + u.name + " added to usergroup " + ug.name,
+                request)
+    return members.done(u, "added to", ug)
 
 
 @app.route("/usergroup/rmuser", methods=["POST"])
 def usergroup_rmuser():
     """Remove a user from the usergroup in the database"""
-    # Only POST data are handled
-    if request.method != "POST":
-        return utils.response("ERROR: POST method is required ", 405)
+    u, ug = members.asked("username", "usergroupname", no="No")
+    if not ug.username_in_usergroup(u.name):
+        members.refuse('ERROR: The user "' + u.name + \
+                       '" is not a member of the usergroup "' + \
+                       ug.name + '" ')
 
-    # Simplification for the reading
-    username = request.form["username"]
-    usergroupname = request.form["usergroupname"]
-
-    # Check for required fields
-    if not username or not usergroupname:
-        return utils.response("ERROR: The username and usergroupname are " + \
-                              "required ", 417)
-
-    # User and usergroup have to exist in database
-    u = utils.get_user(username)
-    if not u:
-        return utils.response('ERROR: No user "' + username + \
-                              '" in the database ', 417)
-
-    ug = utils.get_usergroup(usergroupname)
-    if not ug:
-        return utils.response('ERROR: No usergroup "' + usergroupname + \
-                              '" in the database ', 417)
-
-    # Check if the given user is a member of the given usergroup
-    if not ug.username_in_usergroup(username):
-        return utils.response('ERROR: The user "' + username + \
-                              '" is not a member of the usergroup "' + \
-                              usergroupname + '" ', 417)
-
-    # Now we can remove the user
     ug.rmuser(u)
-    try:
-        db.session.commit()
-    except exc.SQLAlchemyError as e:
-        return utils.response('ERROR: "' + usergroupname + '" -> ' + \
-                              str(e), 409)
-
-    utils.notif(username + " removed from usergroup " + usergroupname + ".",
-            "[PaSSHport] " + username + " removed from usergroup " + usergroupname, request)
-    return utils.response('OK: "' + username + '" removed from "' + \
-                          usergroupname + '"', 200)
+    members.save(ug)
+    utils.notif(u.name + " removed from usergroup " + ug.name + ".",
+                "[PaSSHport] " + u.name + " removed from usergroup " + \
+                ug.name, request)
+    return members.done(u, "removed from", ug)
 
 
 @app.route("/usergroup/addmanager", methods=["POST"])
 def usergroup_addmanager():
     """Add a manager in the usergroup in the database"""
-    # Only POST data are handled
-    if request.method != "POST":
-        return utils.response("ERROR: POST method is required ", 405)
-
-    # Simplification for the reading
-    username = request.form["username"]
-    usergroupname = request.form["usergroupname"]
-
-    # Check for required fields
-    if not username or not usergroupname:
-        return utils.response("ERROR: The username and usergroupname " + \
-                              "are required ", 417)
-
-    # User and usergroup have to exist in database
-    u = utils.get_user(username)
-    if not u:
-        return utils.response('ERROR: no user "' + username + \
-                              '" in the database ', 417)
-
-    ug = utils.get_usergroup(usergroupname)
-    if not ug:
-        return utils.response('ERROR: no usergroup "' + usergroupname + \
-                              '" in the database ', 417)
-
-    # Now we can add the user
+    u, ug = members.asked("username", "usergroupname")
     ug.addmanager(u)
-    try:
-        db.session.commit()
-    except exc.SQLAlchemyError as e:
-        return utils.response('ERROR: "' + usergroupname + '" -> ' + \
-                              str(e), 409)
-
-    utils.notif(username + " is now manager of " + usergroupname + ".",
-            "[PaSSHport] " + username + " promoted manager of " + usergroupname, request)
-    return utils.response('OK: "' + username + '" is manager of "' + \
-                          usergroupname + '"', 200)
+    members.save(ug)
+    utils.notif(u.name + " is now manager of " + ug.name + ".",
+                "[PaSSHport] " + u.name + " promoted manager of " + ug.name,
+                request)
+    return members.done(u, "is manager of", ug)
 
 
 @app.route("/usergroup/rmmanager", methods=["POST"])
 def usergroup_rmmanager():
     """Remove a manager from the usergroup in the database"""
-    # Only POST data are handled
-    if request.method != "POST":
-        return utils.response("ERROR: POST method is required ", 405)
+    u, ug = members.asked("username", "usergroupname", no="No")
+    if not ug.manager_in_usergroup(u.name):
+        members.refuse('ERROR: The user "' + u.name + \
+                       '" is not a manager of the usergroup "' + \
+                       ug.name + '" ')
 
-    # Simplification for the reading
-    username = request.form["username"]
-    usergroupname = request.form["usergroupname"]
-
-    # Check for required fields
-    if not username or not usergroupname:
-        return utils.response("ERROR: The username and usergroupname are " + \
-                              "required ", 417)
-
-    # User and usergroup have to exist in database
-    u = utils.get_user(username)
-    if not u:
-        return utils.response('ERROR: No user "' + username + \
-                              '" in the database ', 417)
-
-    ug = utils.get_usergroup(usergroupname)
-    if not ug:
-        return utils.response('ERROR: No usergroup "' + usergroupname + \
-                              '" in the database ', 417)
-
-    # Check if the given user is a manager of the given usergroup
-    if not ug.manager_in_usergroup(username):
-        return utils.response('ERROR: The user "' + username + \
-                              '" is not a manager of the usergroup "' + \
-                              usergroupname + '" ', 417)
-
-    # Now we can remove the user
     ug.rmmanager(u)
-    try:
-        db.session.commit()
-    except exc.SQLAlchemyError as e:
-        return utils.response('ERROR: "' + usergroupname + '" -> ' + \
-                              str(e), 409)
-
-    utils.notif(username + " is no more manager of " + usergroupname + ".",
-            "[PaSSHport] " + username + " manager rights removed of " + usergroupname, request)
-    return utils.response('OK: "' + username + \
-                          '" is not anymore manager of "' + \
-                          usergroupname + '"', 200)
+    members.save(ug)
+    utils.notif(u.name + " is no more manager of " + ug.name + ".",
+                "[PaSSHport] " + u.name + " manager rights removed of " + \
+                ug.name, request)
+    return members.done(u, "is not anymore manager of", ug)
 
 
 @app.route("/usergroup/ismanager/<name>/<user>", methods=["GET"])
@@ -402,94 +284,29 @@ def user_ismanager(name, user):
 @app.route("/usergroup/addusergroup", methods=["POST"])
 def usergroup_addusergroup():
     """Add a usergroup (subusergroup) in the usergroup in the database"""
-    # Only POST data are handled
-    if request.method != "POST":
-        return utils.response("ERROR: POST method is required ", 405)
+    sug, ug = members.asked("subusergroupname", "usergroupname")
+    if not ug.addusergroup(sug) and sug == ug:
+        members.refuse("ERROR: sorry you can't add a usergroup to itself")
 
-    # Simplification for the reading
-    subusergroupname = request.form["subusergroupname"]
-    usergroupname = request.form["usergroupname"]
-
-    # Check for required fields
-    if not subusergroupname or not usergroupname:
-        return utils.response("ERROR: The subusergroupname and " + \
-                              "usergroupname are required ", 417)
-
-    # Subsergroup and usergroup have to exist in database
-    sug = utils.get_usergroup(subusergroupname)
-    if not sug:
-        return utils.response('ERROR: no usergroup "' + subusergroupname + \
-                              '" in the database ', 417)
-
-    ug = utils.get_usergroup(usergroupname)
-    if not ug:
-        return utils.response('ERROR: no usergroup "' + usergroupname + \
-                              '" in the database ', 417)
-
-    # Now we can add the usergroup (impossible to add a usergroup to itself)
-    if not ug.addusergroup(sug):
-        if sug == ug:
-            return utils.response("ERROR: sorry you can't add " + \
-                                  "a usergroup to itself" , 417)
-
-    try:
-        db.session.commit()
-    except exc.SQLAlchemyError as e:
-        return utils.response('ERROR: "' + usergroupname + '" -> ' + \
-                              str(e), 409)
-
-    utils.notif(subusergroupname + " added to usergroup " + \
-                                                      usergroupname + ".",
-            "[PaSSHport] " + subusergroupname + " added to usergroup " + \
-                                                      usergroupname, request)
-    return utils.response('OK: "' + subusergroupname + '" added to "' + \
-                          usergroupname + '"', 200)
+    members.save(ug)
+    utils.notif(sug.name + " added to usergroup " + ug.name + ".",
+                "[PaSSHport] " + sug.name + " added to usergroup " + ug.name,
+                request)
+    return members.done(sug, "added to", ug)
 
 
 @app.route("/usergroup/rmusergroup", methods=["POST"])
 def usergroup_rmusergroup():
     """Remove a usergroup (subusergroup) from the usergroup in the database"""
-    # Only POST data are handled
-    if request.method != "POST":
-        return utils.response("ERROR: POST method is required ", 405)
+    ug, sug = members.asked("usergroupname", "subusergroupname")
+    if not ug.subusergroupname_in_usergroup(sug.name):
+        members.refuse('ERROR: The subusergroup "' + sug.name + \
+                       '" is not a member of the usergroup "' + \
+                       ug.name + '" ')
 
-    # Simplification for the reading
-    usergroupname = request.form["usergroupname"]
-    subusergroupname = request.form["subusergroupname"]
-
-    # Check for required fields
-    if not usergroupname or not subusergroupname:
-        return utils.response("ERROR: The usergroupname and " + \
-                              "subusergroupname are required ", 417)
-
-    # Usergroup and subusergroup have to exist in database
-    ug = utils.get_usergroup(usergroupname)
-    if not ug:
-        return utils.response('ERROR: no usergroup "' + usergroupname + \
-                              '" in the database ', 417)
-
-    sug = utils.get_usergroup(subusergroupname)
-    if not sug:
-        return utils.response('ERROR: no usergroup "' + subusergroupname + \
-                              '" in the database ', 417)
-
-    # Check if the given subusergroup is a member of the given usergroup
-    if not ug.subusergroupname_in_usergroup(subusergroupname):
-        return utils.response('ERROR: The subusergroup "' + \
-                              subusergroupname + '" is not a member of ' + \
-                              'the usergroup "' + usergroupname + '" ', 417)
-
-    # Now we can remove the subusergroup
     ug.rmusergroup(sug)
-    try:
-        db.session.commit()
-    except exc.SQLAlchemyError as e:
-        return utils.response('ERROR: "' + usergroupname + '" -> ' + \
-                              str(e), 409)
-
-    utils.notif(subusergroupname + " removed from usergroup " + \
-                                                      usergroupname + ".",
-            "[PaSSHport] " + subusergroupname + " removed from usergroup " + \
-                                                      usergroupname, request)
-    return utils.response('OK: "' + subusergroupname + '" removed from "' + \
-                          usergroupname + '"', 200)
+    members.save(ug)
+    utils.notif(sug.name + " removed from usergroup " + ug.name + ".",
+                "[PaSSHport] " + sug.name + " removed from usergroup " + \
+                ug.name, request)
+    return members.done(sug, "removed from", ug)
