@@ -124,6 +124,7 @@ bash /home/passhport/passhport/tools/bin/update-passhport.sh
 From 3.0.x, use this one instead (the 3.0 script doesn't know the new steps):
 
 ```
+apt install -y curl
 bash <(curl -fsSL https://raw.githubusercontent.com/LibrIT/passhport/master/tools/bin/update-passhport.sh) -r master
 ```
 

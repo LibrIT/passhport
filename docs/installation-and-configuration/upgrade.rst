@@ -55,6 +55,7 @@ As root:
 
 .. code-block:: none
 
+    apt install -y curl
     bash <(curl -fsSL https://raw.githubusercontent.com/LibrIT/passhport/master/tools/bin/update-passhport.sh) -r master
 
 It runs the update script of the new version: the one of 3.0 would skip the backup. The next
