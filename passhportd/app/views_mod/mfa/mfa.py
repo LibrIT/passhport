@@ -789,7 +789,7 @@ def batch_users(form):
             return None, utils.response('ERROR: No usergroup with the name "' +
                                         groupname + '" in the database.', 417)
         names = ug.all_username_list([])
-    for name in form.get("names", "").replace(",", " ").split():
+    for name in form.get("names", []):
         if name not in names:
             names.append(name)
     if not names:

@@ -117,6 +117,9 @@ def extgetaccess(ip, targetname, username):
         msg = 'ERROR: No target "' + targetname + '" in the database '
         app.logger.error(msg)
         return utils.response(msg, 417)
+    u = utils.get_user(username)
+    if not u or t.id not in u.accessible_target_map():
+        return utils.response("ERROR: no access to this target", 403)
 
     #Date to stop access:
     startdate = datetime.now()
@@ -157,11 +160,6 @@ def extgetaccess(ip, targetname, username):
                                    200)
 
         # Create a exttarget object to log the connection
-        u = utils.get_user(username)
-        if not u:
-            return utils.response('ERROR: No user "' + username + \
-                              '" in the database ', 417)
-
         ta = exttargetaccess.Exttargetaccess(
             startdate = startdate,
             stopdate = stopdate,

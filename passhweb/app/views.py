@@ -1295,10 +1295,15 @@ def aaccessible_database_list():
     return rf.get_accessible_database_datatable(current_user.id)
 
 
-@app.route('/ajax/user/database/access/<targetname>')
+@app.route('/ajax/user/database/access/<targetname>', methods=["POST"])
 @login_required
 def aaskaccess(targetname):
     """Ask passhportd to open a connection for this IP"""
+    if not config.DBP or not any(
+            a["target"] == targetname and a["type"] != "ssh"
+            for a in rf.items("users", current_user.id, "access")):
+        return "Not allowed", 403, \
+               {"content-type": "text/plain; charset=utf-8"}
     # IP can be hidden by proxy... except if it propagate it
     if request.headers.getlist("X-Forwarded-For"):
         ip = request.headers.getlist("X-Forwarded-For")[0]
@@ -1311,8 +1316,8 @@ def aaskaccess(targetname):
         return "Not allowed", 403, \
                {"content-type": "text/plain; charset=utf-8"}
     return rf.get("exttargetaccess/open/" + ip + \
-                  "/" + targetname + \
-                  "/" + current_user.id)
+                  "/" + quote(targetname, safe="") + \
+                  "/" + quote(current_user.id, safe=""))
 
 
 @app.route('/ajax/user/database/access/close/<targetname>',
@@ -1322,12 +1327,10 @@ def aaskaccess(targetname):
 @login_required
 def acloseaccess(targetname, username = None):
     """Ask passhportd to close a connection (between user/target)"""
-    if is_superadmin() and username != None:
-        app.logger.error(targetname)
-        app.logger.error(username)
-        return rf.get("exttargetaccess/closebyname/" + targetname + "/" + username)
-    return rf.get("exttargetaccess/closebyname/" + targetname + \
-                  "/" + current_user.id)
+    if username is None or not is_superadmin():
+        username = current_user.id
+    return rf.get("exttargetaccess/closebyname/" + quote(targetname, safe="") +
+                  "/" + quote(username, safe=""))
 
 
 @app.route('/ajax/target/password/<targetname>')

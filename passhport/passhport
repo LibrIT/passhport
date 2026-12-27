@@ -7,6 +7,7 @@ from __future__ import unicode_literals
 from builtins import input
 from datetime import datetime
 from tabulate import tabulate
+from urllib.parse import quote
 
 import os, sys, requests, re, configparser, signal
 import uuid, readline, getpass, socket, json
@@ -161,9 +162,9 @@ def checkandconnect(indexed_target_list, choice, username, originalcmd,
     targetname = target_found[1]
     target     = target_found[2]
     login      = get(url_passhport + "internal/target" + "/login/" + \
-                 targetname)
+                 quote(targetname, safe=""))
     expires_at = get(url_passhport + "internal/user/access_expiration/" + \
-                 username + "/" + targetname)
+                 username + "/" + quote(targetname, safe=""))
     if isinstance(expires_at, str):
         expires_at = expires_at.strip()
     if expires_at == 1 or str(expires_at).startswith("ERROR"):
@@ -185,10 +186,10 @@ def checkandconnect(indexed_target_list, choice, username, originalcmd,
                  str(pid) + "-" + targetname + "-" + \
                  login + "@" + target + "-" + username
     filelog    = pathlog + filename
-    port       = get(url_passhport + "internal/target" + "/port/" +  
-                 targetname)
+    port       = get(url_passhport + "internal/target" + "/port/" + \
+                 quote(targetname, safe=""))
     sshoptions = get(url_passhport + "internal/target" + \
-                  "/sshoptions/" + targetname)
+                  "/sshoptions/" + quote(targetname, safe=""))
     if not all(isinstance(v, str) for v in (login, port, sshoptions)):
         sys.exit("PaSSHport: the settings of " + targetname +
                  " can't be read (passhportd unreachable?)")

@@ -140,7 +140,7 @@ def new_name(model, name, current=None):
     if name == current:
         return
     if not name.strip() or name != name.strip() or name[0] == "-" or \
-       "/" in name or name in (".", "..") or \
+       any(c in "/?#%\\" for c in name) or name in (".", "..") or \
        (model is Target and " " in name):
         raise Problem(422, "name: wrong name")
     if model.query.filter_by(name=name).first():
@@ -149,7 +149,11 @@ def new_name(model, name, current=None):
 
 
 def option(name):
-    """True for ?name=true"""
+    """True for ?name=true. A wrong name is refused: never a real deletion
+       instead of a dry run"""
+    for other in request.args:
+        if other != name:
+            raise Problem(422, 'unknown option "' + other + '", use: ' + name)
     value = request.args.get(name, "false")
     if value not in ("true", "false"):
         raise Problem(422, name + ": true or false expected")
@@ -284,7 +288,7 @@ def users_edit_all():
         one(User, name)
     response, result = mfa.change_methods({
         "method": data["mfa_method"], "usergroup": data.get("usergroup", ""),
-        "names": " ".join(names), "dryrun": "1" if data.get("dry_run") else ""})
+        "names": names, "dryrun": "1" if data.get("dry_run") else ""})
     checked(response)
     return result
 

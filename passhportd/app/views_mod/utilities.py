@@ -161,6 +161,10 @@ def sshkey_good_format(key):
            for c in key.strip()):
         return False
 
+    # Never the options of authorized_keys in front of the key
+    if not key.strip() or key.split()[0] not in KEY_TYPES:
+        return False
+
     sshkey = SSHKey(key, strict = True)
 
     try:
@@ -185,6 +189,8 @@ MFA_METHODS = ["none", "choice", "totp", "fido2"]
 # Key types accepted for fido2 users (FIDO2/U2F security keys)
 SK_KEY_TYPES = ["sk-ssh-ed25519@openssh.com",
                 "sk-ecdsa-sha2-nistp256@openssh.com"]
+KEY_TYPES = ["ssh-ed25519", "ssh-rsa", "ecdsa-sha2-nistp256",
+             "ecdsa-sha2-nistp384", "ecdsa-sha2-nistp521"] + SK_KEY_TYPES
 
 
 def default_mfa_method():
@@ -328,7 +334,9 @@ def uses_sshkey(line, sshkeys):
     if line.lstrip().startswith("#"):
         return False
     fields = line.split()
-    keys = [k.split()[:2] for k in sshkeys if k.strip()]
+    # The first words of an older key can be options: they are in every line
+    keys = [k.split()[:2] for k in sshkeys
+            if k.strip() and k.split()[0] in KEY_TYPES]
     return any(fields[i:i + 2] in keys for i in range(len(fields) - 1))
 
 

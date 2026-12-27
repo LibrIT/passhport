@@ -91,6 +91,7 @@ def authenticate():
     if is_trusted(request.remote_addr, config.API_TRUSTED_NETWORKS):
         g.api_user = None
         return None
+    path = "".join(c for c in request.path if c.isprintable()) # for the log
     try:
         if not request.path.startswith("/api/v1/"):
             raise AuthError(403, "ERROR: only /api/v1 is open outside the " +
@@ -99,7 +100,7 @@ def authenticate():
                                  request.headers.get("Authorization")))
     except AuthError as e:
         app.logger.warning("API auth refused: ip=" + str(request.remote_addr) +
-                           " " + request.method + " " + request.path +
+                           " " + request.method + " " + path +
                            " -> " + e.message)
         headers = {"content-type": "text/plain; charset=utf-8"}
         if e.status == 401:
@@ -113,5 +114,5 @@ def authenticate():
     # Remote calls are rare (admins) and audited: visible at the default level
     app.logger.warning("API auth: user=" + g.api_user + " ip=" +
                        str(request.remote_addr) + " " + request.method +
-                       " " + request.path)
+                       " " + path)
     return None

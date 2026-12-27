@@ -546,3 +546,63 @@ def test_warnings(api, key):
     assert status == 201 and "disabled" in answer["warnings"][0]
     answer = api("PATCH", "users/eve", {"comment": "x"})[1]
     assert "warnings" not in answer
+
+
+def test_names_which_fit_in_an_address(api):
+    for name in ("a?b", "a#b", "a%31", "a\\b", "a/b"):
+        assert api("POST", "targets", {"name": name, "hostname": "h"}
+                   )[0] == 422
+        assert api("POST", "usergroups", {"name": name})[0] == 422
+
+
+def test_wrong_option_of_a_deletion(api, client, some):
+    for path in ("users/bob?dryrun=true", "targets/root@web01?dry-run=true",
+                 "users/bob?dry_run=true&x=1"):
+        assert api("DELETE", path)[0] == 422
+    assert User.query.count() and Target.query.count()
+    # An empty name is not another address
+    assert client.delete("/api/v1/users//mfa").status_code == 404
+
+
+def test_exact_names(api, key):
+    for name in ("a", "b", "a,b"):
+        api("POST", "users", {"name": name, "ssh_key": key()})
+    answer = api("PATCH", "users", {"mfa_method": "choice",
+                                    "names": ["a,b"]})[1]
+    assert [u["name"] for u in answer["changed"]] == ["a,b"]
+
+
+def test_options_in_front_of_a_key(api, key, authorized_keys):
+    """They are in every line of authorized_keys"""
+    api("POST", "users", {"name": "eve", "ssh_key": key()})
+    before = authorized_keys()
+    for start in (before.split(" ssh-")[0], 'from="10.0.0.0/8"',
+                  "cert-authority"):
+        for method, path in (("POST", "users/eve/keys"),
+                             ("PATCH", "users/eve")):
+            assert api(method, path, {"ssh_key": start + " " + key()}
+                       )[0] == 422
+    # One which is already in the database
+    utilities.remove_sshkey_lines([before.split(" ssh-")[0] + " " + key()])
+    assert authorized_keys() == before
+
+
+def test_database_access(client, api, key, monkeypatch):
+    """Only opened to the users of the target"""
+    from app.views_mod.target import target
+    opened = []
+
+    def popen(command, **more):
+        opened.append(command)
+        raise RuntimeError
+    monkeypatch.setattr(target, "Popen", popen)
+    api("POST", "users", {"name": "eve", "ssh_key": key()})
+    api("POST", "targets", {"name": "db", "hostname": "h", "type": "mysql"})
+    path = "/internal/exttargetaccess/open/192.0.2.1/db/"
+    assert client.get(path + "eve").status_code == 403
+    assert client.get(path + "nobody").status_code == 403
+    assert opened == []
+    api("PUT", "targets/db/users/eve")
+    with pytest.raises(RuntimeError):
+        client.get(path + "eve")
+    assert len(opened) == 1

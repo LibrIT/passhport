@@ -224,7 +224,8 @@ def datatable(rows):
 
 
 def htmllink(link, text):
-    """Return a html formatted link"""
+    """Return a html formatted link. Both are already escaped"""
+    link = quote(html.unescape(link), safe="/@:+=,")
     return "<a href=\'" + link + "\'>" + text + "</a>"
 
 
@@ -382,7 +383,7 @@ def get_target_lastconnections_datatable(name, replay=False):
     """Return the last connections to a target. replay: links to the sessions
        instead of the names of the files"""
     rows = []
-    for data in (check_list(get("target/lastlog/" + name)) or {}).values():
+    for data in (check_list(get("target/lastlog/" + quote(name, safe=""))) or {}).values():
         logfile = data["Logfile"]
         if replay and logfile and data.get("ID"):
             logfile = htmllink("/sessions/" + str(data["ID"]), "Replay")

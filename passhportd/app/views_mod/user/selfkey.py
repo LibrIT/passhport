@@ -14,10 +14,6 @@ from .. import utilities as utils
 from ..mfa import mfa
 from .user import add_sshkey, remove_sshkey
 
-KEY_TYPES = ("ssh-ed25519", "ssh-rsa", "ecdsa-sha2-nistp256",
-             "ecdsa-sha2-nistp384", "ecdsa-sha2-nistp521") + \
-            tuple(utils.SK_KEY_TYPES)
-
 
 def self_user():
     """Return (User, None) or (None, error): the user of the request, who
@@ -65,7 +61,7 @@ def user_selfkey_add():
         return error
     sshkey = request.form.get("sshkey", "").strip()
     # No options (from="..." ssh-rsa ...): they would break our line
-    if not sshkey or sshkey.split()[0] not in KEY_TYPES:
+    if not sshkey or sshkey.split()[0] not in utils.KEY_TYPES:
         return utils.response("ERROR: The SSHkey format is not recognized",
                               417)
     if u.show_mfa_method() == "fido2" and not utils.sshkey_is_sk(sshkey) and \
