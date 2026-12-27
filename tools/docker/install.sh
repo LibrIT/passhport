@@ -5,7 +5,7 @@
 #
 #   install.sh [-b <branch or tag>] [-d <directory>]    (default: /opt/passhport)
 #
-# It installs Docker if it is missing (Debian, Ubuntu), asks the name and the
+# It installs Docker if it is missing (Debian 13, Ubuntu), asks the name and the
 # ports of the bastion, starts the two containers and creates the first
 # administrator. If the port 22 is taken by the SSH server of this machine, it
 # offers to exchange: 22 for PaSSHport, another port for this machine.
@@ -165,6 +165,7 @@ fi
 
 install -d -m 700 backups
 # Everything again, for the security updates of Debian too
+OLD_DB="$(docker compose images -q db)"
 docker compose pull -q db
 docker compose build -q --pull --no-cache
 docker compose up -d
@@ -177,6 +178,8 @@ do
 done
 # The images of the previous versions
 docker image prune -f --filter label=passhport=1 > /dev/null
+[ -z "${OLD_DB}" ] || [ "${OLD_DB}" = "$(docker compose images -q db)" ] || \
+    docker image rm "${OLD_DB}" > /dev/null 2>&1 || true
 
 if docker compose exec -T passhport test -s /etc/passhport/htaccess
 then

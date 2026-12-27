@@ -32,7 +32,9 @@ do
     call "user/show/${NAME}" > /dev/null && break
     again "${ANSWER:-Not created}"
 done
-call "user/togglesuperadmin/${NAME}" > /dev/null || die "${NAME} is not superadmin"
+# Already superadmin if this script was interrupted: the toggle would remove it
+[ "$(call "user/issuperadmin/${NAME}")" = True ] || \
+    call "user/togglesuperadmin/${NAME}" > /dev/null || die "${NAME} is not superadmin"
 as_passhport "${CODE}/tools/bin/passhport-admin.sh" target adduser "${NAME}" root@localhost > /dev/null 2>&1
 
 echo "Password for the web interface:"

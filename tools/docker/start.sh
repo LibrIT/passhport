@@ -78,8 +78,14 @@ fi
 case "$(as_passhport "${PYTHON} ${CODE}/tools/docker/database.py")" in
     *empty) say "new database"; as_passhport "${PYTHON} db_create.py" ;;
     *old)
-        say "the database is updated, backup: $(bash "${CODE}/tools/bin/passhport-backup.sh")"
-        as_passhport "${PYTHON} ${CODE}/tools/docker/database.py upgrade" ;;
+        ARCHIVE="$(bash "${CODE}/tools/bin/passhport-backup.sh")"
+        say "the database is updated, backup: ${ARCHIVE}"
+        if ! as_passhport "${PYTHON} ${CODE}/tools/docker/database.py upgrade"
+        then
+            # Not again and again, with a new backup each time
+            say "the database can't be updated, PaSSHport is stopped"
+            exec sleep infinity
+        fi ;;
     *current) ;;
     *) say "the database doesn't answer"; exit 1 ;;
 esac

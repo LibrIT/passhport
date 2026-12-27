@@ -25,22 +25,22 @@ COPY . /home/passhport/passhport
 # Empty directories with the right owner: the volumes start with them
 RUN cd /home/passhport/passhport/tools && \
     chmod -R a+rX /home/passhport/passhport && \
-    chmod +x bin/* docker/start.sh docker/setup.sh docker/systemctl && \
+    chmod +x bin/* docker/*.sh docker/systemctl && \
     /home/passhport/passhport-run-env/bin/python3 -m compileall -q /home/passhport/passhport && \
     install -d /etc/passhport /etc/systemd/system /run/systemd/system && \
     install -d -m 700 -o passhport -g passhport /home/passhport/.ssh /home/passhport/certs && \
     install -d -o passhport -g passhport /home/passhport/var /var/log/passhport && \
     cp confs/passhport-admin.bash_completion /etc/bash_completion.d/passhport-admin && \
     cp docker/sshd.conf /etc/ssh/sshd_config.d/passhport.conf && \
-    cp docker/apache.conf /etc/apache2/sites-available/passhport.conf && \
+    cp docker/apache.conf /etc/apache2/sites-available/bastion.conf && \
     ln -s "$PWD/bin/passhport-admin.sh" /usr/local/bin/passhport-admin && \
     ln -s "$PWD/bin/passhport-backup.sh" /usr/local/bin/backup && \
-    ln -s "$PWD/bin/passhport-restore.sh" /usr/local/bin/restore && \
+    ln -s "$PWD/docker/restore.sh" /usr/local/bin/restore && \
     ln -s "$PWD/docker/setup.sh" /usr/local/bin/setup && \
     ln -s "$PWD/docker/systemctl" /usr/local/bin/systemctl && \
     a2dissite -q 000-default && \
     a2enmod -q wsgi ssl proxy proxy_http proxy_wstunnel && \
-    a2ensite -q passhport && \
+    a2ensite -q bastion && \
     ln -sf /proc/1/fd/1 /var/log/apache2/access.log && \
     ln -sf /proc/1/fd/2 /var/log/apache2/error.log && \
     echo "LANG=C.UTF-8" > /etc/environment

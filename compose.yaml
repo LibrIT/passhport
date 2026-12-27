@@ -52,7 +52,8 @@ services:
   db:
     <<: *common
     cap_add: [CHOWN, DAC_OVERRIDE, FOWNER, SETGID, SETUID]
-    image: postgres:17
+    # With its Debian version: another one could damage the indexes
+    image: postgres:17-trixie
     # The password is made here, at the first start
     entrypoint:
       - bash

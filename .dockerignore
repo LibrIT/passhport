@@ -6,6 +6,7 @@ docs
 **/__pycache__
 **/.pytest_cache
 *.md
+*.pem
 .env
 compose.yaml
 Dockerfile
