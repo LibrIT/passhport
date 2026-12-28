@@ -76,6 +76,7 @@ The answer is the new user:
       "superadmin": false,
       "mfa_method": "none",
       "mfa_state": null,
+      "locked": false,
       "log_size_mb": null,
       "manager_of": [],
       "ssh_keys": [

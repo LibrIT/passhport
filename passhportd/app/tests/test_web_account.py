@@ -120,6 +120,8 @@ def test_wrong_code(client, mfakey):
         start(client, "AAAA-AAAA")
     r = start(client, value)
     assert r.status_code == 403 and b"too many" in r.data
+    assert client.get("/api/v1/users/alice").json["locked"] is True
+    assert client.get("/api/v1/users/bob").json["locked"] is False
     assert start(client, value, ip="192.0.2.99").status_code == 200
 
 

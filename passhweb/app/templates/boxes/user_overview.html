@@ -5,8 +5,8 @@
 {% macro line(title, tab, text, wrong=False) %}<div><dt><a href="#{{ tab }}">{{ title }}</a></dt><dd{% if wrong %} class="wrong"{% endif %}>{{ text }}</dd></div>{% endmacro %}
 <div class="overview">
     <dl>
-        {{ line("MFA", "keys", ([elt.mfa_method] + factors + ([elt.mfa_state | replace("pending enrollment", "pending")] if elt.mfa_state and elt.mfa_state != "enrolled" else [])) | join(", "), elt.mfa_method == "none" or (elt.mfa_state or "enrolled") != "enrolled") }}
-        {{ line("SSH keys", "keys", (keys ~ (", " ~ old ~ " to change" if old else "")) if keys else "none, passhweb only", old) }}
+        {{ line("MFA", "keys", ([elt.mfa_method] + factors + ([elt.mfa_state | replace("pending enrollment", "pending")] if elt.mfa_state and elt.mfa_state != "enrolled" else []) + (["locked in the browser"] if elt.locked and "locked" not in (elt.mfa_state or "") else [])) | join(", "), elt.mfa_method == "none" or (elt.mfa_state or "enrolled") != "enrolled" or elt.locked) }}
+        {{ line("SSH keys", "keys", (keys ~ (", " ~ old ~ " to change" if old else "")) if keys else "none, browser only", old) }}
         {% if ldap %}{{ line("Password", "keys", ("local account" if elt.password_set else "local account, not chosen yet") if elt.local else "the one of the LDAP", elt.local and not elt.password_set) }}{% endif %}
         {{ line("Hours", "hours", elt.login_hours or "always") }}
         {{ line("Ends", "hours", elt.ends[:16] | replace("T", " ") if elt.ends else "never", elt.ends and elt.ends < endsoon) }}

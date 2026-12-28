@@ -38,7 +38,7 @@ $(document).ready(function () {
         var last = $(this).attr('data-last');
         bootbox.confirm({message: (last ?
                                   "Remove the last key? No more SSH: this " +
-                                  "person will only use passhweb, with " +
+                                  "person will only use the browser, with " +
                                   "their phone or a security key.<br>" :
                                   "Remove this key? The user can't log in " +
                                   "with it any more.<br>") +
@@ -46,7 +46,7 @@ $(document).ready(function () {
                                   "<br>SHA256:" + text(hash.replace(/-/g, '+').replace(/_/g, '/')) +
                                   ($('.webkeyremove').length ?
                                   "<br>Stolen? Remove also the security " +
-                                  "keys of passhweb which this person " +
+                                  "keys of the browser which this person " +
                                   "doesn't know." : ""),
                          className: "modal modal-danger fade in",
                          callback: function(answer) {

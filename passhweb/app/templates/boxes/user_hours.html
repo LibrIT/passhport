@@ -14,7 +14,7 @@
     </div>
 </div>
 <div class="row2">
-    <div><h2>End of the account</h2><p class="soft">After it: no SSH, no passhweb.</p></div>
+    <div><h2>End of the account</h2><p class="soft">After it, no connection.</p></div>
     <div>
         {% if superadmin %}
         {{ form.ends(type="datetime-local", class_="form-control short", value=(elt.ends or "")[:16] if elt else "", **{"aria-label": "End of the account"}) }}

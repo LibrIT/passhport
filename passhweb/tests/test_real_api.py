@@ -185,7 +185,7 @@ def test_everything(web, tmp_path):
         "method": "totp", "dryrun": "1"}))
     assert text(admin.post(group, data={"method": "totp"})).startswith("OK")
     page = text(admin.get("/edit/user/bob"))
-    assert 'id="mfareset"' in page and "Pending enrollment" in page
+    assert 'id="mfaunlock"' not in page and "Pending enrollment" in page
     for action in ("reset", "unlock"):
         text(admin.post("/ajax/user/mfa/" + action + "/bob"))
     assert "ERROR" in text(admin.post("/ajax/user/mfa/removephone/bob",

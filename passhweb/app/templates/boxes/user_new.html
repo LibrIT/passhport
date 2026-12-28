@@ -5,8 +5,8 @@
         {{ form.hidden_tag() }}
         <div class="panel">
             <div class="row2">
-                <div><label for="name">Name</label><p class="soft">Usually their email. It is also their login in passhweb.</p></div>
-                <div>{{ form.name(class_="form-control short", autofocus="", autocomplete="off") }}</div>
+                <div><label for="name">Name <span class="soft">(login)</span></label></div>
+                <div>{{ form.name(class_="form-control short", autofocus="", autocomplete="off", placeholder="Usually their email") }}</div>
             </div>
             <div class="row2">
                 <div><h2>SSH key</h2></div>
@@ -14,24 +14,24 @@
                     {% if webssh %}
                     <div class="choice mb-3" id="connectswith" hidden>
                         <label><input type="radio" name="with" value="key" checked><span>With an SSH key</span></label>
-                        <label><input type="radio" name="with" value="browser"><span>passhweb only</span></label>
+                        <label><input type="radio" name="with" value="browser"><span>Browser only</span></label>
                     </div>
                     {% endif %}
                     <div id="withkey">
                         {{ form.sshkey(class_="form-control", rows="3", placeholder="Public SSH key: the line of the .pub file", required=not webssh, **{"aria-label": "SSH key", "data-bwignore": "true"}) }}
-                        {% if webssh %}<noscript><p class="soft">Leave it empty for somebody who only uses passhweb.</p></noscript>{% endif %}
+                        {% if webssh %}<noscript><p class="soft">Leave it empty for somebody who only uses the browser.</p></noscript>{% endif %}
                     </div>
                     {% if webssh %}<p id="withbrowser" class="soft" hidden>No key to give: this user opens the targets in the browser, with their phone or a security key.</p>{% endif %}
                 </div>
             </div>
             {% if ldap %}
             <div class="row2">
-                <div><h2>Password of passhweb</h2></div>
-                <label class="switch">{{ form.local() }}<span>Local account<br><span class="soft">For somebody who is not in the LDAP. PaSSHport gives you a code for them, they choose their password with it.</span></span></label>
+                <div><h2>Password</h2></div>
+                <label class="switch">{{ form.local() }}<span>Local account <span class="soft">for somebody who is not in the LDAP</span></span></label>
             </div>
             {% endif %}
             <div class="row2">
-                <div><label for="mfa_method">MFA</label><p class="soft">Second factor.</p></div>
+                <div><label for="mfa_method">MFA</label></div>
                 <div>{{ form.mfa_method(class_="form-control short") }}</div>
             </div>
             <div class="row2">

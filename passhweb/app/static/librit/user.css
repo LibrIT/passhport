@@ -24,7 +24,7 @@
 .person .act.small { padding: 2px 10px; font-size: 14px }
 .person .act.danger { color: #a5211a }
 .person .act.danger:hover { background: #fde9e7; border-color: #a5211a }
-.person .acts { display: flex; flex-wrap: wrap; gap: 8px }
+.person .acts { display: flex; flex-wrap: wrap; align-items: center; gap: 8px }
 .person .act:focus-visible, .person .tabs a:focus-visible, .person summary:focus-visible { outline: 2px solid var(--main); outline-offset: 2px }
 .person .form-control { height: auto; padding: 6px 10px; border: 1px solid #c3ccd3; border-radius: 3px; font-size: 15px; color: var(--ink) }
 .person .form-control:focus { border-color: var(--main); box-shadow: 0 0 0 3px var(--tint) }
@@ -49,13 +49,12 @@
 .person .row2 + .row2 { border-top: 1px solid var(--line) }
 .person .row2 > :first-child > label, .person .row2 h2 { margin: 0 0 2px; font-size: 15px; font-weight: 600 }
 .person .row2 .short { max-width: 440px }
-.person .items { margin: 0 0 14px; padding: 0; list-style: none }
+.person .items { margin: 0 0 10px; padding: 0; list-style: none }
 .person .items li { display: flex; align-items: center; gap: 12px; padding: 7px 0; border-bottom: 1px solid #edf0f2 }
 .person .items li:first-child { padding-top: 0 }
 .person .items i { flex: none; width: 22px; color: var(--soft); font-size: 15px; text-align: center }
 .person .items div { flex: 1; min-width: 0; overflow-wrap: anywhere }
 .person .items .old { color: #a5211a; font-weight: 600 }
-.person .print { display: block; overflow: hidden; font-size: 13px; text-overflow: ellipsis; white-space: nowrap }
 .person details > summary { display: inline-block; list-style: none }
 .person details > summary::-webkit-details-marker { display: none }
 .person details[open] > summary { margin-bottom: 14px }

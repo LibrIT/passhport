@@ -234,6 +234,8 @@ def show_user(u):
             "mfa_method": (u.web_mfa or "choice") if u.is_web_account()
                           else u.show_mfa_method(),
             "mfa_state": u.show_mfa_state() or None,
+            "locked": "locked" in u.show_mfa_state() or
+                      passhweb_login.is_locked(u.name),
             "log_size_mb": int(u.logfilesize) if
                            str(u.logfilesize or "").isdigit() else None,
             "local": u.is_local(), "password_set": iso(u.password_date),

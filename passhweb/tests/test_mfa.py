@@ -29,7 +29,24 @@ def test_page_shows_method_and_state(client, show_user):
     html = client.get("/edit/user/alice").data.decode()
     assert '<option selected value="totp">' in html
     assert "Pending enrollment until &lt;b&gt;" in html # escaped
-    assert 'id="mfareset"' in html and "user_mfa.js" in html
+    # Nothing to unlock nor to reset yet
+    assert 'id="mfareset"' not in html and 'id="mfaunlock"' not in html
+    assert "user_mfa.js" in html
+
+
+@pytest.mark.parametrize("change, buttons", [
+    ({"mfa_state": "enrolled", "phones": [{"id": "main", "created": "x"}]},
+     ["mfareset"]),
+    ({"mfa_state": "enrolled", "locked": True}, ["mfaunlock"]),
+    ({"mfa_state": "enrolled, locked until 2026-12-24 10:00"}, ["mfaunlock"]),
+    ({"mfa_state": "enrollment window expired (reset needed)"}, ["mfareset"]),
+    ({"mfa_state": None, "mfa_method": "none"}, [])])
+def test_only_the_useful_buttons(client, api, change, buttons):
+    api.answers["users/bob"] = dict(dict(USER, name="bob"), **change)
+    login(client, "admin")
+    html = client.get("/edit/user/bob").data.decode()
+    assert [b for b in ("mfareset", "mfaunlock")
+            if 'id="%s"' % b in html] == buttons
 
 
 def test_page_of_a_simple_user(client, show_user):

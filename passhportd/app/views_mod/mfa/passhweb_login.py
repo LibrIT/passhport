@@ -77,6 +77,18 @@ def unlock(name):
     WebFailure.query.filter_by(login=code_key(name)).delete()
 
 
+def is_locked(name):
+    """True if passhweb refuses the codes of this user, from an address at
+       least. See mfa_web_verify() for the counters"""
+    since = mfa.now() - timedelta(minutes=FAILURE_MINUTES)
+    counters = db.session.query(WebFailure.client_ip, db.func.count()).filter(
+        WebFailure.login == code_key(name), WebFailure.failed_at > since) \
+        .group_by(WebFailure.client_ip)
+    return any(count >= (MAX_FAILURES if ip else
+                         max(1, config.TOTP_MAX_FAILURES))
+               for ip, count in counters)
+
+
 def web_ip():
     """Address of the browser, given by passhweb"""
     return request.form.get("client_ip", "")[:45]
