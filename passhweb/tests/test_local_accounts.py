@@ -34,6 +34,12 @@ def test_with_ssh_key(web, tmp_path):  # noqa: F811
     r = log_in(dora, "dora", code)
     assert "/login/password" in r.location and not is_in(dora)
     assert "choose your password" in text(dora.get(r.location))
+    # The code is not a second factor
+    dora.post("/login/code", data={"code": code})
+    assert not is_in(dora)
+    dora.post("/login/key", data={"credential": "{}"})
+    assert not is_in(dora)
+    log_in(dora, "dora", code)
     assert "different" in text(choose(dora, again="x" * 12))
     assert "at least 12" in text(choose(dora, "short"))
     assert not is_in(dora)

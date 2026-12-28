@@ -120,10 +120,14 @@ def extgetaccess(ip, targetname, username):
     u = utils.get_user(username)
     if not u or t.id not in u.accessible_target_map():
         return utils.response("ERROR: no access to this target", 403)
+    if u.closed():
+        return utils.response("ERROR: " + u.closed(), 403)
 
     #Date to stop access:
     startdate = datetime.now()
     stopdate  = startdate + timedelta(hours=int(t.show_sessionduration())/60)
+    ends = (u.closes_at(), u.accessible_target_map()[t.id]["expires_at"])
+    stopdate  = min([stopdate] + [e for e in ends if e])
     formatedstop = format(stopdate, '%Y%m%dT%H%M')
     
     #Call the external script

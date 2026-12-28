@@ -356,3 +356,66 @@ def test_open_sessions_are_closed(client, api, key, date, monkeypatch):
     r = client.get("/internal/user/access_expiration/alice/web")
     assert r.status_code == 417
     assert client.get("/internal/user/timeleft/nobody").status_code == 417
+
+
+def test_code_is_not_a_second_factor(client, api, key):
+    value = new(api, key, mfa_method="none")
+    for path, data in (("verify", {"code": value}), ("key/start", {}),
+                       ("key/verify", {})):
+        r = post(client, "/mfa/web/" + path, "alice", client_ip=IP, **data)
+        assert r.status_code == 403 and b"password" in r.data, path
+    assert choose(client, code=value).data == b"OK"
+
+
+def test_ended_now(client, api, key, monkeypatch):
+    """The sessions which are already open"""
+    from app import views
+    killed = []
+    monkeypatch.setattr(views, "close_orphan_sessions", lambda: None)
+    monkeypatch.setattr(views, "sshdisconnection", killed.append)
+    api("POST", "targets", {"name": "web", "hostname": "h"})
+    for pid, name in ((41, "alice"), (42, "bob")):
+        api("POST", "users", {"name": name, "ssh_key": key()})
+        client.post("/internal/logentry/create", data={
+            "pid": pid, "connectiondate": "20270301T100000", "ip": IP,
+            "connectioncmd": "x", "logfilepath": "/x/", "user": name,
+            "logfilename": config.NODE_NAME + "-x" + name, "target": "web"})
+    check = "/internal/connection/ssh/checkandterminate"
+    assert client.get(check).status_code == 200 and killed == []
+    api("PATCH", "users/alice", {"ends": "2020-01-01"})
+    client.get(check)
+    assert killed == [41]
+    client.get(check)
+    assert killed == [41] # its end is in the log
+
+
+def test_database_access(client, api, key, date, monkeypatch):
+    """Never open after the end nor the hours"""
+    from app.views_mod.target import target as target_views
+    calls = []
+
+    class Popen(object):
+        def __init__(self, args, **_):
+            calls.append(args[2])
+
+        def communicate(self):
+            return b"", b""
+
+        def wait(self):
+            return 1
+    monkeypatch.setattr(target_views, "Popen", Popen)
+    monkeypatch.setattr(target_views, "datetime", date)
+    api("POST", "users", {"name": "alice", "ssh_key": key()})
+    api("POST", "targets", {"name": "db", "hostname": "h", "type": "mysql",
+                            "session_hours": 8})
+    api("PUT", "targets/db/users/alice")
+    path = "/internal/exttargetaccess/open/192.0.2.1/db/alice"
+    for limit, expected in (({}, "20270301T1800"),
+                            ({"login_hours": "08:00-17:00"}, "20270301T1700"),
+                            ({"ends": "2027-03-01T11:30"}, "20270301T1130")):
+        api("PATCH", "users/alice", limit)
+        client.get(path)
+        assert calls[-1] == expected
+    date.current = datetime(2027, 3, 1, 17, 30)
+    api("PATCH", "users/alice", {"ends": None})
+    assert client.get(path).status_code == 403 and len(calls) == 3

@@ -258,10 +258,11 @@ def next_page():
     return redirect(next)
 
 
-def pending_name():
-    """User whose password is accepted, None if it was too long ago"""
+def pending_name(new=False):
+    """User whose password is accepted, None if it was too long ago. new: they
+       must choose it first"""
     pending = session.get("pending") or {}
-    if pending.get("name") and \
+    if pending.get("name") and bool(pending.get("new")) == new and \
        time.time() - pending.get("at", 0) <= PENDING_MINUTES * 60:
         return pending["name"]
     session.pop("pending", None)
@@ -332,7 +333,7 @@ def login_add_key():
        their phone, as they want), or just after a web-login code"""
     pending = session.get("pending") or {}
     if pending.get("code"):
-        name = pending_name()
+        name = pending_name() # None if the password is not chosen
     elif current_user.is_authenticated and strong_session(current_user.id) \
          and session.get("may_add_key") \
          and 0 <= time.time() - session.get("strong_at", 0) \
@@ -487,8 +488,8 @@ def password_page(name, first=False, **data):
 def login_password():
     """First login of a local account: the code of the admin is right, the
        user chooses their password"""
-    name = pending_name()
-    if not name or not session["pending"].get("new"):
+    name = pending_name(new=True)
+    if not name:
         return redirect(url_for("login", next=request.args.get("next")))
     code = session["pending"]["code"]
     page, changed = password_page(name, first=True, code=code)

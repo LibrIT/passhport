@@ -139,9 +139,9 @@ def test_refused(client, on, monkeypatch):
                    "api-token", "root@web01;id"):
         assert ticket(client, target).status_code == 403
         assert client.get("/terminal/" + target).location == "/"
-    monkeypatch.setattr(rf, "v1", lambda *a, **k: (None, {}))
-    assert ticket(client).status_code == 403
-    monkeypatch.undo()
+    with monkeypatch.context() as m:
+        m.setattr(rf, "v1", lambda *a, **k: (None, {}))
+        assert ticket(client).status_code == 403
     monkeypatch.setattr(config, "WEB_SSH", False)
     assert ticket(client).status_code == 403
 

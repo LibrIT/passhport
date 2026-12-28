@@ -174,14 +174,18 @@ def checkandconnect(indexed_target_list, choice, username, originalcmd,
     target     = target_found[2]
     login      = get(url_passhport + "internal/target" + "/login/" + \
                  quote(targetname, safe=""))
-    expires_at = get(url_passhport + "internal/user/access_expiration/" + \
-                 username + "/" + quote(targetname, safe=""))
-    if isinstance(expires_at, str):
-        expires_at = expires_at.strip()
-    if expires_at == 1 or str(expires_at).startswith("ERROR"):
+    def access_end():
+        """End of this access, "" if there is none"""
+        end = str(get(url_passhport + "internal/user/access_expiration/" + \
+                      username + "/" + quote(targetname, safe=""))).strip()
+        if not re.match(r"\d{4}-|unlimited$", end):
+            raise cut.AccessEnded
+        return "" if end == "unlimited" else end
+
+    try:
+        expires_at = access_end()
+    except cut.AccessEnded:
         sys.exit("You can't access " + targetname + " any more.")
-    if expires_at == "unlimited":
-        expires_at = ""
     # If target login is set at $email => 
     # we user login=username (without @...)
     if login == "$email":
@@ -234,17 +238,17 @@ def checkandconnect(indexed_target_list, choice, username, originalcmd,
 
     # sftp/rsync relay, SCP if scpcmd is set, else ssh.
     if relaymode:
-        exit_status = cut.until(expires_at, relay.run, target, filelog,
+        exit_status = cut.until(access_end, relay.run, target, filelog,
                                 login, port, sshoptions, relaymode,
                                 originalcmd)
         get(url_passhport + "internal/connection/ssh/endsession/" + str(pid))
     elif scpcmd == True:
         if isinstance(originalcmd, str):
-            exit_status = cut.until(expires_at, scp.connect, target, filelog,
+            exit_status = cut.until(access_end, scp.connect, target, filelog,
                                     login, sshoptions, port, originalcmd)
         else:
             #originalcmd is not a string, it's a list of commands
-            exit_status = cut.until(expires_at, scp.specialconnect, target,
+            exit_status = cut.until(access_end, scp.specialconnect, target,
                                     filelog, login, sshoptions, originalcmd,
                                     port)
         get(url_passhport + "internal/connection/ssh/endsession/" + str(pid))
@@ -255,7 +259,7 @@ def checkandconnect(indexed_target_list, choice, username, originalcmd,
             cert = SSL_CERTIFICAT
         # Standard SSH connection
         # A terminal replaces this process: passhport-connect.sh closes it
-        exit_status = cut.until(expires_at if originalcmd else "",
+        exit_status = cut.until(access_end if originalcmd else str,
                     ssh.connect, target, filelog, login, port, sshoptions,
                     pid, url_passhport, cert, SSH_SCRIPT, username,
                     targetname, originalcmd, expires_at,

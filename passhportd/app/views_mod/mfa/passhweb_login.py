@@ -105,8 +105,7 @@ def mfa_web_code():
     if u.is_web_account(): # connection opened before: only an admin invites
         return utils.response("ERROR: no SSH key any more", 403)
     if u.password == "": # it would replace the code of the admin
-        return utils.response("ERROR: log in to passhweb with the code of " +
-                              "your admin, and choose your password", 403)
+        return password_first()
     method = u.show_mfa_method()
     if method == "choice":
         return utils.response("ERROR: MFA enrollment required", 403)
@@ -134,6 +133,12 @@ def new_code(u, duration):
 
 def clean_code(text):
     return "".join(c for c in text.upper() if c not in " -\t")
+
+
+def password_first():
+    """The code of the admin replaces the password, never the second factor"""
+    return utils.response("ERROR: log in to passhweb with the code of your " +
+                          "admin, and choose your password", 403)
 
 
 def typed_code(field="code"):
@@ -235,6 +240,8 @@ def mfa_web_verify():
     u, error = mfa.post_user()
     if error:
         return error
+    if u.password == "":
+        return password_first()
     name, ip = u.name, web_ip()
     code = typed_code()
     phone = code.isascii() and code.isdigit()
