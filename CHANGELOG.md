@@ -10,7 +10,7 @@ this repository (published on [docs.passhport.org](https://docs.passhport.org)).
 
 - **Local accounts**, for the people who are not in the LDAP (contractors for example), with or without SSH key: tick "Local account" in the page of the user, and give them the code shown. They type it as password at their first login, then choose their password, kept in PaSSHport. A lost password: button "New code". They work next to the LDAP or an htaccess file, and a name which is in the LDAP is refused.
 - **End of an account:** after this date, no SSH and no passhweb.
-- **Hours of connection** of a user, for example `mon-fri 08:00-19:00, sat 09:00-12:00`.
+- **Hours of connection** of a user: paint the allowed hours on a week, in the page of the user.
 - passhweb warns the user 15 minutes before the end of their access, their account or their hours. What is open is then closed.
 
 ### Changed

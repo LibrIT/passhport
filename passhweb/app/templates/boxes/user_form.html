@@ -68,9 +68,17 @@
                 <div class="input-group-prepend"><span class="input-group-text">Ends</span></div>
                 {{ form.ends(type="datetime-local", class_="form-control", value=(elt.ends or "")[:16] if elt else "", **dict(locked, **{"aria-label": "End of the account"})) }}
             </div>
-            <div class="input-group mb-3" data-toggle="tooltip" title="When this user can connect, in the time of the bastion. Example: mon-fri 08:00-19:00, sat 09:00-12:00. Empty: always.">
+            <div class="input-group mb-2" data-toggle="tooltip" title="When this user can connect, in the time of the bastion. What is open is closed at the end.">
                 <div class="input-group-prepend"><span class="input-group-text">Hours</span></div>
-                {{ form.login_hours(class_="form-control", placeholder="Always, or mon-fri 08:00-19:00, sat 09:00-12:00", value=(elt.login_hours or "") if elt else "", **dict(locked, **{"aria-label": "Hours"})) }}
+                <select id="hourschoice" class="form-control" aria-label="Hours" hidden{% if not superadmin %} disabled{% endif %}>
+                    <option value="always">Always</option>
+                    <option value="only">Only at these hours</option>
+                </select>
+            </div>
+            <!-- hours.js -->
+            <div id="hoursbox" class="mb-3">
+                <div id="hoursgrid" aria-hidden="true"></div>
+                {{ form.login_hours(class_="form-control form-control-sm", placeholder="mon-fri 08:00-19:00, sat 09:00-12:00", value=(elt.login_hours or "") if elt else "", **dict(locked, **{"aria-label": "Allowed hours"})) }}
             </div>
             {% if elt and elt.closed %}<p class="text-danger small">Closed now: {{ "the account ended" if elt.ended else "outside of the hours" }}.</p>{% endif %}
             {% if elt and elt.mfa_state %}

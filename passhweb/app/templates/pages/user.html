@@ -2,6 +2,16 @@
 
 
 {% block head %}
+<style>
+    #hoursgrid { margin-bottom: 8px; user-select: none; touch-action: none }
+    #hoursgrid .line { display: flex }
+    #hoursgrid .day { flex: 0 0 36px; font-size: 13px; line-height: 22px }
+    #hoursgrid .hour { flex: 1 1 0; width: 0; font-size: 11px; color: #6c757d; white-space: nowrap }
+    #hoursgrid .cell { flex: 1 1 0; height: 22px; border: 1px solid #fff; background: #dee2e6; cursor: pointer }
+    #hoursgrid .on { background: #28a745 }
+    #hoursgrid .part { background: linear-gradient(135deg, #28a745 50%, #dee2e6 50%) }
+    #hoursgrid.locked .cell { cursor: default }
+</style>
 <link rel="stylesheet" href="/static/node_modules/datatables.net-bs4/css/dataTables.bootstrap4.min.css">
 {% endblock %}
 
@@ -52,6 +62,7 @@
 
 {% block script %}
     {% include "scripts/lists_common.html" %}
+    <script src="/static/librit/scripts/hours.js"></script>
     {% if elt and superadmin %}
         {% include "scripts/element_delete.html" %}
         <script src="/static/librit/scripts/user_mfa.js"></script>
