@@ -1,0 +1,13 @@
+<div class="row2">
+    <div><label for="name">Name</label><p class="soft">Their login in passhweb.</p></div>
+    <div>{{ form.name(class_="form-control short", value=elt.name, autocomplete="off") }}</div>
+</div>
+<div class="row2">
+    <div><label for="comment">Comment</label></div>
+    <div>{{ form.comment(class_="form-control short", value=elt.comment) }}</div>
+</div>
+{% include "boxes/user_logsize.html" %}
+<div class="row2">
+    <div><h2>Delete this user</h2><p class="soft">The log of their sessions is kept.</p></div>
+    <div><button id="delete" type="button" class="act danger">Delete {{ elt.name }}</button></div>
+</div>

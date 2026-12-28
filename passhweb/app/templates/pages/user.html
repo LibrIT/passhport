@@ -2,17 +2,7 @@
 
 
 {% block head %}
-<style>
-    #hoursgrid { margin-bottom: 8px; user-select: none; touch-action: none }
-    #hoursgrid .line { display: flex }
-    #hoursgrid .day { flex: 0 0 36px; font-size: 13px; line-height: 22px }
-    #hoursgrid .hour { flex: 1 1 0; width: 0; font-size: 11px; color: #6c757d; white-space: nowrap }
-    #hoursgrid .cell { flex: 1 1 0; height: 22px; border: 1px solid #fff; background: #dee2e6; cursor: pointer }
-    #hoursgrid .on { background: #28a745 }
-    #hoursgrid .part { background: linear-gradient(135deg, #28a745 50%, #dee2e6 50%) }
-    #hoursgrid.locked .cell { cursor: default }
-</style>
-<link rel="stylesheet" href="/static/node_modules/datatables.net-bs4/css/dataTables.bootstrap4.min.css">
+<link rel="stylesheet" href="/static/librit/user.css">
 {% endblock %}
 
 
@@ -22,57 +12,70 @@
 
 
 {% block headtitle %}
-    {{ header.header('User', 'Create or edit a user') }}
 {% endblock %}
 
 
 {% block body %}
 <section class="content">
-    <div class="container-fluid">
-        <div class="row">
-            <!-- left column -->
-            <div class="col-md-6">
-                {% include "boxes/user_form.html" %}
-                {% if elt and (superadmin or me) %}
-                    {% include "boxes/user_sshkeys.html" %}
-                {% endif %}
-                {% if superadmin and elt and (elt.mfa_method in ('totp', 'choice') or elt.browser_keys or elt.local or not elt.ssh_keys) %}
-                    {% include "boxes/user_mfa.html" %}
-                {% endif %}
-                {% if superadmin and elt %}
-                    {% include "boxes/delete.html" %}
-                {% endif %}
-                {% if elt %}
-                    {% include "boxes/user_access.html" %}
-                {% endif %} 
-            </div>
-        <!-- right-column -->
-            <div class="col-md-6">
-                {% if elt %}
-                    {% if superadmin or me %}
-                        {% include "boxes/user_last_access_list.html" %}
-                    {% endif %}
-                {% endif %}
+{{ header.messages() }}
+{% if not elt %}
+    {% include "boxes/user_new.html" %}
+{% else %}
+{% set keys = elt.ssh_keys | length %}
+<div class="person">
+    {% for code in get_flashed_messages(category_filter=["code"]) %}
+    <div class="code" id="newcode">
+        <code>{{ code.code }}</code>
+        <div><h2>Code for {{ code.name }}</h2><p>{{ code.todo }} It works once, for {{ code.hours }} hours.</p>
+            <div class="acts"><button type="button" class="act small" id="copycode">Copy</button><button type="button" class="act small" id="closecode">I gave it</button></div></div>
+    </div>
+    {% endfor %}
+    <header class="who">
+        <span class="face" aria-hidden="true">{{ elt.name[:1] | upper }}</span>
+        <div>
+            <h1>{{ elt.name }}</h1>
+            {% if elt.comment %}<p class="soft">{{ elt.comment }}</p>{% endif %}
+            <div class="states">
+                {% if elt.ended %}<span class="state no">Account ended</span>
+                {% elif elt.closed %}<span class="state no">Outside of their hours</span>
+                {% elif elt.local and not elt.password_set %}<span class="state wait">First login not done</span>
+                {% elif elt.mfa_state and elt.mfa_state.startswith("pending") %}<span class="state wait">MFA pending</span>
+                {% else %}<span class="state ok">Can connect</span>{% endif %}
+                {% if elt.superadmin %}<span class="state">Superadmin</span>{% endif %}
+                {% if elt.local %}<span class="state">Local account</span>{% endif %}
+                {% if not keys %}<span class="state">passhweb only</span>{% endif %}
             </div>
         </div>
-    </div>
+    </header>
+    <nav class="tabs" role="tablist">
+        <a href="#targets" role="tab" aria-controls="tab-targets"><b>Targets</b><span>{{ access | length or "none" }}{{ " reachable now" if access }}</span></a>
+        <a href="#keys" role="tab" aria-controls="tab-keys"><b>Keys and MFA</b><span>{{ keys or "no" }} SSH key{{ "s" if keys > 1 }}{{ ", phone" if elt.phones }}{{ ", security key" if elt.browser_keys }}{{ ", MFA none" if elt.mfa_method == "none" }}</span></a>
+        <a href="#hours" role="tab" aria-controls="tab-hours"><b>Hours and end</b><span title="{{ elt.login_hours or '' }}">{{ "until " + elt.ends[:10] if elt.ends else "some hours" if elt.login_hours else "always" }}</span></a>
+        {% if superadmin %}<a href="#settings" role="tab" aria-controls="tab-settings"><b>Settings</b><span>name, comment...</span></a>{% endif %}
+    </nav>
+    <form method="post" id="userform">
+        {{ form.hidden_tag() }}
+        <div class="panel" id="tab-targets" role="tabpanel">{% include "boxes/user_targets.html" %}</div>
+        <div class="panel" id="tab-keys" role="tabpanel">{% include "boxes/user_keys.html" %}</div>
+        <div class="panel" id="tab-hours" role="tabpanel">{% include "boxes/user_hours.html" %}</div>
+        {% if superadmin %}
+        <div class="panel" id="tab-settings" role="tabpanel">{% include "boxes/user_settings.html" %}</div>
+        <div class="savebar" id="savebar"><span class="soft">Not saved yet</span><button type="reset" class="act">Undo</button><button type="submit" class="act main">Save the changes</button></div>
+        {% endif %}
+    </form>
+</div>
+{% endif %}
 </section>
 {% endblock %}
 
 
 {% block script %}
-    {% include "scripts/lists_common.html" %}
+    <script src="/static/librit/scripts/common.js"></script>
     <script src="/static/librit/scripts/hours.js"></script>
+    <script src="/static/librit/scripts/user_page.js"></script>
     {% if elt and superadmin %}
         {% include "scripts/element_delete.html" %}
         <script src="/static/librit/scripts/user_mfa.js"></script>
         <script src="/static/librit/scripts/user_sshkeys.js"></script>
     {% endif %}
-    {% if elt %}
-        {% if superadmin or me %}
-            {% include "scripts/user_last_access_list.html" %}
-        {% endif %}
-        {% include "scripts/user_access.html" %}
-    {% endif %}
 {% endblock %}
-

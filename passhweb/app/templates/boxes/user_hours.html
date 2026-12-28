@@ -1,0 +1,29 @@
+<!-- See hours.js and user_page.js -->
+<div class="row2">
+    <div><h2>Hours</h2><p class="soft">When this user can connect, in the time of the bastion. What is open is closed at the end.</p></div>
+    <div>
+        <div class="choice" id="hourschoice">
+            <label><input type="radio" name="hourschoice" value="always"{% if not superadmin %} disabled{% endif %}><span>Always</span></label>
+            <label><input type="radio" name="hourschoice" value="only"{% if not superadmin %} disabled{% endif %}><span>Only at these hours</span></label>
+        </div>
+        <div id="hoursbox" class="pt-3">
+            {% if superadmin %}<p class="soft">Paint the allowed hours with the mouse. Paint them again to remove them.</p>{% endif %}
+            <div id="hoursgrid" aria-hidden="true"></div>
+            {{ form.login_hours(class_="form-control", placeholder="mon-fri 08:00-19:00, sat 09:00-12:00", value=(elt.login_hours or "") if elt else "", **dict({} if superadmin else {"disabled": ""}, **{"aria-label": "Allowed hours"})) }}
+        </div>
+    </div>
+</div>
+<div class="row2">
+    <div><h2>End of the account</h2><p class="soft">After it: no SSH, no passhweb.</p></div>
+    <div>
+        {% if superadmin %}
+        {{ form.ends(type="datetime-local", class_="form-control short", value=(elt.ends or "")[:16] if elt else "", **{"aria-label": "End of the account"}) }}
+        <div class="acts mt-2" id="endpresets" hidden>
+            <button type="button" class="act small" data-days="7">1 week</button>
+            <button type="button" class="act small" data-days="30">1 month</button>
+            <button type="button" class="act small" data-days="90">3 months</button>
+            <button type="button" class="act small" data-days="">No end</button>
+        </div>
+        {% else %}{{ elt.ends[:16] | replace("T", " ") if elt.ends else "No end" }}{% endif %}
+    </div>
+</div>

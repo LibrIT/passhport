@@ -112,23 +112,25 @@ def web_account(name):
 
 def give_code(name):
     """Code for the first login of a user without SSH key, or whose password
-       is in PaSSHport. Return a message for the admin"""
+       is in PaSSHport: shown in the next page. Return (message, given)"""
     r = rf.post("mfa/web/invite", {"name": name}, current_user.id,
                 errors=True)
     try:
         r = json.loads(r)
     except (TypeError, ValueError):
         return str(r or "ERROR: passhportd doesn't answer"), False
-    text = "Code for " + name + ": " + r["code"] + " (works once, for " + \
-           str(r["hours"]) + " hours). "
     user = rf.user(name) or {}
     if user.get("local"):
-        return text + "They log in here with this code as password, then " + \
+        todo = "They log in here with this code as password, then " + \
                "choose their password" + ("." if user["ssh_keys"] else
-               ", and add their phone or their security key."), True
-    return text + "They log in here with their " + \
+               ", and add their phone or their security key.")
+    else:
+        todo = "They log in here with their " + \
            "password, type this code, then add their phone or their " + \
-           "security key.", True
+               "security key."
+    flash({"name": name, "code": r["code"], "hours": r["hours"],
+           "todo": todo}, "code")
+    return "Code for " + name + ": " + r["code"], True
 
 
 def fresh_code():
@@ -814,7 +816,8 @@ def edit_element(element, name):
             error = rf.change("POST", element + "s", data=data)
             if (data.get("web_only") or data.get("local")) and not error:
                 message, given = give_code(data["name"])
-                flash(message, "info" if given else "danger")
+                if not given:
+                    flash(message, "danger")
         else:
             if not is_superadmin():
                 # Neither rename (identity), log size limit, MFA method nor
@@ -825,7 +828,8 @@ def edit_element(element, name):
             error = rf.change("PATCH", element + "s", name, data=data)
             if new_local and not error:
                 message, given = give_code(data["name"])
-                flash(message, "info" if given else "danger")
+                if not given:
+                    flash(message, "danger")
 
         if error:
             flash("Not saved: " + error, "danger")
@@ -853,8 +857,15 @@ def edit_element(element, name):
         if element == "target":
             # Set target type for select2 field
             form = f.TargetForm(targettype = elt["type"])
-        if element == "user" and not elt["ssh_keys"]:
-            form.mfa_method.choices = f.WEB_MFA_CHOICES
+        access, groups = [], {}
+        if element == "user":
+            # Without "default": it is only for a new user
+            form.mfa_method.choices = f.MFA_CHOICES[1:] if elt["ssh_keys"] \
+                                      else f.WEB_MFA_CHOICES
+            form.mfa_method.process_data(elt["mfa_method"])
+            form.local.process_data(elt.get("local"))
+            access = rf.items("users", name, "access")
+            groups = rf.ask("users", name, "memberof") or {}
         try:
             oldkeys = json.loads(rf.get("targetkeys/" +
                                         quote(name, safe=""))) \
@@ -868,6 +879,7 @@ def edit_element(element, name):
                                me = name == current_user.id,
                                elt = elt,
                                oldkeys = oldkeys,
+                               access = access, groups = groups,
                                superadmin =  is_superadmin(),
                                manager = is_manager(element, name),
                                managesomething = is_manager(),
@@ -1182,8 +1194,7 @@ def aprepdownload():
     return "KO", 404, {"content-type": "text/plain; charset=utf-8"}
 
 
-LISTS = "<any(users, targets, usergroups, targetgroups, accesstargets, " + \
-        "player):element>"
+LISTS = "<any(users, targets, usergroups, targetgroups, player):element>"
 @app.route('/ajax/list/' + LISTS, defaults={'name': None})
 @app.route('/ajax/list/' + LISTS + '/<name>')
 @login_required
@@ -1280,17 +1291,6 @@ def aaccesselement(element, name):
     """Return a list of all the targets accessible by this element"""
     return rf.listeltlink("target", [
         a["target"] for a in rf.items(element + "s", name, "access")])
-
-
-@app.route('/ajax/user/effectiveaccess/<name>')
-@login_required
-def aeffectiveaccess(name):
-    """Return the targets a user can access now, with their expiration"""
-    if not is_superadmin() and not is_manager() and \
-       name != current_user.id:
-        return "Not allowed", 403, \
-               {"content-type": "text/plain; charset=utf-8"}
-    return rf.get_effective_access(name)
 
 
 @app.route('/ajax/user/mfa/<action>/<name>', methods=["POST"])

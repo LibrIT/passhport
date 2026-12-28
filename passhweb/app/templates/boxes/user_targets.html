@@ -1,0 +1,23 @@
+{% set direct = groups.get("targets", []) %}
+{% if access %}
+<div class="above">
+    <p class="soft">Every target {{ "you" if me else "this user" }} can access now.</p>
+    {% if access | length > 8 %}<input type="search" id="targetfilter" class="form-control" placeholder="Search" aria-label="Search a target">{% endif %}
+</div>
+<table class="targets">
+    <thead><tr><th>Target</th><th>Hostname</th><th>Access</th><th>Expires</th></tr></thead>
+    <tbody>
+    {% for a in access %}
+        <tr><td><a href="/edit/target/{{ a.target | urlencode }}">{{ a.target }}</a></td><td class="soft">{{ a.hostname }}</td><td>{{ "Direct" if a.target in direct else "Through a group" }}</td><td>{{ a.expires[:16] | replace("T", " ") if a.expires else "Never" }}</td></tr>
+    {% endfor %}
+    </tbody>
+</table>
+{% else %}
+<div class="nothing">{% if elt.closed %}Nothing now: this user can't connect.{% else %}No target yet.<br>Attach this user in the page of a <a href="/list/target">target</a> or of a <a href="/list/usergroup">usergroup</a>.{% endif %}</div>
+{% endif %}
+{% for title, kind in (("Usergroups", "usergroup"), ("Targetgroups", "targetgroup")) if groups.get(kind + "s") %}
+<div class="row2">
+    <h2>{{ title }}</h2>
+    <div class="acts">{% for g in groups[kind + "s"] %}<a class="act small" href="/edit/{{ kind }}/{{ g | urlencode }}">{{ g }}</a>{% endfor %}</div>
+</div>
+{% endfor %}

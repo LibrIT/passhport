@@ -127,7 +127,7 @@ def test_creation(client, server, api, monkeypatch):
                                    "web_only": True})]
     assert server.posts[-1][0] == "mfa/web/invite"
     with client.session_transaction() as s:
-        assert any(GOOD in message for _, message in s["_flashes"])
+        assert any(GOOD in str(message) for _, message in s["_flashes"])
     create(client, "ssh-ed25519 AAAA")
     assert api[-1][1]["ssh_key"] == "ssh-ed25519 AAAA"
     assert "web_only" not in api[-1][1]

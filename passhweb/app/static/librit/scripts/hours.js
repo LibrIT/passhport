@@ -48,15 +48,15 @@ function hoursWrite(week) {
 }
 
 if (typeof $ !== 'undefined') $(document).ready(function () {
-    var input = $('#login_hours'), box = $('#hoursbox'), choice = $('#hourschoice')
+    var input = $('#login_hours'), box = $('#hoursbox'), choice = $('#hourschoice input')
     if (!input.length) return
-    var locked = input.prop('disabled'), week = hoursRead(input.val()) || hoursRead('mon-fri 08:00-19:00')
+    var locked = input.prop('disabled'), week
     var grid = $('#hoursgrid').toggleClass('locked', locked), cells = [], from = null, before, value
 
     function two(n) { return ('0' + n).slice(-2) }
 
     var line = $('<div class="line">').append('<span class="day">')
-    for (var h = 0; h < 24; h++) line.append($('<span class="hour">').text(h % 3 ? '' : h))
+    for (var h = 0; h < 24; h++) line.append($('<span class="hour">').text(h % 2 ? '' : h))
     grid.append(line)
     HOURS_DAYS.forEach(function (day, d) {
         line = $('<div class="line">').append($('<span class="day">').text(day[0].toUpperCase() + day.slice(1)))
@@ -77,11 +77,13 @@ if (typeof $ !== 'undefined') $(document).ready(function () {
         })
     }
 
+    function only() { return choice.filter(':checked').val() === 'only' }
+
     function check() {
-        var only = choice.val() === 'only', text = input.val().trim()
-        box.prop('hidden', !only)
+        var text = input.val().trim()
+        box.prop('hidden', !only())
         // Empty means always: never by mistake
-        input[0].setCustomValidity(!only ? '' : !text ? 'Choose at least one hour' :
+        input[0].setCustomValidity(!only() ? '' : !text ? 'Choose at least one hour' :
             hoursRead(text) ? '' : 'Not understood. Example: mon-fri 08:00-19:00, sat 09:00-12:00')
     }
 
@@ -90,7 +92,7 @@ if (typeof $ !== 'undefined') $(document).ready(function () {
         for (var d = Math.min(from.d, to.d); d <= Math.max(from.d, to.d); d++) {
             week[d].fill(value, Math.min(from.h, to.h) * 60, Math.max(from.h, to.h) * 60 + 60)
         }
-        input.val(hoursWrite(week))
+        input.val(hoursWrite(week)).trigger('hours')
         show()
         check()
     }
@@ -120,10 +122,16 @@ if (typeof $ !== 'undefined') $(document).ready(function () {
         if (typed) { week = typed; show() }
         check()
     })
-    choice.val(input.val() ? 'only' : 'always').prop('hidden', false).change(function () {
-        input.val(choice.val() === 'only' ? hoursWrite(week) : '')
+    choice.change(function () {
+        input.val(only() ? hoursWrite(week) : '')
         check()
     })
-    show()
-    check()
+    function start() {
+        week = hoursRead(input.val()) || hoursRead('mon-fri 08:00-19:00')
+        choice.filter('[value=' + (input.val() ? 'only' : 'always') + ']').prop('checked', true)
+        show()
+        check()
+    }
+    input.on('undo', start)
+    start()
 })

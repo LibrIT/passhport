@@ -1,7 +1,6 @@
 # -*-coding:Utf-8 -*-
 """MFA in passhweb: method of a user, reset/unlock, usergroup batch
 (passhportd replaced by the fake of test_expiration.py)"""
-import re
 
 import pytest
 
@@ -29,15 +28,14 @@ def test_page_shows_method_and_state(client, show_user):
     login(client, "admin")
     html = client.get("/edit/user/alice").data.decode()
     assert '<option selected value="totp">' in html
-    assert "pending enrollment until &lt;b&gt;" in html # escaped
+    assert "Pending enrollment until &lt;b&gt;" in html # escaped
     assert 'id="mfareset"' in html and "user_mfa.js" in html
 
 
 def test_page_of_a_simple_user(client, show_user):
     login(client, "bob")
     html = client.get("/edit/user/bob").data.decode()
-    select = re.search(r'<select[^>]*name="mfa_method"[^>]*>', html).group(0)
-    assert " disabled" in select
+    assert "<select" not in html and 'type="submit"' not in html
     assert 'id="mfareset"' not in html
 
 

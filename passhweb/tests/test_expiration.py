@@ -189,13 +189,13 @@ def test_usergroup_page_without_expiration_ui(client):
 
 def test_effective_access(client):
     login(client, "bob")
-    html = client.get("/ajax/user/effectiveaccess/bob").data.decode()
-    assert "/edit/target/web01" in html and FUTURE in html
+    html = client.get("/edit/user/bob").data.decode()
+    assert "/edit/target/web01" in html and FUTURE[:10] in html
     assert "<b>x</b>" not in html and "&lt;b&gt;" in html
 
 
 def test_effective_access_of_another_user(client):
     login(client, "bob")
-    assert client.get("/ajax/user/effectiveaccess/alice").status_code == 403
+    assert client.get("/edit/user/alice").status_code == 302
     login(client, "admin")
-    assert client.get("/ajax/user/effectiveaccess/alice").status_code == 200
+    assert client.get("/edit/user/alice").status_code == 200

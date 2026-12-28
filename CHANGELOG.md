@@ -16,8 +16,9 @@ this repository (published on [docs.passhport.org](https://docs.passhport.org)).
 
 ### Changed
 
+- **Page of a user in passhweb, redone:** can they connect, their targets, their keys and MFA, their hours, their settings, each in its tab, with the words of `passhport-admin`. One button saves everything. The code of a new user is shown in large, and stays until you leave the page.
 - **REST API:** `mfa_method` of a user without SSH key is what the admin allows (`choice`, `totp`, `fido2`). `phones` and `browser_keys` say what they use.
-- **Messages of passhweb:** the errors and the code of a new user stay on the page until they are closed.
+- **Messages of passhweb:** the errors stay on the page until they are closed.
 - **End of an access:** the copies (scp, sftp, rsync) and the commands which are running are now stopped too, as the terminals already were.
 
 ### Fixed

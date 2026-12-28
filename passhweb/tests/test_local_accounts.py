@@ -11,7 +11,7 @@ def new_user(admin, name, **data):
     form = dict({"name": name, "sshkey": "", "comment": "", "mfa_method": "",
                  "logfilesize": "", "local": "y"}, **data)
     page = text(admin.post("/edit/user", data=form, follow_redirects=True))
-    return re.search(r"Code for \S+: ([A-Z0-9-]+)", page).group(1)
+    return re.search(r"<code>([A-Z0-9-]+)</code>", page).group(1)
 
 
 def log_in(client, name, password):
@@ -106,7 +106,7 @@ def test_end_and_hours(web, tmp_path):  # noqa: F811
     form = {"name": "fred", "comment": "", "logfilesize": "", "local": "y"}
     page = text(admin.post("/edit/user/fred", data=dict(
         form, ends="2020-01-01T00:00"), follow_redirects=True))
-    assert "the account ended" in page and "Code for" not in page
+    assert "Account ended" in page and "Code for" not in page
     assert not is_in(client)
     r = log_in(client, "fred", PASSWORD)
     assert "Your account ended on 2020-01-01" in text(r)
@@ -124,7 +124,7 @@ def test_imposed_factor(web):  # noqa: F811
                                 ("hugo", "fido2", "/login/key/add")):
         code = new_user(admin, name, mfa_method=method)
         page = text(admin.get("/edit/user/" + name))
-        assert 'selected value="' + method in page and "MFA: none" not in page
+        assert 'selected value="' + method in page and 'value="none"' not in page
         client = web("x")
         client.get("/logout")
         log_in(client, name, code)

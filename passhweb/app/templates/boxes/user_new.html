@@ -1,0 +1,51 @@
+<div class="person new">
+    <h1>New user</h1>
+    <p class="soft mb-3">The accesses are given afterwards, in the page of a target or of a usergroup.</p>
+    <form method="post" id="userform">
+        {{ form.hidden_tag() }}
+        <div class="panel">
+            <div class="row2">
+                <div><label for="name">Name</label><p class="soft">Usually their email. It is also their login in passhweb.</p></div>
+                <div>{{ form.name(class_="form-control short", autofocus="", autocomplete="off") }}</div>
+            </div>
+            <div class="row2">
+                <div><h2>SSH key</h2></div>
+                <div>
+                    {% if webssh %}
+                    <div class="choice mb-3" id="connectswith" hidden>
+                        <label><input type="radio" name="with" value="key" checked><span>With an SSH key</span></label>
+                        <label><input type="radio" name="with" value="browser"><span>passhweb only</span></label>
+                    </div>
+                    {% endif %}
+                    <div id="withkey">
+                        {{ form.sshkey(class_="form-control", rows="3", placeholder="Public SSH key: the line of the .pub file", required=not webssh, **{"aria-label": "SSH key", "data-bwignore": "true"}) }}
+                        {% if webssh %}<noscript><p class="soft">Leave it empty for somebody who only uses passhweb.</p></noscript>{% endif %}
+                    </div>
+                    {% if webssh %}<p id="withbrowser" class="soft" hidden>No key to give: this user opens the targets in the browser, with their phone or a security key.</p>{% endif %}
+                </div>
+            </div>
+            {% if ldap %}
+            <div class="row2">
+                <div><h2>Password of passhweb</h2></div>
+                <label class="switch">{{ form.local() }}<span>Local account<br><span class="soft">For somebody who is not in the LDAP. PaSSHport gives you a code for them, they choose their password with it.</span></span></label>
+            </div>
+            {% endif %}
+            <div class="row2">
+                <div><label for="mfa_method">MFA</label><p class="soft">Second factor.</p></div>
+                <div>{{ form.mfa_method(class_="form-control short") }}</div>
+            </div>
+            <div class="row2">
+                <div><label for="comment">Comment</label></div>
+                <div>{{ form.comment(class_="form-control short", placeholder="Company, project...") }}</div>
+            </div>
+            <div class="row2" style="display: block">
+                <details>
+                    <summary class="act">Hours, end, log size</summary>
+                    {% include "boxes/user_hours.html" %}
+                    {% include "boxes/user_logsize.html" %}
+                </details>
+            </div>
+        </div>
+        <div class="savebar"><a class="act" href="/list/user">Cancel</a><button type="submit" class="act main">Create this user</button></div>
+    </form>
+</div>

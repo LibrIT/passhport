@@ -1,0 +1,4 @@
+<div class="row2">
+    <div><label for="logfilesize">Maximum log size</label><p class="soft">In MB, for the recording of a session. 0: no limit.</p></div>
+    <div>{{ form.logfilesize(class_="form-control", style="max-width: 160px", placeholder="Default", inputmode="numeric", value="" if not elt or elt.log_size_mb is none else elt.log_size_mb) }}</div>
+</div>

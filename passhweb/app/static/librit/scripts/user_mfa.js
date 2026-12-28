@@ -8,6 +8,10 @@ $(document).ready(function () {
             type: 'post',
             data: data || {},
             success: function(answer) {
+                if (action === 'invite') {
+                    window.location.reload(); // the code is in the page
+                    return;
+                }
                 bootbox.alert({message: $('<div>').text(answer).html(),
                                callback: function() {
                                    if (action !== 'reset' && action !== 'unlock') {

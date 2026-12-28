@@ -205,17 +205,6 @@ def get_dashboard(path):
         return None
 
 
-def get_effective_access(username):
-    """Return the html list of the targets a user can access now, with the
-       effective expiration (merged over every access path)"""
-    lines = []
-    for entry in items("users", username, "access"):
-        name = escape(entry["target"])
-        lines.append(htmllink("/edit/target/" + name, name) + " " +
-                     htmlexpires(entry["expires"], False))
-    return "<br>".join(lines) or "None"
-
-
 ### Datatables formatting ###
 def datatable(rows):
     """Return the lines of a table in the json format of datatables. The cells
@@ -393,13 +382,6 @@ def get_target_lastconnections_datatable(name, replay=False):
                      if data["End date"] != "Connected" else "Still connected",
                      loglink("user", data["User"]), logfile])
     return datatable(rows)
-
-
-def get_accesstargets_datatable(name):
-    """Return the targets a user can access, with their last connection"""
-    return datatable([[htmllink("/edit/target/" + data["target"],
-                                data["target"]), data["hostname"], "#TODO"]
-                      for data in escape(items("users", name, "access"))])
 
 
 def list_groups(element):

@@ -25,7 +25,7 @@ def test_list_of_the_keys(client, api, bob):
     # every key is at the same place, the form has none
     assert "SHA256:H2<" in page and "SHA256:HA+H1/<" in page
     assert 'name="sshkey"' not in page
-    assert "2026-12-22<br>to change" in page and "before 2026-01-02" in page
+    assert "2026-12-22, to change" in page and "before 2026-01-02" in page
     assert "&lt;b&gt;laptop" in page and "<b>laptop" not in page
     assert page.count("disabled, except during the grace time") == 1
     assert page.count('data-hash="') == 2
@@ -79,7 +79,7 @@ def test_one_key(client, api, bob):
     login(client, "admin")
     page = client.get("/edit/user/bob").data.decode()
     # the last key can't be removed
-    assert page.count("SHA256:") == 1 and "data-hash" not in page
+    assert page.count(">SHA256:") == 1 and "data-hash" not in page
 
 
 def test_save_without_key(client, api, bob):

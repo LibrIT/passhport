@@ -1,0 +1,74 @@
+{% set keys = elt.ssh_keys %}
+<div class="row2" id="sshkeys">
+    <div><h2>SSH keys</h2><p class="soft">{% if not keys %}None: this user only uses passhweb.{% if superadmin %} Add a key to open SSH.{% endif %}{% elif superadmin %}One per computer, plus a spare one. To replace a key, add the new one first.{% else %}To add or remove a key, ask your PaSSHport admin. See <a href="/guides#second">Connect with a second key</a>.{% endif %}</p></div>
+    <div>
+        {% if keys %}
+        <ul class="items">
+        {% for k in keys %}
+            <li><i class="fa fa-{{ 'shield-alt' if k.type.startswith('sk-') else 'key' }}"></i>
+                <div>{{ k.comment or k.type }}{% if k.type.startswith("sk-") %} <span class="soft">security key</span>{% elif elt.mfa_method == 'fido2' %} <span class="soft">disabled, except during the grace time</span>{% endif %}<br>
+                    <span class="soft{% if k.old %} old{% endif %}">{{ 'Added ' + k.added[:10] if k.added else 'Added before ' + k.added_before[:10] if k.added_before else 'Unknown date' }}{% if k.old %}, to change{% endif %}</span>{% set print = "SHA256:" + k.id | replace('-', '+') | replace('_', '/') %}<span class="soft print" title="{{ print }}">{{ print }}</span></div>
+                {% if superadmin and (keys | length > 1 or webssh) %}<button type="button" class="act small danger sshkeyremove"{% if keys | length == 1 %} data-last="1"{% endif %} data-hash="{{ k.id }}" data-comment="{{ k.comment }}">Remove</button>{% endif %}</li>
+        {% endfor %}
+        </ul>
+        {% endif %}
+        {% if superadmin %}
+        <details>
+            <summary class="act">Add a key</summary>
+            <textarea id="newsshkey" data-bwignore="true" class="form-control" rows="3" aria-label="Public SSH key" placeholder="Public key: the line of the .pub file"></textarea>
+            <input id="newsshkeycomment" type="text" class="form-control" maxlength="500" aria-label="Comment" placeholder="Comment (spare YubiKey, laptop...)">
+            <button id="sshkeyadd" type="button" class="act main">Add this key</button>
+        </details>
+        {% endif %}
+    </div>
+</div>
+{% if superadmin or me %}
+<div class="row2">
+    <div><h2>MFA</h2>{% if elt.mfa_state %}<p class="soft" id="mfastate">{{ elt.mfa_state | capitalize }}</p>{% endif %}</div>
+    <div>
+        {% if superadmin %}
+        {{ form.mfa_method(class_="form-control short", **{"aria-label": "MFA method"}) }}
+        <p class="soft mt-1 mb-3">{% if keys %}Second factor, for SSH.{% else %}Second factor, for passhweb. If you impose the other one, this user needs a new code.{% endif %}</p>
+        {% else %}
+        <p class="mb-2">{{ dict(form.mfa_method.choices)[elt.mfa_method] }}</p>
+        {% endif %}
+        {% if elt.phones or elt.browser_keys %}
+        <ul class="items">
+        {% for phone in elt.phones %}
+            <li><i class="fa fa-mobile-alt"></i><div>Phone{% if elt.phones | length > 1 %} {{ loop.index }}{% endif %}<br><span class="soft">Added {{ phone.created }}</span></div>
+                {% if superadmin and elt.phones | length > 1 %}<button type="button" class="act small danger phoneremove" data-phone="{{ phone.id }}" data-text="Phone {{ loop.index }}, added {{ phone.created }}">Remove</button>{% endif %}</li>
+        {% endfor %}
+        {% for key in elt.browser_keys %}
+            <li><i class="fa fa-shield-alt"></i><div>Security key in passhweb<br><span class="soft">Added {{ key.created }}, {{ key.site }}</span></div>
+                {% if superadmin %}<button type="button" class="act small danger webkeyremove" data-id="{{ key.id }}" data-text="Key {{ loop.index }}, added {{ key.created }}">Remove</button>{% endif %}</li>
+        {% endfor %}
+        </ul>
+        {% endif %}
+        {% if superadmin and elt.mfa_method in ('totp', 'choice') %}
+        <p class="soft mb-2">Unlock: after too many wrong codes.{% if keys %} Reset: the phone is forgotten, this user enrolls again.{% endif %}</p>
+        <div class="acts">
+            <button id="mfaunlock" type="button" class="act small">Unlock MFA</button>
+            {% if keys %}<button id="mfareset" type="button" class="act small danger">Reset MFA</button>{% endif %}
+        </div>
+        {% endif %}
+    </div>
+</div>
+{% if ldap %}
+<div class="row2">
+    <div><h2>Password of passhweb</h2></div>
+    <div>
+        {% if superadmin %}
+        <label class="switch">{{ form.local() }}<span>Local account<br><span class="soft">{% if not elt.local %}For somebody who is not in the LDAP. PaSSHport gives you a code for them, they choose their password with it.{% elif elt.password_set %}Password chosen on {{ elt.password_set[:10] }}, kept in PaSSHport.{% else %}Not chosen yet: they need the code you gave them.{% endif %}</span></span></label>
+        {% elif elt.local %}<a class="act" href="/password">Change my password</a>
+        {% else %}The one of your LDAP account, not kept in PaSSHport.{% endif %}
+    </div>
+</div>
+{% endif %}
+{% if superadmin and (elt.local or not keys) %}
+<div class="row2">
+    <div><h2>New code</h2><p class="soft">For the first login in passhweb, or when something is lost.</p></div>
+    <div><p class="soft mb-2">The current {{ "password" if elt.local }}{{ ", " if elt.local and not keys }}{{ "phone and security key" if not keys }} {{ "are" if not keys else "is" }} forgotten at once.</p>
+        <button id="mfainvite" type="button" class="act">Give a new code</button></div>
+</div>
+{% endif %}
+{% endif %}

@@ -88,7 +88,7 @@ def test_everything(web, tmp_path):
             "mfa_method": "", "logfilesize": ""}
     assert admin.post("/edit/user", data=form).location.endswith("/user/bob")
     page = text(admin.get("/edit/user/bob"))
-    assert "it&#39;s &#34;&lt;b&gt;" in page and 'value="Default"' in page
+    assert "it&#39;s &#34;&lt;b&gt;" in page and 'placeholder="Default"' in page
     assert "Not saved" in text(admin.post("/edit/user", data=form))
     form.update(logfilesize="0", comment="")
     assert "is saved" in text(admin.post("/edit/user/bob", data=form))
@@ -137,7 +137,7 @@ def test_everything(web, tmp_path):
            **ids)
     row = rows(admin, "/ajax/attached/target/users/web")[0]
     assert "2099-01-02 03:04" in row[2] and "editexpires" in row[2]
-    assert "2099-01-02" in text(bob.get("/ajax/user/effectiveaccess/bob"))
+    assert "2099-01-02" in text(bob.get("/edit/user/bob"))
     assert "/terminal/web'" in rows(bob, "/ajax/list/targets")[0][6]
     assert "web</a>" in text(admin.get("/ajax/memberof/user/target/bob"))
     text(bob.get("/edit/target/web"))
@@ -172,7 +172,7 @@ def test_everything(web, tmp_path):
            targetgroupname="sub")
     change(admin, "add", "targetgroup", "usergroup", usergroupname="team one",
            targetgroupname="team one", expires_at="")
-    assert "web</a>" in text(bob.get("/ajax/user/effectiveaccess/bob"))
+    assert "web</a>" in text(bob.get("/edit/user/bob"))
     for path in ("access/user/bob", "memberof/usergroup/usergroup/sub",
                  "memberof/target/targetgroup/web",
                  "memberof/usergroup/targetgroup/team one"):
@@ -185,7 +185,7 @@ def test_everything(web, tmp_path):
         "method": "totp", "dryrun": "1"}))
     assert text(admin.post(group, data={"method": "totp"})).startswith("OK")
     page = text(admin.get("/edit/user/bob"))
-    assert 'id="mfareset"' in page and "pending enrollment" in page
+    assert 'id="mfareset"' in page and "Pending enrollment" in page
     for action in ("reset", "unlock"):
         text(admin.post("/ajax/user/mfa/" + action + "/bob"))
     assert "ERROR" in text(admin.post("/ajax/user/mfa/removephone/bob",
