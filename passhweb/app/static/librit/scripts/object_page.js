@@ -83,12 +83,20 @@ $(document).ready(function () {
     })
 
     // Accesses: add, change the end, remove. The page is loaded again
-    var path = location.pathname.split('/'), element = path[path.length - 2]
+    var path = location.pathname.split('/')
     var here = decodeURIComponent(path[path.length - 1])
-    function access(act, kind, member, end) {
-        var data = {}
+    // to: target or user of a line, in their list. A user is added to the
+    // target or to the usergroup typed
+    function access(act, kind, member, end, to) {
+        var data = {}, element = to ? here : path[path.length - 2], name = to || here
+        if (to && element === 'user') {
+            element = kind
+            kind = 'user'
+            name = member
+            member = to
+        }
         data[(kind === element ? 'sub' : '') + kind + 'name'] = member
-        data[element + 'name'] = here
+        data[element + 'name'] = name
         if (end !== undefined) data.expires_at = end || 'unlimited'
         return $.post('/ajax/addrm/' + act + '/' + element + '/' + kind, data)
     }
@@ -118,16 +126,18 @@ $(document).ready(function () {
         var members = typedNames(input.attr('id')), end = box.find('.end').length ? endof(box) : undefined
         if (!members.length) return input.focus()
         if (end === '' && box.find('.end').val() === 'date') return box.find('.enddate').focus()
-        $(this).prop('disabled', true)
+        var button = $(this).prop('disabled', true), to = box.attr('data-to')
         // One after the other: the errors of all of them
-        var errors = []
+        var errors = [], added = []
         members.reduce(function (before, member) {
             return before.then(function () {
-                return access('add', box.attr('data-kind'), member, end).catch(function (request) {
+                return access('add', box.attr('data-kind'), member, end, to).then(function () { added.push(member) }, function (request) {
                     errors.push(member + ': ' + (request.responseText || 'PaSSHport doesn\'t answer').replace('ERROR: ', ''))
                 })
             })
         }, Promise.resolve()).then(function () {
+            button.prop('disabled', false)
+            if (to) return box.trigger('added', [added, errors])
             leaving = !changed()
             errors.length ? failed({responseText: errors.join('\n')}) : location.reload()
         })

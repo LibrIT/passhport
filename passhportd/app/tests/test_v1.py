@@ -404,7 +404,7 @@ def test_access_of_a_target(api, some):
     assert api("GET", path)[1] == {"items": []}
 
 
-def test_same_accesses_from_both_sides(api, key):
+def test_same_accesses_from_both_sides(api, client, key):
     """Random groups, in each other: a user reaches a target if and only if
        this target gives this user, by the same ways and until the same end"""
     chance = random.Random(4)
@@ -441,7 +441,54 @@ def test_same_accesses_from_both_sides(api, key):
                 for n in made[kind]
                 for a in api("GET", kind + "/" + n + "/access")[1]["items"]}
     users = {(t, u, end, ways) for u, t, end, ways in lines("users", "target")}
-    assert users == lines("targets", "user") and len(users) > 10
+    found = lines("targets", "user")
+    assert users == found and len(users) > 10
+    # The list of all the targets counts the same ones
+    listed = client.get("/internal/targets/overview").get_json()["items"]
+    assert [t["name"] for t in listed] == made["targets"]
+    for t in listed:
+        mine = [line for line in found if line[0] == t["name"]]
+        assert t["users"] == len(mine)
+        for i, kind in enumerate(("usergroups", "targetgroups")):
+            used = {way[i] for line in mine for way in line[3]} - {""}
+            where = {"usergroups": "targets/%s/usergroups" % t["name"],
+                     "targetgroups": "targets/%s/memberof" % t["name"]}[kind]
+            attached = api("GET", where)[1]
+            attached = names((200, attached)) if i == 0 else \
+                attached["targetgroups"]
+            assert set(t[kind]) == used | set(attached)
+
+
+    listed = client.get("/internal/users/overview").get_json()["items"]
+    for u in listed:
+        mine = [line for line in users if line[1] == u["name"]]
+        assert u["targets"] == len(mine)
+        attached = api("GET", "users/%s/memberof" % u["name"])[1]
+        assert set(u["usergroups"]) == set(attached["usergroups"]) | {
+            way[0] for line in mine for way in line[3]} - {""}
+        assert u["targetgroups"] == len(attached["targetgroups"])
+
+
+def test_overview_of_the_targets(api, client, some, connect, monkeypatch):
+    from app import views
+    monkeypatch.setattr(views, "is_pid_running", lambda pid: True)
+    api("PUT", "targets/root@web01/users/bob")
+    number = connect("alice", "web", "20261221T101500")
+    found = {t["name"]: t for t in client.get("/internal/targets/overview"
+                                              ).get_json()["items"]}
+    assert found["root@web01"]["users"] == 1
+    assert found["root@web01"]["last"] == "" and not found["root@web01"]["open"]
+    assert found["web"]["open"] == 1 and found["web"]["users"] == 0
+    assert found["web"]["last"] == "20261221T101500"
+    found = {u["name"]: u for u in client.get("/internal/users/overview"
+                                              ).get_json()["items"]}
+    assert found["bob"]["targets"] == 1 and found["alice"]["open"] == 1
+    assert found["alice"]["last"] == "20261221T101500"
+    assert found["bob"]["ssh_keys"] and found["bob"]["last"] == ""
+    db.session.get(Logentry, number).endsessiondate = "20261221T111500"
+    db.session.commit()
+    assert client.get("/internal/targets/overview").get_json()["items"][-1][
+        "open"] == 0
 
 
 # Connections -----------------------------------------------------------------

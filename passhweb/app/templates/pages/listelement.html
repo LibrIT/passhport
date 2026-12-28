@@ -23,7 +23,6 @@
             {% if superadmin %}
                 {% include "boxes/element_create.html" %}
             {% endif %}
-            {% if targetkeys %}{% include "boxes/targetkeys.html" %}{% endif %}
             {% include "boxes/" + element + "_list.html" %}
     </div>
 </section>
@@ -33,5 +32,4 @@
 {% block script %}
     {% include "scripts/lists_common.html" %}
     {% include "scripts/" + element + "_list.html" %}
-    {% if targetkeys %}<script src="/static/librit/scripts/targetkeys.js"></script>{% endif %}
 {% endblock %}

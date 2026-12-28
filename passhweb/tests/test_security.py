@@ -161,11 +161,46 @@ def test_check_list_escapes_html():
     assert raw == [{"Comment": "<b>"}]
 
 
-def test_datatable_comment_escaped(api):
-    api.answers["users"] = {"items": [dict(
-        fake_v1.USER, name="a@b", comment="<script>alert(1)</script>")]}
-    out = json.loads(rf.get_users_datatable())
-    assert out["data"][0][2] == "&lt;script&gt;alert(1)&lt;/script&gt;"
+def test_user_state():
+    def state(**more):
+        return rf.user_state(dict(fake_v1.USER, **more))
+    assert state() == ("ok", "Can connect")
+    assert state(ended=True, ends="2026-12-01T00:00:00") == (
+        "no", "Account ended 2026-12-01")
+    assert state(closed="x", login_hours="mon 08:00-18:00")[0] == "wait"
+    assert state(local=True)[1] == "First login not done"
+    assert state(local=True, password_set="2026-12-01")[0] == "ok"
+    for mfa in ("enrollment window expired (reset needed)",
+                "enrolled, locked until 2026-12-28 10:00"):
+        assert state(mfa_state=mfa)[0] == "no"
+    # The lock of the browser: the SSH key still works
+    assert state(locked=True)[0] == "ok"
+    assert state(locked=True, ssh_keys=[])[0] == "no"
+
+
+def test_list_of_the_users(client, api, monkeypatch):
+    listed = {"days": 30, "items": [dict(
+        fake_v1.USER, name="a@b", comment="</script><i>", targets=2, last="",
+        open=0, inactive=True, usergroups=["team"], targetgroups=0,
+        ends=None, superadmin=True)]}
+    get = rf.get
+    monkeypatch.setattr(rf, "get", lambda path, *a, **k: json.dumps(listed)
+                        if path == "users/overview" else get(path))
+    login(client, "admin")
+    page = client.get("/list/user").data.decode()
+    assert "<i>" not in page and "Inactive for 30 days" in page
+    assert '"team"' in page and "AAAA" not in page # no key
+    assert 'data-role="admin"' in page and 'id="inputaddtarget"' in page
+    client.get("/logout")
+    login(client, "mgr")
+    page = client.get("/list/user").data.decode()
+    assert 'data-role="manager"' in page and "inputaddtarget" not in page
+    client.get("/logout")
+    login(client, "bob")
+    page = client.get("/list/user").data.decode()
+    assert '"team"' not in page and "data-filter" not in page
+    assert client.get("/ajax/list/users").json == {"data": [
+        {"name": "a@b", "comment": "</script><i>"}]}
 
 
 def test_member_links_escaped():

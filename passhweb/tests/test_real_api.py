@@ -104,7 +104,8 @@ def test_everything(web, tmp_path):
     assert "last SSH key" in text(admin.post(
         "/ajax/user/sshkey/remove/bob", data={"sshkeyhash": ids[0]}), 400)
     listed = rows(admin, "/ajax/list/users")
-    assert [r[0].split(">")[1] for r in listed] == ["admin</a", "bob</a"]
+    assert [(u["name"], u["state"]) for u in listed] == [
+        ("admin", "ok"), ("bob", "ok")]
     assert text(bob.get("/edit/user/admin"), 302)
 
     # Targets
@@ -122,8 +123,9 @@ def test_everything(web, tmp_path):
                       ).location.endswith("/edit/target/web")
     page = text(admin.get("/edit/target/web"))
     assert "-o A=b" not in page and 'value="5"' in page
-    assert rows(admin, "/ajax/list/targets")[0][1:6] == [
-        "10.0.0.1", "ssh", "adm", 2222, "c"]
+    listed = rows(admin, "/ajax/list/targets")[0]
+    assert (listed["hostname"], listed["login"], listed["port"],
+            listed["users"]) == ("10.0.0.1", "adm", 2222, 0)
     assert "2222" in page and text(admin.get("/edit/target/none"), 404)
 
     # Accesses
@@ -138,7 +140,10 @@ def test_everything(web, tmp_path):
     row = rows(admin, "/ajax/attached/target/users/web")[0]
     assert "2099-01-02 03:04" in row[2] and "editexpires" in row[2]
     assert "2099-01-02" in text(bob.get("/edit/user/bob"))
-    assert "/terminal/web'" in rows(bob, "/ajax/list/targets")[0][6]
+    assert rows(admin, "/ajax/list/targets")[0]["users"] == 1
+    listed = rows(bob, "/ajax/list/targets")[0]
+    assert listed["connect"] and "users" not in listed
+    assert "targets" not in rows(bob, "/ajax/list/users")[0]
     assert "web</a>" in text(admin.get("/ajax/memberof/user/target/bob"))
     text(bob.get("/edit/target/web"))
     change(admin, "add", "target", "user", expires_at="unlimited", **ids)

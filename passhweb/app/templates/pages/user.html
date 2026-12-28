@@ -35,11 +35,7 @@
     <header class="who"><div>
         <h1>{{ elt.name }}</h1>
         {% if elt.comment %}<p class="soft">{{ elt.comment }}</p>{% endif %}
-        {% set mfa = elt.mfa_state or "" %}
-        {% set blocked = "Outside allowed hours (" + (elt.login_hours or "") + ")" if elt.closed
-            else "First login not done" if elt.local and not elt.password_set or not keys and mfa.startswith("pending")
-            else "Can't connect now, see MFA" if "expired" in mfa or "locked" in mfa or elt.locked and not keys %}
-        <p class="state {{ "no" if elt.ended or (blocked or "").startswith("Can't") else "wait" if blocked else "ok" }}">{{ "Account ended " + (elt.ends or "")[:10] if elt.ended else blocked or "Can connect" }}{{ ", superadmin" if elt.superadmin }}</p>
+        <p class="state {{ state[0] }}">{{ state[1] }}{{ ", superadmin" if elt.superadmin }}</p>
     </div></header>
     <nav class="tabs" role="tablist">
         <a href="#overview" role="tab" aria-controls="tab-overview">Overview</a>

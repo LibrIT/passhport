@@ -322,43 +322,48 @@ def htmlexpires(expires, editable, now=None):
     return html
 
 
-def get_users_datatable():
-    """Return the list of the users"""
-    return datatable([[htmllink("/edit/user/" + data["name"], data["name"]),
-                       data["ssh_keys"][0]["id"].replace("-", "+").replace(
-                           "_", "/") if data["ssh_keys"]
-                       else "none (passhweb only)",
-                       data["comment"]] for data in escape(items("users"))])
+def user_state(u):
+    """Can this user connect? ("ok", "wait" or "no", text)"""
+    keys, mfa = u.get("ssh_keys"), u.get("mfa_state") or ""
+    if u.get("ended"):
+        return "no", "Account ended " + (u["ends"] or "")[:10]
+    if u.get("closed"):
+        return "wait", "Outside allowed hours (" + (u["login_hours"] or "") + \
+               ")"
+    if u.get("local") and not u.get("password_set") or \
+       not keys and mfa.startswith("pending"):
+        return "wait", "First login not done"
+    if "expired" in mfa or "locked" in mfa or u.get("locked") and not keys:
+        return "no", "Can't connect now, see MFA"
+    return "ok", "Can connect"
 
 
-def htmlconnect(name):
-    """Buttons which open a terminal and the files in a new tab (name already
-       escaped)"""
-    link = "<a class='btn btn-%s btn-xs' target='_blank' rel='noopener' " + \
-           "href='/%s/" + quote(html.unescape(name), safe="").replace(
-               "%", "%%") + "'>%s</a>"
-    button = link % ("primary", "terminal", "Connect")
-    if config.WEB_FILES:
-        button = button + " " + link % ("default", "files", "Files")
-    return button
-
-
-def get_targets_datatable(username=None):
-    """Return the list of the targets. username: last column with the terminal
-       of the targets this user can access"""
-    ssh = [escape(a["target"]) for a in items("users", username, "access")
-           if a["type"] == "ssh"] if username else []
-    rows = []
-    for data in escape(items("targets")):
-        row = [htmllink("/edit/target/" + data["name"], data["name"]),
-               data["hostname"], data["type"],
-               data["login"] if data["type"] == "ssh" else "-",
-               data["port"], data["comment"]]
-        if username:
-            row.append(htmlconnect(data["name"]) if data["name"] in ssh
-                       else "")
-        rows.append(row)
-    return datatable(rows)
+def overview(element, username, people):
+    """All the targets or all the users, for their list. people: this user
+       manages something and sees the figures too"""
+    try:
+        found = json.loads(get(element + "s/overview"))
+        found["items"]
+    except (KeyError, TypeError, ValueError):
+        found = {"items": []}
+    shown = ("name", "comment")
+    if element == "target":
+        shown = shown + ("hostname", "login", "port", "type", "connect",
+                         "files")
+        reached = {a["target"] for a in items("users", username, "access")
+                   if a["type"] == "ssh"} if config.WEB_SSH else ()
+        for t in found["items"]:
+            t["connect"] = t["name"] in reached
+            t["files"] = t["connect"] and bool(config.WEB_FILES)
+    else:
+        shown = shown + ("superadmin", "mfa_method", "targets", "usergroups",
+                         "targetgroups", "last", "open", "inactive", "ends",
+                         "state", "why") if people else shown
+        for u in found["items"]:
+            u["state"], u["why"] = user_state(u)
+    if element == "user" or not people:
+        found["items"] = [{k: i[k] for k in shown} for i in found["items"]]
+    return found
 
 
 def last_sessions(element, name):

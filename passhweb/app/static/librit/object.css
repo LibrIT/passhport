@@ -112,6 +112,46 @@
 .object .dataTables_wrapper::after { content: ""; display: block; clear: both }
 .object .nothing { padding: 34px 0; color: var(--soft); text-align: center }
 
+/* Lists of the targets, of the users: figures, which are filters, then the lines */
+.object.full { max-width: 1500px }
+.object .panel.alone { border-top: 1px solid var(--line) }
+.object .figures { display: grid; grid-template-columns: repeat(auto-fit, minmax(130px, 1fr)); margin-bottom: 14px; border: 1px solid var(--line); background: #fff }
+.object .figures button { padding: 10px 16px 9px; border: 0; border-bottom: 3px solid transparent; box-shadow: -1px 0 var(--line); background: none; color: var(--soft); font-size: 14px; line-height: 1.35; text-align: left; cursor: pointer }
+.object .figures button:hover { background: var(--tint) }
+.object .figures button:focus-visible { outline: 2px solid var(--main); outline-offset: -2px }
+.object .figures [aria-pressed="true"] { border-bottom-color: var(--main); color: var(--ink) }
+.object .figures [aria-expanded="true"] { background: var(--tint); color: var(--ink) }
+.object .figures strong { display: block; color: var(--ink); font-size: 24px; font-weight: 600; line-height: 1.2 }
+.object .figures small { color: var(--soft); font-size: 15px }
+.object .figures strong.ok::after, .object .figures strong.wait::after, .object .figures strong.no::after, .object .dot { content: ""; display: inline-block; width: 9px; height: 9px; border-radius: 50%; background: #1c7549 }
+.object .figures strong::after { margin-left: 8px; vertical-align: 4px }
+.object .figures strong.wait::after { background: #e08a00 }
+.object .figures strong.no::after, .object .dot.no { background: #c62828 }
+.object .dot { margin-right: 9px }
+.object .dot.wait { background: #e08a00 }
+.object .role { margin-left: 6px; padding: 0 6px; border: 1px solid var(--line); color: var(--soft); font-size: 13px }
+.object .dot.none { background: #c3ccd3 }
+.object .keys { margin-bottom: 14px; padding: 4px 16px 14px; border: 1px solid var(--line); background: #fff }
+.object .keys > * { margin: 10px 0 0 }
+.object .keys pre { padding: 8px 12px; background: var(--tint); font-size: 14px }
+.object #done { margin: 0 0 12px }
+.object #objects td { padding: 7px 14px 7px 0; vertical-align: top }
+.object #objects td:first-child { position: relative; padding-left: 18px }
+.object #objects th:first-child { padding-left: 18px }
+.object #objects td:first-child .dot { position: absolute; top: 14px; left: 0 }
+.object #objects td:first-child .soft { display: block }
+.object #objects th { padding-right: 26px; white-space: nowrap }
+.object #objects .num { width: 1% }
+.object #objects .line { white-space: nowrap }
+.object #objects .host { max-width: 300px; overflow-wrap: break-word }
+.object #objects .zero { color: var(--soft) }
+.object #objects td.do { width: 1%; padding-right: 0 }
+.object #objects .opened, .object #objects .opened td { background: var(--tint) }
+.object #objects .adding > td { padding: 0; background: var(--tint) }
+.object #objects .adding .add { margin: 0; padding: 10px 18px 14px }
+.object .above .last { margin-left: auto }
+.object .foot { padding: 10px 0 24px }
+
 /* Week */
 #hoursgrid { margin: 4px 0 14px; user-select: none; touch-action: none }
 #hoursgrid .line { display: flex }
@@ -137,6 +177,8 @@
     .object .row2, .object .overview { grid-template-columns: minmax(0, 1fr) }
     .object .panel { padding: 0 12px 6px }
     .object .wide { display: none }
+    .object #objects td.do { white-space: normal }
+    .object #objects td.do .act { margin-bottom: 4px }
     #hoursgrid .day { flex-basis: 38px }
 }
 .object.new .savebar { position: static; background: none }

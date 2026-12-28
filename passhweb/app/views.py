@@ -765,19 +765,48 @@ def guides():
 @login_required
 def listelement(element):
     """Return a listing page for the element type entered (target, user...)"""
-    connect = config.WEB_SSH and element == "target"
+    if element in FIGURES:
+        return objects_page(element)
+    return render_template('pages/listelement.html', 
+                           pagename = element + " list",
+                           superadmin = is_superadmin(),
+                           element = element,
+                           userid = current_user.id,
+                           managesomething = is_manager())
+
+
+# Figures above the lists: filter of objects_list.js, text, colour of the dot
+FIGURES = {
+    "target": (("all", "Targets", ""), ("down", "Unreachable", "no"),
+               ("nobody", "Without any user", "wait"),
+               ("unused", "Unused for %s days", ""),
+               ("live", "Connected now", "ok")),
+    "user": (("all", "Users", ""), ("blocked", "Can't connect", "no"),
+             ("nomfa", "Without MFA", "wait"),
+             ("unused", "Inactive for %s days", ""),
+             ("ending", "Ending within 15 days", ""),
+             ("live", "Connected now", "ok"))}
+
+
+def objects_page(element):
+    """The targets or the users, with their figures"""
     targetkeys = None
     if element == "target" and is_superadmin():
         try:
             targetkeys = json.loads(rf.get("targetkeys"))
         except (TypeError, ValueError):
             pass # older passhportd
-    return render_template('pages/listelement.html', 
+    people = is_superadmin() or is_manager()
+    return render_template('pages/objects.html',
                            pagename = element + " list",
                            superadmin = is_superadmin(),
-                           element = element,
+                           element = element, people = people,
+                           figures = FIGURES[element] if people else (),
                            targetkeys = targetkeys,
-                           connect = connect,
+                           overview = rf.overview(element, current_user.id,
+                                                  people),
+                           servernow = datetime.now().strftime(
+                               "%Y-%m-%dT%H:%M:%S"),
                            userid = current_user.id,
                            managesomething = is_manager())
 
@@ -889,6 +918,8 @@ def edit_element(element, name):
                                elt = elt,
                                oldkeys = oldkeys,
                                access = access, usergroups = groups,
+                               state = rf.user_state(elt) if
+                                       element == "user" else None,
                                grouplinks = is_superadmin() or
                                        is_manager() and element == "target",
                                lastsessions = last,
@@ -1213,9 +1244,12 @@ LISTS = "<any(users, targets, usergroups, targetgroups, player):element>"
 @app.route('/ajax/list/' + LISTS + '/<name>')
 @login_required
 def alistelement(element, name):
-    if element == "targets" and config.WEB_SSH:
-        elements = rf.get_targets_datatable(current_user.id)
-    elif name:
+    if element in ("targets", "users"):
+        return Response(json.dumps({"data": rf.overview(
+                            element[:-1], current_user.id,
+                            is_superadmin() or is_manager())["items"]}),
+                        content_type="application/json")
+    if name:
         elements = getattr(rf, "get_" + element +"_datatable")(name)
     else:
         elements = getattr(rf, "get_" + element +"_datatable")()

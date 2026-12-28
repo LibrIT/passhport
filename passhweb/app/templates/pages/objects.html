@@ -1,0 +1,69 @@
+{% extends "skels/with_sidebar.html" %}
+
+
+{% block head %}
+<link rel="stylesheet" href="/static/node_modules/datatables.net-bs4/css/dataTables.bootstrap4.min.css">
+<link rel="stylesheet" href="/static/librit/object.css">
+{% endblock %}
+
+
+{% block links %}
+    {{ links.sidebarlinks('/list/' + element, superadmin, managesomething) }}
+{% endblock links %}
+
+
+{% block headtitle %}
+{% endblock %}
+
+
+{% block body %}
+<section class="content">
+{{ header.messages() }}
+<div class="object full" data-now="{{ servernow }}">
+    <header class="who">
+        <h1>{{ element | title }}s</h1>
+        {% if superadmin %}<div class="acts"><a class="act main" href="/edit/{{ element }}">New {{ element }}</a></div>{% endif %}
+    </header>
+    {% if people %}
+    {# Each figure is a filter of the list. Counted by objects_list.js #}
+    <div class="figures" role="group" aria-label="Filter the list">
+        {% for name, text, alert in figures %}<button type="button" data-filter="{{ name }}" data-alert="{{ alert }}" aria-pressed="{{ "true" if loop.first else "false" }}"><strong></strong>{{ text | replace("%s", overview.days | default("?")) }}</button>
+        {% endfor %}
+        {% if targetkeys %}<button type="button" id="showkeys" aria-expanded="{{ "true" if targetkeys.errors else "false" }}" aria-controls="targetkeys"><strong{% if targetkeys.errors %} class="no"{% elif not targetkeys.rescue or not targetkeys.enabled %} class="wait"{% endif %}>{{ targetkeys.own }}<small> / {{ targetkeys.targets }}</small></strong>Own SSH key</button>{% endif %}
+    </div>
+    {% if targetkeys %}{% include "boxes/targetkeys.html" %}{% endif %}
+    {% endif %}
+    <p class="state" id="done" role="status" hidden></p>
+    <div class="panel alone">
+        <div class="above">
+            <input type="search" id="search" class="form-control" placeholder="Search a {{ element }}" aria-label="Search a {{ element }}" autocomplete="off">
+            {% if people %}
+            {% for name in (("system", "targetgroup") if element == "target" else ("MFA", "usergroup")) %}<select class="form-control choices" aria-label="{{ name | capitalize if name != "MFA" else name }}" autocomplete="off"><option value="">Every {{ name }}</option></select>
+            {% endfor %}
+            {% endif %}
+            {% if superadmin and element == "target" %}<a class="act last" id="downlink" href="/targets/down" hidden>Delete several</a>{% endif %}
+        </div>
+        <table class="list" id="objects" data-element="{{ element }}" data-role="{{ "admin" if superadmin else "manager" if people else "user" }}"></table>
+        <script type="application/json" id="rows">{{ overview['items'] | tojson }}</script>
+    </div>
+    {% if superadmin %}
+    {% if element == "target" %}<p class="soft foot">{% with check = overview.check %}{% include "boxes/targets_check.html" %}{% endwith %} <a class="btn btn-default btn-xs" href="/targets/all?csv=1">Export (CSV)</a></p>{% endif %}
+    <div id="park" hidden>
+        {% for kind in (("user" if element == "target" else "target"), "usergroup") %}{% with ends = kind != "usergroup" or element == "target" %}{% include "boxes/access_add.html" %}{% endwith %}{% endfor %}
+    </div>
+    {% endif %}
+</div>
+</section>
+{% endblock %}
+
+
+{% block script %}
+    {% include "scripts/lists_common.html" %}
+    {% if superadmin %}
+    <script src="/static/librit/scripts/names.js"></script>
+    <script src="/static/librit/scripts/targets_check.js"></script>
+    <script src="/static/librit/scripts/targetkeys.js"></script>
+    {% endif %}
+    <script src="/static/librit/scripts/object_page.js"></script>
+    <script src="/static/librit/scripts/objects_list.js"></script>
+{% endblock %}
