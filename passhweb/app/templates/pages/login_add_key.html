@@ -10,7 +10,7 @@
                 <div class="card">
                     <div class="card-body">
                         {% if first %}
-                        <p><strong>Your phone or a security key?</strong></p>
+                        <p><strong>{% if only %}Add your security key{% else %}Your phone or a security key?{% endif %}</strong></p>
                         <p>It will prove it's you, after your password, each time you log in.</p>
                         {% else %}
                         <p><strong>Next time, just touch your security key</strong></p>
@@ -21,7 +21,8 @@
                             <input type="hidden" name="credential">
                             <div class="alert alert-warning" style="display: none"></div>
                             <button type="button" class="btn btn-primary"><i class="fa fa-key"></i> {{ "A security key" if first else "Use my key" }}</button>
-                            {% if first %}
+                            {% if only %}
+                            {% elif first %}
                             <a class="btn btn-primary" href="{{ phone }}"><i class="fa fa-mobile-alt"></i> My phone</a>
                             {% else %}
                             <a id="notnow" class="btn btn-default" href="{{ next }}">No thanks</a>

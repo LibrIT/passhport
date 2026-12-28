@@ -88,6 +88,26 @@ def method_change(user_id, new_method):
     return {"mfa_enroll_before": None}
 
 
+def keep_factor(u):
+    """An admin imposes the second factor of a user without SSH key (web_mfa):
+       the other one is forgotten. False if the user had nothing else: they
+       need a new code. The caller commits"""
+    if not u.web_mfa or u.show_mfa_method() == "choice":
+        return True # not enrolled yet: the code of the admin is still good
+    t = get_totp(u)
+    if u.web_mfa == "totp" and t is not None and t.confirmed:
+        delete_webkeys(u.id)
+    elif u.web_mfa == "fido2" and mfa_model.user_webkeys(u):
+        delete_phones(u.id)
+    else:
+        u.mfa_enroll_before = method_change(u.id, "choice") \
+                              ["mfa_enroll_before"]
+        u.mfa_method = "choice"
+        return False
+    u.mfa_method = u.web_mfa
+    return True
+
+
 def delete_user_data(user_id):
     """User deletion (bulk delete: no ORM cascade). The caller commits."""
     WebCode.query.filter_by(user_id=user_id).delete()
@@ -156,6 +176,7 @@ def mfa_status(u):
     method = u.show_mfa_method()
     status = {"method": method, "state": "none", "locked": False,
               "web": u.is_web_account(), "local": u.is_local(),
+              "factor": u.web_mfa,
               "webkeys": len(mfa_model.user_webkeys(u)),
               "locked_until": "", "enroll_before": "",
               "grace_minutes": config.GRACE_MINUTES,

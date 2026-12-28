@@ -3,10 +3,10 @@ $(document).ready(function(){
     $('[data-toggle="tooltip"]').tooltip();   
 });
 
-//Flash message fade out
+//Flash message fade out. The others stay: errors, code of a new user
 $(document).ready(function(){
     setTimeout(function() {
-        $('#flashmessage').fadeOut('fast');
+        $('.alert-success[id=flashmessage]').fadeOut('fast');
     }, 10000); // <-- time in milliseconds
 });
 

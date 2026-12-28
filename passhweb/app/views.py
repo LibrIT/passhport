@@ -50,10 +50,12 @@ def edit_form(element, form, name=None):
             sshkey = (form.sshkey.data or "").strip()
             if config.WEB_SSH and not sshkey:
                 data["web_only"] = True # no SSH, see give_code()
-                return data
-            data["ssh_key"] = sshkey
-        # The page changes the keys with /ajax/user/sshkey
-        if form.mfa_method.data:
+            else:
+                data["ssh_key"] = sshkey
+        # The page changes the keys with /ajax/user/sshkey. A new user without
+        # SSH key always has a second factor: phone or security key
+        if form.mfa_method.data and not (
+           "web_only" in data and form.mfa_method.data == "none"):
             data["mfa_method"] = form.mfa_method.data
     return data
 
@@ -311,6 +313,28 @@ def flash_error(answer):
               ).replace("ERROR: ", "").capitalize(), "warning")
 
 
+def enrollment(name, code):
+    """The code of the admin is typed: next page, to add a phone or a
+       security key. None if it is refused"""
+    data = {"name": name, "code": code, "client_ip": request.remote_addr}
+    factor = mfa_status(name).get("factor") # imposed by an admin
+    if factor != "fido2":
+        r = rf.post("mfa/web/enroll/start", data, errors=True)
+        if not str(r).startswith("{"):
+            flash_error(r)
+            return None
+    r = "" if factor == "totp" else rf.post(
+        "mfa/web/key/add/start", dict(data, origin=this_origin()), errors=True)
+    key = str(r).startswith("{") # else this site doesn't accept keys
+    if factor == "fido2" and not key:
+        flash_error(r)
+        return None
+    session["pending"] = {"name": name, "code": code, "factor": factor,
+                          "at": int(time.time())}
+    return redirect(url_for("login_add_key" if key else "login_phone",
+                            next=request.args.get("next")))
+
+
 @app.route('/login/key', methods=['POST'])
 def login_key():
     """Second factor: answer of the security key"""
@@ -362,6 +386,7 @@ def login_add_key():
     page = app.make_response(render_template(
         'pages/login_add_key.html', pagename = "Login", first = first,
         question = question, form = f.CodeForm(),
+        only = pending.get("factor") == "fido2",
         phone = url_for("login_phone", next=request.args.get("next")),
         next = next if is_safe_url(next) else "/index"))
     page.headers["Cache-Control"] = "no-store"
@@ -414,18 +439,9 @@ def login_code():
     web = bool(status.get("web")) and not totp
     form = f.CodeForm()
     if web and form.validate_on_submit():
-        r = rf.post("mfa/web/enroll/start",
-                    {"name": name, "code": form.code.data,
-                     "client_ip": request.remote_addr}, errors=True)
-        if str(r).startswith("{"):
-            session["pending"] = dict(session["pending"],
-                                      code=form.code.data)
-            # Phone or security key: they choose, if this site accepts keys
-            key = key_question("mfa/web/key/add/start", name,
-                               code=form.code.data)
-            return redirect(url_for("login_add_key" if key else "login_phone",
-                                    next=request.args.get("next")))
-        flash_error(r)
+        page = enrollment(name, form.code.data)
+        if page:
+            return page
     elif form.validate_on_submit():
         r = rf.post("mfa/web/verify", {"name": name, "code": form.code.data,
                                        "client_ip": request.remote_addr},
@@ -498,10 +514,9 @@ def login_password():
     if not web_account(name):
         return password_accepted(name)
     # No SSH key: the same code adds the phone or the security key
-    session["pending"] = {"name": name, "code": code, "at": int(time.time())}
-    key = key_question("mfa/web/key/add/start", name, code=code)
-    return redirect(url_for("login_add_key" if key else "login_phone",
-                            next=request.args.get("next")))
+    session["pending"] = {"name": name, "at": int(time.time())}
+    return enrollment(name, code) or \
+        redirect(url_for("login_code", next=request.args.get("next")))
 
 
 @app.route('/password', methods=['GET', 'POST'])
@@ -838,6 +853,8 @@ def edit_element(element, name):
         if element == "target":
             # Set target type for select2 field
             form = f.TargetForm(targettype = elt["type"])
+        if element == "user" and not elt["ssh_keys"]:
+            form.mfa_method.choices = f.WEB_MFA_CHOICES
         try:
             oldkeys = json.loads(rf.get("targetkeys/" +
                                         quote(name, safe=""))) \

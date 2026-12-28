@@ -9,12 +9,15 @@ this repository (published on [docs.passhport.org](https://docs.passhport.org)).
 ### Added
 
 - **Local accounts**, for the people who are not in the LDAP (contractors for example), with or without SSH key: tick "Local account" in the page of the user, and give them the code shown. They type it as password at their first login, then choose their password, kept in PaSSHport. A lost password: button "New code". They work next to the LDAP or an htaccess file, and a name which is in the LDAP is refused.
+- **Second factor of an account without SSH key:** the admin can impose the phone, or the security key. Without it, the user chooses, as before.
 - **End of an account:** after this date, no SSH and no passhweb.
 - **Hours of connection** of a user: paint the allowed hours on a week, in the page of the user.
 - passhweb warns the user 15 minutes before the end of their access, their account or their hours. What is open is then closed.
 
 ### Changed
 
+- **REST API:** `mfa_method` of a user without SSH key is what the admin allows (`choice`, `totp`, `fido2`). `phones` and `browser_keys` say what they use.
+- **Messages of passhweb:** the errors and the code of a new user stay on the page until they are closed.
 - **End of an access:** the copies (scp, sftp, rsync) and the commands which are running are now stopped too, as the terminals already were.
 
 ### Fixed

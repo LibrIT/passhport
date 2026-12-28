@@ -13,9 +13,10 @@ from app import db
 from app.models_mod.mfa import WebChallenge, WebKey
 from app.views_mod.mfa import browser_key
 
-from .test_mfa_totp import (SK, clock, create, enrolled,  # noqa: F401
-                            mfakey, post, status)
-from .test_web_account import IP, account, alice, invite, key_action, verify
+from .test_mfa_totp import (SK, clock, code, create,  # noqa: F401
+                            enrolled, mfakey, post, status)
+from .test_web_account import (IP, account, alice, confirm, invite, key_action,
+                               start, verify)
 
 SITE = "https://bastion.example.com"
 
@@ -291,3 +292,80 @@ def test_one_code_one_factor(client, mfakey, monkeypatch):
     assert call(client, "add/confirm", credential=k.create(q), code=value
                 ).status_code == 403
     assert WebKey.query.count() == 0 and alice().mfa_method == "choice"
+
+
+# Second factor imposed by the admin to a user without SSH key
+def impose(client, method):
+    r = client.patch("/api/v1/users/alice", json={"mfa_method": method})
+    assert r.status_code == 200 and r.json["mfa_method"] == method
+    return r.json.get("warnings", [])
+
+
+def phone(client, value):
+    """Answers of the two steps"""
+    r = start(client, value)
+    if r.status_code != 200:
+        assert b"only allows a security key" in r.data
+        return False
+    secret = json.loads(r.data)["secret"]
+    return confirm(client, value, code(secret, -1)).status_code == 200
+
+
+def test_only_a_security_key(client):
+    assert account(client, mfa_method="fido2").json["mfa_method"] == "fido2"
+    value = invite(client)
+    assert status(client, "alice")["factor"] == "fido2"
+    assert not phone(client, value)
+    assert post(client, "/mfa/web/enroll/confirm", "alice", code=value,
+                phone_code="123456", client_ip=IP).status_code == 403
+    k = Key()
+    assert add(client, k, code=value).status_code == 200
+    assert use(client, k) == 200
+    # Still imposed with a new code
+    value = invite(client)
+    assert not phone(client, value)
+    assert add(client, Key(), code=value).status_code == 200
+
+
+def test_only_a_phone(client):
+    assert account(client, mfa_method="totp").status_code == 201
+    value = invite(client)
+    for path in ("add/start", "add/confirm"):
+        r = call(client, path, code=value, credential="{}")
+        assert r.status_code == 403 and b"only allows a phone" in r.data
+    # A wrong code doesn't tell it
+    assert b"phone" not in call(client, "add/start", code="AAAA-AAAA").data
+    assert phone(client, value)
+
+
+def test_imposed_later(client):
+    account(client)
+    value = invite(client)
+    assert impose(client, "totp") == [] # the code is still good
+    assert impose(client, "choice") == []
+    k = Key()
+    assert add(client, k, code=value).status_code == 200
+    assert impose(client, "fido2") == impose(client, "choice") == []
+    assert use(client, k) == 200
+    # They only have a key: forgotten at once
+    assert "new code" in impose(client, "totp")[0]
+    assert call(client, "start").status_code == 417
+    assert alice().show_mfa_method() == "choice"
+    assert phone(client, invite(client))
+    assert impose(client, "totp") == []
+    assert "new code" in impose(client, "fido2")[0]
+    assert alice().show_phones() == []
+
+
+def test_key_kept(client, mine):
+    """SSH key removed: the key of the browser is kept"""
+    key_action(client, "remove", sshkeyhash=alice().sshkeyhash, web="1")
+    assert impose(client, "fido2") == [] and use(client, mine) == 200
+
+
+def test_ssh_key_again(client, key):
+    """SSH has its own list"""
+    account(client, mfa_method="totp")
+    key_action(client, "add", sshkey=key())
+    assert alice().web_mfa is None
+    assert status(client, "alice")["method"] == "choice"

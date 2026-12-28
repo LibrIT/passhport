@@ -50,6 +50,12 @@ MFA_CHOICES = [("", "MFA: default of passhportd.ini"),
                ("fido2", "MFA: security key (FIDO2)")]
 
 
+# Users without SSH key
+WEB_MFA_CHOICES = [("choice", "Phone or security key: they choose"),
+                   ("totp", "Phone only (TOTP)"),
+                   ("fido2", "Security key only (FIDO2)")]
+
+
 class UserForm(FlaskForm):
     name = StringField('name', validators=[DataRequired()])
     sshkey = StringField('sshkey', widget=TextArea(), 

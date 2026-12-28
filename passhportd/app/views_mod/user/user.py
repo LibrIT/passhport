@@ -662,6 +662,7 @@ def add_sshkey(u, sshkey, comment="", new=False):
         # login is not
         u.sshkey, u.sshkeyhash = utils.clean_sshkey(sshkey), hashkey
         u.sshkey_date = datetime.now()
+        u.web_mfa = None
         mfa.forget_code(u.id)
         if u.show_mfa_method() != "totp" and \
            not (u.show_mfa_method() == "fido2" and

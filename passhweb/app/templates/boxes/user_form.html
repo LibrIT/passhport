@@ -26,7 +26,7 @@
                 {{ form.sshkey(size=1000, class_="form-control", placeholder="SSH key", required=not webssh) }}
             </div>
             {% if webssh %}
-            <p class="text-muted small">No SSH key? Leave it empty: this person only uses passhweb, with the button "Connect", and their phone or a security key.</p>
+            <p class="text-muted small">No SSH key? Leave it empty: this person only uses passhweb, with the button "Connect", and their phone or a security key. MFA: totp for a phone only, security key to refuse the phones.</p>
             {% endif %}
             <br>
             {% endif %}
@@ -47,7 +47,7 @@
                 <div class="input-group-prepend"><span class="input-group-text"><i class="fa fa-shield-alt"></i></span></div>
                 {% if elt %}
                     {% set f = form.mfa_method.process_data(elt.mfa_method) %}
-                    {% if superadmin and elt.ssh_keys %}
+                    {% if superadmin %}
                         {{ form.mfa_method(class_="form-control") }}
                     {% else %}
                         {{ form.mfa_method(class_="form-control", disabled="") }}

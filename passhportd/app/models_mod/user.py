@@ -36,6 +36,9 @@ class User(db.Model):
     # NULL: LDAP or htaccess
     password    = db.Column(db.String(100), nullable=True)
     password_date = db.Column(db.DateTime, nullable=True)
+    # Without SSH key: only "totp" or "fido2", NULL if the user chooses.
+    # mfa_method is what they use
+    web_mfa     = db.Column(db.String(10), nullable=True)
     # End of the account, and when the user can connect: models_mod/hours.py
     ends_at     = db.Column(db.DateTime, nullable=True)
     login_hours = db.Column(db.String(500), nullable=True)

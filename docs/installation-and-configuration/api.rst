@@ -102,7 +102,8 @@ The answer is the new user:
 You can also give ``comment``, ``superadmin`` (``true`` or ``false``), ``mfa_method`` (``none``,
 ``choice``, ``totp`` or ``fido2``) and ``log_size_mb`` (biggest recording of a session, ``0``: no limit,
 ``null``: the one of ``passhportd.ini``). For somebody who only uses passhweb, replace ``ssh_key`` by
-``"web_only": true``.
+``"web_only": true``: ``mfa_method`` is then ``choice`` (phone or security key, as they want), ``totp``
+(phone only) or ``fido2`` (security key only).
 
 Local accounts, end and hours
 ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~

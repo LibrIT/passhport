@@ -231,7 +231,8 @@ def user_keys(u):
 def show_user(u):
     return {"name": u.name, "comment": u.comment or "",
             "superadmin": bool(u.superadmin),
-            "mfa_method": u.show_mfa_method(),
+            "mfa_method": (u.web_mfa or "choice") if u.is_web_account()
+                          else u.show_mfa_method(),
             "mfa_state": u.show_mfa_state() or None,
             "log_size_mb": int(u.logfilesize) if
                            str(u.logfilesize or "").isdigit() else None,
@@ -259,6 +260,17 @@ def set_superadmin(u, wanted):
     u.superadmin = wanted
     commit()
     users.superadmin_changed(u)
+
+
+def web_factor(data):
+    """Second factor imposed to a user without SSH key, taken from data"""
+    if "mfa_method" not in data:
+        return {}
+    method = data.pop("mfa_method").strip().lower()
+    if method not in ("choice", "totp", "fido2"):
+        raise Problem(422, "mfa_method: choice, totp or fido2 for a user "
+                      "without SSH key")
+    return {"web_mfa": None if method == "choice" else method}
 
 
 def account(data, u=None):
@@ -300,18 +312,26 @@ def account(data, u=None):
 
 
 def write_account(u, fields):
+    """Return the warnings"""
+    warnings = []
     changed = {f: value for f, value in fields.items()
                if value != getattr(u, f)}
     for field, value in changed.items():
         setattr(u, field, value)
     if "password" in changed and not u.is_web_account():
         mfa.forget_code(u.id)
+    if "web_mfa" in changed and not mfa.keep_factor(u):
+        warnings.append("what this user had is forgotten, give them a new "
+                        "code: they need " + ("a phone" if u.web_mfa == "totp"
+                                              else "a security key"))
     commit()
     if changed:
         msg = "ACCOUNT user=" + u.name + " local=" + str(u.is_local()) + \
-              " ends=" + str(iso(u.ends_at)) + " hours=" + str(u.login_hours)
+              " ends=" + str(iso(u.ends_at)) + " hours=" + str(u.login_hours) + \
+              (" factor=" + u.web_mfa if u.web_mfa else "")
         app.logger.warning(msg)
         utils.notif(msg, "PaSSHport: account changed", request)
+    return warnings
 
 
 def check_key(sshkey):
@@ -338,19 +358,19 @@ def users_create():
     if web == bool(data.get("ssh_key")):
         raise Problem(422, "give ssh_key, or web_only: true for a user of "
                       "passhweb only")
-    if web and "mfa_method" in data:
-        raise Problem(422, "mfa_method: chosen in passhweb by this user")
+    factor = web_factor(data) if web else {}
     new_name(User, data["name"])
     if not web:
         check_key(data["ssh_key"])
     fields, warnings = account(data)
+    fields.update(factor)
     checked(users.create_user({
         "name": data["name"], "comment": data.get("comment", ""),
         "sshkey": data.get("ssh_key", ""), "web": "1" if web else "",
         "logfilesize": log_size(data),
         "mfa_method": data.get("mfa_method", "")}))
     u = one(User, data["name"])
-    write_account(u, fields)
+    warnings += write_account(u, fields)
     set_superadmin(u, data.get("superadmin"))
     return dict(show_user(u), **({"warnings": warnings} if warnings else {})
                 ), 201
@@ -391,7 +411,9 @@ def users_edit(name):
         check_key(data["ssh_key"])
     if "name" in data:
         new_name(User, data["name"], u.name)
+    factor = web_factor(data) if u.is_web_account() else {}
     fields, warnings = account(data, u)
+    fields.update(factor)
     number = u.id
     if set(data) - {"superadmin", "local", "ends", "login_hours"}:
         comment = data.get("comment", "")
@@ -405,7 +427,7 @@ def users_edit(name):
             "new_mfa_method": data.get("mfa_method", "")})).get("warnings", [])
     db.session.expire_all()
     u = db.session.get(User, number)
-    write_account(u, fields)
+    warnings += write_account(u, fields)
     set_superadmin(u, data.get("superadmin"))
     return dict(show_user(u), **({"warnings": warnings} if warnings else {}))
 

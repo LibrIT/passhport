@@ -192,10 +192,11 @@ def invite(u):
     return mfa.json_response({"code": code, "hours": hours})
 
 
-def invited_user(first_password=False):
+def invited_user(first_password=False, factor=""):
     """Return (User, None) if the code given by the admin is right, or
        (None, error). The code is kept until the phone is confirmed.
-       first_password: to choose the local password, always before the phone"""
+       first_password: to choose the local password, always before the phone.
+       factor: what they add, the admin may impose the other one"""
     u, error = mfa.post_user()
     if error:
         return None, error
@@ -214,6 +215,11 @@ def invited_user(first_password=False):
         mfa.log("web_fail", name, ip)
         return None, utils.response("ERROR: invalid or expired code", 403)
     clear_failures(key, ip)
+    if factor and u.web_mfa and u.web_mfa != factor:
+        res = mfa.commit()
+        return None, res if res is not True else utils.response(
+            "ERROR: your admin only allows " +
+            ("a phone" if u.web_mfa == "totp" else "a security key"), 403)
     res = mfa.commit()
     return (u, None) if res is True else (None, res)
 
@@ -221,14 +227,14 @@ def invited_user(first_password=False):
 @app.route("/internal/mfa/web/enroll/start", methods=["POST"])
 def mfa_web_enroll_start():
     """QR code of the phone of a web account"""
-    u, error = invited_user()
+    u, error = invited_user(factor="totp")
     return error or mfa.new_phone(u, web_ip(), keep=True)
 
 
 @app.route("/internal/mfa/web/enroll/confirm", methods=["POST"])
 def mfa_web_enroll_confirm():
     """First code of this phone: the code of the admin is used"""
-    u, error = invited_user()
+    u, error = invited_user(factor="totp")
     return error or mfa.confirm_phone(
         u, typed_code("phone_code"), web_ip(), "passhweb",
         lambda: use_code(u))
