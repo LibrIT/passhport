@@ -52,6 +52,11 @@ $(document).ready(function () {
         $('#ends').val(days === '' ? '' : end.getFullYear() + '-' + two(end.getMonth() + 1) + '-' + two(end.getDate()) + 'T18:00').trigger('change')
     })
 
+    // Long lists of groups
+    $('.person').on('click', '.more', function () {
+        $(this).attr('aria-expanded', 'true').prop('hidden', true).next().prop('hidden', false)
+    })
+
     // Targets: there can be hundreds of them
     if ($('#usertargets').length) {
         var list = $('#usertargets').DataTable({pageLength: 20, lengthChange: false, autoWidth: false, dom: 'tip',

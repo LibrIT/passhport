@@ -43,7 +43,7 @@
         {% if elt.comment %}<div><dt>Comment</dt><dd>{{ elt.comment }}</dd></div>{% endif %}
         {% for title, kind in (("Usergroups", "usergroup"), ("Targetgroups", "targetgroup")) %}
         {% set names = groups.get(kind + "s", []) %}
-        {% if names or kind == "usergroup" %}<div><dt>{{ title }}</dt><dd>{% for g in names %}{{ ", " if not loop.first }}{% if superadmin %}<a href="/edit/{{ kind }}/{{ g | urlencode }}">{{ g }}</a>{% else %}{{ g }}{% endif %}{% else %}none{% endfor %}</dd></div>{% endif %}
+        {% if names or kind == "usergroup" %}<div><dt>{{ title }}</dt><dd>{% for g in names %}{% if loop.index0 == 3 and names | length > 4 %}<button type="button" class="more" aria-expanded="false">{{ names | length - 3 }} more</button><span hidden>{% endif %}{{ ", " if not loop.first }}{% if superadmin %}<a href="/edit/{{ kind }}/{{ g | urlencode }}">{{ g }}</a>{% else %}{{ g }}{% endif %}{% else %}none{% endfor %}{% if names | length > 4 %}</span>{% endif %}</dd></div>{% endif %}
         {% endfor %}
         <div><dt>Type</dt><dd>{{ "superadmin, " if elt.superadmin }}{{ "local account" if elt.local else "LDAP or htaccess account" if ldap else "account" }}{{ ", passhweb only" if not keys }}</dd></div>
     </dl>

@@ -201,7 +201,7 @@ def test_groups_of_an_access(client, api):
                      {"usergroup": None, "targetgroup": None}]}]}
     login(client, "admin")
     html = client.get("/edit/user/bob").data.decode()
-    assert '<a href="/edit/usergroup/team"' in html and "Direct</td>" in html
+    assert '<a href="/edit/usergroup/team"' in html and "1 more</button><span hidden>, Direct" in html
     assert '<option value="t &lt;b&gt;web">' in html and "<b>web" not in html
     # Its page is only for the admins
     login(client, "bob")

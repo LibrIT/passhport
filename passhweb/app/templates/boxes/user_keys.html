@@ -58,7 +58,7 @@
     <div><h2>Password of passhweb</h2></div>
     <div>
         {% if superadmin %}
-        <label class="switch">{{ form.local() }}<span>Local account<br><span class="soft">{% if not elt.local %}For somebody who is not in the LDAP. PaSSHport gives you a code for them, they choose their password with it.{% elif elt.password_set %}Password chosen on {{ elt.password_set[:10] }}, kept in PaSSHport.{% else %}Not chosen yet: they need the code you gave them.{% endif %}</span></span></label>
+        <label class="switch">{{ form.local() }}<span>Local account<br><span class="soft">{% if not elt.local %}For somebody who is not in the LDAP. PaSSHport gives you a code for them, they choose their password with it. Refused if this name is in the LDAP.{% elif elt.password_set %}Password chosen on {{ elt.password_set[:10] }}, kept in PaSSHport.{% else %}Not chosen yet: they need the code you gave them.{% endif %}</span></span></label>
         {% elif elt.local %}<a class="act" href="/password">Change my password</a>
         {% else %}The one of your LDAP account, not kept in PaSSHport.{% endif %}
     </div>
