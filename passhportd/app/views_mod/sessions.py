@@ -105,7 +105,10 @@ def day(name, last=False):
 
 
 def filtered(query):
-    """user and target (part of the name), from and to (days)"""
+    """user and target (part of the name), from and to (days), owner (whole
+       name)"""
+    if request.values.get("owner"):
+        query = query.filter(User.name == request.values["owner"])
     for arg, name, deleted in (
             ("user", User.name, Logentry.deleted_user),
             ("target", Target.name, Logentry.deleted_target)):
@@ -124,7 +127,7 @@ def filtered(query):
 @app.route("/internal/session/list")
 def api_session_list():
     """Sessions, the open ones then the most recent first: ?user= and ?target= (part of the
-       name), ?from= and ?to= (days), ?page="""
+       name), ?from= and ?to= (days), ?owner= (whole name), ?page="""
     # Sessions whose end was never received would stay open forever
     views.close_orphan_sessions()
     query = filtered(sessions())

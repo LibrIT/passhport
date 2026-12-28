@@ -4,7 +4,7 @@ $(document).ready(function () {
 
     // Tabs: "#keys" is the panel "tab-keys", "#sshkeys" is inside it
     function open(hash) {
-        var name = /^#[\w-]+$/.test(hash) ? hash.slice(1) : 'targets'
+        var name = /^#[\w-]+$/.test(hash) ? hash.slice(1) : 'overview'
         var panel = $('#tab-' + name).add($('#' + name).closest('.panel')).first()
         if (!panel.length) panel = $('.person .panel').first()
         tabs.each(function () {
@@ -73,7 +73,7 @@ $(document).ready(function () {
             $('#targetfilter').val('')
             list.search('')
             $('#groupfilter').val($(this).attr('data-group')).change()
-            tabs.first().click()
+            tabs.filter('[href="#targets"]').click()
         })
     }
 

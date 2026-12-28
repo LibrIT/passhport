@@ -74,6 +74,18 @@
 .person .choice input:checked + span { background: var(--main); color: #fff }
 .person .choice input:focus-visible + span { outline: 2px solid var(--ink); outline-offset: -3px }
 
+/* Overview */
+.person .path { margin-bottom: 8px }
+.person .overview { display: grid; grid-template-columns: minmax(0, 5fr) minmax(0, 7fr); gap: 20px 44px; padding: 16px 0 }
+.person .overview dl { margin: 0 }
+.person .overview dl div { display: flex; gap: 12px; padding: 6px 0; border-bottom: 1px solid #edf0f2 }
+.person .overview dt { flex: 0 0 90px; font-weight: 400 }
+.person .overview dd { position: relative; margin: 0; padding-left: 17px; overflow-wrap: anywhere }
+.person .overview .wrong::before { content: ""; position: absolute; top: 7px; left: 0; width: 9px; height: 9px; border-radius: 50%; background: #e08a00 }
+.person .overview .title { display: flex; justify-content: space-between; align-items: baseline }
+.person .overview h2 { margin: 0 0 4px; font-size: 15px; font-weight: 600 }
+.person #lastsessions th:last-child, .person #lastsessions td:last-child { padding-right: 4px; text-align: right }
+
 /* Targets */
 .person .above { display: flex; flex-wrap: wrap; gap: 8px; padding: 14px 0 10px }
 .person .above .form-control { width: 250px }
@@ -113,7 +125,7 @@
 .person .savebar { position: sticky; bottom: 0; z-index: 5; display: flex; align-items: center; justify-content: flex-end; gap: 12px; padding: 14px 0 16px; background: linear-gradient(transparent, #f4f6f9 35%) }
 @media (max-width: 860px) {
     .person { padding: 16px 10px 0 }
-    .person .row2 { grid-template-columns: minmax(0, 1fr) }
+    .person .row2, .person .overview { grid-template-columns: minmax(0, 1fr) }
     .person .panel { padding: 0 12px 6px }
     #usertargets th:nth-child(2), #usertargets td:nth-child(2) { display: none }
     #hoursgrid .day { flex-basis: 38px }

@@ -11,7 +11,7 @@ import re
 import time
 import config
 import tickets
-from datetime import datetime
+from datetime import datetime, timedelta
 import ipaddress
 
 ### Utils ###
@@ -857,7 +857,7 @@ def edit_element(element, name):
         if element == "target":
             # Set target type for select2 field
             form = f.TargetForm(targettype = elt["type"])
-        access, groups = [], []
+        access, groups, last = [], [], []
         if element == "user":
             # Without "default": it is only for a new user
             form.mfa_method.choices = f.MFA_CHOICES[1:] if elt["ssh_keys"] \
@@ -866,6 +866,8 @@ def edit_element(element, name):
             form.local.process_data(elt.get("local"))
             access = rf.items("users", name, "access")
             groups = rf.groups_of(name, access)
+            if is_superadmin():
+                last = rf.last_sessions(name)
         try:
             oldkeys = json.loads(rf.get("targetkeys/" +
                                         quote(name, safe=""))) \
@@ -880,6 +882,9 @@ def edit_element(element, name):
                                elt = elt,
                                oldkeys = oldkeys,
                                access = access, usergroups = groups,
+                               lastsessions = last,
+                               endsoon = (datetime.now() + timedelta(
+                                   days=15)).isoformat(),
                                superadmin =  is_superadmin(),
                                manager = is_manager(element, name),
                                managesomething = is_manager(),

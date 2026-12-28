@@ -31,17 +31,18 @@
             <div class="acts"><button type="button" class="act small" id="copycode">Copy</button><button type="button" class="act small" id="closecode">I gave it</button></div></div>
     </div>
     {% endfor %}
+    {% if superadmin %}<p class="soft path"><a href="/list/user">Users</a> / {{ elt.name }}</p>{% endif %}
     <header class="who">
         <h1>{{ elt.name }}</h1>
         {% if elt.comment %}<p class="soft">{{ elt.comment }}</p>{% endif %}
-        <p class="state {{ "no" if elt.ended else "wait" if elt.closed or elt.local and not elt.password_set or (elt.mfa_state or "").startswith("pending") else "ok" }}">
-        {%- if elt.ended %}Account ended {{ elt.ends[:10] if elt.ends }}
-        {%- elif elt.closed %}Outside allowed hours ({{ elt.login_hours }})
-        {%- elif elt.local and not elt.password_set %}First login not done
-        {%- elif (elt.mfa_state or "").startswith("pending") %}MFA pending
-        {%- else %}Can connect{% endif %}{{ ", superadmin" if elt.superadmin }}</p>
+        {% set mfa = elt.mfa_state or "" %}
+        {% set blocked = "Outside allowed hours (" + (elt.login_hours or "") + ")" if elt.closed
+            else "First login not done" if elt.local and not elt.password_set or not keys and mfa.startswith("pending")
+            else "Can't connect now, see MFA" if "expired" in mfa or "locked" in mfa %}
+        <p class="state {{ "no" if elt.ended or (blocked or "").startswith("Can't") else "wait" if blocked else "ok" }}">{{ "Account ended " + (elt.ends or "")[:10] if elt.ended else blocked or "Can connect" }}{{ ", superadmin" if elt.superadmin }}</p>
     </header>
     <nav class="tabs" role="tablist">
+        <a href="#overview" role="tab" aria-controls="tab-overview">Overview</a>
         <a href="#targets" role="tab" aria-controls="tab-targets">Targets <span>{{ access | length }}</span></a>
         <a href="#groups" role="tab" aria-controls="tab-groups">Groups <span>{{ usergroups | length }}</span></a>
         <a href="#keys" role="tab" aria-controls="tab-keys">Keys and MFA</a>
@@ -50,6 +51,7 @@
     </nav>
     <form method="post" id="userform">
         {{ form.hidden_tag() }}
+        <div class="panel" id="tab-overview" role="tabpanel">{% include "boxes/user_overview.html" %}</div>
         <div class="panel" id="tab-targets" role="tabpanel">{% include "boxes/user_targets.html" %}</div>
         <div class="panel" id="tab-groups" role="tabpanel">{% include "boxes/user_groups.html" %}</div>
         <div class="panel" id="tab-keys" role="tabpanel">{% include "boxes/user_keys.html" %}</div>

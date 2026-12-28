@@ -59,6 +59,21 @@ def test_list(client, calls):
            in text
 
 
+def test_last_sessions_of_a_user(client, calls, monkeypatch):
+    login(client, "admin")
+    assert "No session yet." in client.get("/edit/user/bob").data.decode()
+    monkeypatch.setitem(SESSION, "user", "bob")
+    text = client.get("/edit/user/bob").data.decode()
+    assert "session/list?owner=bob" in calls
+    assert 'href="/sessions/7"' in text and 'href="/sessions/9"' not in text
+    assert 'href="/sessions?user=bob"' in text and "3 h 15" in text
+    # Only for the superadmins
+    calls.clear()
+    login(client, "bob")
+    text = client.get("/edit/user/bob").data.decode()
+    assert "Overview" in text and "/sessions/7" not in text and not calls
+
+
 def test_replay(client, calls):
     login(client, "admin")
     text = client.get("/sessions/7").data.decode()

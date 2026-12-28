@@ -3,7 +3,7 @@
 """Contains functions which make requests to the passhportd server"""
 import requests, ast, html, json, re
 from datetime import datetime, timedelta
-from urllib.parse import quote
+from urllib.parse import quote, urlencode
 from flask import g, has_request_context
 from flask_login import current_user
 from app import app
@@ -382,6 +382,17 @@ def get_target_lastconnections_datatable(name, replay=False):
                      if data["End date"] != "Connected" else "Still connected",
                      loglink("user", data["User"]), logfile])
     return datatable(rows)
+
+
+def last_sessions(name):
+    """The open sessions of this user then the last ones, None if there is no
+       answer"""
+    try:
+        found = json.loads(get("session/list?" + urlencode({"owner": name})))
+    except (TypeError, ValueError):
+        return None
+    # An older passhportd gives the sessions of everybody
+    return [s for s in found["sessions"] if s["user"] == name][:8]
 
 
 def groups_of(name, access):

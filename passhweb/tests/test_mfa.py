@@ -121,3 +121,18 @@ def test_phones(client, show_user):
     assert 'data-phone="' not in client.get("/edit/user/alice").data.decode()
     login(client, "mgr")
     assert client.post("/ajax/user/mfa/removephone/alice").status_code == 403
+
+
+@pytest.mark.parametrize("state, text", [
+    ("pending enrollment until 2026-12-24 10:00", "Can connect"),
+    ("enrolled", "Can connect"),
+    ("enrolled, locked until 2026-12-24 10:00", "Can&#39;t connect now"),
+    ("enrollment window expired (reset needed)", "Can&#39;t connect now")])
+def test_can_they_connect(client, api, state, text):
+    """At the top of the page only what blocks: the rest is in the overview"""
+    api.answers["users/bob"] = dict(USER, name="bob", mfa_state=state)
+    login(client, "admin")
+    html = client.get("/edit/user/bob").data.decode()
+    top = html.split('<p class="state ')[1].split("</p>")[0]
+    assert text in top and "MFA pending" not in html
+    assert top.startswith("ok" if text == "Can connect" else "no")
