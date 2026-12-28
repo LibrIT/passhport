@@ -89,6 +89,21 @@ def test_every_command(admin, key, monkeypatch):
     assert "MFA reset" in admin("user mfareset -f rob")
     assert "aborted" in admin("user mfareset rob", answers=["n"])
     assert "unlocked" in admin("user mfaunlock rob")
+    # Local account, end and hours
+    assert "LDAP" not in admin("user show rob") + admin(
+        "user edit rob --newlocal=yes --newends=2099-3",
+        "--newhours=mon-fri 8:00-19:00")
+    shown = admin("user show rob")
+    assert "waiting for the first login" in shown
+    assert "2099-03-01 00:00:00" in shown and "mon-fri 08:00-19:00" in shown
+    assert "Code for rob: " in admin("user code rob")
+    assert "true or false" in admin("user edit rob --newlocal=maybe")
+    admin("user edit rob --newlocal=no --newends=none --newhours=none")
+    shown = admin("user show rob")
+    assert "Local" not in shown and "Hours" not in shown
+    out = admin("user create tmp --local --ends=2099-01-31T18", key())
+    assert "created" in out and "Code for tmp: " in out
+    admin("user delete -f tmp")
     assert "added" in admin("user addkey rob", k, "--comment=2nd")
     primary, other = admin("user listkeys rob").splitlines()
     assert primary.startswith("primary ") and other.endswith(" " + k)

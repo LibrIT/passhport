@@ -56,6 +56,23 @@
                     {{ form.mfa_method(class_="form-control") }}
                 {% endif %}
             </div>
+            {% set locked = {} if superadmin else {"disabled": ""} %}
+            {% if ldap %}
+            {% if elt %}{% set f = form.local.process_data(elt.local) %}{% endif %}
+            <div class="form-check mb-3" data-toggle="tooltip" title="For somebody who is not in the LDAP. PaSSHport shows a code, they choose their password at the first login.">
+                {{ form.local(class_="form-check-input", **locked) }}
+                <label class="form-check-label" for="local">Local account: password in PaSSHport, not in the LDAP</label>
+            </div>
+            {% endif %}
+            <div class="input-group mb-3" data-toggle="tooltip" title="End of the account: no SSH and no passhweb afterwards. What is open is closed. Empty: no end.">
+                <div class="input-group-prepend"><span class="input-group-text">Ends</span></div>
+                {{ form.ends(type="datetime-local", class_="form-control", value=(elt.ends or "")[:16] if elt else "", **dict(locked, **{"aria-label": "End of the account"})) }}
+            </div>
+            <div class="input-group mb-3" data-toggle="tooltip" title="When this user can connect, in the time of the bastion. Example: mon-fri 08:00-19:00, sat 09:00-12:00. Empty: always.">
+                <div class="input-group-prepend"><span class="input-group-text">Hours</span></div>
+                {{ form.login_hours(class_="form-control", placeholder="Always, or mon-fri 08:00-19:00, sat 09:00-12:00", value=(elt.login_hours or "") if elt else "", **dict(locked, **{"aria-label": "Hours"})) }}
+            </div>
+            {% if elt and elt.closed %}<p class="text-danger small">Closed now: {{ "the account ended" if elt.ended else "outside of the hours" }}.</p>{% endif %}
             {% if elt and elt.mfa_state %}
             <p id="mfastate" class="text-muted small">MFA: {{ elt.mfa_state }}</p>
             {% endif %}

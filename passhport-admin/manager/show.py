@@ -40,6 +40,15 @@ def user(call, name):
                   title + " date: " + date(key)]
     lines += ["Comment: " + u["comment"], "MFA: " + u["mfa_method"] +
               (" (" + u["mfa_state"] + ")" if u["mfa_state"] else "")]
+    if u["local"]:
+        lines.append("Local account: " + ("password chosen"
+                     if u["password_set"] else "waiting for the first login"))
+    if u["ends"]:
+        lines.append("End of the account: " + u["ends"].replace("T", " "))
+    if u["login_hours"]:
+        lines.append("Hours: " + u["login_hours"])
+    if u["closed"]:
+        lines.append("This user can't connect now")
     access = (call("GET", "users", name, "access") or {"items": []})["items"]
     lines += ["Accessible target list: " +
               " ".join(a["target"] for a in access),

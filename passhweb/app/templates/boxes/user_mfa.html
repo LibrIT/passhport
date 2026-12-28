@@ -3,11 +3,16 @@
         <h3 class="card-title">MFA</h3>
     </div>
     <div class="card-body">
+        {% if elt.local %}
+        <p>New code: for the first login in passhweb, or a lost
+           password{% if not elt.ssh_keys %}, phone or key{% endif %}. The
+           current ones are forgotten.</p>
+        {% endif %}
         {% if not elt.ssh_keys %}
-        <p>New code: for the first login of this person in passhweb, or when
+        {% if not elt.local %}<p>New code: for the first login of this person in passhweb, or when
            they change their phone or their key. The current ones are
            forgotten.
-           Unlock: after too many wrong codes.</p>
+           Unlock: after too many wrong codes.</p>{% endif %}
         {% else %}
         {% if elt.mfa_method in ('totp', 'choice') %}
         <p>Reset: the TOTP secret is forgotten, the user enrolls again at
@@ -41,9 +46,10 @@
         <div class="card-footer bg-white">
             <div class="col text-center">
                 {% if elt.mfa_method in ('totp', 'choice') %}<button id="mfaunlock" type="button" class="btn btn-default">Unlock</button>{% endif %}
-                {% if not elt.ssh_keys %}
+                {% if elt.local or not elt.ssh_keys %}
                 <button id="mfainvite" type="button" class="btn btn-warning float-right">New code</button>
-                {% elif elt.mfa_method in ('totp', 'choice') %}
+                {% endif %}
+                {% if elt.ssh_keys and elt.mfa_method in ('totp', 'choice') %}
                 <button id="mfareset" type="button" class="btn btn-warning float-right">Reset MFA</button>
                 {% endif %}
             </div>

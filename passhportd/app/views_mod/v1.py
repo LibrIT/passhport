@@ -16,14 +16,14 @@ from werkzeug.exceptions import HTTPException
 import config
 from app import app, db
 from app.models import (Target_Group, Target_User, Tgroup_Group, TGroup_User)
-from app.models_mod import keyage
+from app.models_mod import hours, keyage
 from app.models_mod.logentry import Logentry
 from app.models_mod.target import Target
 from app.models_mod.targetgroup import Targetgroup
 from app.models_mod.user import User
 from app.models_mod.usergroup import Usergroup
 from . import sessions, utilities as utils
-from .mfa import browser_key, mfa
+from .mfa import browser_key, mfa, passhweb_login
 from .target.target import try_connection
 from .user import user as users
 
@@ -67,6 +67,18 @@ def log(response):
 
 def iso(date):
     return date.strftime(DATE) if date else None
+
+
+def moment(name, text):
+    """Date given in this field"""
+    try:
+        date = datetime.fromisoformat(text)
+        if date.tzinfo:
+            raise ValueError
+        return date.replace(microsecond=0)
+    except ValueError:
+        raise Problem(422, name + ": null, 2027-03-31 or "
+                      "2027-03-31T18:00, in the time of the bastion")
 
 
 def one(model, name):
@@ -185,7 +197,9 @@ def listed(model, show, *load):
 
 # Users ########################################################################
 USER = {"name": User.name, "comment": User.comment, "superadmin": bool,
-        "mfa_method": str, "log_size_mb": int}
+        "mfa_method": str, "log_size_mb": int, "local": bool, "ends": str,
+        "login_hours": User.login_hours}
+NULLABLE = ["log_size_mb", "ends", "login_hours"]
 
 
 def key_id(sshkeyhash):
@@ -221,6 +235,9 @@ def show_user(u):
             "mfa_state": u.show_mfa_state() or None,
             "log_size_mb": int(u.logfilesize) if
                            str(u.logfilesize or "").isdigit() else None,
+            "local": u.is_local(), "password_set": iso(u.password_date),
+            "ends": iso(u.ends_at), "ended": u.has_ended(),
+            "login_hours": u.login_hours, "closed": u.closed() or None,
             "manager_of": sorted(g.name for g in u.adminofug),
             "ssh_keys": user_keys(u), "phones": u.show_phones(),
             "browser_keys": u.show_webkeys()}
@@ -244,6 +261,59 @@ def set_superadmin(u, wanted):
     users.superadmin_changed(u)
 
 
+def account(data, u=None):
+    """Check what write_account() writes. Return it, and the warnings. u:
+       edition"""
+    fields, warnings = {}, []
+    if data.get("ends"):
+        fields["ends_at"] = moment("ends", data["ends"])
+    elif "ends" in data:
+        fields["ends_at"] = None
+    if "login_hours" in data:
+        try:
+            fields["login_hours"] = hours.clean(data["login_hours"] or "") \
+                                    or None
+        except ValueError:
+            raise Problem(422, "login_hours: null, or for example "
+                          "mon-fri 08:00-19:00, sat 09:00-12:00")
+    # Nobody could repair PaSSHport
+    if data.get("superadmin", bool(u and u.superadmin)) and \
+       any(fields.get(f, u and getattr(u, f))
+           for f in ("ends_at", "login_hours")):
+        raise Problem(422, "a superadmin has no end and no login hours")
+
+    was_local = bool(u and u.is_local())
+    local = data.get("local", was_local)
+    name = data.get("name", u.name if u else "")
+    if local and not (was_local and name == u.name):
+        found = users.in_ldap(name)
+        if found:
+            raise Problem(409, '"' + name + '" is already in the LDAP: choose '
+                          "another name, or no local account")
+        if found is None:
+            warnings = ["the LDAP doesn't answer: check that nobody has "
+                        'the name "' + name + '" there']
+    if local != was_local:
+        # "": the user chooses it with a code, see /users/<name>/code
+        fields.update(password="" if local else None, password_date=None)
+    return fields, warnings
+
+
+def write_account(u, fields):
+    changed = {f: value for f, value in fields.items()
+               if value != getattr(u, f)}
+    for field, value in changed.items():
+        setattr(u, field, value)
+    if "password" in changed and not u.is_web_account():
+        mfa.forget_code(u.id)
+    commit()
+    if changed:
+        msg = "ACCOUNT user=" + u.name + " local=" + str(u.is_local()) + \
+              " ends=" + str(iso(u.ends_at)) + " hours=" + str(u.login_hours)
+        app.logger.warning(msg)
+        utils.notif(msg, "PaSSHport: account changed", request)
+
+
 def check_key(sshkey):
     """Refuse a wrong or known SSH key"""
     found = utils.sshkey_good_format(sshkey)
@@ -263,7 +333,7 @@ def users_list():
 def users_create():
     """web_only: without SSH key, never by mistake"""
     data = body(dict(USER, ssh_key=User.sshkey, web_only=bool), ["name"],
-                ["log_size_mb"])
+                NULLABLE)
     web = data.get("web_only", False)
     if web == bool(data.get("ssh_key")):
         raise Problem(422, "give ssh_key, or web_only: true for a user of "
@@ -273,14 +343,17 @@ def users_create():
     new_name(User, data["name"])
     if not web:
         check_key(data["ssh_key"])
+    fields, warnings = account(data)
     checked(users.create_user({
         "name": data["name"], "comment": data.get("comment", ""),
         "sshkey": data.get("ssh_key", ""), "web": "1" if web else "",
         "logfilesize": log_size(data),
         "mfa_method": data.get("mfa_method", "")}))
     u = one(User, data["name"])
+    write_account(u, fields)
     set_superadmin(u, data.get("superadmin"))
-    return show_user(u), 201
+    return dict(show_user(u), **({"warnings": warnings} if warnings else {})
+                ), 201
 
 
 @v1.route("/users/<name>")
@@ -312,27 +385,40 @@ def users_edit_all():
 def users_edit(name):
     """ssh_key: replaces the first key"""
     u = one(User, name)
-    data = body(dict(USER, ssh_key=User.sshkey), nullable=["log_size_mb"])
+    data = body(dict(USER, ssh_key=User.sshkey), nullable=NULLABLE)
     if "ssh_key" in data and utils.sshkey_good_format(
             data["ssh_key"]) != u.sshkeyhash:
         check_key(data["ssh_key"])
     if "name" in data:
         new_name(User, data["name"], u.name)
-    number, warnings = u.id, {}
-    if set(data) - {"superadmin"}:
+    fields, warnings = account(data, u)
+    number = u.id
+    if set(data) - {"superadmin", "local", "ends", "login_hours"}:
         comment = data.get("comment", "")
-        warnings = checked(users.edit_user({
+        warnings += checked(users.edit_user({
             "name": name, "new_logfilesize": log_size(data),
             "new_name": "" if data.get("name") == name else
                         data.get("name", ""),
             "new_sshkey": data.get("ssh_key", ""),
             "new_comment": comment or ("PASSHPORTREMOVECOMMENT"
                                        if "comment" in data else ""),
-            "new_mfa_method": data.get("mfa_method", "")}))
+            "new_mfa_method": data.get("mfa_method", "")})).get("warnings", [])
     db.session.expire_all()
     u = db.session.get(User, number)
+    write_account(u, fields)
     set_superadmin(u, data.get("superadmin"))
-    return dict(show_user(u), **warnings)
+    return dict(show_user(u), **({"warnings": warnings} if warnings else {}))
+
+
+@v1.route("/users/<name>/code", methods=["POST"])
+def users_code(name):
+    """For the first login in passhweb, or to start again: the local password
+       is forgotten and, without SSH key, the phone and the security keys"""
+    u = one(User, name)
+    body({})
+    response = passhweb_login.invite(u)
+    checked(response)
+    return response[0], 201, {"content-type": "application/json"}
 
 
 @v1.route("/users/<name>", methods=["DELETE"])
@@ -726,13 +812,7 @@ def expiration():
             return {"expires": None}
     data = body({"expires": str})
     if "expires" in data:
-        try:
-            data["expires"] = datetime.fromisoformat(data["expires"])
-            if data["expires"].tzinfo:
-                raise ValueError
-        except ValueError:
-            raise Problem(422, "expires: null, 2027-03-31 or "
-                          "2027-03-31T18:00, in the time of the bastion")
+        data["expires"] = moment("expires", data["expires"])
     return data
 
 

@@ -104,6 +104,9 @@ def mfa_web_code():
                               "required", 417)
     if u.is_web_account(): # connection opened before: only an admin invites
         return utils.response("ERROR: no SSH key any more", 403)
+    if u.password == "": # it would replace the code of the admin
+        return utils.response("ERROR: log in to passhweb with the code of " +
+                              "your admin, and choose your password", 403)
     method = u.show_mfa_method()
     if method == "choice":
         return utils.response("ERROR: MFA enrollment required", 403)
@@ -129,9 +132,12 @@ def new_code(u, duration):
     return code[:4] + "-" + code[4:]
 
 
+def clean_code(text):
+    return "".join(c for c in text.upper() if c not in " -\t")
+
+
 def typed_code(field="code"):
-    return "".join(c for c in request.form.get(field, "").upper()
-                   if c not in " -\t")
+    return clean_code(request.form.get(field, ""))
 
 
 def this_code(u, code):
@@ -148,24 +154,30 @@ def use_code(u):
 
 
 ###############################################################################
-# Web account: first login
+# First login of an account without SSH key, or with a local password
 ###############################################################################
 @app.route("/internal/mfa/web/invite", methods=["POST"])
 def mfa_web_invite():
-    """An admin gives a code to a user without SSH key, for their first login
-       or a new phone or key: the current ones are forgotten"""
     u, error = mfa.post_user()
-    if error:
-        return error
-    if not u.is_web_account():
+    return error or invite(u)
+
+
+def invite(u):
+    """An admin gives a code to this user, for their first login. The local
+       password is forgotten and, without SSH key, the phone and the security
+       keys too"""
+    if not u.is_web_account() and not u.is_local():
         return utils.response("ERROR: " + u.name + " has an SSH key: " +
                               "ssh -t passhport@bastion web-login", 403)
     hours = config.TOTP_ENROLL_HOURS
     if hours <= 0:
         hours = INVITE_HOURS
-    mfa.method_change(u.id, "choice") # forgets the phone and the keys
-    u.mfa_method = "choice"
-    u.mfa_enroll_before = mfa.now() + timedelta(hours=hours)
+    if u.is_web_account():
+        mfa.method_change(u.id, "choice") # forgets the phone and the keys
+        u.mfa_method = "choice"
+        u.mfa_enroll_before = mfa.now() + timedelta(hours=hours)
+    if u.is_local():
+        u.password, u.password_date = "", None
     code = new_code(u, timedelta(hours=hours))
     res = mfa.commit()
     if res is not True:
@@ -175,9 +187,10 @@ def mfa_web_invite():
     return mfa.json_response({"code": code, "hours": hours})
 
 
-def invited_user():
+def invited_user(first_password=False):
     """Return (User, None) if the code given by the admin is right, or
-       (None, error). The code is kept until the phone is confirmed"""
+       (None, error). The code is kept until the phone is confirmed.
+       first_password: to choose the local password, always before the phone"""
     u, error = mfa.post_user()
     if error:
         return None, error
@@ -190,7 +203,9 @@ def invited_user():
         res = clear_failure(attempt)
         return None, res if res is not True else \
                      utils.response(too_many_response(), 403)
-    if not u.is_web_account() or this_code(u, typed_code()).count() != 1:
+    expected = u.password == "" if first_password else \
+        u.is_web_account() and u.password != ""
+    if not expected or this_code(u, typed_code()).count() != 1:
         mfa.log("web_fail", name, ip)
         return None, utils.response("ERROR: invalid or expired code", 403)
     clear_failures(key, ip)

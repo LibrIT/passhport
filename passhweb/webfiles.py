@@ -205,18 +205,16 @@ class Files(WebSocketHandler):
         self.watcher = asyncio.ensure_future(self.watch())
 
     def allowed(self):
-        """False once the access is removed or expired"""
+        """False once the access is removed or expired, or outside of the hours
+           of the user"""
         username, target, _ = self.wanted
         try:
             r = requests.get(
-                config.url_passhportd + "api/v1/users/" +
-                quote(username, safe="") + "/access",
+                config.url_passhportd + "internal/user/access_expiration/" +
+                quote(username, safe="") + "/" + quote(target, safe=""),
                 timeout=20, verify=config.certificate_path)
-            if r.status_code != 404: # deleted user
-                return r.status_code != 200 or any(
-                    a["target"] == target for a in r.json()["items"])
-            return False
-        except (requests.exceptions.RequestException, ValueError, KeyError):
+            return r.status_code != 417
+        except requests.exceptions.RequestException:
             return True # restart of passhportd: checked again soon
 
     async def watch(self):

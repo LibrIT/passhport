@@ -15,6 +15,7 @@ from app import app, db
 from app.models_mod import user
 from .. import utilities as utils
 from ..mfa import mfa, passhweb_login
+from . import password as local
 
 
 def useruid(s, login):
@@ -104,7 +105,29 @@ def try_htaccess_login(login, password):
     return result
 
 
+LDAP_EXAMPLE = "ldap.passhport.org" # value of the ini file, never changed
+
+
+def in_ldap(login):
+    """True if somebody has this login in the LDAP, False without LDAP, None
+       if it doesn't answer"""
+    if config.HTACCESSFILE != "None" or \
+       config.LDAPURI in ("", "undefined", LDAP_EXAMPLE):
+        return False
+    try:
+        return bool(useruid(Server(config.LDAPURI, port=config.LDAPPORT,
+                                   use_ssl=(config.LDAPTLS == "ldaps"),
+                                   tls=ldap_tls(), connect_timeout=5), login))
+    except LDAPException as e:
+        app.logger.warning("LDAP error: " + str(e))
+        return None
+
+
 def try_login(login, password):
+    # Local account: nobody else has this name, whatever the LDAP says
+    u = utils.get_user(login)
+    if u and u.is_local():
+        return local.check(u, login, password)
     # If a global metho exists, we use it else, LDAP
     if not config.HTACCESSFILE == "None" :
         return try_htaccess_login(login, password)
@@ -138,6 +161,14 @@ def user_login():
 
     # Check data validity uppon LDAP/local/whatever...
     result = try_login(login, password)
+    if result in ("success", "first login"):
+        u = utils.get_user(login)
+        if u and u.closed():
+            app.logger.warning("Authentication refused for {}: {}".format(
+                               login, u.closed()))
+            return utils.response("Closed: " + u.closed(), 200)
+    if result == "first login":
+        return utils.response("First login", 200)
     if result == "success":
         app.logger.info("Authentication ok for {}".format(login))
         # If the LDAP connection is ok, user can connect
@@ -198,6 +229,35 @@ def uaccessible_targets(name, withid = True):
     return utils.response("\n".join(formatted_target_list), 200)
 
 
+@app.route("/internal/user/closed/<name>")
+def user_closed(name):
+    """Why this user can't connect now (end of the account, hours), empty if
+       they can"""
+    u = utils.get_user(name)
+    if not u:
+        return utils.response("ERROR: no such user", 417)
+    if u.closed():
+        app.logger.warning("SSH refused for " + u.name + ": " + u.closed())
+    return utils.response(u.closed(), 200)
+
+
+@app.route("/internal/user/timeleft/<name>")
+def user_timeleft(name):
+    """Minutes before what this user has open is closed (null: never), to
+       warn them. ?target=: the access to this target"""
+    u = utils.get_user(name)
+    if not u:
+        return utils.response("ERROR: no such user", 417)
+    ends = [u.closes_at()] + [
+        entry["expires_at"] for entry in u.accessible_target_map().values()
+        if entry["target"].show_name() == request.args.get("target")]
+    end = min((e for e in ends if e), default=None)
+    if end is None:
+        return {"minutes": None}
+    left = (end - datetime.now()).total_seconds()
+    return {"minutes": max(0, int(left // 60)), "at": end.strftime("%H:%M")}
+
+
 @app.route("/internal/user/access_expiration/<username>/<targetname>")
 def user_access_expiration(username, targetname):
     """Return the effective expiration for this user/target access"""
@@ -209,14 +269,18 @@ def user_access_expiration(username, targetname):
     if user_data is None:
         return utils.response('ERROR: No user with the name "' + \
                               username + '" in the database.', 417)
+    if user_data.closed():
+        return utils.response("ERROR: " + user_data.closed(), 417)
 
     access_map = user_data.accessible_target_map()
     for entry in access_map.values():
         if entry["target"].show_name() == targetname:
-            if entry["expires_at"] is None:
+            ends = [e for e in (entry["expires_at"], user_data.closes_at())
+                    if e]
+            if not ends:
                 return utils.response("unlimited", 200)
             return utils.response(
-                entry["expires_at"].strftime("%Y-%m-%dT%H:%M:%S"), 200)
+                min(ends).strftime("%Y-%m-%dT%H:%M:%S"), 200)
 
     return utils.response("ERROR: No access to target", 417)
 

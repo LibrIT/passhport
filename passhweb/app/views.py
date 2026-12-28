@@ -42,6 +42,10 @@ def edit_form(element, form, name=None):
     elif element == "user":
         # 0: no limit, empty: default size
         data["log_size_mb"] = form.logfilesize.data
+        data["ends"] = form.ends.data or None
+        data["login_hours"] = form.login_hours.data or None
+        if config.LDAP: # else nobody logs in, the box is not in the page
+            data["local"] = form.local.data
         if not name:
             sshkey = (form.sshkey.data or "").strip()
             if config.WEB_SSH and not sshkey:
@@ -105,16 +109,22 @@ def web_account(name):
 
 
 def give_code(name):
-    """Code for the first login of a user without SSH key. Return a message
-       for the admin"""
+    """Code for the first login of a user without SSH key, or whose password
+       is in PaSSHport. Return a message for the admin"""
     r = rf.post("mfa/web/invite", {"name": name}, current_user.id,
                 errors=True)
     try:
         r = json.loads(r)
     except (TypeError, ValueError):
         return str(r or "ERROR: passhportd doesn't answer"), False
-    return "Code for " + name + ": " + r["code"] + " (works once, for " + \
-           str(r["hours"]) + " hours). They log in here with their " + \
+    text = "Code for " + name + ": " + r["code"] + " (works once, for " + \
+           str(r["hours"]) + " hours). "
+    user = rf.user(name) or {}
+    if user.get("local"):
+        return text + "They log in here with this code as password, then " + \
+               "choose their password" + ("." if user["ssh_keys"] else
+               ", and add their phone or their security key."), True
+    return text + "They log in here with their " + \
            "password, type this code, then add their phone or their " + \
            "security key.", True
 
@@ -179,6 +189,11 @@ def load_user(user_id):
     if config.LDAP and config.WEB_MFA == "all" and \
        not strong_session(user_id):
         return None
+    user = rf.user(user_id) if config.LDAP else None
+    if user and (user.get("closed") or
+                 user.get("password_set") != session.get("password_set")):
+        # End of the account, hours, or new password
+        return None
     return User.get(user_id)
 
 
@@ -219,6 +234,8 @@ def open_session(name, strong=False):
     session.pop("pending", None)
     session.pop("strong", None)
     session["login_at"] = int(time.time())
+    g.pop("users", None) # the password may have just been chosen
+    session["password_set"] = (rf.user(name) or {}).get("password_set")
     if strong:
         strong_now(name)
     login_user(User(name))
@@ -427,6 +444,103 @@ def login_code():
                            command = ssh_command("-t") + " web-login")
 
 
+def password_accepted(name):
+    """The password is right: logged in, or the second factor is asked"""
+    # Without a clear answer of passhportd, the code is asked
+    if config.WEB_MFA == "all" or \
+       web_account(name) or \
+       config.WEB_MFA == "superadmins" and \
+       not (rf.user(name) and not rf.user(name)["superadmin"]):
+        logout_user()
+        session.pop("strong", None)
+        session["pending"] = {"name": name, "at": int(time.time())}
+        return redirect(url_for("login_code", next=request.args.get("next")))
+    open_session(name)
+    return next_page()
+
+
+def password_page(name, first=False, **data):
+    """Page to choose a password. Return (page, None), or (None, True) once
+       it is changed"""
+    form = f.PasswordForm()
+    if form.validate_on_submit():
+        if form.password.data != form.again.data:
+            flash("The two passwords are different.", "warning")
+        else:
+            if not first:
+                data["old"] = form.old.data or ""
+            r = rf.post("user/password", dict(
+                data, name=name, password=form.password.data,
+                client_ip=request.remote_addr), errors=True)
+            if r == "OK":
+                return None, True
+            flash_error(r)
+    page = app.make_response(render_template('pages/password.html',
+                                             pagename = "Password",
+                                             form = form, first = first,
+                                             name = name))
+    page.headers["Cache-Control"] = "no-store"
+    return page, None
+
+
+@app.route('/login/password', methods=['GET', 'POST'])
+def login_password():
+    """First login of a local account: the code of the admin is right, the
+       user chooses their password"""
+    name = pending_name()
+    if not name or not session["pending"].get("new"):
+        return redirect(url_for("login", next=request.args.get("next")))
+    code = session["pending"]["code"]
+    page, changed = password_page(name, first=True, code=code)
+    if not changed:
+        return page
+    if not web_account(name):
+        return password_accepted(name)
+    # No SSH key: the same code adds the phone or the security key
+    session["pending"] = {"name": name, "code": code, "at": int(time.time())}
+    key = key_question("mfa/web/key/add/start", name, code=code)
+    return redirect(url_for("login_add_key" if key else "login_phone",
+                            next=request.args.get("next")))
+
+
+@app.route('/password', methods=['GET', 'POST'])
+@login_required
+def password():
+    """A local account changes its password"""
+    name = current_user.id
+    if not (rf.user(name) or {}).get("local"):
+        return redirect('/')
+    page, changed = password_page(name)
+    if not changed:
+        return page
+    # The other sessions are closed, see load_user()
+    g.pop("users", None)
+    session["password_set"] = (rf.user(name) or {}).get("password_set")
+    flash("Your password is changed.", "success")
+    return redirect("/edit/user/" + quote(name, safe=""))
+
+
+@app.context_processor
+def local_account_processor():
+    """Function for the templates: is the password of this user here?"""
+    def local_account():
+        return config.LDAP and current_user.is_authenticated and \
+               bool((rf.user(current_user.id) or {}).get("local"))
+    return {"local_account": local_account}
+
+
+@app.route('/ajax/timeleft')
+def atimeleft():
+    """Minutes before the access of the user ends, see timeleft.js"""
+    if not current_user.is_authenticated:
+        return "Log in again", 401
+    answer = rf.get("user/timeleft/" + quote(current_user.id, safe="") +
+                    "?" + urlencode({"target": request.args.get("target",
+                                                                "")}))
+    return answer or '{"minutes": null}', 200, \
+        {"content-type": "application/json", "Cache-Control": "no-store"}
+
+
 @app.route('/login',  methods=['GET', 'POST'])
 def login():
     """Login page"""
@@ -450,21 +564,20 @@ def login():
                                        "client_ip" : request.remote_addr})
 
         if r == "Authorized":
-            name = form.email.data
-            # Without a clear answer of passhportd, the code is asked
-            if config.WEB_MFA == "all" or \
-               web_account(name) or \
-               config.WEB_MFA == "superadmins" and \
-               not (rf.user(name) and not rf.user(name)["superadmin"]):
-                logout_user()
-                session.pop("strong", None)
-                session["pending"] = {"name": name, "at": int(time.time())}
-                return redirect(url_for("login_code",
-                                        next=request.args.get("next")))
-            open_session(name)
+            return password_accepted(form.email.data)
+        elif r == "First login":
+            logout_user()
+            session.pop("strong", None)
+            session["pending"] = {"name": form.email.data, "new": True,
+                                  "code": form.password.data,
+                                  "at": int(time.time())}
+            return redirect(url_for("login_password",
+                                    next=request.args.get("next")))
         else:
                 login_manager.login_message = ""
-                if "too many" in str(r):
+                if str(r).startswith("Closed: "):
+                    flash(r[len("Closed: "):], "danger")
+                elif "too many" in str(r):
                     flash(r.replace("ERROR: ", "").capitalize(), "danger")
                 else:
                     flash("Wrong credentials... try again!", "warning")
@@ -683,7 +796,7 @@ def edit_element(element, name):
         data = edit_form(element, form, name)
         if not name:
             error = rf.change("POST", element + "s", data=data)
-            if data.get("web_only") and not error:
+            if (data.get("web_only") or data.get("local")) and not error:
                 message, given = give_code(data["name"])
                 flash(message, "info" if given else "danger")
         else:
@@ -691,7 +804,12 @@ def edit_element(element, name):
                 # Neither rename (identity), log size limit, MFA method nor
                 # SSH key: the password of passhweb must not open SSH
                 data = {"comment": data["comment"]}
+            new_local = data.get("local") and \
+                not (rf.user(name) or {}).get("local")
             error = rf.change("PATCH", element + "s", name, data=data)
+            if new_local and not error:
+                message, given = give_code(data["name"])
+                flash(message, "info" if given else "danger")
 
         if error:
             flash("Not saved: " + error, "danger")
@@ -738,6 +856,7 @@ def edit_element(element, name):
                                is_allowed = is_allowed(name),
                                DBP = config.DBP,
                                webssh = config.WEB_SSH,
+                               ldap = config.LDAP,
                                webfiles = config.WEB_FILES,
                                servernow = datetime.now().strftime(
                                            "%Y-%m-%dT%H:%M:%S"))
@@ -748,6 +867,7 @@ def edit_element(element, name):
                             superadmin =  is_superadmin(),
                             form = form,
                             webssh = config.WEB_SSH,
+                            ldap = config.LDAP,
                             DBP = config.DBP)
 
 

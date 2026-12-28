@@ -35,8 +35,8 @@ $(document).ready(function () {
     });
 
     $(document).on( 'click', '#mfainvite', function () {
-        bootbox.confirm({message: "Give a new code to this person? Their " +
-                                  "current phone or key is forgotten at once.",
+        bootbox.confirm({message: "Give a new code to this person? What " +
+                                  "they use to log in here is forgotten at once.",
                          callback: function(answer) {
                             if (answer) {
                                 mfacall('invite');

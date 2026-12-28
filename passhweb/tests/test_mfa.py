@@ -45,7 +45,8 @@ def test_superadmin_sets_the_method(client, show_user):
     login(client, "admin")
     edit(client, "alice", mfa_method="choice")
     assert show_user[-1] == ("PATCH users/alice", {
-        "name": "alice", "comment": "", "log_size_mb": None,
+        "name": "alice", "comment": "", "log_size_mb": None, "ends": None,
+        "login_hours": None, "local": False,
         "mfa_method": "choice"})
 
 
@@ -57,7 +58,8 @@ def test_no_method_sent_when_empty(client, show_user):
                                     "logfilesize": "0",
                                     "sshkey": "ssh-ed25519 AAAA"})
     assert show_user[-1] == ("POST users", {
-        "name": "carol", "comment": "", "log_size_mb": 0,
+        "name": "carol", "comment": "", "log_size_mb": 0, "ends": None,
+        "login_hours": None, "local": False,
         "ssh_key": "ssh-ed25519 AAAA"})
 
 

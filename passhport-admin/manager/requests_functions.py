@@ -16,6 +16,7 @@ from . import target as target
 from . import usergroup as usergroup
 from . import targetgroup as targetgroup
 from . import apitoken
+from .dates import complete_date
 from . import show as text
 import config
 
@@ -213,8 +214,10 @@ FORMS = {"user": user, "target": target, "usergroup": usergroup,
 
 def create(obj, param):
     """Object creation on passhportd via API"""
-    return done(call("POST", KINDS[obj], data=FORMS[obj].create(param)),
-                '"' + param["<name>"] + '" -> created')
+    result = done(call("POST", KINDS[obj], data=FORMS[obj].create(param)),
+                  '"' + param["<name>"] + '" -> created')
+    return code(obj, param) if result == 0 and param.get("--local") \
+        else result
 
 
 def edit(obj, param):
@@ -230,18 +233,6 @@ def member(kind, obj, param):
     # A group in another one of the same kind: <subusergroupname>
     field = "<" + ("sub" if kind == obj else "") + kind + "name>"
     return param[field], param["<" + obj + "name>"]
-
-
-def complete_date(date):
-    """2027-3 -> 2027-03-01, None: no end"""
-    if date.strip().lower() in ("none", "null", "unlimited"):
-        return None
-    day, _, hour = date.strip().partition("T")
-    day = ([d.zfill(2) for d in day.split("-") if d] + ["01", "01"])[:3] \
-        if day.count("-") < 3 else [day]
-    hour = ([h.zfill(2) for h in hour.split(":") if h] + ["00", "00"])[:3] \
-        if hour.count(":") < 3 else [hour]
-    return "-".join(day) + ("T" + ":".join(hour) if len(hour) == 3 else "")
 
 
 def add(kind, obj, param):
@@ -310,6 +301,17 @@ def mfaunlock(obj, param):
     name = param["<name>"]
     return done(call("DELETE", "users", name, "lock"),
                 '"' + name + '" -> unlocked')
+
+
+def code(obj, param):
+    """Code for the first login in passhweb, or a lost password"""
+    name = param["<name>"]
+    answer = call("POST", "users", name, "code")
+    if answer is None:
+        return 1
+    print("Code for " + name + ": " + answer["code"] + " (works once, for " +
+          str(answer["hours"]) + " hours, in passhweb)")
+    return 0
 
 
 def setmfa(obj, param):
