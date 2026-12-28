@@ -18,7 +18,11 @@ BEFORE, AFTER = 200, 300
 MOVE = re.compile(rb"\x1b\[[0-9;]*[ABEFGHJdf]")
 # Colors, title of the window...: nothing on the screen
 CODES = re.compile(rb"\x1b(?:(\[[0-9;]*[ABEFGHJdf])|\[[0-?]*[ -/]*[@-~]"
-                   rb"|\][^\x07\x1b\n]*(?:\x07|\x1b\\)|[()*+].|[^\[\]\n])")
+                   rb"|\][^\x07\x1b\n]*(?:\x07|\x1b\\)|[()*+].|[^\[\]\n])"
+                   rb"|\x07")
+# Backspace: answer of bash, or of the simpler shells
+ERASE = re.compile(rb"\x08(?:\x1b\[K| \x08)")
+ERASES = re.compile(rb"(?:" + ERASE.pattern + rb")+")
 
 
 def header(path):
@@ -39,10 +43,31 @@ def parts(path):
     return max(size - 1, 0) // PART + 1
 
 
+def without_typos(raw):
+    """The same with \\x07, which is not shown, instead of the characters
+       erased while typing: "hy\\b\\x1b[Ktop" is "htop". Same length: the places
+       don't change"""
+    if b"\x08" not in raw:
+        return raw
+    text = bytearray(raw)
+    for erases in ERASES.finditer(raw):
+        start = erases.start()
+        for _ in ERASE.findall(erases[0]):
+            while start and text[start - 1] == 7: # already erased
+                start -= 1
+            while start and 0x80 <= text[start - 1] < 0xc0: # end of "é"
+                start -= 1
+            if not start or text[start - 1] < 32:
+                break
+            start -= 1
+        text[start:erases.end()] = b"\x07" * (erases.end() - start)
+    return bytes(text)
+
+
 def on_screen(raw):
     """The text without the codes of the terminal"""
     # "^" and "$" work: the terminal ends the lines with \r\n
-    if b"\x1b" in raw:
+    if b"\x1b" in raw or b"\x07" in raw:
         raw = CODES.sub(b"", MOVE.sub(b"\n", raw))
     return raw.replace(b"\r", b"\n")
 
@@ -109,6 +134,7 @@ def search(path, regex, ignore_case, place, most, deadline):
                 # Not in the middle of a line, nor of a code
                 raw = raw[:raw.rfind(b"\n") + 1 or
                           max(raw.rfind(b"\x1b"), 0) or None]
+            raw = without_typos(raw)
             text = on_screen(raw)
             matches = grep(regex, ignore_case, text)
             slow = slow or matches is None
