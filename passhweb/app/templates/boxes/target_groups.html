@@ -1,7 +1,7 @@
 {% if superadmin %}<div class="above"><button type="button" class="act showadd">Add a usergroup</button></div>{% with kind = "usergroup", ends = True %}{% include "boxes/access_add.html" %}{% endwith %}{% endif %}
 {% if usergroups %}
 <table class="list">
-    <thead><tr><th>Group</th><th>Type</th><th>Users</th><th>Expires</th>{% if superadmin %}<th></th>{% endif %}</tr></thead>
+    <thead><tr><th>Group</th><th>Type</th><th>Users</th><th>Access expires</th>{% if superadmin %}<th></th>{% endif %}</tr></thead>
     <tbody>
     {% for g in usergroups %}
         <tr{% if g.out %} class="out"{% endif %}><td><a href="/edit/{{ g.kind }}/{{ g.name | urlencode }}">{{ g.name }}</a></td>

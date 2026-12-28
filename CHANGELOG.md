@@ -16,6 +16,8 @@ this repository (published on [docs.passhport.org](https://docs.passhport.org)).
 
 ### Changed
 
+- **Usergroups and targetgroups in passhweb, redone:** the list and the pages show everybody who is in a group or enters by it, and every target it opens, through the other groups too, with the end of the accesses. A manager can add a user to a usergroup from the list.
+- **Sessions in passhweb:** same features, in the style of the other pages.
 - **Lists of the targets and of the users in passhweb, redone:** figures at the top (unreachable targets, users who can't connect or without MFA, not used for a long time, connected now...), a click on one filters the list. Each line shows its state, the number of users or targets, the groups and the last session, and can be given to a user, a target or a usergroup without leaving the list.
 - **Page of a target in passhweb, redone:** everybody who can access it, by which group and until when, its groups, its last sessions, its keys and its settings, each in its tab, with "Connect" at the top. The users who are not admins only see the target and its connection, no more the other users. Also in the API: `GET /targets/<name>/access`.
 - **Page of a user in passhweb, redone:** an overview (MFA, keys, hours, end, last sessions with their replay), their targets with the group which gives each one, their groups, their keys and MFA, their hours, their settings, each in its tab, with the words of `passhport-admin`. One button saves everything. The code of a new user is shown in large, and stays until you leave the page.

@@ -767,12 +767,7 @@ def listelement(element):
     """Return a listing page for the element type entered (target, user...)"""
     if element in FIGURES:
         return objects_page(element)
-    return render_template('pages/listelement.html', 
-                           pagename = element + " list",
-                           superadmin = is_superadmin(),
-                           element = element,
-                           userid = current_user.id,
-                           managesomething = is_manager())
+    abort(404)
 
 
 # Figures above the lists: filter of objects_list.js, text, colour of the dot
@@ -785,11 +780,21 @@ FIGURES = {
              ("nomfa", "Without MFA", "wait"),
              ("unused", "Inactive for %s days", ""),
              ("ending", "Ending within 15 days", ""),
-             ("live", "Connected now", "ok"))}
+             ("live", "Connected now", "ok")),
+    "usergroup": (("all", "Usergroups", ""),
+                  ("nobody", "Without any user", "wait"),
+                  ("nothing", "Without any target", "wait"),
+                  ("nomanager", "Without manager", ""),
+                  ("ending", "With an access ending soon", "")),
+    "targetgroup": (("all", "Targetgroups", ""),
+                    ("nothing", "Without any target", "wait"),
+                    ("nobody", "Without any user", "wait"),
+                    ("down", "With unreachable targets", "wait"),
+                    ("ending", "With an access ending soon", ""))}
 
 
 def objects_page(element):
-    """The targets or the users, with their figures"""
+    """The targets, the users... with their figures"""
     targetkeys = None
     if element == "target" and is_superadmin():
         try:
@@ -816,6 +821,11 @@ def objects_page(element):
 def adminindex():
     """Old address: its content is now in /sessions and /list/target"""
     return redirect('/sessions')
+
+
+def object_page(element):
+    return "pages/" + ("group" if element.endswith("group") else
+                       element) + ".html"
 
 
 @app.route('/edit/<element>', defaults={'name': None}, methods=['GET', 'POST'])
@@ -910,8 +920,10 @@ def edit_element(element, name):
                       if element == "target" and is_superadmin() else []
         except (TypeError, ValueError):
             oldkeys = []
-        return render_template('pages/' + element + '.html',
-                               pagename = name,
+        return render_template(object_page(element),
+                               pagename = name, element = element,
+                               group = rf.group_page(element, name) if
+                                       element.endswith("group") else None,
                                userid = current_user.id, 
                                form = form,
                                me = name == current_user.id,
@@ -921,7 +933,7 @@ def edit_element(element, name):
                                state = rf.user_state(elt) if
                                        element == "user" else None,
                                grouplinks = is_superadmin() or
-                                       is_manager() and element == "target",
+                                       is_manager() and element != "user",
                                lastsessions = last,
                                endsoon = (datetime.now() + timedelta(
                                    days=15)).isoformat(),
@@ -936,8 +948,8 @@ def edit_element(element, name):
                                servernow = datetime.now().strftime(
                                            "%Y-%m-%dT%H:%M:%S"))
     # Else print an empty form
-    return render_template('pages/' + element + '.html',
-                            pagename = element,
+    return render_template(object_page(element),
+                            pagename = element, element = element,
                             userid = current_user.id, 
                             superadmin =  is_superadmin(),
                             form = form,
@@ -1239,21 +1251,15 @@ def aprepdownload():
     return "KO", 404, {"content-type": "text/plain; charset=utf-8"}
 
 
-LISTS = "<any(users, targets, usergroups, targetgroups, player):element>"
-@app.route('/ajax/list/' + LISTS, defaults={'name': None})
-@app.route('/ajax/list/' + LISTS + '/<name>')
+@app.route("/ajax/list/<any(users, targets, usergroups, targetgroups):" +
+           "elements>")
 @login_required
-def alistelement(element, name):
-    if element in ("targets", "users"):
-        return Response(json.dumps({"data": rf.overview(
-                            element[:-1], current_user.id,
-                            is_superadmin() or is_manager())["items"]}),
-                        content_type="application/json")
-    if name:
-        elements = getattr(rf, "get_" + element +"_datatable")(name)
-    else:
-        elements = getattr(rf, "get_" + element +"_datatable")()
-    return elements
+def alistelement(elements):
+    """Lines of a list, read again after a change"""
+    return Response(json.dumps({"data": rf.overview(
+                        elements[:-1], current_user.id,
+                        is_superadmin() or is_manager())["items"]}),
+                    content_type="application/json")
 
 
 @app.route('/ajax/delete/<element>/<name>', methods=["POST"])
@@ -1282,18 +1288,6 @@ def adeletable(element, name):
                      query={"dry_run": "true"})
     return Response(json.dumps(found.get("attached", [])),
                     content_type="application/json")
-
-
-@app.route('/ajax/attached/<any(target, usergroup, targetgroup):element>/' +
-           '<any(users, manager, usergroups, targets, targetgroups):attached>' +
-           '/<eltname>')
-@login_required
-def aattachedelements(element, attached, eltname):
-    """Return list of attached things(attached) from element (eltname)"""
-    # Expirations are changed by superadmins only (like adding access)
-    attachedelts = rf.get_attached_datatable(element, attached, eltname,
-                                             editable=is_superadmin())
-    return str(attachedelts)
 
 
 @app.route('/ajax/addrm/<any(add, rm):act>/' +
@@ -1331,14 +1325,6 @@ def rm_todel(act, element, todel):
                             data=data),
                   '"' + member + '" ' + ("added to" if act == "add" else
                                          "removed from") + ' "' + group + '"')
-
-
-@app.route('/ajax/access/<any(user, usergroup):element>/<name>')
-@login_required
-def aaccesselement(element, name):
-    """Return a list of all the targets accessible by this element"""
-    return rf.listeltlink("target", [
-        a["target"] for a in rf.items(element + "s", name, "access")])
 
 
 @app.route('/ajax/user/mfa/<action>/<name>', methods=["POST"])
@@ -1441,15 +1427,6 @@ def ausergroupmfa(name):
         text[0] = "Nothing to change:"
     return "\n".join(text), 200, \
            {"content-type": "text/plain; charset=utf-8"}
-
-
-@app.route('/ajax/memberof/<any(user, target, usergroup, targetgroup):' +
-           'element>/<any(target, usergroup, targetgroup):obj>/<name>')
-@login_required
-def amemberof(element, obj, name):
-    """Return a list of obj the element is attached to"""
-    found = rf.ask(element + "s", name, "memberof") or {}
-    return rf.listeltlink(obj, found.get(obj + "s", []))
 
 
 @app.route('/ajax/connection/ssh/disconnect/<pid>', methods=["POST"])

@@ -59,7 +59,7 @@
         {{ form.hidden_tag() }}
         <div class="panel" id="tab-overview" role="tabpanel">{% include "boxes/target_overview.html" %}</div>
         {% if people %}
-        <div class="panel" id="tab-users" role="tabpanel">{% include "boxes/target_users.html" %}</div>
+        <div class="panel" id="tab-users" role="tabpanel">{% include "boxes/access_users.html" %}</div>
         <div class="panel" id="tab-groups" role="tabpanel">{% include "boxes/target_groups.html" %}</div>
         {% endif %}
         {% if ssh and (superadmin or is_allowed and elt.change_password) %}

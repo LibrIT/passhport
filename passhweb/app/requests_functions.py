@@ -2,7 +2,7 @@
 
 """Contains functions which make requests to the passhportd server"""
 import requests, ast, html, json, re
-from datetime import datetime, timedelta
+from datetime import datetime
 from urllib.parse import quote, urlencode
 from flask import g, has_request_context
 from flask_login import current_user
@@ -189,13 +189,6 @@ def check_list(api_resp, escaped=True):
         return None
 
 
-def listeltlink(element, data):
-    """Return html links to these names"""
-    # Names are user data: escaped before being put in HTML
-    return ", ".join(htmllink("/edit/" + element + "/" + name, name)
-                     for name in escape(data)) or "None"
-
-
 def get_dashboard(path):
     """Return the figures of the home page (admin or user/<name>), None if
        passhportd doesn't answer. Not escaped: Jinja does it."""
@@ -216,16 +209,6 @@ def htmllink(link, text):
     """Return a html formatted link. Both are already escaped"""
     link = quote(html.unescape(link), safe="/@:+=,")
     return "<a href=\'" + link + "\'>" + text + "</a>"
-
-
-def htmldelbutton(obj1, obj2):
-    """Return html code for  delete button of obj1 from obj2"""
-    return "<button id='deleteclose' type='button' " + \
-           "class='deleteclose btn btn-block btn-danger' data-toggle=" + \
-           "'tooltip' title='Remove " + obj1 + " from this " + obj2 +\
-           "'>\n" + \
-           "<span id='butdelspan'>&times;</span>\n" + \
-           "</button>"
 
 
 def htmlaskbutton(targetname, data):
@@ -267,61 +250,6 @@ def htmldbcloseaccess(targetname, data, ishidden=True):
            "</button>"
 
 
-# Name in the address of the page: (name in the API, kind of element)
-ATTACHED = {"users": ("users", "user"), "manager": ("managers", "user"),
-            "usergroups": ("usergroups", "usergroup"),
-            "targets": ("targets", "target"),
-            "targetgroups": ("targetgroups", "targetgroup")}
-
-
-def get_attached_datatable(element, attached, name, editable=False):
-    """Return the users/targets/targetgroups/usergroups/managers attached to
-       an element"""
-    attached, kind = ATTACHED[attached]
-    rows = []
-    for data in escape(items(element + "s", name, attached)):
-        row = [htmllink("/edit/" + kind + "/" + data["name"], data["name"]),
-               data["comment"]]
-        if "expires" in data:
-            row.append(htmlexpires(data["expires"], editable))
-        rows.append(row + [htmldelbutton(kind, "target")])
-    return datatable(rows)
-
-
-EXPIRES_FORMAT = re.compile(r"^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}$")
-# An access expiring within this delay is highlighted
-EXPIRES_SOON = timedelta(hours=24)
-
-
-def htmlexpires(expires, editable, now=None):
-    """Return the html of an expiration cell: date (red when expired,
-       orange when soon) or Unlimited, and the edit button"""
-    expires = (expires or "").strip()
-    if expires and not EXPIRES_FORMAT.match(expires):
-        expires = "" # never put an unexpected value in the page
-    if expires:
-        now = now or datetime.now()
-        date = datetime.strptime(expires, "%Y-%m-%dT%H:%M:%S")
-        text = date.strftime("%Y-%m-%d %H:%M")
-        if date <= now:
-            html = "<span class='badge badge-danger'>" + text + \
-                   " (expired)</span>"
-        elif date - now <= EXPIRES_SOON:
-            html = "<span class='badge badge-warning'>" + text + "</span>"
-        else:
-            html = "<span>" + text + "</span>"
-    else:
-        html = "<span class='text-muted'>Unlimited</span>"
-    # data-expires is also read by the remove/undo buttons
-    html = "<span class='expires' data-expires='" + expires + "'>" + \
-           html + "</span>"
-    if editable:
-        html = html + " <button type='button' class='editexpires btn " + \
-               "btn-sm btn-outline-secondary' data-toggle='tooltip' " + \
-               "title='Change the expiration'>&#9998;</button>"
-    return html
-
-
 def user_state(u):
     """Can this user connect? ("ok", "wait" or "no", text)"""
     keys, mfa = u.get("ssh_keys"), u.get("mfa_state") or ""
@@ -339,7 +267,7 @@ def user_state(u):
 
 
 def overview(element, username, people):
-    """All the targets or all the users, for their list. people: this user
+    """All the targets, users... for their list. people: this user
        manages something and sees the figures too"""
     try:
         found = json.loads(get(element + "s/overview"))
@@ -355,15 +283,31 @@ def overview(element, username, people):
         for t in found["items"]:
             t["connect"] = t["name"] in reached
             t["files"] = t["connect"] and bool(config.WEB_FILES)
+    elif element in ("usergroup", "targetgroup"):
+        mine = (user(username) or {}).get("manager_of", [])
+        shown = shown + ("users", "targets", "groups", "managers", "down",
+                         "ends", "mine") if people else shown
+        for group in found["items"]:
+            group["mine"] = element == "usergroup" and group["name"] in mine
     else:
         shown = shown + ("superadmin", "mfa_method", "targets", "usergroups",
                          "targetgroups", "last", "open", "inactive", "ends",
                          "state", "why") if people else shown
         for u in found["items"]:
             u["state"], u["why"] = user_state(u)
-    if element == "user" or not people:
+    if element != "target" or not people:
         found["items"] = [{k: i[k] for k in shown} for i in found["items"]]
     return found
+
+
+def group_page(element, name):
+    """Users, targets, groups and managers of a group"""
+    try:
+        found = json.loads(get(element + "/overview/" + quote(name, safe="")))
+    except (TypeError, ValueError):
+        found = None
+    return dict({"users": [], "targets": [], "groups": [], "managers": []},
+                **(found if isinstance(found, dict) else {}))
 
 
 def last_sessions(element, name):
@@ -430,21 +374,6 @@ def groups_of(name, access):
             if ("targetgroup", group) in found:
                 found["targetgroup", group]["targets"] += 1
     return sorted(found.values(), key=lambda g: (g["name"].lower(), g["kind"]))
-
-
-def list_groups(element):
-    """Return the list of the usergroups or of the targetgroups"""
-    return datatable([[htmllink("/edit/" + element + "/" + data["name"],
-                                data["name"]), data["comment"]]
-                      for data in escape(items(element + "s"))])
-
-
-def get_usergroups_datatable():
-    return list_groups("usergroup")
-
-
-def get_targetgroups_datatable():
-    return list_groups("targetgroup")
 
 
 def get_live_databases():

@@ -119,7 +119,7 @@ def test_open_sessions(client, calls, monkeypatch):
     login(client, "admin")
     monkeypatch.setattr(config, "DBP", False)
     text = client.get("/sessions").data.decode()
-    assert text.count(">connected<") == 2
+    assert text.count("Connected, ") == 2
     assert text.count(">Disconnect<") == 1
     assert 'data-url="/ajax/connection/ssh/disconnect/41"' in text
     assert "root@<b>" not in text and "(database)" not in text

@@ -24,7 +24,7 @@
 <section class="content">
     <div class="container-fluid dashboard">
         {% if data is none %}
-            <div class="alert alert-warning">The figures are not available: passhportd doesn't answer, or its version is older than passhweb.</div>
+            <div class="alert alert-warning">The figures are not available: passhportd doesn't answer.</div>
         {% elif admin %}
             {% include "boxes/dashboard_admin.html" %}
         {% else %}

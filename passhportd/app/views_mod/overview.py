@@ -160,3 +160,228 @@ def api_users_overview():
             "targetgroups": own.get(u.id, 0)})
         result.append(found)
     return answer({"items": result, "days": INACTIVE_DAYS})
+
+
+# Groups #######################################################################
+class Links:
+    """Every group with what is in it and what it opens, read at once"""
+    def __init__(self):
+        self.now = datetime.now()
+        self.users = {u.id: u for u in db.session.query(
+            User.id, User.name, User.comment, User.ends_at, User.mfa_method,
+            User.web_mfa, User.sshkey)}
+        self.targets = {t.id: t for t in db.session.query(
+            Target.id, Target.name, Target.hostname, Target.targettype,
+            Target.os_name, Target.down_since)}
+        self.groups = {"usergroup": {g.id: g for g in Usergroup.query},
+                       "targetgroup": {g.id: g for g in Targetgroup.query}}
+        ug, tg = group_of_group.c, tgroup_of_tgroup.c
+        self.inside = {
+            "usergroup": together(ug.container_id, ug.subgroup_id),
+            "targetgroup": together(tg.container_id, tg.subtargetgroup_id)}
+        self.above = {
+            "usergroup": together(ug.subgroup_id, ug.container_id),
+            "targetgroup": together(tg.subtargetgroup_id, tg.container_id)}
+        self.members = together(Group_User.group_id, Group_User.user_id)
+        self.contents = together(TGroup_Target.tgroup_id,
+                                 TGroup_Target.target_id)
+        self.managers = defaultdict(set)
+        for g in Usergroup.query.options(selectinload(Usergroup.ugadmins)):
+            self.managers[g.id] = {u.id for u in g.ugadmins}
+        # {group: {what it opens or who enters by it: end of the access}}
+        self.opens = self.ends(Target_Group.group_id, Target_Group.target_id)
+        self.opens_groups = self.ends(Tgroup_Group.group_id,
+                                      Tgroup_Group.targetgroup_id)
+        self.enters = self.ends(TGroup_User.targetgroup_id,
+                                TGroup_User.user_id)
+        self.enters_groups = self.ends(Tgroup_Group.targetgroup_id,
+                                       Tgroup_Group.group_id)
+
+    @staticmethod
+    def ends(group, other):
+        found = defaultdict(dict)
+        for key, value, end in db.session.query(
+                group, other, group.class_.expires_at):
+            found[key][value] = end
+        return found
+
+    def active(self, accesses):
+        return [(key, end) for key, end in accesses.items()
+                if end is None or end >= self.now]
+
+    def name(self, kind, group, page):
+        """Name shown in a path, None for the group of the page"""
+        return None if group == page else self.groups[kind][group].name
+
+
+def add_path(found, key, usergroup, targetgroup, end):
+    """One more way to reach key. The latest end counts, None: unlimited"""
+    line = found.setdefault(key, {"expires": end, "through": []})
+    path = {"usergroup": usergroup, "targetgroup": targetgroup}
+    if path not in line["through"]:
+        line["through"].append(path)
+    if line["expires"] is not None and (end is None or end > line["expires"]):
+        line["expires"] = end
+
+
+def finish(links, found, own, objects):
+    """Lines of a page. own: {key: end} of what is attached to the group
+       itself, the only one which can be removed there"""
+    lines = []
+    for key in set(found) | set(own):
+        if key not in objects:
+            continue
+        thing, line = objects[key], found.get(key)
+        ends = getattr(thing, "ends_at", None)
+        if line is None: # its access is ended
+            line = {"expires": own[key], "out": "access ended", "through": [
+                {"usergroup": None, "targetgroup": None}]}
+        if ends and (line["expires"] is None or line["expires"] > ends):
+            line["expires"] = ends
+        if ends and ends <= links.now:
+            line["out"] = "account ended"
+        line.update(name=thing.name, own=key in own)
+        line["end"] = v1.iso(own[key])[:16] if own.get(key) else ""
+        line["expires"] = v1.iso(line["expires"])
+        lines.append((thing, line))
+    return sorted(lines, key=lambda l: l[1]["name"].lower())
+
+
+def group_lines(links, kind, group, users, targets):
+    """The groups in this one, around it and the ones of the other kind"""
+    other = "targetgroup" if kind == "usergroup" else "usergroup"
+    attached = (links.opens_groups if kind == "usergroup" else
+                links.enters_groups)
+    ways = {}
+    for what, lines in (("users", users), ("targets", targets)):
+        for line in lines:
+            for name in {(k, t[k]) for t in line["through"] for k in t
+                         if t[k] and not line.get("out")}:
+                ways.setdefault(name, {"users": 0, "targets": 0})[what] += 1
+    around = {where: closure([group], place[kind]) - {group} for where, place
+              in (("in", links.inside), ("above", links.above))}
+    lines = [{"kind": kind, "id": g, "where": where, "own": where == "in" and
+              g in links.inside[kind][group],
+              "direct": g in getattr(links, {"in": "inside"}.get(
+                  where, where))[kind][group]}
+             for where in ("in", "above") for g in around[where]]
+    for place in [group] + sorted(around["above"]):
+        for g, end in attached[place].items():
+            mine = place == group
+            if any(l["kind"] == other and l["id"] == g for l in lines) or \
+               not mine and end is not None and end < links.now:
+                continue
+            lines.append({"kind": other, "id": g, "where": "access",
+                          "own": mine, "direct": mine, "end":
+                          v1.iso(end)[:16] if mine and end else "",
+                          "out": bool(mine and end and end < links.now)})
+    for line in lines:
+        line["name"] = links.groups[line["kind"]][line.pop("id")].name
+        # In a loop of groups, the same one is in this one and around it
+        users_first = (line["where"] == "in") == (kind == "usergroup")
+        line["what"] = "users" if (users_first if line["kind"] == kind
+                                   else kind == "targetgroup") else "targets"
+        line["count"] = ways.get((line["kind"], line["name"]), {}).get(
+            line["what"], 0)
+    return sorted(lines, key=lambda l: (l["name"].lower(), l["kind"]))
+
+
+def show_member(user, line):
+    line["comment"] = user.comment or ""
+    line["mfa"] = (user.mfa_method or "none") if user.sshkey else \
+        (user.web_mfa or "choice")
+    return line
+
+
+def show_place(target, line):
+    line.update(hostname=target.hostname, type=target.targettype or "ssh",
+                system=target.os_name or "", down=bool(target.down_since))
+    return line
+
+
+def usergroup_page(links, group):
+    """Who is in this usergroup, and what it opens to them"""
+    users, targets = {}, {}
+    for g in closure([group], links.inside["usergroup"]):
+        for user in links.members[g]:
+            add_path(users, user, links.name("usergroup", g, group), None,
+                     None)
+    for g in closure([group], links.above["usergroup"]):
+        name = links.name("usergroup", g, group)
+        for target, end in links.active(links.opens[g]):
+            add_path(targets, target, name, None, end)
+        for tg, end in links.active(links.opens_groups[g]):
+            for inner in closure([tg], links.inside["targetgroup"]):
+                for target in links.contents[inner]:
+                    add_path(targets, target, name,
+                             links.groups["targetgroup"][tg].name, end)
+    return users, dict.fromkeys(links.members[group]), targets, \
+        links.opens[group]
+
+
+def targetgroup_page(links, group):
+    """What is in this targetgroup, and who can reach it"""
+    users, targets = {}, {}
+    for g in closure([group], links.inside["targetgroup"]):
+        for target in links.contents[g]:
+            add_path(targets, target, None,
+                     links.name("targetgroup", g, group), None)
+    for g in closure([group], links.above["targetgroup"]):
+        name = links.name("targetgroup", g, group)
+        for user, end in links.active(links.enters[g]):
+            add_path(users, user, None, name, end)
+        for ug, end in links.active(links.enters_groups[g]):
+            for inner in closure([ug], links.inside["usergroup"]):
+                for user in links.members[inner]:
+                    add_path(users, user,
+                             links.groups["usergroup"][ug].name, name, end)
+    return users, links.enters[group], targets, \
+        dict.fromkeys(links.contents[group])
+
+
+def group_page(links, kind, group):
+    users, own_users, targets, own_targets = (
+        usergroup_page if kind == "usergroup" else targetgroup_page)(
+        links, group)
+    users = [show_member(*l) for l in finish(links, users, own_users,
+                                             links.users)]
+    targets = [show_place(*l) for l in finish(links, targets, own_targets,
+                                              links.targets)]
+    return {"users": users, "targets": targets,
+            "groups": group_lines(links, kind, group, users, targets),
+            "managers": sorted(({"name": links.users[u].name, "comment":
+                                 links.users[u].comment or ""}
+                                for u in links.managers[group]),
+                               key=lambda m: m["name"].lower())
+                        if kind == "usergroup" else []}
+
+
+GROUP = "/internal/<any(usergroup, targetgroup):kind>"
+
+
+@app.route(GROUP + "s/overview")
+def api_groups_overview(kind):
+    links, result = Links(), []
+    now = v1.iso(links.now)[:16]
+    for number, group in links.groups[kind].items():
+        page = group_page(links, kind, number)
+        inside = [l for l in page["targets"] if not l.get("out")]
+        ends = [l["end"] for what in ("users", "targets", "groups")
+                for l in page[what] if (l.get("end") or "") >= now]
+        result.append({
+            "name": group.name, "comment": group.comment or "",
+            "users": sum(not l.get("out") for l in page["users"]),
+            "targets": len(inside), "groups": len(page["groups"]),
+            "managers": [m["name"] for m in page["managers"]],
+            "down": sum(l["down"] for l in inside),
+            "ends": min(ends) if ends else None})
+    return answer({"items": sorted(result, key=lambda g: g["name"])})
+
+
+@app.route(GROUP + "/overview/<name>")
+def api_group_overview(kind, name):
+    links = Links()
+    for number, group in links.groups[kind].items():
+        if group.name == name:
+            return answer(group_page(links, kind, number))
+    return answer({})

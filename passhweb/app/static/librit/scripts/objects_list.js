@@ -1,8 +1,9 @@
-// List of the targets or of the users: figures which filter it, accesses given
-// from a line
+// List of the targets, users, usergroups or targetgroups: figures which filter
+// it, accesses given from a line
 $(document).ready(function () {
     var table = $('#objects'), element = table.attr('data-element'), role = table.attr('data-role')
     var people = role !== 'user', admin = role === 'admin', targets = element === 'target'
+    var group = element === 'usergroup' || element === 'targetgroup'
     var now = $('.object').attr('data-now'), today = now.slice(0, 10).replace(/-/g, '')
     var soon = new Date(now + 'Z')
     soon.setUTCDate(soon.getUTCDate() + 15)
@@ -18,15 +19,27 @@ $(document).ready(function () {
         blocked: function (t) { return t.state === 'no' },
         nomfa: function (t) { return t.mfa_method === 'none' },
         ending: function (t) { return t.ends && t.ends >= now && t.ends <= soon },
-        live: function (t) { return t.open }
+        live: function (t) { return t.open },
+        nothing: function (t) { return !t.targets },
+        nomanager: function (t) { return !t.managers.length }
     }
+
+    // In a targetgroup. A usergroup is not wrong when a server is
+    function broken(t) { return element === 'targetgroup' && t.down }
 
     // Cells: text to show, or value to sort and to search
     function name(t, type) {
         if (type === 'filter') return t.name + ' ' + t.comment + (t.superadmin ? ' superadmin' : '')
         if (type !== 'display') return t.name.toLowerCase()
         var dot = '', title = '', text = t.comment
-        if (people && !targets) {
+        if (people && group) {
+            title = [t.users ? '' : 'No user', t.targets ? '' : 'No target',
+                     broken(t) ? t.down + (t.down > 1 ? ' targets' : ' target') + ' unreachable' : ''].filter(Boolean).join(', ')
+            dot = broken(t) && t.down === t.targets ? 'no' : title ? 'wait' : 'ok'
+            title = title || 'Gives accesses'
+            // The group itself never ends
+            if (filters.ending(t)) text = 'An access ends on ' + t.ends.slice(0, 10) + (text ? ', ' + text : '')
+        } else if (people && !targets) {
             dot = t.state
             title = t.why
         } else if (people && t.type === 'ssh') {
@@ -64,6 +77,15 @@ $(document).ready(function () {
         if (type !== 'display') return t.ends || '9999'
         return t.ends ? esc(t.ends.slice(0, 10)) : '<span class="soft">Never</span>'
     }
+    function around(t, type) {
+        if (type !== 'display') return t.groups
+        return '<a href="' + link(t, 'groups') + '"' + (t.groups ? '' : ' class="zero"') + '>' + t.groups + '</a>'
+    }
+    function managers(t, type) {
+        if (type !== 'display') return t.managers.join(' ')
+        return t.managers.length ? '<a href="' + link(t, 'managers') + '">' + esc(t.managers[0]) + '</a>' +
+            (t.managers.length > 1 ? ' <span class="soft">+ ' + (t.managers.length - 1) + '</span>' : '') : '<span class="soft">None</span>'
+    }
     function groups(t, type) {
         var all = t.usergroups.concat(targets ? t.targetgroups : [])
         if (type === 'filter') return all.join(' ')
@@ -83,10 +105,11 @@ $(document).ready(function () {
     }
     function actions(t, type) {
         if (type !== 'display') return ''
-        var open = ''
+        var open = '', givable = admin ? {target: ['user', 'usergroup'], user: ['target', 'usergroup'], usergroup: ['user', 'target'],
+                                         targetgroup: ['target', 'usergroup', 'user']}[element] : t.mine ? ['user'] : []
         if (t.connect) open = '<a class="act small" target="_blank" rel="noopener" href="' + esc('/terminal/' + encodeURIComponent(t.name)) + '">Connect</a> '
         if (t.files) open += '<a class="act small" target="_blank" rel="noopener" href="' + esc('/files/' + encodeURIComponent(t.name)) + '">Files</a> '
-        if (admin) [targets ? 'user' : 'target', 'usergroup'].forEach(function (kind) {
+        givable.forEach(function (kind) {
             open += '<button type="button" class="act small give" data-give="' + kind + '" aria-label="' + esc('Add a ' + kind + ' to ' + t.name) + '">+ ' + kind + '</button> '
         })
         return open
@@ -94,18 +117,23 @@ $(document).ready(function () {
     function column(title, render, more) { return $.extend({title: title, data: null, render: function (t, type) { return render(t, type) }}, more) }
 
     var rows = JSON.parse($('#rows').text()), filter = 'all'
-    var wide = {className: 'wide line'}, number = {className: 'num'}, columns = [column(targets ? 'Target' : 'User', name)]
+    var wide = {className: 'wide line'}, number = {className: 'num'}, columns = [column(element[0].toUpperCase() + element.slice(1), name)]
     if (targets) columns.push(column('Hostname', hostname, {className: 'wide host'}))
-    if (people) columns.push(targets ? column('System', system, wide) : column('MFA', mfa, wide),
+    if (people && group) {
+        columns.push(column('Users', users, number), column('Targets', reached, number))
+        if (element === 'targetgroup') columns.push(columns.splice(1, 1)[0])
+        columns.push(column('Groups', around, {className: 'num wide'}))
+        if (element === 'usergroup') columns.push(column('Managers', managers, wide))
+    } else if (people) columns.push(targets ? column('System', system, wide) : column('MFA', mfa, wide),
                              targets ? column('Users', users, number) : column('Targets', reached, number),
                              column('Groups', groups, {className: 'num wide'}), column('Last session', last, wide))
-    if (people && !targets) columns.push(column('Ends', ends, wide))
-    if (admin || rows.some(function (t) { return t.connect })) columns.push(column('', actions, {orderable: false, className: 'do'}))
+    if (people && !targets && !group) columns.push(column('Ends', ends, wide))
+    if (admin || rows.some(function (t) { return t.connect || t.mine })) columns.push(column('', actions, {orderable: false, className: 'do'}))
 
     // Lists of choices above the table: what they look at in a line
     var choices = $('.choices'), values = targets ?
         [function (t) { return [t.type === 'ssh' ? t.system : t.type] }, function (t) { return t.targetgroups }] :
-        [function (t) { return [t.mfa_method] }, function (t) { return t.usergroups }]
+        element === 'user' ? [function (t) { return [t.mfa_method] }, function (t) { return t.usergroups }] : []
     $.fn.dataTable.ext.search.push(function (settings, data, index, t) {
         if (settings.nTable !== table[0]) return true
         return filters[filter](t) && choices.get().every(function (select, i) {
@@ -179,8 +207,9 @@ $(document).ready(function () {
         if (event.key === 'Escape' && !event.isDefaultPrevented()) park()
     }).on('added', '.add', function (event, names, errors) {
         var to = $(this).attr('data-to'), what = names.join(', ')
+        var into = targets || element === 'targetgroup' || $(this).attr('data-kind') === 'user'
         park()
-        $('#done').text(targets ? what + ' added to ' + to : to + ' added to ' + what).prop('hidden', !names.length)
+        $('#done').text(what + (into ? ' added to ' + to : ' given to ' + to)).prop('hidden', !names.length)
         if (errors.length) bootbox.alert({message: $('<div>').text(errors.join('\n')).html()})
         $.getJSON('/ajax/list/' + element + 's').done(function (answer) {
             rows = answer.data

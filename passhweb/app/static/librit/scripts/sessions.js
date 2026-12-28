@@ -21,6 +21,11 @@ $(document).ready(function () {
     function button(text, action) {
         $('#next').toggle(!!text).text(text).off('click').on('click', action)
     }
+    $('#closesearch').click(function () {
+        search++
+        $('#found').prop('hidden', true)
+        $('#list').show()
+    })
     $('#filters').submit(function (event) {
         var text = $('#text').val()
         if (!text.trim()) return
@@ -46,10 +51,10 @@ $(document).ready(function () {
         function row(f) {
             var d = f.start
             var date = d.slice(0, 4) + '-' + d.slice(4, 6) + '-' + d.slice(6, 8) + ' ' + d.slice(9, 11) + ':' + d.slice(11, 13)
-            var link = $('<a class="btn btn-default btn-xs text-nowrap" target="_blank" rel="noopener"><i class="fa fa-play"></i> Replay</a>')
+            var link = $('<a class="act small" target="_blank" rel="noopener"><i class="fa fa-play"></i> Replay</a>')
                 .attr('href', '/sessions/' + f.session + '?place=' + f.place)
-            rows.append($('<tr>').append($('<td class="num">').text(date), $('<td>').text(f.user),
-                $('<td>').append($('<code style="overflow-wrap: anywhere">').text(f.line)), $('<td>').append(link)))
+            rows.append($('<tr>').append($('<td class="line">').text(date), $('<td>').text(f.user),
+                $('<td>').append($('<code>').text(f.line)), $('<td class="do">').append(link)))
         }
         function next(from) {
             call($.extend({text: text, ignorecase: ignorecase}, from), function (answer) {

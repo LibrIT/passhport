@@ -1,0 +1,2 @@
+{# For the filter: "|u usergroup|t targetgroup|direct|" #}
+{% for t in a.through %}{% if t.usergroup %}|u {{ t.usergroup }}{% endif %}{% if t.targetgroup %}|t {{ t.targetgroup }}{% endif %}{% if not t.usergroup and not t.targetgroup %}|direct{% endif %}{% endfor %}|

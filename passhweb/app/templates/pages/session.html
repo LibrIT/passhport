@@ -3,6 +3,7 @@
 
 {% block head %}
     <link rel="stylesheet" href="/static/librit/dashboard.css">
+    <link rel="stylesheet" href="/static/librit/object.css">
     <link rel="stylesheet" href="/static/node_modules/asciinema-player/dist/bundle/asciinema-player.css">
 {% endblock %}
 
@@ -13,32 +14,34 @@
 
 
 {% block headtitle %}
-    {{ header.header("Session " ~ s.id, s.user ~ " on " ~ s.target) }}
 {% endblock %}
 
 
 {% block body %}
 <section class="content">
-    <div class="container-fluid dashboard">
-        <p>
-            <span class="num">{{ s.start | logdate }}</span>{% if s.end %}, {{ s | sessionlength }}{% else %} <span class="badge badge-success">connected</span>{% if s.replay %} only what is recorded so far{% endif %}{% endif %}
-        </p>
+    <div class="object full dashboard">
+        <p class="soft path"><a href="/sessions">Sessions</a> / {{ s.id }}</p>
+        <header class="who"><div>
+            <h1>{{ s.user }} on {{ s.target }}</h1>
+            {% if s.end %}<p class="soft">{{ s.start | logdate }}, {{ s | sessionlength }}</p>
+            {% else %}<p class="state ok">Connected since {{ s.start | logdate }}{% if s.replay %}: only what is recorded so far{% endif %}</p>{% endif %}
+        </div></header>
         {% if s.replay %}
         {% if parts > 1 %}
         <div class="toolbar">
-            {% if part %}<a class="btn btn-default btn-sm" href="/sessions/{{ s.id }}?part={{ part - 1 }}">Previous part</a>{% endif %}
+            {% if part %}<a class="act small" href="/sessions/{{ s.id }}?part={{ part - 1 }}">Previous part</a>{% endif %}
             <span>Long session: part {{ part + 1 }} of {{ parts }}</span>
-            {% if part + 1 < parts %}<a class="btn btn-default btn-sm" href="/sessions/{{ s.id }}?part={{ part + 1 }}">Next part</a>{% endif %}
+            {% if part + 1 < parts %}<a class="act small" href="/sessions/{{ s.id }}?part={{ part + 1 }}">Next part</a>{% endif %}
         </div>
         {% endif %}
         <div class="toolbar">
             <label>Speed
-                <select class="form-control form-control-sm d-inline-block w-auto" id="speed">
+                <select class="form-control d-inline-block w-auto" id="speed">
                     {% for v in (1, 2, 5, 10) %}<option value="{{ v }}">x{{ v }}</option>{% endfor %}
                 </select>
             </label>
             <label>Text size
-                <select class="form-control form-control-sm d-inline-block w-auto" id="size">
+                <select class="form-control d-inline-block w-auto" id="size">
                     <option value="auto">Automatic</option>
                     {% for v in (12, 14, 16, 18, 20, 24, 28, 36) %}<option value="{{ v }}">{{ v }}</option>{% endfor %}
                 </select>
@@ -47,13 +50,13 @@
             <span class="num" id="clock" title="Time of the bastion"></span>
         </div>
         <div id="replaybox"><div id="replay" data-session="{{ s.id }}" data-part="{{ part if parts > 1 }}" data-at="{{ at }}"></div></div>
-        <p class="empty">Space: play or pause. Arrows: 5 seconds back or forward. 0 to 9: jump in the session. f: full screen.</p>
+        <p class="soft">Space: play or pause. Arrows: 5 seconds back or forward. 0 to 9: jump in the session. f: full screen.</p>
         {% elif s.other_node %}
-        <div class="alert alert-warning">This session is recorded on another bastion: open passhweb there.</div>
+        <div class="panel alone"><p class="nothing">This session is recorded on another bastion: open PaSSHport there.</p></div>
         {% elif not s.end %}
-        <div class="alert alert-info">Nothing is recorded yet, the session has just started. Reload the page later.</div>
+        <div class="panel alone"><p class="nothing">Nothing is recorded yet, the session has just started. Reload the page later.</p></div>
         {% else %}
-        <div class="alert alert-warning">No recording: file transfer, or recording deleted.</div>
+        <div class="panel alone"><p class="nothing">No recording: file transfer, or recording deleted.</p></div>
         {% endif %}
     </div>
 </section>

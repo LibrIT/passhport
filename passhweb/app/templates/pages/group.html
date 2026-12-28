@@ -1,0 +1,75 @@
+{% extends "skels/with_sidebar.html" %}
+
+
+{% block head %}
+<link rel="stylesheet" href="/static/node_modules/datatables.net-bs4/css/dataTables.bootstrap4.min.css">
+<link rel="stylesheet" href="/static/librit/object.css">
+{% endblock %}
+
+
+{% block links %}
+    {{ links.sidebarlinks('/list/' + element, superadmin, managesomething) }}
+{% endblock links %}
+
+
+{% block headtitle %}
+{% endblock %}
+
+
+{% block body %}
+{% set usergroup = element == "usergroup" %}
+<section class="content">
+{{ header.messages() }}
+{% if not elt %}
+<div class="object new">
+    <h1>New {{ element }}</h1>
+    <p class="soft mb-3">{{ "Its users and its targets" if usergroup else "Its targets and its users" }} are added afterwards.</p>
+    <form method="post" id="objectform">
+        {{ form.hidden_tag() }}
+        <div class="panel">{% include "boxes/group_settings.html" %}</div>
+        <div class="savebar"><a class="act" href="/list/{{ element }}">Cancel</a><button type="submit" class="act main">Create this {{ element }}</button></div>
+    </form>
+</div>
+{% else %}
+{% macro tab(name, count) %}<a href="#{{ name }}" role="tab" aria-controls="tab-{{ name }}">{{ name | title }}{% if count is not none %} <span>{{ count }}</span>{% endif %}</a>{% endmacro %}
+{% macro tabof(name) %}{{ tab(name, group[name] | rejectattr("out", "defined") | list | length) }}{% endmacro %}
+{% set showmanagers = usergroup and userid != "passhadmin" %}
+<div class="object" data-now="{{ servernow }}">
+    <p class="soft path"><a href="/list/{{ element }}">{{ element | title }}s</a> / {{ elt.name }}</p>
+    <header class="who"><div>
+        <h1>{{ elt.name }}</h1>
+        {% if elt.comment %}<p class="soft">{{ elt.comment }}</p>{% endif %}
+    </div></header>
+    <nav class="tabs" role="tablist">
+        {{ tabof("users") + tabof("targets") if usergroup else tabof("targets") + tabof("users") }}
+        {{ tab("groups", group.groups | length) }}
+        {% if showmanagers %}{{ tab("managers", group.managers | length) }}{% endif %}
+        {% if superadmin %}{{ tab("settings", none) }}{% endif %}
+    </nav>
+    <form method="post" id="objectform">
+        {{ form.hidden_tag() }}
+        {% if not usergroup %}<div class="panel" id="tab-targets" role="tabpanel">{% include "boxes/access_targets.html" %}</div>{% endif %}
+        <div class="panel" id="tab-users" role="tabpanel">{% with access = group.users %}{% include "boxes/access_users.html" %}{% endwith %}</div>
+        {% if usergroup %}<div class="panel" id="tab-targets" role="tabpanel">{% include "boxes/access_targets.html" %}</div>{% endif %}
+        <div class="panel" id="tab-groups" role="tabpanel">{% include "boxes/group_groups.html" %}</div>
+        {% if showmanagers %}<div class="panel" id="tab-managers" role="tabpanel">{% include "boxes/group_managers.html" %}</div>{% endif %}
+        {% if superadmin %}
+        <div class="panel" id="tab-settings" role="tabpanel">{% include "boxes/group_settings.html" %}</div>
+        <div class="savebar" id="savebar"><span class="soft">Not saved yet</span><button type="reset" class="act">Undo</button><button type="submit" class="act main">Save the changes</button></div>
+        {% endif %}
+    </form>
+</div>
+{% endif %}
+</section>
+{% endblock %}
+
+
+{% block script %}
+    {% include "scripts/lists_common.html" %}
+    <script src="/static/librit/scripts/names.js"></script>
+    <script src="/static/librit/scripts/object_page.js"></script>
+    {% if elt and superadmin %}
+        {% include "scripts/element_delete.html" %}
+        {% if element == "usergroup" %}<script src="/static/librit/scripts/usergroup_mfa.js"></script>{% endif %}
+    {% endif %}
+{% endblock %}

@@ -1,0 +1,26 @@
+<div class="row2"><div><label for="name">Name</label></div><div>{{ form.name(class_="form-control short", value=elt.name if elt else "", autocomplete="off") }}</div></div>
+<div class="row2"><div><label for="comment">Comment</label></div><div>{{ form.comment(class_="form-control short", value=elt.comment if elt else "") }}</div></div>
+{% if elt and usergroup %}
+<div class="row2">
+    <div><label for="mfabatchmethod">MFA of the users</label><p class="soft">Applied at once, to its subgroups too.</p></div>
+    <div>
+        <div class="acts">
+            <select id="mfabatchmethod" class="form-control" autocomplete="off">
+                <option value="none">none</option>
+                <option value="choice">choice: TOTP or security key</option>
+                <option value="totp">totp: code on a phone</option>
+                <option value="fido2">fido2: security key</option>
+            </select>
+            <button id="mfabatchpreview" type="button" class="act">Preview</button>
+            <button id="mfabatchapply" type="button" class="act">Apply</button>
+        </div>
+        <pre id="mfabatchresult" class="soft"></pre>
+    </div>
+</div>
+{% endif %}
+{% if elt %}
+<div class="row2">
+    <div><h2>Delete this {{ element }}</h2><p class="soft">{{ "Its users and its targets are" if usergroup else "Its targets and its users are" }} kept.</p></div>
+    <div><button id="delete" type="button" class="act danger">Delete {{ elt.name }}</button></div>
+</div>
+{% endif %}

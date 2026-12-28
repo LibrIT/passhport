@@ -76,7 +76,8 @@ $(document).ready(function () {
     })
     // Number of a group: its lines in the list
     $('.showgroup').click(function () {
-        var panel = $('.paged').first().closest('.panel')
+        var name = $(this).attr('data-tab')
+        var panel = name ? $('#tab-' + name) : $('.paged').first().closest('.panel')
         panel.find('[data-search]').val('').trigger('input')
         panel.find('select[data-group]').val($(this).attr('data-group')).change()
         tabs.filter('[aria-controls="' + panel.attr('id') + '"]').click()
@@ -85,17 +86,15 @@ $(document).ready(function () {
     // Accesses: add, change the end, remove. The page is loaded again
     var path = location.pathname.split('/')
     var here = decodeURIComponent(path[path.length - 1])
-    // to: target or user of a line, in their list. A user is added to the
-    // target or to the usergroup typed
+    // to: name of a line, in a list. The smallest is added to the other one:
+    // a user to a target, even from the page of the user
     function access(act, kind, member, end, to) {
         var data = {}, element = to ? here : path[path.length - 2], name = to || here
-        if (to && element === 'user') {
-            element = kind
-            kind = 'user'
-            name = member
-            member = to
+        var size = {user: 0, manager: 0, usergroup: 1, target: 2, targetgroup: 3}
+        if (size[kind] > size[element]) { // a usergroup is added to a target
+            [element, kind, name, member] = [kind, element, member, name]
         }
-        data[(kind === element ? 'sub' : '') + kind + 'name'] = member
+        data[kind === 'manager' ? 'username' : (kind === element ? 'sub' : '') + kind + 'name'] = member
         data[element + 'name'] = name
         if (end !== undefined) data.expires_at = end || 'unlimited'
         return $.post('/ajax/addrm/' + act + '/' + element + '/' + kind, data)
@@ -118,7 +117,9 @@ $(document).ready(function () {
         $(this).siblings('.enddate').prop('hidden', this.value !== 'date').filter(':visible').focus()
     })
     $('.showadd').click(function () {
-        var box = $(this).closest('.panel').find('.add')
+        var boxes = $(this).closest('.panel').find('.add'), kind = $(this).attr('data-show')
+        var box = kind ? boxes.filter('[data-kind="' + kind + '"]') : boxes
+        boxes.not(box).prop('hidden', true)
         box.prop('hidden', !box.prop('hidden')).find('input').first().focus()
     })
     $('.object .add').on('click', '.addaccess', function () {

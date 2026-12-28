@@ -203,11 +203,6 @@ def test_list_of_the_users(client, api, monkeypatch):
         {"name": "a@b", "comment": "</script><i>"}]}
 
 
-def test_member_links_escaped():
-    assert "<script>" not in rf.listeltlink("target", ["<script>x</script>"])
-    assert rf.listeltlink("target", []) == "None"
-
-
 # S7: no anonymous superadmin by default -----------------------------------------
 
 def test_no_anonymous_admin_by_default(client, monkeypatch):

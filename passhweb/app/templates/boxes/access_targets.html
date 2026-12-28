@@ -1,0 +1,24 @@
+{# Targets which a usergroup can reach, or which are in a targetgroup #}
+{% set ends = element == "usergroup" %}
+<div class="above">
+    {% if group.targets %}{% with lines = group.targets, what = "target" %}{% include "boxes/access_filter.html" %}{% endwith %}{% endif %}
+    {% if superadmin %}<button type="button" class="act showadd" data-show="target">Add a target</button>{% endif %}
+</div>
+{% if superadmin %}{% with kind = "target" %}{% include "boxes/access_add.html" %}{% endwith %}{% endif %}
+{% if group.targets %}
+<table class="list paged">
+    <thead><tr><th>Target</th><th class="wide">Hostname</th>{% if not ends %}<th class="wide">System</th>{% endif %}<th>{{ "Access" if ends else "Member" }}</th>{% if ends %}<th>Expires</th>{% endif %}{% if superadmin %}<th class="nosort"></th>{% endif %}</tr></thead>
+    <tbody>
+    {% for a in group.targets %}
+        <tr{% if a.out %} class="out"{% endif %} data-through="{% include "boxes/access_through.html" %}">
+            <td><a href="/edit/target/{{ a.name | urlencode }}">{{ a.name }}</a>{% if a.down %} <span class="state no inline">Unreachable</span>{% endif %}</td><td class="wide">{{ a.hostname }}</td>
+            {% if not ends %}<td class="wide">{{ (a.system if a.type == "ssh" else a.type) | replace("GNU/Linux ", "") }}</td>{% endif %}
+            <td>{% include "boxes/access_paths.html" %}</td>
+            {% if ends %}<td>{% with canend = superadmin and a.own, kind = "target", name = a.name %}{% include "boxes/access_end.html" %}{% endwith %}</td>{% endif %}
+            {% if superadmin %}<td class="do">{% if a.own %}<button type="button" class="act small danger removeaccess" data-kind="target" data-name="{{ a.name }}">Remove</button>{% endif %}</td>{% endif %}</tr>
+    {% endfor %}
+    </tbody>
+</table>
+{% else %}
+<div class="nothing">No target yet.</div>
+{% endif %}

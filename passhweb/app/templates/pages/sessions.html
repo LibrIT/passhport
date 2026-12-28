@@ -2,7 +2,7 @@
 
 
 {% block head %}
-    <link rel="stylesheet" href="/static/librit/dashboard.css">
+    <link rel="stylesheet" href="/static/librit/object.css">
 {% endblock %}
 
 
@@ -12,81 +12,80 @@
 
 
 {% block headtitle %}
-    {{ header.header("Sessions", "Who is connected, and the recordings") }}
 {% endblock %}
 
 
-{% macro disconnect(user, target, url) %}<button type="button" class="btn btn-danger btn-xs disconnect" data-name="{{ user }} on {{ target }}" data-url="{{ url }}">Disconnect</button>{% endmacro %}
+{% macro disconnect(user, target, url) %}<button type="button" class="act small danger disconnect" data-name="{{ user }} on {{ target }}" data-url="{{ url }}">Disconnect</button>{% endmacro %}
 
 
 {% block body %}
 <section class="content">
-    <div class="container-fluid dashboard">
-        <form class="toolbar" method="get" action="/sessions" id="filters">
-            <input class="form-control form-control-sm" type="search" name="user" value="{{ filters.user }}" placeholder="User" aria-label="User">
-            <input class="form-control form-control-sm" type="search" name="target" value="{{ filters.target }}" placeholder="Target" aria-label="Target">
-            <label>From <input class="form-control form-control-sm" type="date" name="from" value="{{ filters.from }}"></label>
-            <label>to <input class="form-control form-control-sm" type="date" name="to" value="{{ filters.to }}"></label>
-            {# No name: never in the address, it may be a secret #}
-            <input class="form-control form-control-sm" type="search" id="text" maxlength="200" autocomplete="off" placeholder="Text on the screen (regex)" title="In the sessions of one target. Regular expression: \. for a dot" aria-label="Text on the screen">
-            <label><input type="checkbox" id="ignorecase" checked autocomplete="off"> Ignore case</label>
-            <button class="btn btn-primary btn-sm" type="submit">Search</button>
-            <a class="btn btn-default btn-sm" href="/sessions">All</a>
-        </form>
-        <div id="found" hidden>
-            <div class="toolbar"><span id="progress" role="status"></span> <button type="button" class="btn btn-default btn-sm" id="next"></button></div>
-            <div class="card"><div class="card-body table-responsive p-0">
-                <table class="table table-sm">
-                    <thead><tr><th>Start</th><th>User</th><th>Text</th><th></th></tr></thead>
-                    <tbody></tbody>
-                </table>
-            </div></div>
-        </div>
-        <div id="list">
-        {% if data is none %}
-        <div class="alert alert-warning">The sessions are not available: passhportd doesn't answer, or its version is older than passhweb.</div>
-        {% else %}
-        <div class="card">
-            <div class="card-body table-responsive p-0">
-                {% if data.sessions or databases %}
-                <table class="table table-sm" id="sessions">
-                    <thead><tr><th>Start</th><th>Duration</th><th>User</th><th>Target</th><th></th></tr></thead>
-                    <tbody>
-                    {% for d in databases %}
-                        <tr>
-                            <td></td>
-                            <td class="num"><span class="badge badge-success">connected</span> {{ d.Date }}</td>
-                            <td>{{ d.Email }}</td>
-                            <td>{{ d.Target }} (database)</td>
-                            <td>{{ disconnect(d.Email, d.Target, "/ajax/user/database/access/close/" + (d.Target | urlencode) + "/" + (d.Email | urlencode)) }}</td>
-                        </tr>
-                    {% endfor %}
-                    {% for s in data.sessions %}
-                        <tr>
-                            <td class="num">{{ s.start | logdate }}</td>
-                            <td class="num">{% if s.open %}<span class="badge badge-success">connected</span> {% endif %}{{ s | sessionlength }}</td>
-                            <td>{% if s.user_exists %}<a href="/edit/user/{{ s.user | urlencode }}">{{ s.user }}</a>{% else %}{{ s.user }}{% endif %}</td>
-                            <td>{% if s.target_exists %}<a href="/edit/target/{{ s.target | urlencode }}">{{ s.target }}</a>{% else %}{{ s.target }}{% endif %}
-                                {% if s.files %}<details class="small"><summary>{{ s.files_count }} file{{ "s" if s.files_count > 1 }} copied</summary>
-                                {% for f in s.files %}<div style="overflow-wrap: anywhere">{{ f.date | logdate }} {{ f.way }}: {{ f.path }}{% if f.size is not none %} ({{ f.size | filesizeformat }}){% endif %}</div>{% endfor %}{% if s.files_count > s.files | length %}... the others are in the log of passhportd.{% endif %}</details>{% endif %}</td>
-                            <td>{% if s.replay %}<a class="btn btn-default btn-xs text-nowrap" href="/sessions/{{ s.id }}"><i class="fa fa-play"></i> Replay</a>{% endif %}
-                                {% if s.pid %}{{ disconnect(s.user, s.target, "/ajax/connection/ssh/disconnect/" ~ s.pid) }}{% endif %}</td>
-                        </tr>
-                    {% endfor %}
-                    </tbody>
-                </table>
-                {% else %}
-                <p class="empty">No session.</p>
-                {% endif %}
-            </div>
-        </div>
-        <div class="toolbar">
-            {% if data.page > 1 %}<a class="btn btn-default btn-sm" href="{{ pagelink(data.page - 1) }}">More recent</a>{% endif %}
-            {% if data.more %}<a class="btn btn-default btn-sm" href="{{ pagelink(data.page + 1) }}">Older</a>{% endif %}
-        </div>
-        {% endif %}
+<div class="object full">
+    <header class="who"><h1>Sessions</h1></header>
+    <form class="filters" method="get" action="/sessions" id="filters">
+        <input class="form-control" type="search" name="user" value="{{ filters.user }}" placeholder="User" aria-label="User">
+        <input class="form-control" type="search" name="target" value="{{ filters.target }}" placeholder="Target" aria-label="Target">
+        <label>From <input class="form-control" type="date" name="from" value="{{ filters.from }}"></label>
+        <label>to <input class="form-control" type="date" name="to" value="{{ filters.to }}"></label>
+        {# No name: never in the address, it may be a secret #}
+        <input class="form-control long" type="search" id="text" maxlength="200" autocomplete="off" placeholder="Text on the screen (regex)" title="In the sessions of one target. Regular expression: \. for a dot" aria-label="Text on the screen">
+        <label><input type="checkbox" id="ignorecase" checked autocomplete="off"> Ignore case</label>
+        <span class="acts"><button class="act main" type="submit">Search</button>
+        {% if filters.values() | select | list %}<a class="act" href="/sessions">All</a>{% endif %}</span>
+    </form>
+    <div id="found" hidden>
+        <p class="acts progressline"><span id="progress" role="status"></span> <button type="button" class="act small" id="next"></button> <button type="button" class="act small" id="closesearch">Back to the list</button></p>
+        <div class="panel alone">
+            <table class="list">
+                <thead><tr><th>Start</th><th>User</th><th>Text</th><th></th></tr></thead>
+                <tbody></tbody>
+            </table>
         </div>
     </div>
+    <div id="list">
+    {% if data is none %}
+    <div class="panel alone"><p class="nothing">Not available: passhportd doesn't answer.</p></div>
+    {% else %}
+    <div class="panel alone">
+        {% if data.sessions or databases %}
+        <table class="list" id="sessions">
+            <thead><tr><th>User</th><th>Target</th><th>Start</th><th class="wide">Duration</th><th></th></tr></thead>
+            <tbody>
+            {% for d in databases %}
+                <tr>
+                    <td>{{ d.Email }}</td>
+                    <td>{{ d.Target }} (database)</td>
+                    <td><span class="dot ok"></span>Connected</td>
+                    <td class="wide">{{ d.Date }}</td>
+                    <td class="do">{{ disconnect(d.Email, d.Target, "/ajax/user/database/access/close/" + (d.Target | urlencode) + "/" + (d.Email | urlencode)) }}</td>
+                </tr>
+            {% endfor %}
+            {% for s in data.sessions %}
+                <tr>
+                    <td>{% if s.user_exists %}<a href="/edit/user/{{ s.user | urlencode }}">{{ s.user }}</a>{% else %}{{ s.user }}{% endif %}</td>
+                    <td>{% if s.target_exists %}<a href="/edit/target/{{ s.target | urlencode }}">{{ s.target }}</a>{% else %}{{ s.target }}{% endif %}
+                        {% if s.files %}<details class="copied"><summary>{{ s.files_count }} file{{ "s" if s.files_count > 1 }} copied</summary>
+                        {% for f in s.files %}<div>{{ f.date | logdate }} {{ f.way }}: {{ f.path }}{% if f.size is not none %} ({{ f.size | filesizeformat }}){% endif %}</div>{% endfor %}{% if s.files_count > s.files | length %}... the others are in the log of passhportd.{% endif %}</details>{% endif %}</td>
+                    <td class="line">{{ s.start | logdate }}</td>
+                    <td class="line wide">{% if s.open %}<span class="dot ok"></span>Connected, {% endif %}{{ s | sessionlength }}</td>
+                    <td class="do">{% if s.pid %}{{ disconnect(s.user, s.target, "/ajax/connection/ssh/disconnect/" ~ s.pid) }} {% endif %}{% if s.replay %}<a class="act small" href="/sessions/{{ s.id }}"><i class="fa fa-play"></i> Replay</a>{% endif %}</td>
+                </tr>
+            {% endfor %}
+            </tbody>
+        </table>
+        {% else %}
+        <p class="nothing">No session.</p>
+        {% endif %}
+    </div>
+    {% if data.page > 1 or data.more %}
+    <p class="acts pages">
+        {% if data.page > 1 %}<a class="act" href="{{ pagelink(data.page - 1) }}">More recent</a>{% endif %}
+        {% if data.more %}<a class="act" href="{{ pagelink(data.page + 1) }}">Older</a>{% endif %}
+    </p>
+    {% endif %}
+    {% endif %}
+    </div>
+</div>
 </section>
 {% endblock %}
 

@@ -4,7 +4,7 @@ $(document).ready(function () {
         var button = $(this).prop('disabled', true).text('Starting...')
         $.post('/ajax/targets/check')
             .done(function () { setTimeout(function () { window.location.reload() }, 3000) })
-            .fail(function (request) { button.text(request.responseText || 'passhweb doesn\'t answer') })
+            .fail(function (request) { button.text(request.responseText || 'PaSSHport doesn\'t answer') })
     })
 
     // Unreachable targets: deletion of the selected ones, by parts
@@ -27,7 +27,7 @@ $(document).ready(function () {
         $.post('/ajax/targets/deletedown', {names: JSON.stringify(names.slice(0, 50))})
             .done(function (answer) { remove(names.slice(50), total, kept.concat(answer.kept)) })
             .fail(function (request) {
-                bootbox.alert({message: $('<div>').text(request.responseText || 'passhweb doesn\'t answer').html(),
+                bootbox.alert({message: $('<div>').text(request.responseText || 'PaSSHport doesn\'t answer').html(),
                                callback: function () { window.location.reload() }})
             })
     }

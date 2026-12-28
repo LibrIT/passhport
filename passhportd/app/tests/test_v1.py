@@ -469,6 +469,79 @@ def test_same_accesses_from_both_sides(api, client, key):
         assert u["targetgroups"] == len(attached["targetgroups"])
 
 
+    # The page of a group: what its members reach, who reaches its targets
+    def page(kind, name):
+        found = client.get("/internal/%s/overview/%s" % (kind, name)
+                           ).get_json()
+        return {what: {l["name"] for l in found[what] if not l.get("out")}
+                for what in ("users", "targets")}, found
+    reach = {(line[1], line[0]) for line in found}
+    for name in made["usergroups"]:
+        shown, whole = page("usergroup", name)
+        assert shown["users"] == set(names(api(
+            "GET", "usergroups/%s/users?all=true" % name))) - {"user2"}
+        assert shown["targets"] == {i["target"] for i in api(
+            "GET", "usergroups/%s/access" % name)[1]["items"]
+            if any(l["name"] == i["target"] and not l.get("out")
+                   for l in whole["targets"])}
+        assert {(u, t) for u in shown["users"] for t in shown["targets"]
+                } <= reach
+        for l in whole["groups"]:
+            used = [w for w in whole[l["what"]] if not w.get("out") and any(
+                t[l["kind"]] == l["name"] for t in w["through"])]
+            assert l["count"] == len(used)
+    for name in made["targetgroups"]:
+        shown, whole = page("targetgroup", name)
+        assert shown["targets"] == set(names(api(
+            "GET", "targetgroups/%s/targets?all=true" % name)))
+        assert {(u, t) for u in shown["users"] for t in shown["targets"]
+                } <= reach
+    # Every access is explained by a page: its own, or the one of a group
+    pages = [page(kind[:-1], name)[0] for kind in
+             ("usergroups", "targetgroups") for name in made[kind]]
+    for user, target in reach:
+        assert any(user in p["users"] and target in p["targets"]
+                   for p in pages) or user in names(
+            api("GET", "targets/%s/users" % target))
+    for kind in ("usergroup", "targetgroup"):
+        for g in client.get("/internal/%ss/overview" % kind
+                            ).get_json()["items"]:
+            shown, whole = page(kind, g["name"])
+            assert (g["users"], g["targets"], g["groups"]) == (
+                len(shown["users"]), len(shown["targets"]),
+                len(whole["groups"]))
+
+
+def test_page_of_a_group(api, client, some):
+    def page(kind):
+        return client.get("/internal/%s/overview/team" % kind).get_json()
+    api("PUT", "usergroups/team/managers/bob")
+    api("POST", "usergroups", {"name": "sub"})
+    api("PUT", "usergroups/sub/users/bob")
+    api("PUT", "usergroups/team/usergroups/sub")
+    api("PUT", "targetgroups/team/targets/root@web01")
+    api("PUT", "targetgroups/team/usergroups/team", {"expires": "2099-01-01"})
+    found = page("usergroup")
+    user, = found["users"]
+    assert user["through"] == [{"usergroup": "sub", "targetgroup": None}]
+    assert not user["own"] and user["mfa"] == "none"
+    assert found["targets"][0]["expires"] == "2099-01-01T00:00:00"
+    assert found["managers"] == [{"name": "bob", "comment": ""}]
+    assert [(g["kind"], g["where"], g["own"], g["what"], g["count"])
+            for g in found["groups"]] == [
+        ("usergroup", "in", True, "users", 1),
+        ("targetgroup", "access", True, "targets", 1)]
+    user, = page("targetgroup")["users"]
+    assert user["through"] == [{"usergroup": "team", "targetgroup": None}]
+    # Ended: still in the page, to be removed or changed
+    api("PUT", "targetgroups/team/usergroups/team", {"expires": "2020-01-01"})
+    api("PUT", "targetgroups/team/users/bob", {"expires": "2020-01-01"})
+    found = page("targetgroup")
+    assert found["users"][0]["out"] == "access ended"
+    assert found["groups"][0]["out"] and not page("usergroup")["targets"]
+    assert client.get("/internal/usergroup/overview/none").get_json() == {}
+
+
 def test_overview_of_the_targets(api, client, some, connect, monkeypatch):
     from app import views
     monkeypatch.setattr(views, "is_pid_running", lambda pid: True)

@@ -38,7 +38,7 @@
         <div class="above">
             <input type="search" id="search" class="form-control" placeholder="Search a {{ element }}" aria-label="Search a {{ element }}" autocomplete="off">
             {% if people %}
-            {% for name in (("system", "targetgroup") if element == "target" else ("MFA", "usergroup")) %}<select class="form-control choices" aria-label="{{ name | capitalize if name != "MFA" else name }}" autocomplete="off"><option value="">Every {{ name }}</option></select>
+            {% for name in {"target": ("system", "targetgroup"), "user": ("MFA", "usergroup")}.get(element, ()) %}<select class="form-control choices" aria-label="{{ name | capitalize if name != "MFA" else name }}" autocomplete="off"><option value="">Every {{ name }}</option></select>
             {% endfor %}
             {% endif %}
             {% if superadmin and element == "target" %}<a class="act last" id="downlink" href="/targets/down" hidden>Delete several</a>{% endif %}
@@ -48,8 +48,10 @@
     </div>
     {% if superadmin %}
     {% if element == "target" %}<p class="soft foot">{% with check = overview.check %}{% include "boxes/targets_check.html" %}{% endwith %} <a class="btn btn-default btn-xs" href="/targets/all?csv=1">Export (CSV)</a></p>{% endif %}
+    {% endif %}
+    {% if people %}
     <div id="park" hidden>
-        {% for kind in (("user" if element == "target" else "target"), "usergroup") %}{% with ends = kind != "usergroup" or element == "target" %}{% include "boxes/access_add.html" %}{% endwith %}{% endfor %}
+        {% for kind in {"target": ("user", "usergroup"), "user": ("target", "usergroup"), "usergroup": ("user", "target"), "targetgroup": ("target", "usergroup", "user")}[element] if superadmin or element == "usergroup" and kind == "user" %}{% with ends = (element, kind) not in (("user", "usergroup"), ("usergroup", "user"), ("targetgroup", "target")) %}{% include "boxes/access_add.html" %}{% endwith %}{% endfor %}
     </div>
     {% endif %}
 </div>
@@ -59,8 +61,8 @@
 
 {% block script %}
     {% include "scripts/lists_common.html" %}
-    {% if superadmin %}
-    <script src="/static/librit/scripts/names.js"></script>
+    {% if people %}<script src="/static/librit/scripts/names.js"></script>{% endif %}
+    {% if element == "target" and superadmin %}
     <script src="/static/librit/scripts/targets_check.js"></script>
     <script src="/static/librit/scripts/targetkeys.js"></script>
     {% endif %}

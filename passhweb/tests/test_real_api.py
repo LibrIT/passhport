@@ -137,17 +137,16 @@ def test_everything(web, tmp_path):
     change(bob, "add", "target", "user", 403, **ids)
     change(admin, "add", "target", "user", expires_at="2099-01-02T03:04",
            **ids)
-    row = rows(admin, "/ajax/attached/target/users/web")[0]
-    assert "2099-01-02 03:04" in row[2] and "editexpires" in row[2]
+    page = text(admin.get("/edit/target/web"))
+    assert "2099-01-02 03:04</button>" in page and "changeend" in page
     assert "2099-01-02" in text(bob.get("/edit/user/bob"))
     assert rows(admin, "/ajax/list/targets")[0]["users"] == 1
     listed = rows(bob, "/ajax/list/targets")[0]
     assert listed["connect"] and "users" not in listed
     assert "targets" not in rows(bob, "/ajax/list/users")[0]
-    assert "web</a>" in text(admin.get("/ajax/memberof/user/target/bob"))
     text(bob.get("/edit/target/web"))
     change(admin, "add", "target", "user", expires_at="unlimited", **ids)
-    assert "Unlimited" in rows(admin, "/ajax/attached/target/users/web")[0][2]
+    assert ">Never</button>" in text(admin.get("/edit/target/web"))
     change(admin, "rm", "target", "user", **ids)
     assert "not in" in change(admin, "rm", "target", "user", 400, **ids)
 
@@ -159,10 +158,8 @@ def test_everything(web, tmp_path):
             assert unquote(r.location).endswith("/" + kind + "/" + name)
         change(admin, "add", kind, kind, **{
             "sub" + kind + "name": "sub", kind + "name": "team one"})
-        assert "team one</a>" in text(admin.get(
-            "/ajax/memberof/%s/%s/sub" % (kind, kind)))
-        assert rows(admin, "/ajax/attached/%s/%ss/team one" % (kind, kind)
-                    )[0][1] == "x"
+        assert "team one</a>" in text(admin.get("/edit/" + kind + "/sub"))
+        assert "sub</a>" in text(admin.get("/edit/" + kind + "/team one"))
     change(admin, "add", "usergroup", "manager", username="bob",
            usergroupname="sub")
     # A manager only changes this group, and its comment
@@ -178,11 +175,16 @@ def test_everything(web, tmp_path):
     change(admin, "add", "targetgroup", "usergroup", usergroupname="team one",
            targetgroupname="team one", expires_at="")
     assert "web</a>" in text(bob.get("/edit/user/bob"))
-    for path in ("access/user/bob", "memberof/usergroup/usergroup/sub",
-                 "memberof/target/targetgroup/web",
-                 "memberof/usergroup/targetgroup/team one"):
-        assert "</a>" in text(admin.get("/ajax/" + path)), path
-    assert text(admin.get("/ajax/memberof/user/target/bob")) == "None"
+    # bob is in sub, which is in "team one", and the same for web
+    for kind in ("usergroup", "targetgroup"):
+        page = text(admin.get("/edit/" + kind + "/team one"))
+        assert "bob</a>" in page and "web</a>" in page
+        listed = {g["name"]: g for g in rows(admin, "/ajax/list/" + kind + "s")}
+        assert (listed["team one"]["users"], listed["team one"]["targets"]
+                ) == (1, 1)
+        assert "users" in listed["sub"] and listed["sub"]["mine"] is False
+    mine = {g["name"]: g["mine"] for g in rows(bob, "/ajax/list/usergroups")}
+    assert mine == {"sub": True, "team one": False}
 
     # Second factor
     group = "/ajax/usergroup/mfa/" + quote("team one")
