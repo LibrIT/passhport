@@ -857,7 +857,7 @@ def edit_element(element, name):
         if element == "target":
             # Set target type for select2 field
             form = f.TargetForm(targettype = elt["type"])
-        access, groups = [], {}
+        access, groups = [], []
         if element == "user":
             # Without "default": it is only for a new user
             form.mfa_method.choices = f.MFA_CHOICES[1:] if elt["ssh_keys"] \
@@ -865,7 +865,7 @@ def edit_element(element, name):
             form.mfa_method.process_data(elt["mfa_method"])
             form.local.process_data(elt.get("local"))
             access = rf.items("users", name, "access")
-            groups = rf.ask("users", name, "memberof") or {}
+            groups = rf.groups_of(name, access)
         try:
             oldkeys = json.loads(rf.get("targetkeys/" +
                                         quote(name, safe=""))) \
@@ -879,7 +879,7 @@ def edit_element(element, name):
                                me = name == current_user.id,
                                elt = elt,
                                oldkeys = oldkeys,
-                               access = access, groups = groups,
+                               access = access, usergroups = groups,
                                superadmin =  is_superadmin(),
                                manager = is_manager(element, name),
                                managesomething = is_manager(),

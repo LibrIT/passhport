@@ -33,22 +33,17 @@
     {% endfor %}
     <header class="who">
         <h1>{{ elt.name }}</h1>
-        {% if elt.ended %}<span class="state no">Can't connect: account ended {{ elt.ends[:10] if elt.ends }}</span>
-        {% elif elt.closed %}<span class="state no">Can't connect now: allowed {{ elt.login_hours }}</span>
-        {% elif elt.local and not elt.password_set %}<span class="state wait">First login not done</span>
-        {% elif elt.mfa_state and elt.mfa_state.startswith("pending") %}<span class="state wait">MFA pending</span>
-        {% else %}<span class="state ok">Can connect</span>{% endif %}
+        {% if elt.comment %}<p class="soft">{{ elt.comment }}</p>{% endif %}
+        <p class="state {{ "no" if elt.ended else "wait" if elt.closed or elt.local and not elt.password_set or (elt.mfa_state or "").startswith("pending") else "ok" }}">
+        {%- if elt.ended %}Account ended {{ elt.ends[:10] if elt.ends }}
+        {%- elif elt.closed %}Outside allowed hours ({{ elt.login_hours }})
+        {%- elif elt.local and not elt.password_set %}First login not done
+        {%- elif (elt.mfa_state or "").startswith("pending") %}MFA pending
+        {%- else %}Can connect{% endif %}{{ ", superadmin" if elt.superadmin }}</p>
     </header>
-    <dl class="facts">
-        {% if elt.comment %}<div><dt>Comment</dt><dd>{{ elt.comment }}</dd></div>{% endif %}
-        {% for title, kind in (("Usergroups", "usergroup"), ("Targetgroups", "targetgroup")) %}
-        {% set names = groups.get(kind + "s", []) %}
-        {% if names or kind == "usergroup" %}<div><dt>{{ title }}</dt><dd>{% for g in names %}{% if loop.index0 == 3 and names | length > 4 %}<button type="button" class="more" aria-expanded="false">{{ names | length - 3 }} more</button><span hidden>{% endif %}{{ ", " if not loop.first }}{% if superadmin %}<a href="/edit/{{ kind }}/{{ g | urlencode }}">{{ g }}</a>{% else %}{{ g }}{% endif %}{% else %}none{% endfor %}{% if names | length > 4 %}</span>{% endif %}</dd></div>{% endif %}
-        {% endfor %}
-        <div><dt>Type</dt><dd>{{ "superadmin, " if elt.superadmin }}{{ "local account" if elt.local else "LDAP or htaccess account" if ldap else "account" }}{{ ", passhweb only" if not keys }}</dd></div>
-    </dl>
     <nav class="tabs" role="tablist">
         <a href="#targets" role="tab" aria-controls="tab-targets">Targets <span>{{ access | length }}</span></a>
+        <a href="#groups" role="tab" aria-controls="tab-groups">Groups <span>{{ usergroups | length }}</span></a>
         <a href="#keys" role="tab" aria-controls="tab-keys">Keys and MFA</a>
         <a href="#hours" role="tab" aria-controls="tab-hours">Hours and end</a>
         {% if superadmin %}<a href="#settings" role="tab" aria-controls="tab-settings">Settings</a>{% endif %}
@@ -56,6 +51,7 @@
     <form method="post" id="userform">
         {{ form.hidden_tag() }}
         <div class="panel" id="tab-targets" role="tabpanel">{% include "boxes/user_targets.html" %}</div>
+        <div class="panel" id="tab-groups" role="tabpanel">{% include "boxes/user_groups.html" %}</div>
         <div class="panel" id="tab-keys" role="tabpanel">{% include "boxes/user_keys.html" %}</div>
         <div class="panel" id="tab-hours" role="tabpanel">{% include "boxes/user_hours.html" %}</div>
         {% if superadmin %}

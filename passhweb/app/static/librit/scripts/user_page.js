@@ -52,8 +52,8 @@ $(document).ready(function () {
         $('#ends').val(days === '' ? '' : end.getFullYear() + '-' + two(end.getMonth() + 1) + '-' + two(end.getDate()) + 'T18:00').trigger('change')
     })
 
-    // Long lists of groups
-    $('.person').on('click', '.more', function () {
+    // Every group which gives an access
+    $('#usertargets').on('click', '.more', function () {
         $(this).attr('aria-expanded', 'true').prop('hidden', true).next().prop('hidden', false)
     })
 
@@ -69,6 +69,12 @@ $(document).ready(function () {
         $('#targetfilter').on('input', function () { list.search(this.value).draw() })
             .keydown(function (event) { if (event.key === 'Enter') event.preventDefault() })
         $('#groupfilter').change(function () { list.draw() })
+        $('.showgroup').click(function () {
+            $('#targetfilter').val('')
+            list.search('')
+            $('#groupfilter').val($(this).attr('data-group')).change()
+            tabs.first().click()
+        })
     }
 
     // Code of a new user

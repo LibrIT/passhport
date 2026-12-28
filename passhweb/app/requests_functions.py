@@ -384,6 +384,26 @@ def get_target_lastconnections_datatable(name, replay=False):
     return datatable(rows)
 
 
+def groups_of(name, access):
+    """Groups of a user, with the number of targets each one gives"""
+    member = ask("users", name, "memberof") or {}
+    found = {(kind, group): {"kind": kind, "name": group, "direct": True,
+                             "targets": 0}
+             for kind in ("usergroup", "targetgroup")
+             for group in member.get(kind + "s", [])}
+    for target in access:
+        through = target.get("through", [])
+        # A usergroup can also give accesses by a usergroup it belongs to
+        for group in {t["usergroup"] for t in through if t["usergroup"]}:
+            found.setdefault(("usergroup", group), {
+                "kind": "usergroup", "name": group, "direct": False,
+                "targets": 0})["targets"] += 1
+        for group in {t["targetgroup"] for t in through}:
+            if ("targetgroup", group) in found:
+                found["targetgroup", group]["targets"] += 1
+    return sorted(found.values(), key=lambda g: (g["name"].lower(), g["kind"]))
+
+
 def list_groups(element):
     """Return the list of the usergroups or of the targetgroups"""
     return datatable([[htmllink("/edit/" + element + "/" + data["name"],

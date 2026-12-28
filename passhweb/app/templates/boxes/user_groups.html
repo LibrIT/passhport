@@ -1,0 +1,14 @@
+{% if usergroups %}
+<table class="targets" id="usergroups">
+    <thead><tr><th>Group</th><th>Type</th><th>Targets</th></tr></thead>
+    <tbody>
+    {% for g in usergroups %}
+        <tr><td>{% if superadmin %}<a href="/edit/{{ g.kind }}/{{ g.name | urlencode }}">{{ g.name }}</a>{% else %}{{ g.name }}{% endif %}</td>
+            <td>{{ g.kind | capitalize }}{{ ", through another usergroup" if not g.direct }}</td>
+            <td>{% if g.targets %}<button type="button" class="more showgroup" data-group="{{ g.kind[0] }} {{ g.name }}" title="Show them">{{ g.targets }}</button>{% else %}0{% endif %}</td></tr>
+    {% endfor %}
+    </tbody>
+</table>
+{% else %}
+<div class="nothing">No group.{% if superadmin %}<br>Attach this user in the page of a <a href="/list/usergroup">usergroup</a> or of a <a href="/list/targetgroup">targetgroup</a>.{% endif %}</div>
+{% endif %}
