@@ -6,6 +6,8 @@ from __future__ import absolute_import
 from __future__ import unicode_literals
 from builtins import input
 
+from .dates import complete_date
+
 MFA_METHODS = "none, choice, totp, fido2"
 
 
@@ -70,6 +72,19 @@ def create(param):
             "comment": param.get("--comment") or ""}
     if param.get("--mfa"):
         data["mfa_method"] = param["--mfa"]
+    if param.get("--local"):
+        data["local"] = True
+    data.update(limits(param, "--ends", "--hours"))
+    return data
+
+
+def limits(param, ends, hours):
+    """End of the account and hours, "none" removes them"""
+    data = {}
+    if param.get(ends):
+        data["ends"] = complete_date(param[ends])
+    if param.get(hours):
+        data["login_hours"] = None if param[hours] == "none" else param[hours]
     return data
 
 
@@ -83,6 +98,11 @@ def edit(param):
             data[field] = param[option]
     if data.get("comment") == "PASSHPORTREMOVECOMMENT":
         data["comment"] = ""
+    if param.get("--newlocal"):
+        # Anything else is refused by passhportd
+        data["local"] = {"yes": True, "no": False}.get(
+            param["--newlocal"].lower(), param["--newlocal"])
+    data.update(limits(param, "--newends", "--newhours"))
     return data
 
 

@@ -6,7 +6,9 @@
 from __future__ import absolute_import
 from __future__ import unicode_literals
 
-import os, requests, shlex, sys
+import os, requests, shlex, signal, sys
+
+from .cut import AccessEnded
 
 def connect(target, filelog, login, port, sshoptions, pid, url_passhport, 
             cert, ssh_script, username, targetname, originalcmd, expires_at,
@@ -43,7 +45,12 @@ def connect(target, filelog, login, port, sshoptions, pid, url_passhport,
             f.close()
 
             # Wait the end of the child process execution
-            status = os.waitpid(newpid, 0)[1]
+            try:
+                status = os.waitpid(newpid, 0)[1]
+            except AccessEnded:
+                print("PaSSHport: your access ended.", file=sys.stderr)
+                os.kill(newpid, signal.SIGTERM)
+                status = os.waitpid(newpid, 0)[1]
 
             # Log stuff
             url = url_passhport + "internal/connection/ssh/endsession/" + str(pid)

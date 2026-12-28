@@ -122,7 +122,9 @@ def test_creation(client, server, api, monkeypatch):
     assert "leave it empty" in client.get("/edit/user").data.decode().lower()
     create(client)
     assert api == [("POST users", {"name": "alice", "comment": "",
-                                   "log_size_mb": None, "web_only": True})]
+                                   "log_size_mb": None, "ends": None,
+                                   "login_hours": None, "local": False,
+                                   "web_only": True})]
     assert server.posts[-1][0] == "mfa/web/invite"
     with client.session_transaction() as s:
         assert any(GOOD in message for _, message in s["_flashes"])

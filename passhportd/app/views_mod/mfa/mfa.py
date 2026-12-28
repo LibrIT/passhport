@@ -155,7 +155,7 @@ def mfa_status(u):
     """Return the MFA status of a user as a dict (no secret)"""
     method = u.show_mfa_method()
     status = {"method": method, "state": "none", "locked": False,
-              "web": u.is_web_account(),
+              "web": u.is_web_account(), "local": u.is_local(),
               "webkeys": len(mfa_model.user_webkeys(u)),
               "locked_until": "", "enroll_before": "",
               "grace_minutes": config.GRACE_MINUTES,

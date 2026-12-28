@@ -10,6 +10,7 @@
             <!-- Menu Footer-->
             <li class="user-footer">
                 <div class="text-center" >
+                    {% if local_account() %}<a href="/password" class="btn btn-default btn-flat">Password</a>{% endif %}
                     <a href="/logout" class="btn btn-default btn-flat">Sign out</a>
                 </div>
             </li>

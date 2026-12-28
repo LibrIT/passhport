@@ -49,50 +49,58 @@ quote() { printf "'%s'" "${1//\'/\'\\\'\'}"; }
 EXPIRED_NOTICE="${PASSHHOMEDIR}/var/passhport-expired-${USERNAME//\//_}"
 # Not created by every installation (database in /var/lib/passhport)
 mkdir -p "${PASSHHOMEDIR}/var" 2>/dev/null
-if [ -n "${EXPIRES_AT}" ] && [ "${EXPIRES_AT}" != "unlimited" ]
-then
-    # Compute the remaining seconds before expiration in local time.
-    REMAIN="$(${PYTHONBIN} - <<'PY'
-import os
+# Seconds before the date $1, in local time
+remaining() {
+    "${PYTHONBIN}" - "$1" <<'PY'
+import sys
 from datetime import datetime
 
-expires_at = os.environ.get("EXPIRES_AT")
 try:
-    exp = datetime.strptime(expires_at, "%Y-%m-%dT%H:%M:%S")
-    now = datetime.now()
-    delta = int((exp - now).total_seconds())
-    if delta < 0:
-        delta = 0
-    print(delta)
+    end = datetime.strptime(sys.argv[1], "%Y-%m-%dT%H:%M:%S")
+    left = (end - datetime.now()).total_seconds()
+    # Rounded up: never before the end
+    print(int(left) + 1 if left > 0 else 0)
 except Exception:
     print(0)
 PY
-)"
+}
 
-    if [ "${REMAIN}" -gt 0 ]
-    then
-        ( sleep "${REMAIN}";
-          # Mark expiration for the next prompt.
-          echo "Session expired for ${TARGETNAME} at ${EXPIRES_AT}." > "${EXPIRED_NOTICE}";
-          # Kill the local session first (passhportd may be remote).
-          kill -TERM -"${PID}" 2>/dev/null
-          sleep 2
-          kill -KILL -"${PID}" 2>/dev/null
-          # Log the end of session in passhportd.
-          call_passhportd "connection/ssh/disconnect/${PID}"
-        ) &
-    else
-        echo "Session expired for ${TARGETNAME} at ${EXPIRES_AT}." > "${EXPIRED_NOTICE}"
-        kill -TERM -"${PID}" 2>/dev/null
-        sleep 2
-        kill -KILL -"${PID}" 2>/dev/null
-        call_passhportd "connection/ssh/disconnect/${PID}"
-    fi
+close_at_the_end() {
+    local remain answer
+    while remain="$(remaining "${EXPIRES_AT}")"; [ "${remain}" -gt 0 ]
+    do
+        sleep "${remain}"
+        # An admin may have changed it
+        answer="$("${PYTHONBIN}" "${PASSHHOMEDIR}/passhport/tools/bin/passhportd-call" \
+                  --url "${URL}" --cert "${CERT}" --timeout 20 "${EXPIRATION}")" || break
+        [ "${answer}" = "unlimited" ] && return
+        EXPIRES_AT="${answer}"
+    done
+    # Mark expiration for the next prompt.
+    echo "Session expired for ${TARGETNAME} at ${EXPIRES_AT}." > "${EXPIRED_NOTICE}"
+    # Kill the local session first (passhportd may be remote).
+    kill -TERM -"${PID}" 2>/dev/null
+    sleep 2
+    kill -KILL -"${PID}" 2>/dev/null
+    # Log the end of session in passhportd.
+    call_passhportd "connection/ssh/disconnect/${PID}"
+}
+
+TIMER=""
+if [ -n "${EXPIRES_AT}" ] && [ "${EXPIRES_AT}" != "unlimited" ]
+then
+    EXPIRATION="user/access_expiration/${USERNAME}/$("${PYTHONBIN}" -c \
+        'import sys, urllib.parse; print(urllib.parse.quote(sys.argv[1], safe=""))' \
+        "${TARGETNAME}")"
+    # Without the terminal: it would stay open after the session
+    close_at_the_end < /dev/null &> /dev/null &
+    TIMER=$!
 fi
 
 ###### SSH CONNECTION ########
 # --flush: written at once, the open sessions can be replayed
 script -q --flush --timing="${FILELOG}.timing" "${FILELOG}" -c "ssh -t -p $(quote "${PORT}") $(quote "${LOGIN}@${TARGET}") ${OPTIONS}"
+[ -n "${TIMER}" ] && kill ${TIMER} $(pgrep -P "${TIMER}") 2>/dev/null
 ###### CALL PASSHPORTD TO END SESSION ######
 call_passhportd "connection/ssh/endsession/${PID}"
 call_passhportd "target/changepassword/${TARGETNAME}"

@@ -90,13 +90,43 @@ The answer is the new user:
         }
       ],
       "phones": [],
-      "browser_keys": []
+      "browser_keys": [],
+      "local": false,
+      "password_set": null,
+      "ends": null,
+      "ended": false,
+      "login_hours": null,
+      "closed": null
     }
 
 You can also give ``comment``, ``superadmin`` (``true`` or ``false``), ``mfa_method`` (``none``,
 ``choice``, ``totp`` or ``fido2``) and ``log_size_mb`` (biggest recording of a session, ``0``: no limit,
 ``null``: the one of ``passhportd.ini``). For somebody who only uses passhweb, replace ``ssh_key`` by
 ``"web_only": true``.
+
+Local accounts, end and hours
+~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+
+For somebody who is not in the LDAP, ``local`` keeps the password of passhweb in PaSSHport. A name which
+is in the LDAP is refused. ``ends`` closes the account at this date, ``login_hours`` says when the user can
+connect, always in the time of the bastion. ``null`` removes them. What is open is closed at the end. A
+superadmin can't have an end nor hours.
+
+.. code-block:: api
+
+    api PATCH /users/alice '{"local": true, "ends": "2027-03-31T18:00", "login_hours": "mon-fri 08:00-19:00, sat 09:00-12:00"}'
+    api PATCH /users/alice '{"ends": null, "login_hours": null}'
+
+The code for the first login, to give to the user: they type it as password, then choose theirs. Ask for a
+new one if the password is lost, the former one is refused at once:
+
+.. code-block:: api
+
+    api POST /users/alice/code
+
+.. code-block:: json
+
+    {"code": "K7QM-2XRD", "hours": 72}
 
 Read the users
 ~~~~~~~~~~~~~~

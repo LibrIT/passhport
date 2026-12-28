@@ -12,6 +12,7 @@ from urllib.parse import quote
 import os, sys, requests, re, configparser, signal
 import uuid, readline, getpass, socket, json
 
+from connections_utils import cut
 from connections_utils import ssh
 from connections_utils import scp
 from connections_utils import relay
@@ -125,6 +126,14 @@ def status_code(status):
     return status
 
 
+def check_open(username):
+    """Leave if the account ended, or outside of its hours"""
+    reason = get(url_passhport + "internal/user/closed/" + username)
+    if isinstance(reason, str) and reason.strip():
+        # stdout may belong to scp/sftp/rsync
+        sys.exit(reason.strip())
+
+
 def checkandconnect(indexed_target_list, choice, username, originalcmd,
                     scpcmd = False, relaymode = None):
     """Check if the user have entered an accessible target
@@ -154,6 +163,8 @@ def checkandconnect(indexed_target_list, choice, username, originalcmd,
             return False
         else:
             target_found = potential_target
+    # The menu can stay open for hours
+    check_open(username)
     if not originalcmd:
         print("Connecting to: " + target_found[1] + "...")
     
@@ -163,14 +174,18 @@ def checkandconnect(indexed_target_list, choice, username, originalcmd,
     target     = target_found[2]
     login      = get(url_passhport + "internal/target" + "/login/" + \
                  quote(targetname, safe=""))
-    expires_at = get(url_passhport + "internal/user/access_expiration/" + \
-                 username + "/" + quote(targetname, safe=""))
-    if isinstance(expires_at, str):
-        expires_at = expires_at.strip()
-    if expires_at == 1 or str(expires_at).startswith("ERROR"):
-        expires_at = ""
-    if expires_at == "unlimited":
-        expires_at = ""
+    def access_end():
+        """End of this access, "" if there is none"""
+        end = str(get(url_passhport + "internal/user/access_expiration/" + \
+                      username + "/" + quote(targetname, safe=""))).strip()
+        if not re.match(r"\d{4}-|unlimited$", end):
+            raise cut.AccessEnded
+        return "" if end == "unlimited" else end
+
+    try:
+        expires_at = access_end()
+    except cut.AccessEnded:
+        sys.exit("You can't access " + targetname + " any more.")
     # If target login is set at $email => 
     # we user login=username (without @...)
     if login == "$email":
@@ -223,17 +238,19 @@ def checkandconnect(indexed_target_list, choice, username, originalcmd,
 
     # sftp/rsync relay, SCP if scpcmd is set, else ssh.
     if relaymode:
-        exit_status = relay.run(target, filelog, login, port, sshoptions,
-                                relaymode, originalcmd)
+        exit_status = cut.until(access_end, relay.run, target, filelog,
+                                login, port, sshoptions, relaymode,
+                                originalcmd)
         get(url_passhport + "internal/connection/ssh/endsession/" + str(pid))
     elif scpcmd == True:
         if isinstance(originalcmd, str):
-            exit_status = scp.connect(target, filelog, login, sshoptions,
-                                      port, originalcmd)
+            exit_status = cut.until(access_end, scp.connect, target, filelog,
+                                    login, sshoptions, port, originalcmd)
         else:
             #originalcmd is not a string, it's a list of commands
-            exit_status = scp.specialconnect(target, filelog, login,
-                                             sshoptions, originalcmd, port)
+            exit_status = cut.until(access_end, scp.specialconnect, target,
+                                    filelog, login, sshoptions, originalcmd,
+                                    port)
         get(url_passhport + "internal/connection/ssh/endsession/" + str(pid))
     else:
         if not SSL:
@@ -241,7 +258,9 @@ def checkandconnect(indexed_target_list, choice, username, originalcmd,
         else:
             cert = SSL_CERTIFICAT
         # Standard SSH connection
-        exit_status = ssh.connect(target, filelog, login, port, sshoptions,
+        # A terminal replaces this process: passhport-connect.sh closes it
+        exit_status = cut.until(access_end if originalcmd else str,
+                    ssh.connect, target, filelog, login, port, sshoptions,
                     pid, url_passhport, cert, SSH_SCRIPT, username,
                     targetname, originalcmd, expires_at,
                     ORIGIN or mfa.KEEPCONNECT)
@@ -596,6 +615,7 @@ if __name__ == '__main__':
         accessible_targets = "/accessible_idtargets/"
     else:
         accessible_targets = "/accessible_targets/"
+    check_open(username)
     try:
         target_list = get(url_passhport + "internal/user" + accessible_targets + \
                       username).split("\n")

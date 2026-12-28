@@ -277,16 +277,12 @@ def test_end_of_the_access(service, tmp_path, monkeypatch):
     class Answer(object):
         status_code = 200
 
-        def json(self):
-            return {"items": [{"target": self.text}]}
-
     def get(url, **more):
         asked.append(url)
         r, r.text = Answer(), answers.pop(0)
         if r.text is None:
             raise webfiles.requests.exceptions.ConnectionError
-        if r.text == "error":
-            r.status_code = 500
+        r.status_code = {"error": 500, "other": 417}.get(r.text, 200)
         return r
     monkeypatch.setattr(webfiles.requests, "get", get)
     monkeypatch.setattr(webfiles, "CHECK_SECONDS", 0.2)
@@ -296,7 +292,7 @@ def test_end_of_the_access(service, tmp_path, monkeypatch):
         await p.open()
         assert "files" in await p.ask("list", tmp_path)
         assert await p.read() is None and p.ws.close_code == 4403
-        assert asked[0].endswith("/api/v1/users/bob/access")
+        assert asked[0].endswith("/internal/user/access_expiration/bob/root%40web01")
         assert len(asked) == 4
     service(scenario)
 

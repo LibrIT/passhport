@@ -51,6 +51,7 @@
             </div>
         </div>
         {% include 'scripts/with_sidebar.html' %}
+        {% if userid %}<script src="/static/librit/scripts/timeleft.js"></script>{% endif %}
         {% block script %}
         {% endblock %}
     </body>

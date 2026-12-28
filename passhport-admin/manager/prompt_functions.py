@@ -181,6 +181,12 @@ def mfaunlock(obj):
     return req.mfaunlock(obj, {"<name>": name})
 
 
+def code(obj):
+    """Ask the user who needs a code"""
+    name = input("Name: ")
+    return req.code(obj, {"<name>": name})
+
+
 def setmfa(obj):
     """Ask arguments for a batch MFA assignment"""
     return req.setmfa(obj, user.prompt_setmfa())

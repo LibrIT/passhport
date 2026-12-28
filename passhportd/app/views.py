@@ -303,10 +303,24 @@ def close_orphan_sessions():
     return closed
 
 
+def close_ended_accounts():
+    """Close the open sessions of this node whose user can't connect any more:
+       an admin may have just changed the end of the account or the hours"""
+    for entry in logentry.Logentry.query.filter(db.and_(
+                 logentry.Logentry.endsessiondate == None,
+                 logentry.Logentry.logfilename.like(
+                                   config.NODE_NAME + '-%'))).all():
+        if entry.pid is not None and entry.user and entry.user[0].closed():
+            app.logger.warning("Session of " + entry.user[0].name +
+                               " closed: " + entry.user[0].closed())
+            sshdisconnect(entry.pid)
+
+
 @app.route("/internal/connection/ssh/checkandterminate")
 def checkandterminatesshsession():
     """Check all the connections and close those without a process runing"""
     close_orphan_sessions()
+    close_ended_accounts()
     return "Active connections: check done."
 
 

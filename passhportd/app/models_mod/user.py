@@ -6,6 +6,7 @@ from sshpubkeys import SSHKey
 
 from app import app
 from app import db
+from app.models_mod import hours
 from app.models_mod import target
 from app.models_mod import usergroup
 from app.models_mod import targetgroup
@@ -31,6 +32,13 @@ class User(db.Model):
                            default="none", server_default="none")
     # totp and choice: self-service enrollment deadline (None: no deadline)
     mfa_enroll_before = db.Column(db.DateTime, nullable=True)
+    # Local account: password of passhweb (bcrypt), "" before the first login.
+    # NULL: LDAP or htaccess
+    password    = db.Column(db.String(100), nullable=True)
+    password_date = db.Column(db.DateTime, nullable=True)
+    # End of the account, and when the user can connect: models_mod/hours.py
+    ends_at     = db.Column(db.DateTime, nullable=True)
+    login_hours = db.Column(db.String(500), nullable=True)
 
 
     # Relations (in targetgroups)
@@ -117,6 +125,34 @@ class User(db.Model):
            Their second factor is a phone (totp) or a security key in the
            browser (fido2), choice before their first login"""
         return not self.sshkey
+
+
+    def is_local(self):
+        """Return True if the password of passhweb is in PaSSHport"""
+        return self.password is not None
+
+
+    def has_ended(self):
+        return self.ends_at is not None and self.ends_at <= datetime.now()
+
+
+    def closes_at(self):
+        """When what this user has open is closed: end of the account or of
+           the hours, None if never"""
+        ends = [self.ends_at, hours.closes_at(self.login_hours,
+                                              datetime.now())]
+        return min((e for e in ends if e), default=None)
+
+
+    def closed(self):
+        """Why this user can't connect now, "" if they can"""
+        if self.has_ended():
+            return "Your account ended on " + \
+                   self.ends_at.isoformat(" ", "minutes") + "."
+        if not hours.is_open(self.login_hours, datetime.now()):
+            return "You can only connect at these hours: " + \
+                   self.login_hours + "."
+        return ""
 
 
     def show_phones(self):
@@ -228,9 +264,15 @@ class User(db.Model):
         """Return a map of accessible targets with effective expirations."""
         now = datetime.now()
         access_map = {}
+        if self.has_ended():
+            return access_map
         usergroups = self.all_usergroups()
 
         def merge_access(target_obj, expires_at):
+            # Never after the end of the account
+            if self.ends_at and (expires_at is None or
+                                 expires_at > self.ends_at):
+                expires_at = self.ends_at
             # Merge multiple access paths: keep the latest expiration,
             # and treat any "no expiration" as unlimited.
             current = access_map.get(target_obj.id)

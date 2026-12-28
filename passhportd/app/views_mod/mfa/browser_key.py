@@ -18,7 +18,8 @@ from app import app, db
 from app.models_mod.mfa import WebChallenge, WebKey
 from .. import utilities as utils
 from . import mfa
-from .passhweb_login import invited_user, use_code, web_ip
+from .passhweb_login import (invited_user, password_first, use_code,
+                             web_ip)
 
 CHALLENGE_MINUTES = 5
 
@@ -176,6 +177,8 @@ def mfa_web_key_start():
     u, error = mfa.post_user()
     if error:
         return error
+    if u.password == "":
+        return password_first()
     site = this_site()
     keys = site_keys(u, site[0]) if site else []
     if not keys:
@@ -190,6 +193,8 @@ def mfa_web_key_verify():
     u, error = mfa.post_user()
     if error:
         return error
+    if u.password == "":
+        return password_first()
     site = this_site()
     if site is None:
         return no_site()
