@@ -50,6 +50,7 @@ def test_list_and_filters(client, connect):
     assert ids() == [c, b, a]
     assert ids("?user=ALI") == [c, a]
     assert ids("?owner=alice") == [c, a] and ids("?owner=ali") == []
+    assert ids("?on=web") == [a] and ids("?on=we") == []
     assert ids("?target=db_") == [b] # "_" is not a wildcard
     assert ids("?user=alice&target=web") == [a]
     assert ids("?from=2026-12-02") == [c, b]

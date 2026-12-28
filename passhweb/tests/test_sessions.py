@@ -107,22 +107,6 @@ def test_password_only_is_not_enough(client, calls, monkeypatch):
     assert calls == []
 
 
-def test_links_of_the_target_page(client, calls, monkeypatch):
-    log = json.dumps({"0": {"ID": 7, "Start date": "20261201T080000",
-                            "End date": "20261201T080100", "User": "bob",
-                            "Logfile": "/var/log/passhport/x"}})
-    get = rf.get
-    monkeypatch.setattr(rf, "get", lambda path: log if path.startswith(
-        "target/lastlog/") else get(path))
-    login(client, "admin")
-    text = client.get("/ajax/target/lastconnections/web01").data.decode()
-    assert "/sessions/7" in text and "/var/log" not in text
-    json.loads(text)
-    login(client, "bob")
-    text = client.get("/ajax/target/lastconnections/web01").data.decode()
-    assert "/sessions/7" not in text and "/var/log" in text
-
-
 def test_open_sessions(client, calls, monkeypatch):
     rows = [dict(SESSION, id=3, end="", open=True, pid=41, user="root@<b>"),
             dict(SESSION, id=4, end="", open=True, pid=None)] # other node

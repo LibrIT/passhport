@@ -172,10 +172,44 @@ def test_expiration_change_refused_for_users(client, api):
 def test_target_page_has_expiration_ui(client):
     login(client, "admin")
     page = client.get("/edit/target/web01").data.decode()
-    assert "<th>Expires</th>" in page
-    assert page.count('id="servernow"') == 1
-    assert 'id="expiresadduser"' in page
-    assert "access_expiration.js" in page
+    assert 'data-now="' in page and page.count('class="form-control end ') == 2
+    assert 'id="inputadduser"' in page and 'id="inputaddusergroup"' in page
+    # The accesses attached to the target can change, not the others
+    for name in ("alice", "bob"):
+        assert 'link changeend" data-kind="user" data-name="%s"' % name in page
+    login(client, "bob")
+    page = client.get("/edit/target/web01").data.decode()
+    assert "alice" not in page and "inputadduser" not in page
+    assert "Settings" not in page and "Overview" in page
+
+
+def test_people_of_a_target(client, api):
+    past = "2020-01-01T00:00:00"
+    api.answers["targets/web01/access"] = {"items": [
+        {"user": "eve", "comment": "<i>", "expires": FUTURE, "through": [
+            {"usergroup": "team", "targetgroup": "web"}]},
+        {"user": "bob", "comment": "", "expires": None, "through": [
+            {"usergroup": None, "targetgroup": None}]}]}
+    api.answers["targets/web01/users"] = {"items": [
+        {"name": "bob", "comment": "", "expires": None},
+        {"name": "old", "comment": "", "expires": past},
+        {"name": "gone", "comment": "", "expires": None}]}
+    api.answers["targets/web01/usergroups"] = {"items": [
+        {"name": "late", "comment": "", "expires": past}]}
+    api.answers["targets/web01/memberof"] = {"targetgroups": ["web"]}
+    users, groups = rf.people_of("web01")
+    assert [(u["user"], u["own"], u.get("out")) for u in users] == [
+        ("bob", True, None), ("eve", False, None),
+        ("gone", True, "account ended"), ("old", True, "access ended")]
+    assert [(g["kind"], g["name"], g["users"], bool(g.get("out")))
+            for g in groups] == [
+        ("usergroup", "late", 0, True), ("usergroup", "team", 1, False),
+        ("targetgroup", "web", 1, False)]
+    login(client, "admin")
+    page = client.get("/edit/target/web01").data.decode()
+    assert "Users <span>2</span>" in page and "<i>" not in page
+    assert 'data-name="eve"' not in page and 'data-name="old"' in page
+    assert 'data-group="t web" title="Show them">1<' in page
 
 
 def test_usergroup_page_without_expiration_ui(client):

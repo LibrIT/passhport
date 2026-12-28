@@ -361,38 +361,50 @@ def get_targets_datatable(username=None):
     return datatable(rows)
 
 
-def loglink(element, name):
-    """Link to a user or a target of the connection log, only the name once
-       it is deleted"""
-    if name == "None" or name.endswith(" (deleted)"):
-        return str(escape(name))
-    return htmllink("/edit/" + element + "/" + name, name)
-
-
-def get_target_lastconnections_datatable(name, replay=False):
-    """Return the last connections to a target. replay: links to the sessions
-       instead of the names of the files"""
-    rows = []
-    for data in (check_list(get("target/lastlog/" + quote(name, safe=""))) or {}).values():
-        logfile = data["Logfile"]
-        if replay and logfile and data.get("ID"):
-            logfile = htmllink("/sessions/" + str(data["ID"]), "Replay")
-        rows.append([dateisotohuman(data["Start date"]),
-                     dateisotohuman(data["End date"])
-                     if data["End date"] != "Connected" else "Still connected",
-                     loglink("user", data["User"]), logfile])
-    return datatable(rows)
-
-
-def last_sessions(name):
-    """The open sessions of this user then the last ones, None if there is no
-       answer"""
+def last_sessions(element, name):
+    """The open sessions of this user or target then the last ones, None if
+       there is no answer"""
     try:
-        found = json.loads(get("session/list?" + urlencode({"owner": name})))
+        found = json.loads(get("session/list?" + urlencode(
+            {"owner" if element == "user" else "on": name})))
     except (TypeError, ValueError):
         return None
     # An older passhportd gives the sessions of everybody
-    return [s for s in found["sessions"] if s["user"] == name][:8]
+    return [s for s in found["sessions"] if s[element] == name][:8]
+
+
+def people_of(name):
+    """(lines of the list "Users", lines of the list "Groups") of a target.
+       own: attached to the target itself, end: when this access ends"""
+    now = datetime.now().isoformat()
+    users = {a["user"]: dict(a, own=False) for a in
+             items("targets", name, "access")}
+    for u in items("targets", name, "users"):
+        line = users.setdefault(u["name"], {
+            "user": u["name"], "comment": u["comment"], "expires":
+            u["expires"], "through": [{"usergroup": None,
+                                       "targetgroup": None}],
+            "out": "access ended" if u["expires"] and u["expires"] < now
+                   else "account ended"})
+        line.update(own=True, end=(u["expires"] or "")[:16])
+    groups = {("usergroup", g["name"]): {
+        "kind": "usergroup", "name": g["name"], "own": True, "users": 0,
+        "expires": g["expires"], "end": (g["expires"] or "")[:16],
+        "out": bool(g["expires"] and g["expires"] < now)}
+        for g in items("targets", name, "usergroups")}
+    for group in (ask("targets", name, "memberof") or {}).get("targetgroups", []):
+        groups["targetgroup", group] = {"kind": "targetgroup", "name": group,
+                                        "direct": True, "users": 0}
+    for u in users.values():
+        if "out" in u:
+            continue
+        for kind in ("usergroup", "targetgroup"):
+            for group in {t[kind] for t in u["through"] if t[kind]}:
+                groups.setdefault((kind, group), {"kind": kind, "name": group,
+                                                  "users": 0})["users"] += 1
+    return (sorted(users.values(), key=lambda u: u["user"].lower()),
+            sorted(groups.values(), key=lambda g: (g["name"].lower(),
+                                                   g["kind"])))
 
 
 def groups_of(name, access):

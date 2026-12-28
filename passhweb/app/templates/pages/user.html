@@ -3,7 +3,7 @@
 
 {% block head %}
 <link rel="stylesheet" href="/static/node_modules/datatables.net-bs4/css/dataTables.bootstrap4.min.css">
-<link rel="stylesheet" href="/static/librit/user.css">
+<link rel="stylesheet" href="/static/librit/object.css">
 {% endblock %}
 
 
@@ -23,7 +23,7 @@
     {% include "boxes/user_new.html" %}
 {% else %}
 {% set keys = elt.ssh_keys | length %}
-<div class="person">
+<div class="object">
     {% for code in get_flashed_messages(category_filter=["code"]) %}
     <div class="code" id="newcode">
         <code>{{ code.code }}</code>
@@ -32,7 +32,7 @@
     </div>
     {% endfor %}
     {% if superadmin %}<p class="soft path"><a href="/list/user">Users</a> / {{ elt.name }}</p>{% endif %}
-    <header class="who">
+    <header class="who"><div>
         <h1>{{ elt.name }}</h1>
         {% if elt.comment %}<p class="soft">{{ elt.comment }}</p>{% endif %}
         {% set mfa = elt.mfa_state or "" %}
@@ -40,7 +40,7 @@
             else "First login not done" if elt.local and not elt.password_set or not keys and mfa.startswith("pending")
             else "Can't connect now, see MFA" if "expired" in mfa or "locked" in mfa or elt.locked and not keys %}
         <p class="state {{ "no" if elt.ended or (blocked or "").startswith("Can't") else "wait" if blocked else "ok" }}">{{ "Account ended " + (elt.ends or "")[:10] if elt.ended else blocked or "Can connect" }}{{ ", superadmin" if elt.superadmin }}</p>
-    </header>
+    </div></header>
     <nav class="tabs" role="tablist">
         <a href="#overview" role="tab" aria-controls="tab-overview">Overview</a>
         <a href="#targets" role="tab" aria-controls="tab-targets">Targets <span>{{ access | length }}</span></a>
@@ -49,7 +49,7 @@
         <a href="#hours" role="tab" aria-controls="tab-hours">Hours and end</a>
         {% if superadmin %}<a href="#settings" role="tab" aria-controls="tab-settings">Settings</a>{% endif %}
     </nav>
-    <form method="post" id="userform">
+    <form method="post" id="objectform">
         {{ form.hidden_tag() }}
         <div class="panel" id="tab-overview" role="tabpanel">{% include "boxes/user_overview.html" %}</div>
         <div class="panel" id="tab-targets" role="tabpanel">{% include "boxes/user_targets.html" %}</div>
@@ -70,7 +70,7 @@
 {% block script %}
     {% include "scripts/lists_common.html" %}
     <script src="/static/librit/scripts/hours.js"></script>
-    <script src="/static/librit/scripts/user_page.js"></script>
+    <script src="/static/librit/scripts/object_page.js"></script>
     {% if elt and superadmin %}
         {% include "scripts/element_delete.html" %}
         <script src="/static/librit/scripts/user_mfa.js"></script>

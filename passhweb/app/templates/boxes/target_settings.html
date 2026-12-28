@@ -1,0 +1,18 @@
+{% macro row(field, title, hint="") %}<div class="row2"{{ caller() if caller }}><div><label for="{{ field.id }}">{{ title }}</label></div><div>{{ field(class_="form-control short", **kwargs) }}{% if hint %}<p class="soft">{{ hint }}</p>{% endif %}</div></div>{% endmacro %}
+{{ row(form.name, "Name", value=elt.name if elt else "", autocomplete="off") }}
+{% if form.targettype.choices | length > 1 %}{{ row(form.targettype, "Type") }}{% endif %}
+{{ row(form.hostname, "Hostname", value=elt.hostname if elt else "", placeholder="Name or IP address") }}
+{% call row(form.login, "Login", value=elt.login if elt else "", placeholder="root") %} data-ssh{% endcall %}
+{{ row(form.port, "Port", value=elt.port if elt else "", placeholder="22", inputmode="numeric") }}
+{{ row(form.comment, "Comment", value=elt.comment if elt else "") }}
+{% if not elt %}<div class="row2" style="display: block"><details><summary class="act">SSH options, keys</summary>{% endif %}
+{% call row(form.sshoptions, "SSH options", value=elt.ssh_options if elt else "", placeholder="-o ServerAliveInterval=30") %} data-ssh{% endcall %}
+{% call row(form.sessiondur, "Session duration", hint="In hours, then the access is closed.", value=elt.session_hours if elt else "", placeholder="Default", inputmode="numeric") %} data-db{% endcall %}
+{% if not elt %}{% include "boxes/target_changes.html" %}</details></div>{% endif %}
+{% if elt %}
+<div class="row2">
+    <div><h2>Delete this target</h2><p class="soft">The log of its sessions is kept.</p></div>
+    <div><button id="delete" type="button" class="act danger">Delete {{ elt.name }}</button></div>
+</div>
+{% endif %}
+{% if form.targettype.choices | length == 1 %}<input type="hidden" id="targettype" name="targettype" value="{{ elt.type if elt else "ssh" }}">{% endif %}

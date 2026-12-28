@@ -1,0 +1,32 @@
+{% set paths = access | map(attribute="through") | sum(start=[]) %}
+<div class="above">
+    {% if access %}
+    <input type="search" data-search class="form-control" placeholder="Search a user" aria-label="Search a user">
+    {% if paths | map(attribute="usergroup") | select | list or paths | map(attribute="targetgroup") | select | list %}
+    <select data-group class="form-control" aria-label="Access">
+        <option value="">Every access</option>
+        <option value="direct">Direct accesses</option>
+        {% for g in paths | map(attribute="usergroup") | select | unique | sort %}<option value="u {{ g }}">Usergroup {{ g }}</option>{% endfor %}
+        {% for g in paths | map(attribute="targetgroup") | select | unique | sort %}<option value="t {{ g }}">Targetgroup {{ g }}</option>{% endfor %}
+    </select>
+    {% endif %}
+    {% endif %}
+    {% if superadmin %}<button type="button" class="act showadd">Add a user</button>{% endif %}
+</div>
+{% if superadmin %}{% with kind = "user", ends = True %}{% include "boxes/access_add.html" %}{% endwith %}{% endif %}
+{% if access %}
+<table class="list paged">
+    <thead><tr><th>User</th><th class="wide">Comment</th><th>Access</th><th>Expires</th>{% if superadmin %}<th class="nosort"></th>{% endif %}</tr></thead>
+    <tbody>
+    {% for a in access %}
+        <tr{% if a.out %} class="out"{% endif %} data-through="{% for t in a.through %}{% if t.usergroup %}|u {{ t.usergroup }}{% endif %}{% if t.targetgroup %}|t {{ t.targetgroup }}{% endif %}{% if not t.usergroup and not t.targetgroup %}|direct{% endif %}{% endfor %}|">
+            <td><a href="/edit/user/{{ a.user | urlencode }}">{{ a.user }}</a></td><td class="wide">{{ a.comment }}</td>
+            <td>{% include "boxes/access_paths.html" %}</td>
+            <td>{% if superadmin and a.own %}<button type="button" class="link changeend" data-kind="user" data-name="{{ a.user }}" data-end="{{ a.end }}" title="Change the end">{% endif %}{% if a.out %}{{ a.out | capitalize }}{% if a.expires %} {{ a.expires[:16] | replace("T", " ") }}{% endif %}{% else %}{{ a.expires[:16] | replace("T", " ") if a.expires else "Never" }}{% endif %}{% if superadmin and a.own %}</button>{% endif %}</td>
+            {% if superadmin %}<td class="do">{% if a.own %}<button type="button" class="act small danger removeaccess" data-kind="user" data-name="{{ a.user }}">Remove</button>{% endif %}</td>{% endif %}</tr>
+    {% endfor %}
+    </tbody>
+</table>
+{% else %}
+<div class="nothing">Nobody can access this target yet.</div>
+{% endif %}

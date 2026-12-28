@@ -11,23 +11,5 @@
         {{ line("Hours", "hours", elt.login_hours or "always") }}
         {{ line("Ends", "hours", elt.ends[:16] | replace("T", " ") if elt.ends else "never", elt.ends and elt.ends < endsoon) }}
     </dl>
-    {% if superadmin %}
-    <div>
-        <div class="title"><h2>Last sessions</h2>{% if lastsessions %}<a href="/sessions?{{ {"user": elt.name} | urlencode }}">See all</a>{% endif %}</div>
-        {% if lastsessions %}
-        <table class="targets" id="lastsessions">
-            <thead><tr><th>Target</th><th>Start</th><th>Duration</th><th></th></tr></thead>
-            <tbody>
-            {% for s in lastsessions %}
-                <tr><td>{% if s.target_exists %}<a href="/edit/target/{{ s.target | urlencode }}">{{ s.target }}</a>{% else %}{{ s.target }}{% endif %}</td>
-                    <td>{{ s.start | logdate }}</td><td>{{ s | sessionlength }}{{ ", connected" if s.open }}</td>
-                    <td>{% if s.replay %}<a href="/sessions/{{ s.id }}" title="Replay" aria-label="Replay the session on {{ s.target }}, {{ s.start | logdate }}"><i class="fa fa-play"></i></a>{% endif %}</td></tr>
-            {% endfor %}
-            </tbody>
-        </table>
-        {% else %}
-        <p class="soft">{{ "No session yet." if lastsessions is not none else "Not available: passhportd doesn't answer." }}</p>
-        {% endif %}
-    </div>
-    {% endif %}
+    {% if superadmin %}{% with who = "target" %}{% include "boxes/last_sessions.html" %}{% endwith %}{% endif %}
 </div>

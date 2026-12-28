@@ -607,6 +607,18 @@ def targets_show(name):
     return show_target(one(Target, name))
 
 
+@v1.route("/targets/<name>/access")
+def targets_access(name):
+    """Everybody who can reach this target now, through the groups too"""
+    found = one(Target, name).accessible_user_map().values()
+    return {"items": sorted(({"user": a["user"].name,
+                              "comment": a["user"].comment or "",
+                              "expires": iso(a["expires_at"]),
+                              "through": [{"usergroup": u, "targetgroup": t}
+                                          for u, t in a["through"]]}
+                             for a in found), key=lambda a: a["user"])}
+
+
 @v1.route("/targets/<name>", methods=["PATCH"])
 def targets_edit(name):
     t = one(Target, name)

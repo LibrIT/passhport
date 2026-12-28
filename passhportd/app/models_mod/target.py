@@ -233,6 +233,62 @@ class Target(db.Model):
 
     # Targetgroup management
     # Access management
+    def accessible_user_map(self):
+        """Everybody who can reach this target, as accessible_target_map() of
+        a user: {id: {"user", "expires_at", "through"}}"""
+        now = datetime.now()
+        access_map = {}
+
+        def add(user, expires_at, ug=None, tg=None):
+            if user.has_ended():
+                return
+            # Never after the end of the account
+            if user.ends_at and (expires_at is None or
+                                 expires_at > user.ends_at):
+                expires_at = user.ends_at
+            path = (ug and ug.name, tg and tg.name)
+            current = access_map.setdefault(user.id, {
+                "user": user, "expires_at": expires_at, "through": []})
+            current["through"].append(path)
+            if current["expires_at"] is not None and (
+                    expires_at is None or expires_at > current["expires_at"]):
+                current["expires_at"] = expires_at
+
+        def add_all(place, users, usergroups, tg=None):
+            """place: id of the target or of the targetgroup"""
+            for relation, column in ((users, "user"), (usergroups, "group")):
+                for entry in relation.query.filter(
+                        getattr(relation, "targetgroup_id" if tg else
+                                "target_id") == place):
+                    if entry.expires_at and entry.expires_at < now:
+                        continue
+                    if column == "user":
+                        user = db.session.get(User, entry.user_id)
+                        if user:
+                            add(user, entry.expires_at, tg=tg)
+                        continue
+                    usergroup = db.session.get(Usergroup, entry.group_id)
+                    # Its subgroups too. The list grows during the loop
+                    groups = [usergroup] if usergroup else []
+                    for group in groups:
+                        groups.extend(g for g in group.gmembers
+                                      if g not in groups)
+                    for user in {u for g in groups for u in g.members}:
+                        add(user, entry.expires_at, usergroup, tg)
+
+        from app.models_mod.user import User
+        from app.models_mod.usergroup import Usergroup
+        from app.models import (Target_Group, Target_User, Tgroup_Group,
+                                TGroup_User)
+        add_all(self.id, Target_User, Target_Group)
+        targetgroups = list(self.memberoftg)
+        for tg in targetgroups: # and the ones which contain them
+            targetgroups.extend(g for g in tg.containedin
+                                if g not in targetgroups)
+            add_all(tg.id, TGroup_User, Tgroup_Group, tg)
+        return access_map
+
+
     def direct_targetgroups(self):
         """Return the list of the directly attached targetgroups"""
         return self.memberoftg

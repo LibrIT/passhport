@@ -153,7 +153,14 @@ Every server alice can reach now, through her groups too:
 .. code-block:: json
 
     {"items": [{"target": "web01", "type": "ssh", "hostname": "web01.example.org",
-                "expires": "2027-03-31T00:00:00"}]}
+                "expires": "2027-03-31T00:00:00",
+                "through": [{"usergroup": "developers", "targetgroup": null}]}]}
+
+Everybody who can reach a server now, with the same details:
+
+.. code-block:: api
+
+    api GET /targets/web01/access
 
 What the members of a group can reach:
 

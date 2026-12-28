@@ -867,7 +867,14 @@ def edit_element(element, name):
             access = rf.items("users", name, "access")
             groups = rf.groups_of(name, access)
             if is_superadmin():
-                last = rf.last_sessions(name)
+                last = rf.last_sessions(element, name)
+        elif element == "target":
+            form.changekey.process_data(elt["change_key"])
+            form.changepwd.process_data(elt["change_password"])
+            # The others only see the target itself
+            if is_superadmin() or is_manager():
+                access, groups = rf.people_of(name)
+                last = rf.last_sessions(element, name)
         try:
             oldkeys = json.loads(rf.get("targetkeys/" +
                                         quote(name, safe=""))) \
@@ -882,6 +889,8 @@ def edit_element(element, name):
                                elt = elt,
                                oldkeys = oldkeys,
                                access = access, usergroups = groups,
+                               grouplinks = is_superadmin() or
+                                       is_manager() and element == "target",
                                lastsessions = last,
                                endsoon = (datetime.now() + timedelta(
                                    days=15)).isoformat(),
@@ -1407,18 +1416,6 @@ def amemberof(element, obj, name):
     """Return a list of obj the element is attached to"""
     found = rf.ask(element + "s", name, "memberof") or {}
     return rf.listeltlink(obj, found.get(obj + "s", []))
-
-
-@app.route('/ajax/target/lastconnections/<name>')
-@login_required
-def atargetlastconnections(name):
-    """Return a datatable list of las logs dates and users for this target"""
-    if is_superadmin() or  is_allowed(name):
-        lastconnections = rf.get_target_lastconnections_datatable(
-                              name, is_superadmin())
-        return str(lastconnections)
-    return "Not allowed", 403, \
-               {"content-type": "text/plain; charset=utf-8"}
 
 
 @app.route('/ajax/connection/ssh/disconnect/<pid>', methods=["POST"])

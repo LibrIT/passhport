@@ -1,6 +1,7 @@
 # -*-coding:Utf-8 -*-
 """API v1"""
 import json
+import random
 import re
 from datetime import datetime
 from pathlib import Path
@@ -384,6 +385,63 @@ def test_access_of_a_user(api, some):
     api("PUT", "targets/root@web01/usergroups/team",
         {"expires": "2020-01-01"})
     assert api("GET", "users/bob/access")[1] == {"items": []}
+
+
+def test_access_of_a_target(api, some):
+    path = "targets/root@web01/access"
+    assert api("GET", path)[1] == {"items": []}
+    api("PUT", "usergroups/team/users/bob")
+    api("PUT", "targetgroups/team/targets/root@web01")
+    api("PUT", "targetgroups/team/usergroups/team", {"expires": "2099-01-01"})
+    found = {"user": "bob", "comment": "", "expires": "2099-01-01T00:00:00",
+             "through": [{"usergroup": "team", "targetgroup": "team"}]}
+    assert api("GET", path)[1] == {"items": [found]}
+    # Never after the end of the account
+    api("PATCH", "users/bob", {"ends": "2098-01-01"})
+    found["expires"] = "2098-01-01T00:00:00"
+    assert api("GET", path)[1] == {"items": [found]}
+    api("PATCH", "users/bob", {"ends": "2020-01-01"})
+    assert api("GET", path)[1] == {"items": []}
+
+
+def test_same_accesses_from_both_sides(api, key):
+    """Random groups, in each other: a user reaches a target if and only if
+       this target gives this user, by the same ways and until the same end"""
+    chance = random.Random(4)
+    kinds = {"users": 7, "targets": 7, "usergroups": 6, "targetgroups": 6}
+    made = {kind: [kind[:-1] + str(i) for i in range(n)]
+            for kind, n in kinds.items()}
+    for kind in made:
+        for name in made[kind]:
+            data = {"users": {"ssh_key": key()}, "targets": {"hostname": "h"}
+                    } if kind in ("users", "targets") else {}
+            assert api("POST", kind, dict(data.get(kind, {}), name=name)
+                       )[0] == 201
+    api("PATCH", "users/user1", {"ends": "2098-01-01"})
+    api("PATCH", "users/user2", {"ends": "2020-01-01"})
+    for group, member, number in (
+            ("targets", "users", 8), ("targets", "usergroups", 6),
+            ("targetgroups", "users", 6), ("targetgroups", "usergroups", 7),
+            ("targetgroups", "targets", 9), ("usergroups", "users", 10),
+            ("usergroups", "usergroups", 6),
+            ("targetgroups", "targetgroups", 6)):
+        for _ in range(number):
+            end = chance.choice([None, "2020-01-01", "2097-01-01",
+                                 "2099-01-01"])
+            api("PUT", "%s/%s/%s/%s" % (
+                group, chance.choice(made[group]), member,
+                chance.choice(made[member])), {"expires": end} if
+                group.startswith("target") and member.startswith("user")
+                else None)
+
+    def lines(kind, other):
+        return {(n, a[other], a["expires"], tuple(sorted(
+                    (t["usergroup"] or "", t["targetgroup"] or "")
+                    for t in a["through"])))
+                for n in made[kind]
+                for a in api("GET", kind + "/" + n + "/access")[1]["items"]}
+    users = {(t, u, end, ways) for u, t, end, ways in lines("users", "target")}
+    assert users == lines("targets", "user") and len(users) > 10
 
 
 # Connections -----------------------------------------------------------------
