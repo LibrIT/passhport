@@ -2,6 +2,7 @@
 
 
 {% block head %}
+<link rel="stylesheet" href="/static/node_modules/datatables.net-bs4/css/dataTables.bootstrap4.min.css">
 <link rel="stylesheet" href="/static/librit/user.css">
 {% endblock %}
 
@@ -31,27 +32,26 @@
     </div>
     {% endfor %}
     <header class="who">
-        <span class="face" aria-hidden="true">{{ elt.name[:1] | upper }}</span>
-        <div>
-            <h1>{{ elt.name }}</h1>
-            {% if elt.comment %}<p class="soft">{{ elt.comment }}</p>{% endif %}
-            <div class="states">
-                {% if elt.ended %}<span class="state no">Account ended</span>
-                {% elif elt.closed %}<span class="state no">Outside of their hours</span>
-                {% elif elt.local and not elt.password_set %}<span class="state wait">First login not done</span>
-                {% elif elt.mfa_state and elt.mfa_state.startswith("pending") %}<span class="state wait">MFA pending</span>
-                {% else %}<span class="state ok">Can connect</span>{% endif %}
-                {% if elt.superadmin %}<span class="state">Superadmin</span>{% endif %}
-                {% if elt.local %}<span class="state">Local account</span>{% endif %}
-                {% if not keys %}<span class="state">passhweb only</span>{% endif %}
-            </div>
-        </div>
+        <h1>{{ elt.name }}</h1>
+        {% if elt.ended %}<span class="state no">Can't connect: account ended {{ elt.ends[:10] if elt.ends }}</span>
+        {% elif elt.closed %}<span class="state no">Can't connect now: allowed {{ elt.login_hours }}</span>
+        {% elif elt.local and not elt.password_set %}<span class="state wait">First login not done</span>
+        {% elif elt.mfa_state and elt.mfa_state.startswith("pending") %}<span class="state wait">MFA pending</span>
+        {% else %}<span class="state ok">Can connect</span>{% endif %}
     </header>
+    <dl class="facts">
+        {% if elt.comment %}<div><dt>Comment</dt><dd>{{ elt.comment }}</dd></div>{% endif %}
+        {% for title, kind in (("Usergroups", "usergroup"), ("Targetgroups", "targetgroup")) %}
+        {% set names = groups.get(kind + "s", []) %}
+        {% if names or kind == "usergroup" %}<div><dt>{{ title }}</dt><dd>{% for g in names %}{{ ", " if not loop.first }}{% if superadmin %}<a href="/edit/{{ kind }}/{{ g | urlencode }}">{{ g }}</a>{% else %}{{ g }}{% endif %}{% else %}none{% endfor %}</dd></div>{% endif %}
+        {% endfor %}
+        <div><dt>Type</dt><dd>{{ "superadmin, " if elt.superadmin }}{{ "local account" if elt.local else "LDAP or htaccess account" if ldap else "account" }}{{ ", passhweb only" if not keys }}</dd></div>
+    </dl>
     <nav class="tabs" role="tablist">
-        <a href="#targets" role="tab" aria-controls="tab-targets"><b>Targets</b><span>{{ access | length or "none" }}{{ " reachable now" if access }}</span></a>
-        <a href="#keys" role="tab" aria-controls="tab-keys"><b>Keys and MFA</b><span>{{ keys or "no" }} SSH key{{ "s" if keys > 1 }}{{ ", phone" if elt.phones }}{{ ", security key" if elt.browser_keys }}{{ ", MFA none" if elt.mfa_method == "none" }}</span></a>
-        <a href="#hours" role="tab" aria-controls="tab-hours"><b>Hours and end</b><span title="{{ elt.login_hours or '' }}">{{ "until " + elt.ends[:10] if elt.ends else "some hours" if elt.login_hours else "always" }}</span></a>
-        {% if superadmin %}<a href="#settings" role="tab" aria-controls="tab-settings"><b>Settings</b><span>name, comment...</span></a>{% endif %}
+        <a href="#targets" role="tab" aria-controls="tab-targets">Targets <span>{{ access | length }}</span></a>
+        <a href="#keys" role="tab" aria-controls="tab-keys">Keys and MFA</a>
+        <a href="#hours" role="tab" aria-controls="tab-hours">Hours and end</a>
+        {% if superadmin %}<a href="#settings" role="tab" aria-controls="tab-settings">Settings</a>{% endif %}
     </nav>
     <form method="post" id="userform">
         {{ form.hidden_tag() }}
@@ -70,7 +70,7 @@
 
 
 {% block script %}
-    <script src="/static/librit/scripts/common.js"></script>
+    {% include "scripts/lists_common.html" %}
     <script src="/static/librit/scripts/hours.js"></script>
     <script src="/static/librit/scripts/user_page.js"></script>
     {% if elt and superadmin %}

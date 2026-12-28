@@ -1,23 +1,24 @@
-{% set direct = groups.get("targets", []) %}
 {% if access %}
 <div class="above">
-    <p class="soft">Every target {{ "you" if me else "this user" }} can access now.</p>
-    {% if access | length > 8 %}<input type="search" id="targetfilter" class="form-control" placeholder="Search" aria-label="Search a target">{% endif %}
+    <input type="search" id="targetfilter" class="form-control" placeholder="Search a target" aria-label="Search a target">
+    <select id="groupfilter" class="form-control" aria-label="Access">
+        <option value="">Every access</option>
+        <option value="direct">Direct accesses</option>
+        {% for g in access | map(attribute="through", default=[]) | sum(start=[]) | map(attribute="usergroup") | select | unique | sort %}<option value="u {{ g }}">Usergroup {{ g }}</option>{% endfor %}
+        {% for g in access | map(attribute="through", default=[]) | sum(start=[]) | map(attribute="targetgroup") | select | unique | sort %}<option value="t {{ g }}">Targetgroup {{ g }}</option>{% endfor %}
+    </select>
 </div>
-<table class="targets">
+<table class="targets" id="usertargets">
     <thead><tr><th>Target</th><th>Hostname</th><th>Access</th><th>Expires</th></tr></thead>
     <tbody>
     {% for a in access %}
-        <tr><td><a href="/edit/target/{{ a.target | urlencode }}">{{ a.target }}</a></td><td class="soft">{{ a.hostname }}</td><td>{{ "Direct" if a.target in direct else "Through a group" }}</td><td>{{ a.expires[:16] | replace("T", " ") if a.expires else "Never" }}</td></tr>
+        <tr data-through="{% for t in a.through %}{% if t.usergroup %}|u {{ t.usergroup }}{% endif %}{% if t.targetgroup %}|t {{ t.targetgroup }}{% endif %}{% if not t.usergroup and not t.targetgroup %}|direct{% endif %}{% endfor %}|">
+            <td><a href="/edit/target/{{ a.target | urlencode }}">{{ a.target }}</a></td><td>{{ a.hostname }}</td>
+            <td>{% for t in a.through %}{{ ", " if not loop.first }}{% if t.usergroup and superadmin %}<a href="/edit/usergroup/{{ t.usergroup | urlencode }}" title="Usergroup">{{ t.usergroup }}</a>{% elif t.usergroup %}{{ t.usergroup }}{% endif %}{{ " &rsaquo; " | safe if t.usergroup and t.targetgroup }}{% if t.targetgroup and superadmin %}<a href="/edit/targetgroup/{{ t.targetgroup | urlencode }}" title="Targetgroup">{{ t.targetgroup }}</a>{% elif t.targetgroup %}{{ t.targetgroup }}{% endif %}{% if not t.usergroup and not t.targetgroup %}Direct{% endif %}{% endfor %}</td>
+            <td>{{ a.expires[:16] | replace("T", " ") if a.expires else "Never" }}</td></tr>
     {% endfor %}
     </tbody>
 </table>
 {% else %}
 <div class="nothing">{% if elt.closed %}Nothing now: this user can't connect.{% else %}No target yet.<br>Attach this user in the page of a <a href="/list/target">target</a> or of a <a href="/list/usergroup">usergroup</a>.{% endif %}</div>
 {% endif %}
-{% for title, kind in (("Usergroups", "usergroup"), ("Targetgroups", "targetgroup")) if groups.get(kind + "s") %}
-<div class="row2">
-    <h2>{{ title }}</h2>
-    <div class="acts">{% for g in groups[kind + "s"] %}<a class="act small" href="/edit/{{ kind }}/{{ g | urlencode }}">{{ g }}</a>{% endfor %}</div>
-</div>
-{% endfor %}

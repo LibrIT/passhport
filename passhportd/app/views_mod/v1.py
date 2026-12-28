@@ -493,7 +493,9 @@ def users_access(name):
     return {"items": sorted(({"target": a["target"].name,
                               "type": a["target"].show_targettype(),
                               "hostname": a["target"].hostname,
-                              "expires": iso(a["expires_at"])}
+                              "expires": iso(a["expires_at"]),
+                              "through": [{"usergroup": u, "targetgroup": t}
+                                          for u, t in a["through"]]}
                              for a in found), key=lambda a: a["target"])}
 
 

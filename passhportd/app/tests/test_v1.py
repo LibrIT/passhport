@@ -375,7 +375,12 @@ def test_access_of_a_user(api, some):
         {"expires": "2099-01-01"})
     assert api("GET", "users/bob/access")[1] == {"items": [
         {"target": "root@web01", "type": "ssh", "hostname": "web01.lan",
-         "expires": "2099-01-01T00:00:00"}]}
+         "expires": "2099-01-01T00:00:00",
+         "through": [{"usergroup": "team", "targetgroup": None}]}]}
+    api("PUT", "targets/root@web01/users/bob")
+    assert {"usergroup": None, "targetgroup": None} in \
+        api("GET", "users/bob/access")[1]["items"][0]["through"]
+    api("DELETE", "targets/root@web01/users/bob")
     api("PUT", "targets/root@web01/usergroups/team",
         {"expires": "2020-01-01"})
     assert api("GET", "users/bob/access")[1] == {"items": []}

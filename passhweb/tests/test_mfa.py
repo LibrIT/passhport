@@ -35,7 +35,7 @@ def test_page_shows_method_and_state(client, show_user):
 def test_page_of_a_simple_user(client, show_user):
     login(client, "bob")
     html = client.get("/edit/user/bob").data.decode()
-    assert "<select" not in html and 'type="submit"' not in html
+    assert 'name="mfa_method"' not in html and 'type="submit"' not in html
     assert 'id="mfareset"' not in html
 
 

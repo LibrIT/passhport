@@ -194,6 +194,21 @@ def test_effective_access(client):
     assert "<b>x</b>" not in html and "&lt;b&gt;" in html
 
 
+def test_groups_of_an_access(client, api):
+    api.answers["users/bob/access"] = {"items": [
+        {"target": "web01", "type": "ssh", "hostname": "h", "expires": None,
+         "through": [{"usergroup": "team", "targetgroup": "<b>web"},
+                     {"usergroup": None, "targetgroup": None}]}]}
+    login(client, "admin")
+    html = client.get("/edit/user/bob").data.decode()
+    assert '<a href="/edit/usergroup/team"' in html and "Direct</td>" in html
+    assert '<option value="t &lt;b&gt;web">' in html and "<b>web" not in html
+    # Its page is only for the admins
+    login(client, "bob")
+    html = client.get("/edit/user/bob").data.decode()
+    assert "/edit/usergroup/team" not in html and "team" in html
+
+
 def test_effective_access_of_another_user(client):
     login(client, "bob")
     assert client.get("/edit/user/alice").status_code == 302

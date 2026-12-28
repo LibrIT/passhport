@@ -52,10 +52,19 @@ $(document).ready(function () {
         $('#ends').val(days === '' ? '' : end.getFullYear() + '-' + two(end.getMonth() + 1) + '-' + two(end.getDate()) + 'T18:00').trigger('change')
     })
 
-    $('#targetfilter').on('input', function () {
-        var word = this.value.toLowerCase()
-        $('.targets tbody tr').each(function () { this.hidden = !$(this).text().toLowerCase().includes(word) })
-    }).keydown(function (event) { if (event.key === 'Enter') event.preventDefault() })
+    // Targets: there can be hundreds of them
+    if ($('#usertargets').length) {
+        var list = $('#usertargets').DataTable({pageLength: 20, lengthChange: false, autoWidth: false, dom: 'tip',
+                                                language: {info: '_START_ to _END_ of _TOTAL_', infoEmpty: '', infoFiltered: '(_MAX_ in all)',
+                                                           zeroRecords: 'No target found'}})
+        $.fn.dataTable.ext.search.push(function (settings, data, index) {
+            var group = $('#groupfilter').val()
+            return !group || $(list.row(index).node()).attr('data-through').includes('|' + group + '|')
+        })
+        $('#targetfilter').on('input', function () { list.search(this.value).draw() })
+            .keydown(function (event) { if (event.key === 'Enter') event.preventDefault() })
+        $('#groupfilter').change(function () { list.draw() })
+    }
 
     // Code of a new user
     $('#copycode').click(function () {

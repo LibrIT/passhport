@@ -106,7 +106,7 @@ def test_end_and_hours(web, tmp_path):  # noqa: F811
     form = {"name": "fred", "comment": "", "logfilesize": "", "local": "y"}
     page = text(admin.post("/edit/user/fred", data=dict(
         form, ends="2020-01-01T00:00"), follow_redirects=True))
-    assert "Account ended" in page and "Code for" not in page
+    assert "account ended" in page and "Code for" not in page
     assert not is_in(client)
     r = log_in(client, "fred", PASSWORD)
     assert "Your account ended on 2020-01-01" in text(r)
