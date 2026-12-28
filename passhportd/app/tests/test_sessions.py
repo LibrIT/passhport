@@ -78,6 +78,18 @@ def test_deleted_names(client, connect):
     assert s["target"] == "web" and s["target_exists"] and s["id"] == n
 
 
+def test_replay_of_a_deleted_user(client, record):
+    """The recordings stay after the user and the target"""
+    n = record([b"$ htop\r\n"])
+    for path in ("users/alice", "targets/web"):
+        assert client.delete("/api/v1/" + path).status_code == 204
+        s, = listed(client, "?user=alice")["sessions"]
+        assert s["id"] == n and s["replay"]
+        assert b"htop" in client.get(
+            "/internal/session/file/%d/output" % n).data
+        assert [f["session"] for f in find(client, "htop")] == [n]
+
+
 def test_files(client, connect, caplog):
     n = connect("alice", "web", "20261201T080000")
     r = client.get("/internal/session/file/%d/output?by=admin%%0Afake" % n)
@@ -274,6 +286,20 @@ def test_long_recording(client, record, monkeypatch):
         assert start + elapsed == second
     assert client.get("/internal/session/file/%d/output?part=99" % n
                       ).status_code == 417
+
+
+def test_search_what_was_typed(client, record):
+    """Every key is in the recording: typing mistakes, bell of Tab"""
+    keys = [b"$ hotp", b"\x08\x1b[K" * 3, b"top\r\n", b"$ ht\x07op 2\r\n",
+            b"# hx\x08 \x08top 3\r\n", "$ hé".encode() +
+            b"\x08\x1b[Ktop 4\r\n", b"\x08\x1b[K" * 9 + b"$ htop 5\r\n"]
+    record(keys)
+    found = find(client, "htop")
+    assert [f["line"] for f in found] == [
+        "$ htop", "$ htop 2", "# htop 3", "$ htop 4", "$ htop 5"]
+    # The replay starts at the right moment
+    assert [moment(client, f)["at"] for f in found] == [1, 4, 5, 6, 7]
+    assert find(client, "hotp") == []
 
 
 def test_search_on_the_screen(client, record, monkeypatch):

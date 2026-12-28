@@ -6,6 +6,10 @@ this repository (published on [docs.passhport.org](https://docs.passhport.org)).
 
 ## [Unreleased]
 
+### Fixed
+
+- **Search in the recordings:** a command is found even if a character was corrected while typing it, or if Tab rang the bell.
+
 ## [4.5.0] - 2026-12-28
 
 ### Security
