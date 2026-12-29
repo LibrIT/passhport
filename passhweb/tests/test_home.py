@@ -154,11 +154,13 @@ def test_guides(client, paths, monkeypatch):
     cmds = commands(page(client, "bob", "/guides?target=root@web01"))
     assert "ssh -t passhport@localhost root@web01" in cmds
     assert "ssh root_web01" in cmds
-    # Without -O first, for the ones who configured their SSH
-    copies = [c for c in cmds if c.startswith("scp ")]
-    assert "scp root_web01:/tmp/file.txt ." in copies
-    assert "-O" not in copies[0] and "-O" in copies[-1]
-    assert "rsync -av --partial folder/ root_web01:/tmp/folder/" in cmds
+    # Ready to copy without any configuration
+    to = '-o "SetEnv=PASSHPORT_TARGET=root@web01"'
+    assert "scp " + to + " passhport@localhost:/tmp/file.txt ." in cmds
+    assert "scp file.txt root_web01:/tmp/" in cmds
+    assert 'scp -O file.txt "passhport@localhost:root@web01//tmp/"' in cmds
+    assert ('rsync -av --partial -e "ssh -o SetEnv=PASSHPORT_TARGET='
+            'root@web01" folder/ passhport@localhost:/tmp/folder/') in cmds
     # only a target of the user is written in the commands
     text = page(client, "bob", "/guides?target=x;id")
     assert "x;id" not in text and "root@web01" in text

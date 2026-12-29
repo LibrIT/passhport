@@ -3,6 +3,9 @@
 {% set p = ("-p " ~ sshport ~ " ") if sshport else "" %}
 {% set P = ("-P " ~ sshport ~ " ") if sshport else "" %}
 
+{# Server of scp, sftp and rsync: AcceptEnv on the bastion #}
+{% set to = '-o "SetEnv=PASSHPORT_TARGET=' ~ target ~ '"' %}
+
 {% from "html_elements/macros/cmd.html" import cmd %}
 
 {% block head %}
@@ -67,18 +70,19 @@
 <article id="scp">
     <h2>Copy files with scp</h2>
     {% if webssh and webfiles %}<p>In the browser: <a href="/index?view=me">your servers</a>, button <em>Files</em>. Or from a terminal.</p>{% endif %}
-    <p>First, <a href="#configure">configure your SSH</a>, only once. Then send a file:</p>
-    {{ cmd('scp "$HOME\\Documents\\file.txt" ' ~ alias ~ ':/tmp/', "windows") }}
-    {{ cmd('scp ~/file.txt ' ~ alias ~ ':/tmp/', "unix") }}
+    <p>Send a file:</p>
+    {{ cmd('scp ' ~ P ~ to ~ ' "$HOME\\Documents\\file.txt" ' ~ bastion ~ ':/tmp/', "windows") }}
+    {{ cmd('scp ' ~ P ~ to ~ ' ~/file.txt ' ~ bastion ~ ':/tmp/', "unix") }}
     <p>Get a file, here in the current folder:</p>
-    {{ cmd('scp ' ~ alias ~ ':/tmp/file.txt .') }}
+    {{ cmd('scp ' ~ P ~ to ~ ' ' ~ bastion ~ ':/tmp/file.txt .') }}
     <p>A whole folder: add <code>-r</code>.</p>
-    {{ cmd('scp -r ' ~ alias ~ ':/var/log/apt .') }}
-    <h3>Without configuring anything</h3>
-    <p>Add <code>-O</code>, and two slashes after the name of the server. No space nor accent in the path on the server.</p>
-    {{ cmd('scp -O ' ~ P ~ '"$HOME\\Documents\\file.txt" "' ~ bastion ~ ":" ~ target ~ '//tmp/"', "windows") }}
-    {{ cmd('scp -O ' ~ P ~ '~/file.txt "' ~ bastion ~ ":" ~ target ~ '//tmp/"', "unix") }}
-    {{ cmd('scp -O ' ~ P ~ '"' ~ bastion ~ ":" ~ target ~ '//tmp/file.txt" .') }}
+    {{ cmd('scp -r ' ~ P ~ to ~ ' ' ~ bastion ~ ':/var/log/apt .') }}
+    <h3>Shorter</h3>
+    <p>Once you <a href="#configure">configured your SSH</a>:</p>
+    {{ cmd('scp file.txt ' ~ alias ~ ':/tmp/') }}
+    <h3>Refused by an old scp or by the bastion?</h3>
+    <p>Use <code>-O</code>, with two slashes after the name of the server. No space nor accent in the path on the server.</p>
+    {{ cmd('scp -O ' ~ P ~ 'file.txt "' ~ bastion ~ ":" ~ target ~ '//tmp/"') }}
 </article>
 
 <article id="rsync">
@@ -86,18 +90,17 @@
     <p>rsync only sends what changed: better than scp for a big folder, or to go on after a cut.</p>
     <p class="os-windows">Windows has no rsync: use it in WSL (Linux in Windows) with the commands of the "Linux, macOS" button, or <a href="#scp">scp -r</a>.</p>
     <div class="os-unix">
-    <p>First, <a href="#configure">configure your SSH</a>, only once. See what would be sent, without sending it:</p>
-    {{ cmd('rsync -avn folder/ ' ~ alias ~ ':/tmp/folder/') }}
+    {% set e = '-e "ssh ' ~ p ~ '-o SetEnv=PASSHPORT_TARGET=' ~ target ~ '" ' %}
+    <p>See what would be sent, without sending it:</p>
+    {{ cmd('rsync -avn ' ~ e ~ 'folder/ ' ~ bastion ~ ':/tmp/folder/') }}
     <p>Send it:</p>
-    {{ cmd('rsync -av --partial folder/ ' ~ alias ~ ':/tmp/folder/') }}
+    {{ cmd('rsync -av --partial ' ~ e ~ 'folder/ ' ~ bastion ~ ':/tmp/folder/') }}
     <p>Get a folder:</p>
-    {{ cmd('rsync -av --partial ' ~ alias ~ ':/var/log/apt/ apt/') }}
+    {{ cmd('rsync -av --partial ' ~ e ~ bastion ~ ':/var/log/apt/ apt/') }}
     <p class="soft">Keep the <code>/</code> at the end of the folders. rsync must be installed on the server too.</p>
-    <h3>Without configuring anything</h3>
-    <p>Two slashes after the name of the server:</p>
-    {% set e = ('-e "ssh -p ' ~ sshport ~ '" ') if sshport else "" %}
-    {{ cmd('rsync -av --partial ' ~ e ~ 'folder/ "' ~ bastion ~ ":" ~ target ~ '//tmp/folder/"') }}
-    {{ cmd('rsync -av --partial ' ~ e ~ '"' ~ bastion ~ ":" ~ target ~ '//var/log/apt/" apt/') }}
+    <h3>Shorter</h3>
+    <p>Once you <a href="#configure">configured your SSH</a>:</p>
+    {{ cmd('rsync -av --partial folder/ ' ~ alias ~ ':/tmp/folder/') }}
     </div>
 </article>
 
@@ -150,7 +153,7 @@
     <p class="step"><b>3</b> Connect with this key: <code>-i</code> tells which one to use.</p>
     {{ cmd('ssh -o IdentitiesOnly=yes -i "$HOME/.ssh/id_second" ' ~ p ~ bastion) }}
     <p>It's the same for files:</p>
-    {{ cmd('scp -O -o IdentitiesOnly=yes -i "$HOME/.ssh/id_second" ' ~ P ~ '"' ~ bastion ~ ":" ~ target ~ '//tmp/file.txt" .') }}
+    {{ cmd('scp -o IdentitiesOnly=yes -i "$HOME/.ssh/id_second" ' ~ P ~ to ~ ' ' ~ bastion ~ ':/tmp/file.txt .') }}
     <p class="soft">A third key? Same steps, with another name than <code>id_second</code>.</p>
 </article>
 
@@ -211,7 +214,7 @@
         <tbody>
             <tr><td><code>Permission denied (publickey)</code></td><td>PaSSHport doesn't know the key sent by your computer. Give the right one with <code>-i</code>, or ask your admin which key you have.</td></tr>
             <tr><td><code>Unknown target "..."</code></td><td>Check the name of the server on your <a href="/index?view=me">home page</a>.</td></tr>
-            <tr><td><code>... needs a target</code></td><td><a href="#configure">Configure your SSH</a>, then <code>scp file {{ alias }}:/tmp/</code>. Or without it: <code>scp -O file {{ bastion }}:{{ target }}//tmp/</code>.</td></tr>
+            <tr><td><code>... needs a target</code></td><td>Give the server, as in <a href="#scp">Copy with scp</a>, or <a href="#configure">configure your SSH</a>.</td></tr>
             <tr><td><code>unknown option -- O</code></td><td>Your scp is older: remove <code>-O</code> from the command.</td></tr>
             <tr><td><code>MFA required</code></td><td>Connect first with <code>ssh {{ p }}{{ bastion }}</code> and type your code, then try again from the same computer.</td></tr>
             <tr><td><code>MFA locked until ...</code></td><td>Too many wrong codes. Wait, or ask your admin. Check that your phone is on time.</td></tr>
