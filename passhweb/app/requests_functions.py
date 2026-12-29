@@ -268,19 +268,25 @@ def user_state(u):
 
 def overview(element, username, people):
     """All the targets, users... for their list. people: this user
-       manages something and sees the figures too. None: no answer"""
+       manages something and sees the figures too. None: no answer.
+       Who manages nothing only sees the targets they can access"""
     try:
         # Without the figures: only the names, much faster
         found = json.loads(get(element + "s/overview")) if people else \
             ask(element + "s")
         found["items"]
+        access = ask("users", username, "access")["items"] \
+            if element == "target" else []
     except (KeyError, TypeError, ValueError):
         return None
     shown = ("name", "comment")
     if element == "target":
         shown = shown + ("hostname", "login", "port", "type", "connect",
                          "files")
-        reached = {a["target"] for a in items("users", username, "access")
+        if not people and not (user(username) or {}).get("manager_of"):
+            own = {a["target"] for a in access}
+            found["items"] = [t for t in found["items"] if t["name"] in own]
+        reached = {a["target"] for a in access
                    if a["type"] == "ssh"} if config.WEB_SSH else ()
         for t in found["items"]:
             t["connect"] = t["name"] in reached

@@ -178,7 +178,9 @@ def test_buttons(client, on, api, monkeypatch):
     assert "<b>" not in page.split('id="rows"')[1].split("</script>")[0]
     assert "data-filter" not in page and '"users"' not in page
     rows = json.loads(client.get("/ajax/list/targets").data)["data"]
-    assert [r["connect"] for r in rows] == [True, False, True, False]
+    # Not "other": they can't access it
+    assert [r["name"] for r in rows] == names and "other" not in page
+    assert [r["connect"] for r in rows] == [True, False, True]
     home = client.get("/index").data.decode()
     assert home.count(">Connect</a>") == 2
     assert "{% if" not in client.get("/list/target").data.decode()
@@ -186,6 +188,16 @@ def test_buttons(client, on, api, monkeypatch):
     rows = json.loads(client.get("/ajax/list/targets").data)["data"]
     assert not any(r["connect"] or r["files"] for r in rows)
     assert ">Connect</a>" not in client.get("/index").data.decode()
+    # No answer about the accesses: nothing is shown
+    api.answers["users/bob/access"] = 500, {"error": "x"}
+    assert client.get("/ajax/list/targets").status_code == 503
+    # A manager sees all of them
+    api.answers["targets"] = {"items": [dict(fake_v1.TARGET, name=n)
+                                        for n in names + ["other"]]}
+    client.get("/logout")
+    login(client, "mgr")
+    rows = json.loads(client.get("/ajax/list/targets").data)["data"]
+    assert [r["name"] for r in rows] == names + ["other"]
 
 
 def test_tickets(monkeypatch):
