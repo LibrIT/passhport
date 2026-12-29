@@ -165,6 +165,7 @@ def test_buttons(client, on, api, monkeypatch):
                 zip(names, ("ssh", "postgresql", "ssh"))]
     listed = {"items": [dict(fake_v1.TARGET, name=n, users=3)
                         for n in names + ["other"]]}
+    api.answers["targets"] = listed
     api.answers["users/bob/access"] = {"items": [
         {"target": a["name"], "type": a["type"]} for a in accesses]}
     monkeypatch.setattr(rf, "get", lambda path: json.dumps(

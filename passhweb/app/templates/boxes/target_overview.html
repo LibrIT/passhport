@@ -13,7 +13,7 @@
         {{ line("Session", edit, "closed after " ~ elt.session_hours ~ " h") }}
         {% endif %}
     </dl>
-    {% if people %}{% with who = "user" %}{% include "boxes/last_sessions.html" %}{% endwith %}{% endif %}
+    {% if superadmin or people and is_allowed %}{% with who = "user" %}{% include "boxes/last_sessions.html" %}{% endwith %}{% endif %}
 </div>
 {% if ssh and is_allowed and not webfiles %}
 <div class="row2">

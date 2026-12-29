@@ -193,14 +193,69 @@ def test_list_of_the_users(client, api, monkeypatch):
     assert 'data-role="admin"' in page and 'id="inputaddtarget"' in page
     client.get("/logout")
     login(client, "mgr")
-    page = client.get("/list/user").data.decode()
-    assert 'data-role="manager"' in page and "inputaddtarget" not in page
+    # The others: only the names
+    api.answers["users"] = {"items": [{"name": "a@b", "mfa_method": "none",
+                                       "comment": "</script><i>"}]}
+    for name in "mgr", "bob":
+        client.get("/logout")
+        login(client, name)
+        page = client.get("/list/user").data.decode()
+        assert '"team"' not in page and "data-filter" not in page
+        assert 'data-role="user"' in page and "inputaddtarget" not in page
+        assert client.get("/ajax/list/users").json == {"data": [
+            {"name": "a@b", "comment": "</script><i>"}]}
+
+
+def test_text_to_search_is_escaped():
+    """DataTables gives it to innerHTML when there is a "&" in it"""
+    js = open(os.path.join(os.path.dirname(__file__), "..", "app", "static",
+              "librit", "scripts", "objects_list.js"), encoding="utf8").read()
+    assert "return type === 'filter' ? esc(String(value)) : value" in js
+    assert js.count("render:") == 1 # every column goes through it
+
+
+def test_page_of_somebody_else(client, api):
+    """A manager doesn't see the keys nor the MFA of the others"""
+    login(client, "mgr")
+    page = client.get("/edit/user/bob").data.decode()
+    assert "HASH1" not in page and 'id="tab-keys"' not in page
+    assert "SHA256" in client.get("/edit/user/mgr").data.decode()
+
+
+def test_only_superadmins_choose_the_managers(client, api):
+    login(client, "mgr")
+    data = {"usergroupname": "team", "username": "bob"}
+    for act in "add", "rm":
+        r = client.post("/ajax/addrm/%s/usergroup/manager" % act, data=data)
+        assert r.status_code == 403
+    assert api == []
+    assert client.post("/ajax/addrm/add/usergroup/user",
+                       data=data).status_code == 200
     client.get("/logout")
-    login(client, "bob")
-    page = client.get("/list/user").data.decode()
-    assert '"team"' not in page and "data-filter" not in page
-    assert client.get("/ajax/list/users").json == {"data": [
-        {"name": "a@b", "comment": "</script><i>"}]}
+    login(client, "admin")
+    assert client.post("/ajax/addrm/add/usergroup/manager",
+                       data=data).status_code == 200
+
+
+def test_sessions_of_a_target(client, api, monkeypatch):
+    """A manager: only for the targets they can reach"""
+    asked = []
+    monkeypatch.setattr(rf, "last_sessions",
+                        lambda *a: asked.append(a) or [])
+    login(client, "mgr")
+    assert "Last sessions" not in \
+        client.get("/edit/target/other").data.decode()
+    assert asked == []
+    assert "Last sessions" in client.get("/edit/target/web01").data.decode()
+
+
+def test_database_keeps_the_choices_of_ssh(client, api, monkeypatch):
+    """These boxes are not in the page of a database"""
+    monkeypatch.setattr(config, "DBP", True)
+    login(client, "admin")
+    client.post("/edit/target/db", data=dict(TARGET, targettype="mysql"))
+    assert "change_key" not in api[0][1] and \
+        "change_password" not in api[0][1]
 
 
 # S7: no anonymous superadmin by default -----------------------------------------

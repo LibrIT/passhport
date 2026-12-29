@@ -114,7 +114,13 @@ $(document).ready(function () {
         })
         return open
     }
-    function column(title, render, more) { return $.extend({title: title, data: null, render: function (t, type) { return render(t, type) }}, more) }
+    // DataTables reads the text to search as HTML when it has a "&"
+    function column(title, render, more) {
+        return $.extend({title: title, data: null, render: function (t, type) {
+            var value = render(t, type)
+            return type === 'filter' ? esc(String(value)) : value
+        }}, more)
+    }
 
     var rows = JSON.parse($('#rows').text()), filter = 'all'
     var wide = {className: 'wide line'}, number = {className: 'num'}, columns = [column(element[0].toUpperCase() + element.slice(1), name)]

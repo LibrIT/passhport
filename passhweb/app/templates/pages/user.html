@@ -41,7 +41,7 @@
         <a href="#overview" role="tab" aria-controls="tab-overview">Overview</a>
         <a href="#targets" role="tab" aria-controls="tab-targets">Targets <span>{{ access | length }}</span></a>
         <a href="#groups" role="tab" aria-controls="tab-groups">Groups <span>{{ usergroups | length }}</span></a>
-        <a href="#keys" role="tab" aria-controls="tab-keys">Keys and MFA</a>
+        {% if superadmin or me %}<a href="#keys" role="tab" aria-controls="tab-keys">Keys and MFA</a>{% endif %}
         <a href="#hours" role="tab" aria-controls="tab-hours">Hours and end</a>
         {% if superadmin %}<a href="#settings" role="tab" aria-controls="tab-settings">Settings</a>{% endif %}
     </nav>
@@ -50,7 +50,7 @@
         <div class="panel" id="tab-overview" role="tabpanel">{% include "boxes/user_overview.html" %}</div>
         <div class="panel" id="tab-targets" role="tabpanel">{% include "boxes/user_targets.html" %}</div>
         <div class="panel" id="tab-groups" role="tabpanel">{% include "boxes/user_groups.html" %}</div>
-        <div class="panel" id="tab-keys" role="tabpanel">{% include "boxes/user_keys.html" %}</div>
+        {% if superadmin or me %}<div class="panel" id="tab-keys" role="tabpanel">{% include "boxes/user_keys.html" %}</div>{% endif %}
         <div class="panel" id="tab-hours" role="tabpanel">{% include "boxes/user_hours.html" %}</div>
         {% if superadmin %}
         <div class="panel" id="tab-settings" role="tabpanel">{% include "boxes/user_settings.html" %}</div>

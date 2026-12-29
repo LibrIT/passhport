@@ -270,7 +270,9 @@ def overview(element, username, people):
     """All the targets, users... for their list. people: this user
        manages something and sees the figures too"""
     try:
-        found = json.loads(get(element + "s/overview"))
+        # Without the figures: only the names, much faster
+        found = json.loads(get(element + "s/overview")) if people else \
+            {"items": items(element + "s")}
         found["items"]
     except (KeyError, TypeError, ValueError):
         found = {"items": []}

@@ -47,6 +47,7 @@ $(document).ready(function () {
     $('#inputdownload').keypress(function(event){
         var keycode = (event.keyCode ? event.keyCode : event.which);
         if(keycode == '13'){
+            event.preventDefault() // inside the form of the page
             apicall()
         }
     })

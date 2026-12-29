@@ -27,6 +27,7 @@
 .guides article { margin-bottom: 16px; padding: 22px 26px 12px; border: 1px solid var(--line); background: #fff }
 .guides.one article:not(.shown) { display: none }
 .guides article h2 { margin: 0 0 14px; font-size: 20px; font-weight: 600 }
+.guides article h3 { margin: 24px 0 8px; font-size: 16px; font-weight: 600 }
 .guides article p { max-width: 720px; margin-bottom: 10px }
 .guides article > pre { padding: 9px 13px; border-radius: 3px; background: #f4f6f8; font-size: 14px }
 .guides article code { color: #14506f; font-size: 14px }

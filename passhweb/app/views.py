@@ -32,9 +32,10 @@ def edit_form(element, form, name=None):
         if not data["login"]:
             del data["login"]
         data.update({"type": form.targettype.data,
-                     "ssh_options": form.sshoptions.data or "",
-                     "change_password": form.changepwd.data,
-                     "change_key": form.changekey.data})
+                     "ssh_options": form.sshoptions.data or ""})
+        if form.targettype.data == "ssh": # else not in the page
+            data.update({"change_password": form.changepwd.data,
+                         "change_key": form.changekey.data})
         if form.port.data:
             data["port"] = form.port.data
         if form.sessiondur.data:
@@ -846,6 +847,12 @@ FIGURES = {
                     ("ending", "With an access ending soon", ""))}
 
 
+def sees_figures(element):
+    """The superadmins, and the managers for the groups: who is in, what it
+       gives. The MFA or the last session of the others is not for them"""
+    return is_superadmin() or element.endswith("group") and is_manager()
+
+
 def objects_page(element):
     """The targets, the users... with their figures"""
     targetkeys = None
@@ -854,7 +861,7 @@ def objects_page(element):
             targetkeys = json.loads(rf.get("targetkeys"))
         except (TypeError, ValueError):
             pass # older passhportd
-    people = is_superadmin() or is_manager()
+    people = sees_figures(element)
     return render_template('pages/objects.html',
                            pagename = element + " list",
                            superadmin = is_superadmin(),
@@ -914,7 +921,8 @@ def edit_element(element, name):
             if not is_superadmin():
                 # Neither rename (identity), log size limit, MFA method nor
                 # SSH key: the password of passhweb must not open SSH
-                data = {"comment": data["comment"]}
+                data = {"comment": data["comment"]} \
+                    if "comment" in request.form else {}
             new_local = data.get("local") and \
                 not (rf.user(name) or {}).get("local")
             error = rf.change("PATCH", element + "s", name, data=data)
@@ -966,7 +974,8 @@ def edit_element(element, name):
             # The others only see the target itself
             if is_superadmin() or is_manager():
                 access, groups = rf.people_of(name)
-                last = rf.last_sessions(element, name)
+                if is_superadmin() or is_allowed(name):
+                    last = rf.last_sessions(element, name)
         try:
             oldkeys = json.loads(rf.get("targetkeys/" +
                                         quote(name, safe=""))) \
@@ -1311,7 +1320,7 @@ def alistelement(elements):
     """Lines of a list, read again after a change"""
     return Response(json.dumps({"data": rf.overview(
                         elements[:-1], current_user.id,
-                        is_superadmin() or is_manager())["items"]}),
+                        sees_figures(elements[:-1]))["items"]}),
                     content_type="application/json")
 
 
@@ -1363,6 +1372,9 @@ def rm_todel(act, element, todel):
                        {"content-type": "text/plain; charset=utf-8"}
         else:
             return "Not allowed", 403, \
+                   {"content-type": "text/plain; charset=utf-8"}
+        if todel == "manager":
+            return "Only a superadmin chooses the managers", 403, \
                    {"content-type": "text/plain; charset=utf-8"}
 
     # A group in another one of the same kind: "subusergroupname"
