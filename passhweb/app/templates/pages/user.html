@@ -3,6 +3,7 @@
 
 {% block head %}
 <link rel="stylesheet" href="/static/node_modules/datatables.net-bs4/css/dataTables.bootstrap4.min.css">
+<link rel="stylesheet" href="/static/librit/object.css">
 {% endblock %}
 
 
@@ -12,56 +13,63 @@
 
 
 {% block headtitle %}
-    {{ header.header('User', 'Create or edit a user') }}
 {% endblock %}
 
 
 {% block body %}
 <section class="content">
-    <div class="container-fluid">
-        <div class="row">
-            <!-- left column -->
-            <div class="col-md-6">
-                {% include "boxes/user_form.html" %}
-                {% if elt and (superadmin or me) %}
-                    {% include "boxes/user_sshkeys.html" %}
-                {% endif %}
-                {% if superadmin and elt and (elt.mfa_method in ('totp', 'choice') or elt.browser_keys or elt.local or not elt.ssh_keys) %}
-                    {% include "boxes/user_mfa.html" %}
-                {% endif %}
-                {% if superadmin and elt %}
-                    {% include "boxes/delete.html" %}
-                {% endif %}
-                {% if elt %}
-                    {% include "boxes/user_access.html" %}
-                {% endif %} 
-            </div>
-        <!-- right-column -->
-            <div class="col-md-6">
-                {% if elt %}
-                    {% if superadmin or me %}
-                        {% include "boxes/user_last_access_list.html" %}
-                    {% endif %}
-                {% endif %}
-            </div>
-        </div>
+{{ header.messages() }}
+{% if not elt %}
+    {% include "boxes/user_new.html" %}
+{% else %}
+{% set keys = elt.ssh_keys | length %}
+<div class="object">
+    {% for code in get_flashed_messages(category_filter=["code"]) %}
+    <div class="code" id="newcode">
+        <code>{{ code.code }}</code>
+        <div><h2>Code for {{ code.name }}</h2><p>{{ code.todo }} It works once, for {{ code.hours }} hours.</p>
+            <div class="acts"><button type="button" class="act small" id="copycode">Copy</button><button type="button" class="act small" id="closecode">I gave it</button></div></div>
     </div>
+    {% endfor %}
+    {% if superadmin %}<p class="soft path"><a href="/list/user">Users</a> / {{ elt.name }}</p>{% endif %}
+    <header class="who"><div>
+        <h1>{{ elt.name }}</h1>
+        {% if elt.comment %}<p class="soft">{{ elt.comment }}</p>{% endif %}
+        <p class="state {{ state[0] }}">{{ state[1] }}{{ ", superadmin" if elt.superadmin }}</p>
+    </div></header>
+    <nav class="tabs" role="tablist">
+        <a href="#overview" role="tab" aria-controls="tab-overview">Overview</a>
+        <a href="#targets" role="tab" aria-controls="tab-targets">Targets <span>{{ access | length }}</span></a>
+        <a href="#groups" role="tab" aria-controls="tab-groups">Groups <span>{{ usergroups | length }}</span></a>
+        {% if superadmin or me %}<a href="#keys" role="tab" aria-controls="tab-keys">Keys and MFA</a>{% endif %}
+        <a href="#hours" role="tab" aria-controls="tab-hours">Hours and end</a>
+        {% if superadmin %}<a href="#settings" role="tab" aria-controls="tab-settings">Settings</a>{% endif %}
+    </nav>
+    <form method="post" id="objectform">
+        {{ form.hidden_tag() }}
+        <div class="panel" id="tab-overview" role="tabpanel">{% include "boxes/user_overview.html" %}</div>
+        <div class="panel" id="tab-targets" role="tabpanel">{% include "boxes/user_targets.html" %}</div>
+        <div class="panel" id="tab-groups" role="tabpanel">{% include "boxes/user_groups.html" %}</div>
+        {% if superadmin or me %}<div class="panel" id="tab-keys" role="tabpanel">{% include "boxes/user_keys.html" %}</div>{% endif %}
+        <div class="panel" id="tab-hours" role="tabpanel">{% include "boxes/user_hours.html" %}</div>
+        {% if superadmin %}
+        <div class="panel" id="tab-settings" role="tabpanel">{% include "boxes/user_settings.html" %}</div>
+        <div class="savebar" id="savebar"><span class="soft">Not saved yet</span><button type="reset" class="act">Undo</button><button type="submit" class="act main">Save the changes</button></div>
+        {% endif %}
+    </form>
+</div>
+{% endif %}
 </section>
 {% endblock %}
 
 
 {% block script %}
     {% include "scripts/lists_common.html" %}
+    <script src="/static/librit/scripts/hours.js"></script>
+    <script src="/static/librit/scripts/object_page.js"></script>
     {% if elt and superadmin %}
         {% include "scripts/element_delete.html" %}
         <script src="/static/librit/scripts/user_mfa.js"></script>
         <script src="/static/librit/scripts/user_sshkeys.js"></script>
     {% endif %}
-    {% if elt %}
-        {% if superadmin or me %}
-            {% include "scripts/user_last_access_list.html" %}
-        {% endif %}
-        {% include "scripts/user_access.html" %}
-    {% endif %}
 {% endblock %}
-

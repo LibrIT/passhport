@@ -1,0 +1,27 @@
+{# The groups in this one, around it, and the ones of the other kind #}
+{% set other = "targetgroup" if usergroup else "usergroup" %}
+{% set inside = superadmin or manager %}
+{% if inside %}
+<div class="above">
+    <button type="button" class="act showadd" data-show="{{ element }}">Add a {{ element }}</button>
+    {% if superadmin %}<button type="button" class="act showadd next" data-show="{{ other }}">Add a {{ other }}</button>{% endif %}
+</div>
+{% with kind = element, ends = False %}{% include "boxes/access_add.html" %}{% endwith %}
+{% if superadmin %}{% with kind = other, ends = True %}{% include "boxes/access_add.html" %}{% endwith %}{% endif %}
+{% endif %}
+{% if group.groups %}
+<table class="list">
+    <thead><tr><th>Group</th><th class="wide">Type</th><th>Gives</th><th>Access expires</th>{% if inside %}<th></th>{% endif %}</tr></thead>
+    <tbody>
+    {% for a in group.groups %}
+        <tr{% if a.out %} class="out"{% endif %}><td><a href="/edit/{{ a.kind }}/{{ a.name | urlencode }}">{{ a.name }}</a></td>
+            <td class="wide">{{ a.kind | capitalize }}{{ {"in": " in this one", "above": " around this one", "access": ""}[a.where] }}{{ ", through another group" if not a.direct }}</td>
+            <td>{% set text = a["count"] ~ " " ~ (a.what if a["count"] != 1 else a.what[:-1]) %}{% if a["count"] %}<button type="button" class="more showgroup" data-tab="{{ a.what }}" data-group="{{ a.kind[0] }} {{ a.name }}" title="Show them">{{ text }}</button>{% else %}{{ text }}{% endif %}</td>
+            <td>{% if a.where == "access" and a.own %}{% if superadmin %}<button type="button" class="link changeend" data-kind="{{ a.kind }}" data-name="{{ a.name }}" data-end="{{ a.end }}" title="Change the end">{% endif %}{{ "Access ended " if a.out }}{{ a.end | replace("T", " ") or "Never" }}{% if superadmin %}</button>{% endif %}{% endif %}</td>
+            {% if inside %}<td class="do">{% if a.own and (superadmin or a.where == "in") %}<button type="button" class="act small danger removeaccess" data-kind="{{ a.kind }}" data-name="{{ a.name }}">Remove</button>{% endif %}</td>{% endif %}</tr>
+    {% endfor %}
+    </tbody>
+</table>
+{% else %}
+<div class="nothing">No group.</div>
+{% endif %}

@@ -15,7 +15,9 @@ STATE = {"enabled": True, "rescue": True, "targets": 3, "own": 1,
 def state(api, monkeypatch):
     s, get = dict(STATE), rf.get
     monkeypatch.setattr(rf, "get", lambda path: json.dumps(s)
-                        if path == "targetkeys" else get(path))
+                        if path == "targetkeys" else
+                        json.dumps({"items": [], "check": None, "days": 90})
+                        if path == "targets/overview" else get(path))
     s["posts"] = api
     return s
 
@@ -23,14 +25,14 @@ def state(api, monkeypatch):
 def test_page_of_the_targets(client, state):
     login(client, "admin")
     page = client.get("/list/target").data.decode()
-    assert "1 out of 3" in page and "1 failed" in page
-    assert '<details class="card-body" open>' in page
+    assert "1<small> / 3</small>" in page and "change failed" in page
+    assert '<div class="keys" id="targetkeys">' in page
     assert "can&#39;t connect" in page and "<b>x</b>" not in page
-    assert "no rescue key" not in page and 'data-enabled="False"' in page
+    assert "No rescue key" not in page and 'data-enabled="False"' in page
     state.update(rescue=False, enabled=False, errors=[])
     page = client.get("/list/target").data.decode()
     assert "passhport-rescue-key.sh" in page and 'data-enabled="True"' in page
-    assert '<details class="card-body">' in page
+    assert '<div class="keys" id="targetkeys" hidden>' in page
     assert "targetkeysswitch" not in client.get("/list/user").data.decode()
     login(client, "mgr")
     assert "targetkeysswitch" not in client.get("/list/target").data.decode()

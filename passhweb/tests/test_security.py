@@ -161,16 +161,148 @@ def test_check_list_escapes_html():
     assert raw == [{"Comment": "<b>"}]
 
 
-def test_datatable_comment_escaped(api):
-    api.answers["users"] = {"items": [dict(
-        fake_v1.USER, name="a@b", comment="<script>alert(1)</script>")]}
-    out = json.loads(rf.get_users_datatable())
-    assert out["data"][0][2] == "&lt;script&gt;alert(1)&lt;/script&gt;"
+def test_user_state():
+    def state(**more):
+        return rf.user_state(dict(fake_v1.USER, **more))
+    assert state() == ("ok", "Can connect")
+    assert state(ended=True, ends="2026-12-01T00:00:00") == (
+        "no", "Account ended 2026-12-01")
+    assert state(closed="x", login_hours="mon 08:00-18:00")[0] == "wait"
+    assert state(local=True, ssh_keys=[])[1] == "First login not done"
+    assert state(local=True)[0] == "ok" # by SSH
+    assert state(local=True, password_set="2026-12-01")[0] == "ok"
+    for mfa in ("enrollment window expired (reset needed)",
+                "enrolled, locked until 2026-12-28 10:00"):
+        assert state(mfa_state=mfa)[0] == "no"
+    # The lock of the browser: the SSH key still works
+    assert state(locked=True)[0] == "ok"
+    assert state(locked=True, ssh_keys=[])[0] == "no"
 
 
-def test_member_links_escaped():
-    assert "<script>" not in rf.listeltlink("target", ["<script>x</script>"])
-    assert rf.listeltlink("target", []) == "None"
+def test_list_of_the_users(client, api, monkeypatch):
+    listed = {"days": 30, "items": [dict(
+        fake_v1.USER, name="a@b", comment="</script><i>", targets=2, last="",
+        open=0, inactive=True, usergroups=["team"], targetgroups=0,
+        ends=None, superadmin=True)]}
+    get = rf.get
+    monkeypatch.setattr(rf, "get", lambda path, *a, **k: json.dumps(listed)
+                        if path == "users/overview" else get(path))
+    login(client, "admin")
+    page = client.get("/list/user").data.decode()
+    assert "<i>" not in page and "Inactive for 30 days" in page
+    assert '"team"' in page and "AAAA" not in page # no key
+    assert 'data-role="admin"' in page and 'id="inputaddtarget"' in page
+    client.get("/logout")
+    login(client, "mgr")
+    # The others: only the names
+    api.answers["users"] = {"items": [{"name": "a@b", "mfa_method": "none",
+                                       "comment": "</script><i>"}]}
+    for name in "mgr", "bob":
+        client.get("/logout")
+        login(client, name)
+        page = client.get("/list/user").data.decode()
+        assert '"team"' not in page and "data-filter" not in page
+        assert 'data-role="user"' in page and "inputaddtarget" not in page
+        assert client.get("/ajax/list/users").json == {"data": [
+            {"name": "a@b", "comment": "</script><i>"}]}
+
+
+def test_text_to_search_is_escaped():
+    """DataTables gives it to innerHTML when there is a "&" in it"""
+    js = open(os.path.join(os.path.dirname(__file__), "..", "app", "static",
+              "librit", "scripts", "objects_list.js"), encoding="utf8").read()
+    assert "return type === 'filter' ? esc(String(value)) : value" in js
+    assert js.count("render:") == 1 # every column goes through it
+
+
+def test_page_of_somebody_else(client, api):
+    """A manager doesn't see the keys nor the MFA of the others"""
+    login(client, "mgr")
+    page = client.get("/edit/user/bob").data.decode()
+    assert "HASH1" not in page and 'id="tab-keys"' not in page
+    assert "SHA256" in client.get("/edit/user/mgr").data.decode()
+
+
+def test_only_superadmins_choose_the_managers(client, api):
+    login(client, "mgr")
+    data = {"usergroupname": "team", "username": "bob"}
+    for act in "add", "rm":
+        r = client.post("/ajax/addrm/%s/usergroup/manager" % act, data=data)
+        assert r.status_code == 403
+    assert api == []
+    assert client.post("/ajax/addrm/add/usergroup/user",
+                       data=data).status_code == 200
+    client.get("/logout")
+    login(client, "admin")
+    assert client.post("/ajax/addrm/add/usergroup/manager",
+                       data=data).status_code == 200
+
+
+def test_sessions_of_a_target(client, api, monkeypatch):
+    """A manager: only for the targets they can reach"""
+    asked = []
+    monkeypatch.setattr(rf, "last_sessions",
+                        lambda *a: asked.append(a) or [])
+    login(client, "mgr")
+    assert "Last sessions" not in \
+        client.get("/edit/target/other").data.decode()
+    assert asked == []
+    assert "Last sessions" in client.get("/edit/target/web01").data.decode()
+
+
+def test_no_answer_is_not_an_empty_list(client, api):
+    """The fake passhportd doesn't know these addresses"""
+    login(client, "admin")
+    for kind in "user", "target", "usergroup", "targetgroup":
+        page = client.get("/list/" + kind).data.decode()
+        assert "Not available: passhportd" in page and "data-filter" not in \
+            page
+        assert client.get("/ajax/list/" + kind + "s").status_code == 503
+    page = client.get("/edit/usergroup/team").data.decode()
+    assert "Not available: passhportd" in page and "No user" not in page
+
+
+def test_refused_creation_keeps_what_was_typed(client, api):
+    login(client, "admin")
+    api.result = 409, {"error": "already used"}
+    page = client.post("/edit/user", data={
+        "name": "bob", "sshkey": "k", "comment": "", "logfilesize": "7",
+        "ends": "2027-03-01T18:00", "login_hours": "mon 08:00-18:00"}
+        ).data.decode()
+    for value in "2027-03-01T18:00", "mon 08:00-18:00", "7":
+        assert 'value="%s"' % value in page
+    assert "<details open>" in page and "already used" in page
+    page = client.post("/edit/target", data=dict(TARGET, hostname="srv7",
+                       port="2222")).data.decode()
+    for value in "srv7", "2222", "root", TARGET["sshoptions"]:
+        assert 'value="%s"' % value in page
+    page = client.post("/edit/usergroup", data={
+        "name": "ops", "comment": "night"}).data.decode()
+    assert 'value="ops"' in page and 'value="night"' in page
+    assert "<details>" in client.get("/edit/user").data.decode()
+
+
+def test_over_accesses_of_a_user(client, api):
+    login(client, "admin")
+    api.answers["users/bob/memberof"] = {"targets": ["web01", "old&1"]}
+    page = client.get("/edit/user/bob").data.decode()
+    over = page.split("Direct accesses which are over:")[1].split("</p>")[0]
+    assert "old&amp;1" in over and "web01" not in over
+
+
+def test_database_keeps_the_choices_of_ssh(client, api, monkeypatch):
+    """These boxes are not in the page of a database"""
+    monkeypatch.setattr(config, "DBP", True)
+    login(client, "admin")
+    client.post("/edit/target/db", data=dict(TARGET, targettype="mysql"))
+    assert "change_key" not in api[0][1] and \
+        "change_password" not in api[0][1]
+    # Nor in this page, which was the one of a database
+    api.answers["targets/db"] = dict(fake_v1.TARGET, name="db", type="mysql")
+    client.post("/edit/target/db", data=TARGET)
+    assert api[1][1]["type"] == "ssh" and "change_key" not in api[1][1]
+    client.post("/edit/target", data=TARGET)
+    assert api[2][1]["change_key"] is False
 
 
 # S7: no anonymous superadmin by default -----------------------------------------

@@ -76,6 +76,7 @@ The answer is the new user:
       "superadmin": false,
       "mfa_method": "none",
       "mfa_state": null,
+      "locked": false,
       "log_size_mb": null,
       "manager_of": [],
       "ssh_keys": [
@@ -102,7 +103,8 @@ The answer is the new user:
 You can also give ``comment``, ``superadmin`` (``true`` or ``false``), ``mfa_method`` (``none``,
 ``choice``, ``totp`` or ``fido2``) and ``log_size_mb`` (biggest recording of a session, ``0``: no limit,
 ``null``: the one of ``passhportd.ini``). For somebody who only uses passhweb, replace ``ssh_key`` by
-``"web_only": true``.
+``"web_only": true``: ``mfa_method`` is then ``choice`` (phone or security key, as they want), ``totp``
+(phone only) or ``fido2`` (security key only).
 
 Local accounts, end and hours
 ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
@@ -151,7 +153,14 @@ Every server alice can reach now, through her groups too:
 .. code-block:: json
 
     {"items": [{"target": "web01", "type": "ssh", "hostname": "web01.example.org",
-                "expires": "2027-03-31T00:00:00"}]}
+                "expires": "2027-03-31T00:00:00",
+                "through": [{"usergroup": "developers", "targetgroup": null}]}]}
+
+Everybody who can reach a server now, with the same details:
+
+.. code-block:: api
+
+    api GET /targets/web01/access
 
 What the members of a group can reach:
 

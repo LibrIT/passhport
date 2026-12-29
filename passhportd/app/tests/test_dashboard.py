@@ -63,6 +63,15 @@ def test_admin(data):
     assert d["recent"][0]["end"] == "" and d["recent"][1]["end"]
     assert d["unused_targets"] == ["old"]
     assert d["without_mfa"] == 3 and d["mfa_expired"] == []
+    assert [(u["name"], u["count"]) for u in d["top_users"]] == [("alice", 3)]
+    assert d["connections_before"] == 1 # 40 days ago
+    assert [(s["user"], s["target"]) for s in d["live_sessions"]] == [
+        ("alice", "web")]
+    # NOW is a tuesday, at 10:00
+    week = d["per_hour"]
+    assert sum(map(sum, week)) == 3 and [len(day) for day in week] == [24] * 7
+    assert week[1][9] == week[0][10] == week[6][10] == 1
+    assert (d["own_keys"], d["key_errors"]) == (0, 0)
 
 
 def test_new_users(data, key):

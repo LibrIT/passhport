@@ -59,6 +59,21 @@ def test_list(client, calls):
            in text
 
 
+def test_last_sessions_of_a_user(client, calls, monkeypatch):
+    login(client, "admin")
+    assert "No session yet." in client.get("/edit/user/bob").data.decode()
+    monkeypatch.setitem(SESSION, "user", "bob")
+    text = client.get("/edit/user/bob").data.decode()
+    assert "session/list?owner=bob" in calls
+    assert 'href="/sessions/7"' in text and 'href="/sessions/9"' not in text
+    assert 'href="/sessions?user=bob"' in text and "3 h 15" in text
+    # Only for the superadmins
+    calls.clear()
+    login(client, "bob")
+    text = client.get("/edit/user/bob").data.decode()
+    assert "Overview" in text and "/sessions/7" not in text and not calls
+
+
 def test_replay(client, calls):
     login(client, "admin")
     text = client.get("/sessions/7").data.decode()
@@ -92,22 +107,6 @@ def test_password_only_is_not_enough(client, calls, monkeypatch):
     assert calls == []
 
 
-def test_links_of_the_target_page(client, calls, monkeypatch):
-    log = json.dumps({"0": {"ID": 7, "Start date": "20261201T080000",
-                            "End date": "20261201T080100", "User": "bob",
-                            "Logfile": "/var/log/passhport/x"}})
-    get = rf.get
-    monkeypatch.setattr(rf, "get", lambda path: log if path.startswith(
-        "target/lastlog/") else get(path))
-    login(client, "admin")
-    text = client.get("/ajax/target/lastconnections/web01").data.decode()
-    assert "/sessions/7" in text and "/var/log" not in text
-    json.loads(text)
-    login(client, "bob")
-    text = client.get("/ajax/target/lastconnections/web01").data.decode()
-    assert "/sessions/7" not in text and "/var/log" in text
-
-
 def test_open_sessions(client, calls, monkeypatch):
     rows = [dict(SESSION, id=3, end="", open=True, pid=41, user="root@<b>"),
             dict(SESSION, id=4, end="", open=True, pid=None)] # other node
@@ -120,7 +119,7 @@ def test_open_sessions(client, calls, monkeypatch):
     login(client, "admin")
     monkeypatch.setattr(config, "DBP", False)
     text = client.get("/sessions").data.decode()
-    assert text.count(">connected<") == 2
+    assert text.count("Connected, ") == 2
     assert text.count(">Disconnect<") == 1
     assert 'data-url="/ajax/connection/ssh/disconnect/41"' in text
     assert "root@<b>" not in text and "(database)" not in text

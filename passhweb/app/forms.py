@@ -43,11 +43,12 @@ class TargetForm(FlaskForm):
     changekey = BooleanField('changekey', default=True)
     
 
-MFA_CHOICES = [("", "MFA: default of passhportd.ini"),
-               ("none", "MFA: none"),
-               ("choice", "MFA: user's choice (TOTP or security key)"),
-               ("totp", "MFA: TOTP (code on a phone)"),
-               ("fido2", "MFA: security key (FIDO2)")]
+MFA_CHOICES = [("", "Default of passhportd.ini"),
+               ("none", "none"),
+               ("choice", "choice: phone or security key, the user picks"),
+               ("totp", "totp: code of a phone"),
+               ("fido2", "fido2: security key only")]
+WEB_MFA_CHOICES = MFA_CHOICES[2:] # users without SSH key
 
 
 class UserForm(FlaskForm):

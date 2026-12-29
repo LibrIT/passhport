@@ -17,6 +17,7 @@ from .views_mod import logentry
 from .views_mod import apitoken
 from .views_mod import mfa
 from .views_mod import dashboard
+from .views_mod import overview
 from .views_mod import keyage
 from .views_mod import sessions
 from .views_mod import filecopy

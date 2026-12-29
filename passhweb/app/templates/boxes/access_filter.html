@@ -1,0 +1,11 @@
+{# lines: users or targets, with their "through". The search and the filter #}
+{% set paths = lines | map(attribute="through") | sum(start=[]) %}
+<input type="search" data-search class="form-control" placeholder="Search a {{ what }}" aria-label="Search a {{ what }}">
+{% if paths | selectattr("usergroup") | list or paths | selectattr("targetgroup") | list %}
+<select data-group class="form-control" aria-label="Access">
+    <option value="">Every access</option>
+    <option value="direct">Direct</option>
+    {% for g in paths | map(attribute="usergroup") | select | unique | sort %}<option value="u {{ g }}">Usergroup {{ g }}</option>{% endfor %}
+    {% for g in paths | map(attribute="targetgroup") | select | unique | sort %}<option value="t {{ g }}">Targetgroup {{ g }}</option>{% endfor %}
+</select>
+{% endif %}

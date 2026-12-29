@@ -114,7 +114,7 @@ def new_key_user():
     # A code: always checked, the account may have an SSH key since
     if error or not (u.is_web_account() or request.form.get("code")):
         return u, error
-    return invited_user()
+    return invited_user(factor="fido2")
 
 
 @app.route("/internal/mfa/web/key/add/start", methods=["POST"])

@@ -120,6 +120,11 @@ def test_wrong_code(client, mfakey):
         start(client, "AAAA-AAAA")
     r = start(client, value)
     assert r.status_code == 403 and b"too many" in r.data
+    assert client.get("/api/v1/users/alice").json["locked"] is True
+    assert client.get("/api/v1/users/bob").json["locked"] is False
+    assert {u["name"]: u["locked"] for u in client.get(
+        "/internal/users/overview").json["items"]
+        if u["name"] in ("alice", "bob")} == {"alice": True, "bob": False}
     assert start(client, value, ip="192.0.2.99").status_code == 200
 
 
@@ -220,7 +225,7 @@ def test_edit(client, key, authorized_keys):
 
     def edit(**data):
         return client.patch("/api/v1/users/alice", json=data).status_code
-    assert edit(mfa_method="none") == edit(mfa_method="fido2") == 422
+    assert edit(mfa_method="none") == 422
     assert edit(ssh_key=key()) == 422
     assert edit(name="alice2", comment="x") == 200
     assert authorized_keys() == ""

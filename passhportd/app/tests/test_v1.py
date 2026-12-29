@@ -1,6 +1,7 @@
 # -*-coding:Utf-8 -*-
 """API v1"""
 import json
+import random
 import re
 from datetime import datetime
 from pathlib import Path
@@ -375,10 +376,218 @@ def test_access_of_a_user(api, some):
         {"expires": "2099-01-01"})
     assert api("GET", "users/bob/access")[1] == {"items": [
         {"target": "root@web01", "type": "ssh", "hostname": "web01.lan",
-         "expires": "2099-01-01T00:00:00"}]}
+         "expires": "2099-01-01T00:00:00",
+         "through": [{"usergroup": "team", "targetgroup": None}]}]}
+    api("PUT", "targets/root@web01/users/bob")
+    assert {"usergroup": None, "targetgroup": None} in \
+        api("GET", "users/bob/access")[1]["items"][0]["through"]
+    api("DELETE", "targets/root@web01/users/bob")
     api("PUT", "targets/root@web01/usergroups/team",
         {"expires": "2020-01-01"})
     assert api("GET", "users/bob/access")[1] == {"items": []}
+
+
+def test_access_of_a_target(api, some):
+    path = "targets/root@web01/access"
+    assert api("GET", path)[1] == {"items": []}
+    api("PUT", "usergroups/team/users/bob")
+    api("PUT", "targetgroups/team/targets/root@web01")
+    api("PUT", "targetgroups/team/usergroups/team", {"expires": "2099-01-01"})
+    found = {"user": "bob", "comment": "", "expires": "2099-01-01T00:00:00",
+             "through": [{"usergroup": "team", "targetgroup": "team"}]}
+    assert api("GET", path)[1] == {"items": [found]}
+    # Never after the end of the account
+    api("PATCH", "users/bob", {"ends": "2098-01-01"})
+    found["expires"] = "2098-01-01T00:00:00"
+    assert api("GET", path)[1] == {"items": [found]}
+    api("PATCH", "users/bob", {"ends": "2020-01-01"})
+    assert api("GET", path)[1] == {"items": []}
+
+
+def test_same_accesses_from_both_sides(api, client, key):
+    """Random groups, in each other: a user reaches a target if and only if
+       this target gives this user, by the same ways and until the same end"""
+    chance = random.Random(4)
+    kinds = {"users": 7, "targets": 7, "usergroups": 6, "targetgroups": 6}
+    made = {kind: [kind[:-1] + str(i) for i in range(n)]
+            for kind, n in kinds.items()}
+    for kind in made:
+        for name in made[kind]:
+            data = {"users": {"ssh_key": key()}, "targets": {"hostname": "h"}
+                    } if kind in ("users", "targets") else {}
+            assert api("POST", kind, dict(data.get(kind, {}), name=name)
+                       )[0] == 201
+    api("PATCH", "users/user1", {"ends": "2098-01-01"})
+    api("PATCH", "users/user2", {"ends": "2020-01-01"})
+    for group, member, number in (
+            ("targets", "users", 8), ("targets", "usergroups", 6),
+            ("targetgroups", "users", 6), ("targetgroups", "usergroups", 7),
+            ("targetgroups", "targets", 9), ("usergroups", "users", 10),
+            ("usergroups", "usergroups", 6),
+            ("targetgroups", "targetgroups", 6)):
+        for _ in range(number):
+            end = chance.choice([None, "2020-01-01", "2097-01-01",
+                                 "2099-01-01"])
+            api("PUT", "%s/%s/%s/%s" % (
+                group, chance.choice(made[group]), member,
+                chance.choice(made[member])), {"expires": end} if
+                group.startswith("target") and member.startswith("user")
+                else None)
+
+    def lines(kind, other):
+        return {(n, a[other], a["expires"], tuple(sorted(
+                    (t["usergroup"] or "", t["targetgroup"] or "")
+                    for t in a["through"])))
+                for n in made[kind]
+                for a in api("GET", kind + "/" + n + "/access")[1]["items"]}
+    users = {(t, u, end, ways) for u, t, end, ways in lines("users", "target")}
+    found = lines("targets", "user")
+    assert users == found and len(users) > 10
+    # The list of all the targets counts the same ones
+    listed = client.get("/internal/targets/overview").get_json()["items"]
+    assert [t["name"] for t in listed] == made["targets"]
+    for t in listed:
+        mine = [line for line in found if line[0] == t["name"]]
+        assert t["users"] == len(mine)
+        for i, kind in enumerate(("usergroups", "targetgroups")):
+            used = {way[i] for line in mine for way in line[3]} - {""}
+            where = {"usergroups": "targets/%s/usergroups" % t["name"],
+                     "targetgroups": "targets/%s/memberof" % t["name"]}[kind]
+            attached = api("GET", where)[1]
+            attached = names((200, attached)) if i == 0 else \
+                attached["targetgroups"]
+            assert set(t[kind]) == used | set(attached)
+
+
+    listed = client.get("/internal/users/overview").get_json()["items"]
+    for u in listed:
+        mine = [line for line in users if line[1] == u["name"]]
+        assert u["targets"] == len(mine)
+        attached = api("GET", "users/%s/memberof" % u["name"])[1]
+        assert set(u["usergroups"]) == set(attached["usergroups"]) | {
+            way[0] for line in mine for way in line[3]} - {""}
+        assert u["targetgroups"] == len(attached["targetgroups"])
+
+
+    # The page of a group: what its members reach, who reaches its targets
+    def page(kind, name):
+        found = client.get("/internal/%s/overview/%s" % (kind, name)
+                           ).get_json()
+        return {what: {l["name"] for l in found[what] if not l.get("out")}
+                for what in ("users", "targets")}, found
+    reach = {(line[1], line[0]) for line in found}
+    for name in made["usergroups"]:
+        shown, whole = page("usergroup", name)
+        assert shown["users"] == set(names(api(
+            "GET", "usergroups/%s/users?all=true" % name))) - {"user2"}
+        assert shown["targets"] == {i["target"] for i in api(
+            "GET", "usergroups/%s/access" % name)[1]["items"]
+            if any(l["name"] == i["target"] and not l.get("out")
+                   for l in whole["targets"])}
+        assert {(u, t) for u in shown["users"] for t in shown["targets"]
+                } <= reach
+        for l in whole["groups"]:
+            used = [w for w in whole[l["what"]] if not w.get("out") and any(
+                t[l["kind"]] == l["name"] for t in w["through"])]
+            assert l["count"] == len(used)
+    for name in made["targetgroups"]:
+        shown, whole = page("targetgroup", name)
+        assert shown["targets"] == set(names(api(
+            "GET", "targetgroups/%s/targets?all=true" % name)))
+        assert {(u, t) for u in shown["users"] for t in shown["targets"]
+                } <= reach
+    # Every access is explained by a page: its own, or the one of a group
+    pages = [page(kind[:-1], name)[0] for kind in
+             ("usergroups", "targetgroups") for name in made[kind]]
+    for user, target in reach:
+        assert any(user in p["users"] and target in p["targets"]
+                   for p in pages) or user in names(
+            api("GET", "targets/%s/users" % target))
+    for kind in ("usergroup", "targetgroup"):
+        for g in client.get("/internal/%ss/overview" % kind
+                            ).get_json()["items"]:
+            shown, whole = page(kind, g["name"])
+            assert (g["users"], g["targets"], g["groups"]) == (
+                len(shown["users"]), len(shown["targets"]),
+                len(whole["groups"]))
+
+
+def test_page_of_a_group(api, client, some):
+    def page(kind):
+        return client.get("/internal/%s/overview/team" % kind).get_json()
+    api("PUT", "usergroups/team/managers/bob")
+    api("POST", "usergroups", {"name": "sub"})
+    api("PUT", "usergroups/sub/users/bob")
+    api("PUT", "usergroups/team/usergroups/sub")
+    api("PUT", "targetgroups/team/targets/root@web01")
+    api("PUT", "targetgroups/team/usergroups/team", {"expires": "2099-01-01"})
+    found = page("usergroup")
+    user, = found["users"]
+    assert user["through"] == [{"usergroup": "sub", "targetgroup": None}]
+    assert not user["own"] and user["mfa"] == "none"
+    assert found["targets"][0]["expires"] == "2099-01-01T00:00:00"
+    assert found["managers"] == [{"name": "bob", "comment": ""}]
+    assert [(g["kind"], g["where"], g["own"], g["what"], g["count"])
+            for g in found["groups"]] == [
+        ("usergroup", "in", True, "users", 1),
+        ("targetgroup", "access", True, "targets", 1)]
+    user, = page("targetgroup")["users"]
+    assert user["through"] == [{"usergroup": "team", "targetgroup": None}]
+    # Ended: still in the page, to be removed or changed
+    api("PUT", "targetgroups/team/usergroups/team", {"expires": "2020-01-01"})
+    api("PUT", "targetgroups/team/users/bob", {"expires": "2020-01-01"})
+    found = page("targetgroup")
+    assert found["users"][0]["out"] == "access ended"
+    assert found["groups"][0]["out"] and not page("usergroup")["targets"]
+    assert client.get("/internal/usergroup/overview/none").get_json() == {}
+
+
+def test_links_to_deleted_groups(api, client, some):
+    """SQLite could leave some: they don't break the lists"""
+    api("PUT", "usergroups/team/users/bob")
+    api("PUT", "targets/root@web01/usergroups/team")
+    for sql in ("insert into group_of_group (container_id, subgroup_id) "
+                "select id, 99 from usergroup",
+                "insert into group_of_group (container_id, subgroup_id) "
+                "select 98, id from usergroup",
+                "insert into tgroup_group (targetgroup_id, group_id) "
+                "select 97, id from usergroup",
+                "insert into tgroup_group (targetgroup_id, group_id) "
+                "select id, 96 from targetgroup",
+                "insert into target_user (target_id, user_id) "
+                "select id, 95 from target"):
+        db.session.execute(db.text(sql))
+    db.session.commit()
+    for kind in "usergroup", "targetgroup":
+        lists = client.get("/internal/%ss/overview" % kind)
+        assert lists.status_code == 200 and lists.json["items"]
+        assert client.get("/internal/%s/overview/team" % kind).json["groups"] \
+            is not None
+    found = {t["name"]: t["users"] for t in
+             client.get("/internal/targets/overview").json["items"]}
+    assert found["root@web01"] == 1
+
+
+def test_overview_of_the_targets(api, client, some, connect, monkeypatch):
+    from app import views
+    monkeypatch.setattr(views, "is_pid_running", lambda pid: True)
+    api("PUT", "targets/root@web01/users/bob")
+    number = connect("alice", "web", "20261221T101500")
+    found = {t["name"]: t for t in client.get("/internal/targets/overview"
+                                              ).get_json()["items"]}
+    assert found["root@web01"]["users"] == 1
+    assert found["root@web01"]["last"] == "" and not found["root@web01"]["open"]
+    assert found["web"]["open"] == 1 and found["web"]["users"] == 0
+    assert found["web"]["last"] == "20261221T101500"
+    found = {u["name"]: u for u in client.get("/internal/users/overview"
+                                              ).get_json()["items"]}
+    assert found["bob"]["targets"] == 1 and found["alice"]["open"] == 1
+    assert found["alice"]["last"] == "20261221T101500"
+    assert found["bob"]["ssh_keys"] and found["bob"]["last"] == ""
+    db.session.get(Logentry, number).endsessiondate = "20261221T111500"
+    db.session.commit()
+    assert client.get("/internal/targets/overview").get_json()["items"][-1][
+        "open"] == 0
 
 
 # Connections -----------------------------------------------------------------

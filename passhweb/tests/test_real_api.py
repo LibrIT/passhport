@@ -88,7 +88,7 @@ def test_everything(web, tmp_path):
             "mfa_method": "", "logfilesize": ""}
     assert admin.post("/edit/user", data=form).location.endswith("/user/bob")
     page = text(admin.get("/edit/user/bob"))
-    assert "it&#39;s &#34;&lt;b&gt;" in page and 'value="Default"' in page
+    assert "it&#39;s &#34;&lt;b&gt;" in page and 'placeholder="Default"' in page
     assert "Not saved" in text(admin.post("/edit/user", data=form))
     form.update(logfilesize="0", comment="")
     assert "is saved" in text(admin.post("/edit/user/bob", data=form))
@@ -104,7 +104,8 @@ def test_everything(web, tmp_path):
     assert "last SSH key" in text(admin.post(
         "/ajax/user/sshkey/remove/bob", data={"sshkeyhash": ids[0]}), 400)
     listed = rows(admin, "/ajax/list/users")
-    assert [r[0].split(">")[1] for r in listed] == ["admin</a", "bob</a"]
+    assert [(u["name"], u["state"]) for u in listed] == [
+        ("admin", "ok"), ("bob", "ok")]
     assert text(bob.get("/edit/user/admin"), 302)
 
     # Targets
@@ -122,8 +123,9 @@ def test_everything(web, tmp_path):
                       ).location.endswith("/edit/target/web")
     page = text(admin.get("/edit/target/web"))
     assert "-o A=b" not in page and 'value="5"' in page
-    assert rows(admin, "/ajax/list/targets")[0][1:6] == [
-        "10.0.0.1", "ssh", "adm", 2222, "c"]
+    listed = rows(admin, "/ajax/list/targets")[0]
+    assert (listed["hostname"], listed["login"], listed["port"],
+            listed["users"]) == ("10.0.0.1", "adm", 2222, 0)
     assert "2222" in page and text(admin.get("/edit/target/none"), 404)
 
     # Accesses
@@ -135,14 +137,16 @@ def test_everything(web, tmp_path):
     change(bob, "add", "target", "user", 403, **ids)
     change(admin, "add", "target", "user", expires_at="2099-01-02T03:04",
            **ids)
-    row = rows(admin, "/ajax/attached/target/users/web")[0]
-    assert "2099-01-02 03:04" in row[2] and "editexpires" in row[2]
-    assert "2099-01-02" in text(bob.get("/ajax/user/effectiveaccess/bob"))
-    assert "/terminal/web'" in rows(bob, "/ajax/list/targets")[0][6]
-    assert "web</a>" in text(admin.get("/ajax/memberof/user/target/bob"))
+    page = text(admin.get("/edit/target/web"))
+    assert "2099-01-02 03:04</button>" in page and "changeend" in page
+    assert "2099-01-02" in text(bob.get("/edit/user/bob"))
+    assert rows(admin, "/ajax/list/targets")[0]["users"] == 1
+    listed = rows(bob, "/ajax/list/targets")[0]
+    assert listed["connect"] and "users" not in listed
+    assert "targets" not in rows(bob, "/ajax/list/users")[0]
     text(bob.get("/edit/target/web"))
     change(admin, "add", "target", "user", expires_at="unlimited", **ids)
-    assert "Unlimited" in rows(admin, "/ajax/attached/target/users/web")[0][2]
+    assert ">Never</button>" in text(admin.get("/edit/target/web"))
     change(admin, "rm", "target", "user", **ids)
     assert "not in" in change(admin, "rm", "target", "user", 400, **ids)
 
@@ -154,10 +158,8 @@ def test_everything(web, tmp_path):
             assert unquote(r.location).endswith("/" + kind + "/" + name)
         change(admin, "add", kind, kind, **{
             "sub" + kind + "name": "sub", kind + "name": "team one"})
-        assert "team one</a>" in text(admin.get(
-            "/ajax/memberof/%s/%s/sub" % (kind, kind)))
-        assert rows(admin, "/ajax/attached/%s/%ss/team one" % (kind, kind)
-                    )[0][1] == "x"
+        assert "team one</a>" in text(admin.get("/edit/" + kind + "/sub"))
+        assert "sub</a>" in text(admin.get("/edit/" + kind + "/team one"))
     change(admin, "add", "usergroup", "manager", username="bob",
            usergroupname="sub")
     # A manager only changes this group, and its comment
@@ -172,12 +174,17 @@ def test_everything(web, tmp_path):
            targetgroupname="sub")
     change(admin, "add", "targetgroup", "usergroup", usergroupname="team one",
            targetgroupname="team one", expires_at="")
-    assert "web</a>" in text(bob.get("/ajax/user/effectiveaccess/bob"))
-    for path in ("access/user/bob", "memberof/usergroup/usergroup/sub",
-                 "memberof/target/targetgroup/web",
-                 "memberof/usergroup/targetgroup/team one"):
-        assert "</a>" in text(admin.get("/ajax/" + path)), path
-    assert text(admin.get("/ajax/memberof/user/target/bob")) == "None"
+    assert "web</a>" in text(bob.get("/edit/user/bob"))
+    # bob is in sub, which is in "team one", and the same for web
+    for kind in ("usergroup", "targetgroup"):
+        page = text(admin.get("/edit/" + kind + "/team one"))
+        assert "bob</a>" in page and "web</a>" in page
+        listed = {g["name"]: g for g in rows(admin, "/ajax/list/" + kind + "s")}
+        assert (listed["team one"]["users"], listed["team one"]["targets"]
+                ) == (1, 1)
+        assert "users" in listed["sub"] and listed["sub"]["mine"] is False
+    mine = {g["name"]: g["mine"] for g in rows(bob, "/ajax/list/usergroups")}
+    assert mine == {"sub": True, "team one": False}
 
     # Second factor
     group = "/ajax/usergroup/mfa/" + quote("team one")
@@ -185,7 +192,7 @@ def test_everything(web, tmp_path):
         "method": "totp", "dryrun": "1"}))
     assert text(admin.post(group, data={"method": "totp"})).startswith("OK")
     page = text(admin.get("/edit/user/bob"))
-    assert 'id="mfareset"' in page and "pending enrollment" in page
+    assert 'id="mfaunlock"' not in page and "Pending enrollment" in page
     for action in ("reset", "unlock"):
         text(admin.post("/ajax/user/mfa/" + action + "/bob"))
     assert "ERROR" in text(admin.post("/ajax/user/mfa/removephone/bob",

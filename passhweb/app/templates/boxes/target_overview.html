@@ -1,0 +1,23 @@
+{% macro line(title, tab, text, wrong=False) %}<div><dt>{% if tab %}<a href="#{{ tab }}">{{ title }}</a>{% else %}{{ title }}{% endif %}</dt><dd{% if wrong %} class="wrong"{% endif %}>{{ text }}</dd></div>{% endmacro %}
+{% set edit = "settings" if superadmin else "" %}
+<div class="overview">
+    <dl>
+        {{ line("Hostname", edit, elt.hostname) }}
+        {{ line("Port", edit, elt.port) }}
+        {% if ssh %}
+        {{ line("Login", edit, elt.login) }}
+        {{ line("System", "", elt.system or "not known yet") }}
+        {{ line("SSH key", "keys" if superadmin else "", elt.ssh_key, "failed" in (elt.ssh_key or "")) }}
+        {% else %}
+        {{ line("Type", edit, elt.type) }}
+        {{ line("Session", edit, "closed after " ~ elt.session_hours ~ " h") }}
+        {% endif %}
+    </dl>
+    {% if superadmin or people and is_allowed %}{% with who = "user" %}{% include "boxes/last_sessions.html" %}{% endwith %}{% endif %}
+</div>
+{% if ssh and is_allowed and not webfiles %}
+<div class="row2">
+    <div><label for="inputdownload">Download a file</label></div>
+    <div class="acts"><input class="form-control short" id="inputdownload" type="text" placeholder="/var/log/syslog"><button id="downloadfile" type="button" class="act">Download</button></div>
+</div>
+{% endif %}

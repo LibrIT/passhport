@@ -1,0 +1,8 @@
+{% if superadmin %}{% include "boxes/target_changes.html" %}{% endif %}
+<div class="row2">
+    <div><h2>Root password</h2></div>
+    <div>
+        {% if superadmin %}<label class="switch">{{ form.changepwd() }}<span>Change it after every session <span class="soft">the login must be root</span></span></label>{% endif %}
+        <button type="button" class="act small mt-2" id="showpasswords">Show the passwords</button>
+    </div>
+</div>

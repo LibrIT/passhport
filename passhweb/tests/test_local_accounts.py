@@ -11,7 +11,7 @@ def new_user(admin, name, **data):
     form = dict({"name": name, "sshkey": "", "comment": "", "mfa_method": "",
                  "logfilesize": "", "local": "y"}, **data)
     page = text(admin.post("/edit/user", data=form, follow_redirects=True))
-    return re.search(r"Code for \S+: ([A-Z0-9-]+)", page).group(1)
+    return re.search(r"<code>([A-Z0-9-]+)</code>", page).group(1)
 
 
 def log_in(client, name, password):
@@ -106,7 +106,7 @@ def test_end_and_hours(web, tmp_path):  # noqa: F811
     form = {"name": "fred", "comment": "", "logfilesize": "", "local": "y"}
     page = text(admin.post("/edit/user/fred", data=dict(
         form, ends="2020-01-01T00:00"), follow_redirects=True))
-    assert "the account ended" in page and "Code for" not in page
+    assert "Account ended" in page and "Code for" not in page
     assert not is_in(client)
     r = log_in(client, "fred", PASSWORD)
     assert "Your account ended on 2020-01-01" in text(r)
@@ -116,3 +116,29 @@ def test_end_and_hours(web, tmp_path):  # noqa: F811
     log_in(client, "fred", PASSWORD)
     assert is_in(client)
     assert client.get("/ajax/timeleft").get_json() == {"minutes": None}
+
+
+def test_imposed_factor(web):  # noqa: F811
+    admin = web("admin")
+    for name, method, place in (("gina", "totp", "/login/phone"),
+                                ("hugo", "fido2", "/login/key/add")):
+        code = new_user(admin, name, mfa_method=method)
+        page = text(admin.get("/edit/user/" + name))
+        assert 'selected value="' + method in page and 'value="none"' not in page
+        client = web("x")
+        client.get("/logout")
+        log_in(client, name, code)
+        # localhost: the security keys work
+        assert place in choose(client).location, name
+    page = text(client.get("/login/key/add"))
+    assert "Add your security key" in page and "My phone" not in page
+    assert "/login/code" in client.get("/login/phone").location
+    # An address without name can't use the keys: they are told why
+    r = client.post("/login/code", data={"code": code},
+                    base_url="https://192.0.2.1")
+    assert "/login/phone" not in str(r.location)
+
+    page = text(admin.post("/edit/user/gina", data={
+        "name": "gina", "comment": "", "logfilesize": "", "local": "y",
+        "mfa_method": "fido2"}, follow_redirects=True))
+    assert 'selected value="fido2"' in page

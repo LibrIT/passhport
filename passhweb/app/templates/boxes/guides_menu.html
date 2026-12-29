@@ -1,0 +1,29 @@
+{# Menu of the two pages of guides. guides.js shows one guide at a time #}
+{% macro entry(link, text) %}<a href="{{ link }}">{{ text }}</a>{% endmacro %}
+<nav class="menu" aria-label="Guides">
+    <h1>Guides</h1>
+    <h2>Connect</h2>
+    {{ entry("/guides#connect", "Connect to a server") }}
+    {{ entry("/guides#configure", "Configure your SSH") }}
+    {% if webmfa == "all" or webmfa == "superadmins" and superadmin %}{{ entry("/guides#web", "Log in to this website") }}{% endif %}
+    <h2>Files</h2>
+    {{ entry("/guides#scp", "Copy with scp") }}
+    {{ entry("/guides#rsync", "Synchronise with rsync") }}
+    <h2>Keys and MFA</h2>
+    {{ entry("/guides#key", "Change your SSH key") }}
+    {{ entry("/guides#second", "Add a second key") }}
+    {{ entry("/guides#phone", "Use your phone") }}
+    {{ entry("/guides#fido2", "Use a security key") }}
+    <h2>Problems</h2>
+    {{ entry("/guides#lost", "Lost or stolen") }}
+    {{ entry("/guides#help", "It doesn't work") }}
+    {% if superadmin %}
+    <h2>Superadmins</h2>
+    {{ entry("/guides/admin#where", "Don't get locked out") }}
+    {{ entry("/guides/admin#key", "Add a spare key") }}
+    {{ entry("/guides/admin#superadmin", "Name a superadmin") }}
+    {{ entry("/guides/admin#mfa", "Give MFA to a user") }}
+    {{ entry("/guides/admin#locked", "Already locked out?") }}
+    {% if webmfa == "off" %}{{ entry("/guides/admin#webmfa", "Protect this website") }}{% endif %}
+    {% endif %}
+</nav>

@@ -163,26 +163,41 @@ def test_buttons(client, on, api, monkeypatch):
     accesses = [{"name": n, "hostname": "h", "comment": "", "expires": "",
                  "last": "", "type": t} for n, t in
                 zip(names, ("ssh", "postgresql", "ssh"))]
-    api.answers["targets"] = {"items": [dict(fake_v1.TARGET, name=n)
-                                        for n in names + ["other"]]}
+    listed = {"items": [dict(fake_v1.TARGET, name=n, users=3)
+                        for n in names + ["other"]]}
+    api.answers["targets"] = listed
     api.answers["users/bob/access"] = {"items": [
         {"target": a["name"], "type": a["type"]} for a in accesses]}
     monkeypatch.setattr(rf, "get", lambda path: json.dumps(
         {"accesses": accesses, "recent": [], "keys": 1, "mfa_method": "none",
          "mfa_state": "", "self_service_keys": True})
-        if path.startswith("dashboard/user/") else get(path))
+        if path.startswith("dashboard/user/") else json.dumps(listed)
+        if path == "targets/overview" else get(path))
     login(client, "bob")
+    page = client.get("/list/target").data.decode()
+    assert "<b>" not in page.split('id="rows"')[1].split("</script>")[0]
+    assert "data-filter" not in page and '"users"' not in page
     rows = json.loads(client.get("/ajax/list/targets").data)["data"]
-    assert "/terminal/root%40web01'" in rows[0][6]
-    assert rows[1][6] == rows[3][6] == ""
-    assert "/terminal/x%27%3E%3Cb%3E'" in rows[2][6]
+    # Not "other": they can't access it
+    assert [r["name"] for r in rows] == names and "other" not in page
+    assert [r["connect"] for r in rows] == [True, False, True]
     home = client.get("/index").data.decode()
     assert home.count(">Connect</a>") == 2
     assert "{% if" not in client.get("/list/target").data.decode()
     monkeypatch.setattr(config, "WEB_SSH", False)
     rows = json.loads(client.get("/ajax/list/targets").data)["data"]
-    assert len(rows[0]) == 6
+    assert not any(r["connect"] or r["files"] for r in rows)
     assert ">Connect</a>" not in client.get("/index").data.decode()
+    # No answer about the accesses: nothing is shown
+    api.answers["users/bob/access"] = 500, {"error": "x"}
+    assert client.get("/ajax/list/targets").status_code == 503
+    # A manager sees all of them
+    api.answers["targets"] = {"items": [dict(fake_v1.TARGET, name=n)
+                                        for n in names + ["other"]]}
+    client.get("/logout")
+    login(client, "mgr")
+    rows = json.loads(client.get("/ajax/list/targets").data)["data"]
+    assert [r["name"] for r in rows] == names + ["other"]
 
 
 def test_tickets(monkeypatch):

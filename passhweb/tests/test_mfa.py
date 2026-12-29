@@ -1,7 +1,6 @@
 # -*-coding:Utf-8 -*-
 """MFA in passhweb: method of a user, reset/unlock, usergroup batch
 (passhportd replaced by the fake of test_expiration.py)"""
-import re
 
 import pytest
 
@@ -29,15 +28,31 @@ def test_page_shows_method_and_state(client, show_user):
     login(client, "admin")
     html = client.get("/edit/user/alice").data.decode()
     assert '<option selected value="totp">' in html
-    assert "pending enrollment until &lt;b&gt;" in html # escaped
-    assert 'id="mfareset"' in html and "user_mfa.js" in html
+    assert "Pending enrollment until &lt;b&gt;" in html # escaped
+    # Nothing to unlock nor to reset yet
+    assert 'id="mfareset"' not in html and 'id="mfaunlock"' not in html
+    assert "user_mfa.js" in html
+
+
+@pytest.mark.parametrize("change, buttons", [
+    ({"mfa_state": "enrolled", "phones": [{"id": "main", "created": "x"}]},
+     ["mfareset"]),
+    ({"mfa_state": "enrolled", "locked": True}, ["mfaunlock"]),
+    ({"mfa_state": "enrolled, locked until 2026-12-24 10:00"}, ["mfaunlock"]),
+    ({"mfa_state": "enrollment window expired (reset needed)"}, ["mfareset"]),
+    ({"mfa_state": None, "mfa_method": "none"}, [])])
+def test_only_the_useful_buttons(client, api, change, buttons):
+    api.answers["users/bob"] = dict(dict(USER, name="bob"), **change)
+    login(client, "admin")
+    html = client.get("/edit/user/bob").data.decode()
+    assert [b for b in ("mfareset", "mfaunlock")
+            if 'id="%s"' % b in html] == buttons
 
 
 def test_page_of_a_simple_user(client, show_user):
     login(client, "bob")
     html = client.get("/edit/user/bob").data.decode()
-    select = re.search(r'<select[^>]*name="mfa_method"[^>]*>', html).group(0)
-    assert " disabled" in select
+    assert 'name="mfa_method"' not in html and 'type="submit"' not in html
     assert 'id="mfareset"' not in html
 
 
@@ -123,3 +138,18 @@ def test_phones(client, show_user):
     assert 'data-phone="' not in client.get("/edit/user/alice").data.decode()
     login(client, "mgr")
     assert client.post("/ajax/user/mfa/removephone/alice").status_code == 403
+
+
+@pytest.mark.parametrize("state, text", [
+    ("pending enrollment until 2026-12-24 10:00", "Can connect"),
+    ("enrolled", "Can connect"),
+    ("enrolled, locked until 2026-12-24 10:00", "Can&#39;t connect now"),
+    ("enrollment window expired (reset needed)", "Can&#39;t connect now")])
+def test_can_they_connect(client, api, state, text):
+    """At the top of the page only what blocks: the rest is in the overview"""
+    api.answers["users/bob"] = dict(USER, name="bob", mfa_state=state)
+    login(client, "admin")
+    html = client.get("/edit/user/bob").data.decode()
+    top = html.split('<p class="state ')[1].split("</p>")[0]
+    assert text in top and "MFA pending" not in html
+    assert top.startswith("ok" if text == "Can connect" else "no")

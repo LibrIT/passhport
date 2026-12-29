@@ -8,11 +8,13 @@ $(document).ready(function () {
             type: 'post',
             data: data || {},
             success: function(answer) {
+                if (action === 'invite') {
+                    window.location.reload(); // the code is in the page
+                    return;
+                }
                 bootbox.alert({message: $('<div>').text(answer).html(),
                                callback: function() {
-                                   if (action !== 'reset' && action !== 'unlock') {
-                                       window.location.reload();
-                                   }
+                                   window.location.reload();
                                }});
             },
             error: function(XMLHttpRequest) {
@@ -35,8 +37,10 @@ $(document).ready(function () {
     });
 
     $(document).on( 'click', '#mfainvite', function () {
-        bootbox.confirm({message: "Give a new code to this person? What " +
-                                  "they use to log in here is forgotten at once.",
+        bootbox.confirm({message: "Give a new code to this person? Their " +
+                                  "password, phone or security key for this site is " +
+                                  "forgotten at once: they choose them again with " +
+                                  "the code.",
                          callback: function(answer) {
                             if (answer) {
                                 mfacall('invite');
@@ -59,7 +63,7 @@ $(document).ready(function () {
 
     $(document).on( 'click', '.webkeyremove', function () {
         var id = $(this).attr('data-id');
-        bootbox.confirm({message: "Remove this security key from passhweb? " +
+        bootbox.confirm({message: "Remove this security key of the browser? " +
                                   "SSH doesn't change.<br>" + $('<div>').text(
                                       $(this).attr('data-text')).html(),
                          className: "modal modal-danger fade in",

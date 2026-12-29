@@ -104,9 +104,8 @@ def test_database_access(client, api, monkeypatch):
 
 
 def test_links():
-    assert "href='/edit/target/a%3Fb%25%20&amp;'" not in rf.listeltlink(
-        "target", ["a?b% &"])
-    assert "href='/edit/target/a%3Fb%25%20%26'" in rf.listeltlink(
-        "target", ["a?b% &"])
-    assert "href='/edit/user/jean@x.org'" in rf.listeltlink(
-        "user", ["jean@x.org"])
+    def link(kind, name):
+        return rf.htmllink("/edit/" + kind + "/" + name, name)
+    assert "href='/edit/target/a%3Fb%25%20%26'" in link("target",
+                                                        "a?b% &amp;")
+    assert "href='/edit/user/jean@x.org'" in link("user", "jean@x.org")

@@ -1,0 +1,20 @@
+{# What PaSSHport changes on the server #}
+<div class="row2" data-ssh>
+    <div><h2>{{ "SSH key" if elt else "Changed by PaSSHport" }}</h2>{% if elt %}<p class="soft">{{ elt.ssh_key | capitalize }}</p>{% endif %}</div>
+    <div>
+        <label class="switch">{{ form.changekey() }}<span>{{ "Change it regularly" if elt else "SSH key, regularly" }}</span></label>
+        {% if elt and oldkeys %}
+        <details class="mt-2">
+            <summary class="act small">Previous keys</summary>
+            <p class="soft mb-2">Target restored from a snapshot? It only accepts the key of that time.</p>
+            <p class="mb-2"><button type="button" class="act small targetkeyuse" data-key="find">Find the key which works</button></p>
+            <ul class="items">
+            {% for k in oldkeys %}
+                <li><i class="fa fa-key"></i><div title="{{ k.fingerprint }}">{{ k.created }}</div>{% if k.status == "active" %}<span class="soft">in use</span>{% else %}<button type="button" class="act small targetkeyuse" data-key="{{ k.id }}">Use again</button>{% endif %}</li>
+            {% endfor %}
+            </ul>
+        </details>
+        {% endif %}
+        {% if not elt %}<label class="switch mt-2">{{ form.changepwd() }}<span>Root password, after every session</span></label>{% endif %}
+    </div>
+</div>

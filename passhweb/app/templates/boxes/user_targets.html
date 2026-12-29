@@ -1,0 +1,27 @@
+{% if access %}
+<div class="above">
+    <input type="search" data-search class="form-control" placeholder="Search a target" aria-label="Search a target">
+    <select data-group class="form-control" aria-label="Access">
+        <option value="">Every access</option>
+        <option value="direct">Direct accesses</option>
+        {% for g in access | map(attribute="through", default=[]) | sum(start=[]) | map(attribute="usergroup") | select | unique | sort %}<option value="u {{ g }}">Usergroup {{ g }}</option>{% endfor %}
+        {% for g in access | map(attribute="through", default=[]) | sum(start=[]) | map(attribute="targetgroup") | select | unique | sort %}<option value="t {{ g }}">Targetgroup {{ g }}</option>{% endfor %}
+    </select>
+</div>
+<table class="list paged">
+    <thead><tr><th>Target</th><th class="wide">Hostname</th><th>Access</th><th>Expires</th></tr></thead>
+    <tbody>
+    {% for a in access %}
+        <tr data-through="{% for t in a.through %}{% if t.usergroup %}|u {{ t.usergroup }}{% endif %}{% if t.targetgroup %}|t {{ t.targetgroup }}{% endif %}{% if not t.usergroup and not t.targetgroup %}|direct{% endif %}{% endfor %}|">
+            <td><a href="/edit/target/{{ a.target | urlencode }}">{{ a.target }}</a></td><td class="wide">{{ a.hostname }}</td>
+            <td>{% include "boxes/access_paths.html" %}</td>
+            <td>{{ a.expires[:16] | replace("T", " ") if a.expires else "Never" }}</td></tr>
+    {% endfor %}
+    </tbody>
+</table>
+{% else %}
+<div class="nothing">{% if elt.closed %}Nothing now: this user can't connect.{% else %}No target yet.<br>Attach this user in the page of a <a href="/list/target">target</a> or of a <a href="/list/usergroup">usergroup</a>.{% endif %}</div>
+{% endif %}
+{% if closed %}
+<p class="soft py-2">Direct accesses which are over: {% for t in closed %}<a href="/edit/target/{{ t | urlencode }}">{{ t }}</a>{{ ", " if not loop.last }}{% endfor %}</p>
+{% endif %}

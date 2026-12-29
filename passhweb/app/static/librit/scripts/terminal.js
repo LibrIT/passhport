@@ -58,7 +58,7 @@ $(document).ready(function () {
         .fail(function (request) {
             // Second factor too old, or session of passhweb closed: this page asks for it
             if (request.status === 401) window.location.reload()
-            else ended(request.status === 403 ? 'You can\'t access this server.' : 'passhweb doesn\'t answer.')
+            else ended(request.status === 403 ? 'You can\'t access this server.' : 'PaSSHport doesn\'t answer.')
         })
     }
 
