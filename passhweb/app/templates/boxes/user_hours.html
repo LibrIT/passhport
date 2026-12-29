@@ -9,7 +9,7 @@
         <div id="hoursbox" class="pt-3">
             {% if superadmin %}<p class="soft">Paint the allowed hours with the mouse. Paint them again to remove them.</p>{% endif %}
             <div id="hoursgrid" aria-hidden="true"></div>
-            {{ form.login_hours(class_="form-control", placeholder="mon-fri 08:00-19:00, sat 09:00-12:00", value=(elt.login_hours or "") if elt else "", **dict({} if superadmin else {"disabled": ""}, **{"aria-label": "Allowed hours"})) }}
+            {{ form.login_hours(class_="form-control", placeholder="mon-fri 08:00-19:00, sat 09:00-12:00", value=(elt.login_hours or "") if elt else form.login_hours.data or "", **dict({} if superadmin else {"disabled": ""}, **{"aria-label": "Allowed hours"})) }}
         </div>
     </div>
 </div>
@@ -17,7 +17,7 @@
     <div><h2>End of the account</h2><p class="soft">After it, no connection.</p></div>
     <div>
         {% if superadmin %}
-        {{ form.ends(type="datetime-local", class_="form-control short", value=(elt.ends or "")[:16] if elt else "", **{"aria-label": "End of the account"}) }}
+        {{ form.ends(type="datetime-local", class_="form-control short", value=(elt.ends or "")[:16] if elt else form.ends.data or "", **{"aria-label": "End of the account"}) }}
         <div class="acts mt-2" id="endpresets" hidden>
             <button type="button" class="act small" data-days="7">1 week</button>
             <button type="button" class="act small" data-days="30">1 month</button>

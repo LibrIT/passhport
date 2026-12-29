@@ -102,7 +102,7 @@
     {% set s = data.targets_state %}
     {% set found = namespace(rows=[]) %}{% for r in s.systems[:6] %}{% set found.rows = found.rows + [(r.name | replace("GNU/Linux ", ""), "/targets/system?" ~ ({"name": r.name} | urlencode), r.count)] %}{% endfor %}
     {% set rest = s.systems[6:] | sum(attribute="count") + s.unknown + s.unread + s.down %}
-    {% if rest %}{% set found.rows = found.rows + [("Others, or not known", "", rest)] %}{% endif %}
+    {% if rest %}{% set found.rows = found.rows + [("Others, or not known", "/list/target", rest)] %}{% endif %}
     {% if s.total %}{{ bars(found.rows, found.rows | map(attribute=2) | max) }}{% else %}<p class="soft">No target.</p>{% endif %}
 </section>
 

@@ -221,7 +221,7 @@ def test_new_groups(client):
         page = client.get("/edit/" + kind).data.decode()
         assert "Create this " + kind in page and 'id="delete"' not in page
         page = client.get("/edit/" + kind + "/x").data.decode() # no answer
-        assert "No target yet." in page
+        assert "Not available" in page and "No target yet." not in page
 
 
 # Effective access ----------------------------------------------------------

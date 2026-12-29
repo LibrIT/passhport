@@ -160,6 +160,11 @@ $(document).ready(function () {
         box.find('.end').val(end ? 'date' : '')
         box.find('.enddate').val(end).prop('hidden', !end)
         bootbox.confirm({title: $('<div>').text('End of the access of ' + name).html(), message: box, callback: function (yes) {
+            // No date yet: it would be an access without end
+            if (yes && !endof(box) && box.find('.end').val() === 'date') {
+                box.find('.enddate').focus()
+                return false
+            }
             if (yes) access('add', button.attr('data-kind'), name, endof(box)).done(function () { location.reload() }).fail(failed)
         }})
     })

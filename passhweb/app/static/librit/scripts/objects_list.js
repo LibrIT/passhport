@@ -2,6 +2,7 @@
 // it, accesses given from a line
 $(document).ready(function () {
     var table = $('#objects'), element = table.attr('data-element'), role = table.attr('data-role')
+    if (!table.length) return // passhportd doesn't answer
     var people = role !== 'user', admin = role === 'admin', targets = element === 'target'
     var group = element === 'usergroup' || element === 'targetgroup'
     var now = $('.object').attr('data-now'), today = now.slice(0, 10).replace(/-/g, '')
@@ -29,7 +30,7 @@ $(document).ready(function () {
 
     // Cells: text to show, or value to sort and to search
     function name(t, type) {
-        if (type === 'filter') return t.name + ' ' + t.comment + (t.superadmin ? ' superadmin' : '')
+        if (type === 'filter') return t.name + ' ' + t.comment + (t.superadmin ? ' superadmin' : '') + ' ' + (t.prints || []).join(' ')
         if (type !== 'display') return t.name.toLowerCase()
         var dot = '', title = '', text = t.comment
         if (people && group) {
@@ -138,7 +139,7 @@ $(document).ready(function () {
 
     // Lists of choices above the table: what they look at in a line
     var choices = $('.choices'), values = targets ?
-        [function (t) { return [t.type === 'ssh' ? t.system : t.type] }, function (t) { return t.targetgroups }] :
+        [function (t) { return [t.type === 'ssh' ? t.system || 'Not known' : t.type] }, function (t) { return t.targetgroups }] :
         element === 'user' ? [function (t) { return [t.mfa_method] }, function (t) { return t.usergroups }] : []
     $.fn.dataTable.ext.search.push(function (settings, data, index, t) {
         if (settings.nTable !== table[0]) return true

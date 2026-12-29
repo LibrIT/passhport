@@ -39,7 +39,7 @@
                 <div>{{ form.comment(class_="form-control short", placeholder="Company, project...") }}</div>
             </div>
             <div class="row2" style="display: block">
-                <details>
+                <details{% if form.ends.data or form.login_hours.data or form.logfilesize.data is not none %} open{% endif %}>
                     <summary class="act">Hours, end, log size</summary>
                     {% include "boxes/user_hours.html" %}
                     {% include "boxes/user_logsize.html" %}

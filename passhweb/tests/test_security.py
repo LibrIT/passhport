@@ -168,7 +168,8 @@ def test_user_state():
     assert state(ended=True, ends="2026-12-01T00:00:00") == (
         "no", "Account ended 2026-12-01")
     assert state(closed="x", login_hours="mon 08:00-18:00")[0] == "wait"
-    assert state(local=True)[1] == "First login not done"
+    assert state(local=True, ssh_keys=[])[1] == "First login not done"
+    assert state(local=True)[0] == "ok" # by SSH
     assert state(local=True, password_set="2026-12-01")[0] == "ok"
     for mfa in ("enrollment window expired (reset needed)",
                 "enrolled, locked until 2026-12-28 10:00"):
@@ -249,6 +250,46 @@ def test_sessions_of_a_target(client, api, monkeypatch):
     assert "Last sessions" in client.get("/edit/target/web01").data.decode()
 
 
+def test_no_answer_is_not_an_empty_list(client, api):
+    """The fake passhportd doesn't know these addresses"""
+    login(client, "admin")
+    for kind in "user", "target", "usergroup", "targetgroup":
+        page = client.get("/list/" + kind).data.decode()
+        assert "Not available: passhportd" in page and "data-filter" not in \
+            page
+        assert client.get("/ajax/list/" + kind + "s").status_code == 503
+    page = client.get("/edit/usergroup/team").data.decode()
+    assert "Not available: passhportd" in page and "No user" not in page
+
+
+def test_refused_creation_keeps_what_was_typed(client, api):
+    login(client, "admin")
+    api.result = 409, {"error": "already used"}
+    page = client.post("/edit/user", data={
+        "name": "bob", "sshkey": "k", "comment": "", "logfilesize": "7",
+        "ends": "2027-03-01T18:00", "login_hours": "mon 08:00-18:00"}
+        ).data.decode()
+    for value in "2027-03-01T18:00", "mon 08:00-18:00", "7":
+        assert 'value="%s"' % value in page
+    assert "<details open>" in page and "already used" in page
+    page = client.post("/edit/target", data=dict(TARGET, hostname="srv7",
+                       port="2222")).data.decode()
+    for value in "srv7", "2222", "root", TARGET["sshoptions"]:
+        assert 'value="%s"' % value in page
+    page = client.post("/edit/usergroup", data={
+        "name": "ops", "comment": "night"}).data.decode()
+    assert 'value="ops"' in page and 'value="night"' in page
+    assert "<details>" in client.get("/edit/user").data.decode()
+
+
+def test_over_accesses_of_a_user(client, api):
+    login(client, "admin")
+    api.answers["users/bob/memberof"] = {"targets": ["web01", "old&1"]}
+    page = client.get("/edit/user/bob").data.decode()
+    over = page.split("Direct accesses which are over:")[1].split("</p>")[0]
+    assert "old&amp;1" in over and "web01" not in over
+
+
 def test_database_keeps_the_choices_of_ssh(client, api, monkeypatch):
     """These boxes are not in the page of a database"""
     monkeypatch.setattr(config, "DBP", True)
@@ -256,6 +297,12 @@ def test_database_keeps_the_choices_of_ssh(client, api, monkeypatch):
     client.post("/edit/target/db", data=dict(TARGET, targettype="mysql"))
     assert "change_key" not in api[0][1] and \
         "change_password" not in api[0][1]
+    # Nor in this page, which was the one of a database
+    api.answers["targets/db"] = dict(fake_v1.TARGET, name="db", type="mysql")
+    client.post("/edit/target/db", data=TARGET)
+    assert api[1][1]["type"] == "ssh" and "change_key" not in api[1][1]
+    client.post("/edit/target", data=TARGET)
+    assert api[2][1]["change_key"] is False
 
 
 # S7: no anonymous superadmin by default -----------------------------------------

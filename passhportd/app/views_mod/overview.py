@@ -18,6 +18,7 @@ from app.models_mod.usergroup import Usergroup, group_of_group
 from . import v1
 from .dashboard import (INACTIVE_DAYS, UNUSED_DAYS, answer, inactive_users,
                         log_date)
+from .mfa import passhweb_login
 from .target.system import last_connections, progress
 
 
@@ -45,7 +46,8 @@ def accesses():
        to somebody: the same answer as Target.accessible_user_map(),
        for all the targets at once"""
     now = datetime.now()
-    ended = {i for i, in db.session.query(User.id).filter(User.ends_at <= now)}
+    alive = {i for i, in db.session.query(User.id).filter(
+        (User.ends_at == None) | (User.ends_at > now))}
     ug_names = dict(db.session.query(Usergroup.id, Usergroup.name).all())
     tg_names = dict(db.session.query(Targetgroup.id, Targetgroup.name).all())
     direct = together(Group_User.group_id, Group_User.user_id)
@@ -54,7 +56,7 @@ def accesses():
     containers = together(tgroup_of_tgroup.c.subtargetgroup_id,
                           tgroup_of_tgroup.c.container_id)
     members = {g: set().union(*(direct.get(i, ()) for i in
-                                closure([g], subgroups))) - ended
+                                closure([g], subgroups))) & alive
                for g in ug_names}
 
     def given(users, usergroups, place):
@@ -67,7 +69,7 @@ def accesses():
                     (relation.expires_at == None) |
                     (relation.expires_at >= now)):
                 if relation is users:
-                    found[where][0].update({who} - ended)
+                    found[where][0].update({who} & alive)
                 elif members.get(who):
                     found[where][0].update(members[who])
                     found[where][1].add(who)
@@ -145,11 +147,12 @@ def api_users_overview():
     own = dict(db.session.query(TGroup_User.user_id, func.count())
                .group_by(TGroup_User.user_id).all())
     inactive = {u["name"] for u in inactive_users()}
+    failing = passhweb_login.failing()
     result = []
     for u in User.query.options(
             selectinload(User.extrakeys),
             selectinload(User.adminofug)).order_by(User.name):
-        found = v1.show_user(u)
+        found = v1.show_user(u, failing)
         # A container is shown when it gives an access, as in the page
         shown = groups[u.id] | (set() if found["ended"] else closure(
             groups[u.id], containers) & giving)
@@ -185,6 +188,10 @@ class Links:
         self.members = together(Group_User.group_id, Group_User.user_id)
         self.contents = together(TGroup_Target.tgroup_id,
                                  TGroup_Target.target_id)
+        # SQLite could leave links to deleted groups
+        for links in self.inside, self.above:
+            for kind in links:
+                self.forget(links[kind], self.groups[kind])
         self.managers = defaultdict(set)
         for g in Usergroup.query.options(selectinload(Usergroup.ugadmins)):
             self.managers[g.id] = {u.id for u in g.ugadmins}
@@ -196,6 +203,15 @@ class Links:
                                 TGroup_User.user_id)
         self.enters_groups = self.ends(Tgroup_Group.targetgroup_id,
                                        Tgroup_Group.group_id)
+        self.forget(self.opens_groups, self.groups["targetgroup"])
+        self.forget(self.enters_groups, self.groups["usergroup"])
+
+    @staticmethod
+    def forget(links, known):
+        for found in links.values():
+            for gone in set(found) - set(known):
+                found.pop(gone) if isinstance(found, dict) else \
+                    found.remove(gone)
 
     @staticmethod
     def ends(group, other):

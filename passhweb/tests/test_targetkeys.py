@@ -15,7 +15,9 @@ STATE = {"enabled": True, "rescue": True, "targets": 3, "own": 1,
 def state(api, monkeypatch):
     s, get = dict(STATE), rf.get
     monkeypatch.setattr(rf, "get", lambda path: json.dumps(s)
-                        if path == "targetkeys" else get(path))
+                        if path == "targetkeys" else
+                        json.dumps({"items": [], "check": None, "days": 90})
+                        if path == "targets/overview" else get(path))
     s["posts"] = api
     return s
 

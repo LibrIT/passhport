@@ -258,8 +258,8 @@ def user_state(u):
     if u.get("closed"):
         return "wait", "Outside allowed hours (" + (u["login_hours"] or "") + \
                ")"
-    if u.get("local") and not u.get("password_set") or \
-       not keys and mfa.startswith("pending"):
+    if not keys and (u.get("local") and not u.get("password_set") or
+                     mfa.startswith("pending")):
         return "wait", "First login not done"
     if "expired" in mfa or "locked" in mfa or u.get("locked") and not keys:
         return "no", "Can't connect now, see MFA"
@@ -268,14 +268,14 @@ def user_state(u):
 
 def overview(element, username, people):
     """All the targets, users... for their list. people: this user
-       manages something and sees the figures too"""
+       manages something and sees the figures too. None: no answer"""
     try:
         # Without the figures: only the names, much faster
         found = json.loads(get(element + "s/overview")) if people else \
-            {"items": items(element + "s")}
+            ask(element + "s")
         found["items"]
     except (KeyError, TypeError, ValueError):
-        found = {"items": []}
+        return None
     shown = ("name", "comment")
     if element == "target":
         shown = shown + ("hostname", "login", "port", "type", "connect",
@@ -292,24 +292,27 @@ def overview(element, username, people):
         for group in found["items"]:
             group["mine"] = element == "usergroup" and group["name"] in mine
     else:
-        shown = shown + ("superadmin", "mfa_method", "targets", "usergroups",
+        shown = shown + ("prints", "superadmin", "mfa_method", "targets",
+                         "usergroups",
                          "targetgroups", "last", "open", "inactive", "ends",
                          "state", "why") if people else shown
         for u in found["items"]:
             u["state"], u["why"] = user_state(u)
+            # Whose key is this? As ssh-keygen -l writes it
+            u["prints"] = ["SHA256:" + k["id"].replace("-", "+").replace(
+                           "_", "/") for k in u.get("ssh_keys", [])]
     if element != "target" or not people:
         found["items"] = [{k: i[k] for k in shown} for i in found["items"]]
     return found
 
 
 def group_page(element, name):
-    """Users, targets, groups and managers of a group"""
+    """Users, targets, groups and managers of a group. None: no answer"""
     try:
         found = json.loads(get(element + "/overview/" + quote(name, safe="")))
     except (TypeError, ValueError):
-        found = None
-    return dict({"users": [], "targets": [], "groups": [], "managers": []},
-                **(found if isinstance(found, dict) else {}))
+        return None
+    return found if isinstance(found, dict) and "users" in found else None
 
 
 def last_sessions(element, name):
@@ -358,9 +361,9 @@ def people_of(name):
                                                    g["kind"])))
 
 
-def groups_of(name, access):
-    """Groups of a user, with the number of targets each one gives"""
-    member = ask("users", name, "memberof") or {}
+def groups_of(member, access):
+    """Groups of a user, with the number of targets each one gives. member:
+       where the user is, in the API v1"""
     found = {(kind, group): {"kind": kind, "name": group, "direct": True,
                              "targets": 0}
              for kind in ("usergroup", "targetgroup")
@@ -402,9 +405,3 @@ def get_password_datatable(targetname):
     return datatable([[(data["date"] or "").replace("T", " at "),
                         data["password"]] for data in escape(
                             items("targets", targetname, "passwords"))])
-
-
-def dateisotohuman(d):
-    """Takes a datein ISO format like 20180225T145522 and return it
-    in human readable format"""
-    return  d[0:4] + "-" + d[4:6] + "-" + d[6:8] + " at " + d[9:11] + ":" + d[11:13] + ":" + d[13:15]

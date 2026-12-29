@@ -40,6 +40,9 @@
         <h1>{{ elt.name }}</h1>
         {% if elt.comment %}<p class="soft">{{ elt.comment }}</p>{% endif %}
     </div></header>
+    {% if not group %}
+    <p class="state no">Not available: passhportd doesn't answer.</p>
+    {% else %}
     <nav class="tabs" role="tablist">
         {{ tabof("users") + tabof("targets") if usergroup else tabof("targets") + tabof("users") }}
         {{ tab("groups", group.groups | length) }}
@@ -58,6 +61,7 @@
         <div class="savebar" id="savebar"><span class="soft">Not saved yet</span><button type="reset" class="act">Undo</button><button type="submit" class="act main">Save the changes</button></div>
         {% endif %}
     </form>
+    {% endif %}
 </div>
 {% endif %}
 </section>

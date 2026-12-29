@@ -1,13 +1,13 @@
 {% macro row(field, title, hint="") %}<div class="row2"{{ caller() if caller }}><div><label for="{{ field.id }}">{{ title }}</label></div><div>{{ field(class_="form-control short", **kwargs) }}{% if hint %}<p class="soft">{{ hint }}</p>{% endif %}</div></div>{% endmacro %}
-{{ row(form.name, "Name", value=elt.name if elt else "", autocomplete="off") }}
+{{ row(form.name, "Name", value=elt.name if elt else form.name.data or "", autocomplete="off") }}
 {% if form.targettype.choices | length > 1 %}{{ row(form.targettype, "Type") }}{% endif %}
-{{ row(form.hostname, "Hostname", value=elt.hostname if elt else "", placeholder="Name or IP address") }}
-{% call row(form.login, "Login", value=elt.login if elt else "", placeholder="root") %} data-ssh{% endcall %}
-{{ row(form.port, "Port", value=elt.port if elt else "", placeholder="22", inputmode="numeric") }}
-{{ row(form.comment, "Comment", value=elt.comment if elt else "") }}
-{% if not elt %}<div class="row2" style="display: block"><details><summary class="act">SSH options, keys</summary>{% endif %}
-{% call row(form.sshoptions, "SSH options", value=elt.ssh_options if elt else "", placeholder="-o ServerAliveInterval=30") %} data-ssh{% endcall %}
-{% call row(form.sessiondur, "Session duration", hint="In hours, then the access is closed.", value=elt.session_hours if elt else "", placeholder="Default", inputmode="numeric") %} data-db{% endcall %}
+{{ row(form.hostname, "Hostname", value=elt.hostname if elt else form.hostname.data or "", placeholder="Name or IP address") }}
+{% call row(form.login, "Login", value=elt.login if elt else form.login.data or "", placeholder="root") %} data-ssh{% endcall %}
+{{ row(form.port, "Port", value=elt.port if elt else form.port.data or "", placeholder="22", inputmode="numeric") }}
+{{ row(form.comment, "Comment", value=elt.comment if elt else form.comment.data or "") }}
+{% if not elt %}<div class="row2" style="display: block"><details{% if form.errors or form.name.data %} open{% endif %}><summary class="act">SSH options, keys</summary>{% endif %}
+{% call row(form.sshoptions, "SSH options", value=elt.ssh_options if elt else form.sshoptions.data or "", placeholder="-o ServerAliveInterval=30") %} data-ssh{% endcall %}
+{% call row(form.sessiondur, "Session duration", hint="In hours, then the access is closed.", value=elt.session_hours if elt else form.sessiondur.data or "", placeholder="Default", inputmode="numeric") %} data-db{% endcall %}
 {% if not elt %}{% include "boxes/target_changes.html" %}</details></div>{% endif %}
 {% if elt %}
 <div class="row2">

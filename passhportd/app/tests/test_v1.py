@@ -542,6 +542,32 @@ def test_page_of_a_group(api, client, some):
     assert client.get("/internal/usergroup/overview/none").get_json() == {}
 
 
+def test_links_to_deleted_groups(api, client, some):
+    """SQLite could leave some: they don't break the lists"""
+    api("PUT", "usergroups/team/users/bob")
+    api("PUT", "targets/root@web01/usergroups/team")
+    for sql in ("insert into group_of_group (container_id, subgroup_id) "
+                "select id, 99 from usergroup",
+                "insert into group_of_group (container_id, subgroup_id) "
+                "select 98, id from usergroup",
+                "insert into tgroup_group (targetgroup_id, group_id) "
+                "select 97, id from usergroup",
+                "insert into tgroup_group (targetgroup_id, group_id) "
+                "select id, 96 from targetgroup",
+                "insert into target_user (target_id, user_id) "
+                "select id, 95 from target"):
+        db.session.execute(db.text(sql))
+    db.session.commit()
+    for kind in "usergroup", "targetgroup":
+        lists = client.get("/internal/%ss/overview" % kind)
+        assert lists.status_code == 200 and lists.json["items"]
+        assert client.get("/internal/%s/overview/team" % kind).json["groups"] \
+            is not None
+    found = {t["name"]: t["users"] for t in
+             client.get("/internal/targets/overview").json["items"]}
+    assert found["root@web01"] == 1
+
+
 def test_overview_of_the_targets(api, client, some, connect, monkeypatch):
     from app import views
     monkeypatch.setattr(views, "is_pid_running", lambda pid: True)

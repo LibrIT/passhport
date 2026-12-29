@@ -228,13 +228,16 @@ def user_keys(u):
          for k in u.extrakeys]
 
 
-def show_user(u):
+def show_user(u, failing=None):
+    """failing: passhweb_login.failing(), to show many users"""
     return {"name": u.name, "comment": u.comment or "",
             "superadmin": bool(u.superadmin),
             "mfa_method": (u.web_mfa or "choice") if u.is_web_account()
                           else u.show_mfa_method(),
             "mfa_state": u.show_mfa_state() or None,
             "locked": "locked" in u.show_mfa_state() or
+                      (failing is None or
+                       passhweb_login.code_key(u.name) in failing) and
                       passhweb_login.is_locked(u.name),
             "log_size_mb": int(u.logfilesize) if
                            str(u.logfilesize or "").isdigit() else None,

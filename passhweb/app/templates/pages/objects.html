@@ -24,6 +24,9 @@
         <h1>{{ element | title }}s</h1>
         {% if superadmin %}<div class="acts"><a class="act main" href="/edit/{{ element }}">New {{ element }}</a></div>{% endif %}
     </header>
+    {% if overview is none %}
+    <p class="state no">Not available: passhportd doesn't answer.</p>
+    {% else %}
     {% if people %}
     {# Each figure is a filter of the list. Counted by objects_list.js #}
     <div class="figures" role="group" aria-label="Filter the list">
@@ -47,12 +50,13 @@
         <script type="application/json" id="rows">{{ overview['items'] | tojson }}</script>
     </div>
     {% if superadmin %}
-    {% if element == "target" %}<p class="soft foot">{% with check = overview.check %}{% include "boxes/targets_check.html" %}{% endwith %} <a class="btn btn-default btn-xs" href="/targets/all?csv=1">Export (CSV)</a></p>{% endif %}
+    {% if element == "target" %}<p class="soft foot">{% with check = overview.check %}{% include "boxes/targets_check.html" %}{% endwith %} <a class="act small" href="/targets/all?csv=1">Export (CSV)</a></p>{% endif %}
     {% endif %}
     {% if people %}
     <div id="park" hidden>
         {% for kind in {"target": ("user", "usergroup"), "user": ("target", "usergroup"), "usergroup": ("user", "target"), "targetgroup": ("target", "usergroup", "user")}[element] if superadmin or element == "usergroup" and kind == "user" %}{% with ends = (element, kind) not in (("user", "usergroup"), ("usergroup", "user"), ("targetgroup", "target")) %}{% include "boxes/access_add.html" %}{% endwith %}{% endfor %}
     </div>
+    {% endif %}
     {% endif %}
 </div>
 </section>

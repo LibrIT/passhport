@@ -1,5 +1,5 @@
-<div class="row2"><div><label for="name">Name</label></div><div>{{ form.name(class_="form-control short", value=elt.name if elt else "", autocomplete="off") }}</div></div>
-<div class="row2"><div><label for="comment">Comment</label></div><div>{{ form.comment(class_="form-control short", value=elt.comment if elt else "") }}</div></div>
+<div class="row2"><div><label for="name">Name</label></div><div>{{ form.name(class_="form-control short", value=elt.name if elt else form.name.data or "", autocomplete="off") }}</div></div>
+<div class="row2"><div><label for="comment">Comment</label></div><div>{{ form.comment(class_="form-control short", value=elt.comment if elt else form.comment.data or "") }}</div></div>
 {% if elt and usergroup %}
 <div class="row2">
     <div><label for="mfabatchmethod">MFA of the users</label><p class="soft">Applied at once, to its subgroups too.</p></div>

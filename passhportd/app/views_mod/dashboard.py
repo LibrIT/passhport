@@ -110,19 +110,25 @@ def unused(model, link, link_id):
                 .filter(model.id.notin_(used)).order_by(model.name)]
 
 
-def per_hour(since):
-    """Connections of every hour of the week: 7 days (monday first) of 24
+def activity(days):
+    """Connections of every day, the empty ones included: [[YYYYMMDD,
+       number]], and of every hour of the week: 7 days (monday first) of 24
        hours"""
     moment = func.substr(Logentry.connectiondate, 1, 11) # 20261222T09
+    counts = {(now() - timedelta(days=i)).strftime("%Y%m%d"): 0
+              for i in range(days - 1, -1, -1)}
     week = [[0] * 24 for _ in range(7)]
     for text, count in db.session.query(moment, func.count(Logentry.id)) \
-            .filter(Logentry.connectiondate >= since).group_by(moment):
+            .filter(Logentry.connectiondate >= log_date(days)) \
+            .group_by(moment):
         try:
             date = datetime.strptime(text, "%Y%m%dT%H")
         except (TypeError, ValueError):
             continue
         week[date.weekday()][date.hour] += count
-    return week
+        if text[:8] in counts:
+            counts[text[:8]] += count
+    return [list(day) for day in counts.items()], week
 
 
 def recent_connections(user_id=None, live=False):
@@ -141,17 +147,6 @@ def recent_connections(user_id=None, live=False):
              "user": user, "target": target, "open": not entry.endsessiondate}
             for entry, user, target in query.order_by(
                 Logentry.connectiondate.desc(), Logentry.id.desc()).limit(TOP)]
-
-
-def per_day(days):
-    """[[YYYYMMDD, connections]] of every day, the empty ones included"""
-    day = func.substr(Logentry.connectiondate, 1, 8)
-    counts = dict(db.session.query(day, func.count(Logentry.id))
-                  .filter(Logentry.connectiondate >= log_date(days))
-                  .group_by(day).all())
-    dates = [(now() - timedelta(days=i)).strftime("%Y%m%d")
-             for i in range(days - 1, -1, -1)]
-    return [[d, counts.get(d, 0)] for d in dates]
 
 
 def expiring_accesses():
@@ -223,6 +218,7 @@ def api_dashboard_admin():
         .filter(Logentry.connectiondate >= since).scalar()
     admins = User.query.filter_by(superadmin=True).order_by(User.name).all()
     old, unknown = old_keys()
+    every_day, every_hour = activity(days)
     last = dict(db.session.query(User_Log.user_id,
                                  func.max(Logentry.connectiondate))
                 .join(Logentry, Logentry.id == User_Log.logentry_id)
@@ -245,10 +241,10 @@ def api_dashboard_admin():
         "connections_before": Logentry.query.filter(
                             Logentry.connectiondate >= log_date(2 * days),
                             Logentry.connectiondate < since).count(),
-        "per_hour": per_hour(since),
+        "per_hour": every_hour,
         "users": User.query.count(), "active_users": active,
         "targets": Target.query.count(), "used_targets": used,
-        "per_day": per_day(days),
+        "per_day": every_day,
         "top_targets": most_active(Target, Target_Log, Target_Log.target_id,
                                    since),
         "top_users": most_active(User, User_Log, User_Log.user_id, since),

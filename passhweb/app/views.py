@@ -33,7 +33,9 @@ def edit_form(element, form, name=None):
             del data["login"]
         data.update({"type": form.targettype.data,
                      "ssh_options": form.sshoptions.data or ""})
-        if form.targettype.data == "ssh": # else not in the page
+        # Not in the page of a database
+        if form.targettype.data == "ssh" and (not name or (rf.ask(
+                "targets", name) or {}).get("type") == "ssh"):
             data.update({"change_password": form.changepwd.data,
                          "change_key": form.changekey.data})
         if form.port.data:
@@ -957,7 +959,7 @@ def edit_element(element, name):
         if element == "target":
             # Set target type for select2 field
             form = f.TargetForm(targettype = elt["type"])
-        access, groups, last = [], [], []
+        access, groups, last, closed = [], [], [], []
         if element == "user":
             # Without "default": it is only for a new user
             form.mfa_method.choices = f.MFA_CHOICES[1:] if elt["ssh_keys"] \
@@ -965,7 +967,11 @@ def edit_element(element, name):
             form.mfa_method.process_data(elt["mfa_method"])
             form.local.process_data(elt.get("local"))
             access = rf.items("users", name, "access")
-            groups = rf.groups_of(name, access)
+            member = rf.ask("users", name, "memberof") or {}
+            groups = rf.groups_of(member, access)
+            reached = {a["target"] for a in access}
+            closed = [t for t in member.get("targets", [])
+                      if t not in reached]
             if is_superadmin():
                 last = rf.last_sessions(element, name)
         elif element == "target":
@@ -992,6 +998,7 @@ def edit_element(element, name):
                                elt = elt,
                                oldkeys = oldkeys,
                                access = access, usergroups = groups,
+                               closed = closed,
                                state = rf.user_state(elt) if
                                        element == "user" else None,
                                grouplinks = is_superadmin() or
@@ -1318,9 +1325,12 @@ def aprepdownload():
 @login_required
 def alistelement(elements):
     """Lines of a list, read again after a change"""
-    return Response(json.dumps({"data": rf.overview(
-                        elements[:-1], current_user.id,
-                        sees_figures(elements[:-1]))["items"]}),
+    found = rf.overview(elements[:-1], current_user.id,
+                        sees_figures(elements[:-1]))
+    if found is None:
+        return "PaSSHport doesn't answer", 503, \
+               {"content-type": "text/plain; charset=utf-8"}
+    return Response(json.dumps({"data": found["items"]}),
                     content_type="application/json")
 
 

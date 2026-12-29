@@ -77,6 +77,13 @@ def unlock(name):
     WebFailure.query.filter_by(login=code_key(name)).delete()
 
 
+def failing():
+    """Counters of the last wrong codes: the names which can be locked"""
+    since = mfa.now() - timedelta(minutes=FAILURE_MINUTES)
+    return {login for login, in db.session.query(WebFailure.login).filter(
+        WebFailure.failed_at > since).distinct()}
+
+
 def is_locked(name):
     """True if passhweb refuses the codes of this user, from an address at
        least. See mfa_web_verify() for the counters"""
