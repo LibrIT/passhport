@@ -12,6 +12,8 @@ one gateway: you decide who can reach which server, and you can replay what they
 
 ![A user connects to the bastion with ssh, chooses a server and works on it](docs/images/readme/terminal.svg)
 
+Paul works as usual. The session is recorded: an administrator can replay it, or find it by a word seen on the screen.
+
 [Quick start](#quick-start) · [What you get](#what-you-get) · [Documentation](https://docs.passhport.org) · [Changelog](CHANGELOG.md)
 
 ## How it works
