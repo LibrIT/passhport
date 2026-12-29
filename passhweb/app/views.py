@@ -644,6 +644,51 @@ def sessionlength(s):
     return "%d h %02d" % (seconds // 3600, seconds % 3600 // 60)
 
 
+def to_look_at(data):
+    """What needs a superadmin: [(level, number, text, page)], the most
+       serious first"""
+    # The only superadmin already has a message on every page
+    lone = len(data["superadmins"]) == 1
+    found = [
+        ("no", data["targets_state"]["down"], "Targets unreachable",
+         "/list/target#down"),
+        ("no", len(data["mfa_expired"]), "MFA enrollments to reset",
+         "/list/user#blocked"),
+        ("no", data["key_errors"], "SSH keys of targets not changed",
+         "/list/target"),
+        ("wait", 0 if lone else len(data["single_key_admins"]),
+         "Superadmins with only one key or phone", "/guides/admin"),
+        ("wait", len(data["old_keys"]), "SSH keys older than " +
+         str(data["old_keys_age"]), "#oldkeys"),
+        ("wait", data["without_mfa"], "Users without MFA",
+         "/list/user#nomfa"),
+        ("wait", len(data["expiring"]), "Accesses ending within %s days" %
+         data["expires_soon_days"], "#ending"),
+        ("", len(data["inactive_users"]), "Users inactive for %s days" %
+         data["inactive_days"], "/list/user#unused"),
+        ("", len(data["unused_targets"]), "Targets unused for %s days" %
+         data["unused_days"], "/list/target#unused")]
+    return [line for line in found if line[1]]
+
+
+def trend(data):
+    """Connections compared to the same number of days just before"""
+    before = data["connections_before"]
+    if not before:
+        return ""
+    change = round(100 * (data["connections"] - before) / before)
+    if not change:
+        return "as many as before"
+    return "%d%% %s than the %s days before" % (
+        abs(change), "more" if change > 0 else "less", data["days"])
+
+
+def quiet_hours(week):
+    """Connections on weekends, or before 7:00 and after 20:00"""
+    return sum(sum(day) for day in week[5:]) + \
+        sum(sum(day[:7]) + sum(day[20:]) for day in week[:5])
+
+
 @app.route('/')
 @app.route('/index')
 @login_required
@@ -657,6 +702,8 @@ def index():
         days = "30"
     if admin:
         data = rf.get_dashboard("admin?days=" + days)
+        if data and "per_hour" not in data:
+            data = None # older passhportd
     else:
         data = rf.get_dashboard("user/" + quote(current_user.id, safe=""))
     return render_template('pages/index.html', 
@@ -666,6 +713,10 @@ def index():
                             managesomething = is_manager(),
                             admin = admin,
                             data = data,
+                            flags = to_look_at(data) if admin and data else [],
+                            trend = trend(data) if admin and data else "",
+                            quiet = quiet_hours(data["per_hour"])
+                                    if admin and data else 0,
                             webssh = config.WEB_SSH,
                             webfiles = config.WEB_FILES,
                             DBP = config.DBP)

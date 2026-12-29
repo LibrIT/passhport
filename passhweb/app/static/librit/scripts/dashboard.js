@@ -1,26 +1,11 @@
-// Tooltip of the "Connections per day" columns (mouse and keyboard)
-$(function() {
-    var columns = document.getElementById('perday');
-    if (!columns) { return; }
-    var tip = document.createElement('div');
-    tip.className = 'tip';
-    tip.hidden = true;
-    columns.parentNode.appendChild(tip);
-
-    function show(event) {
-        var slot = event.target.closest('.slot');
-        if (!slot) { return; }
-        tip.textContent = slot.dataset.count + ' on ' + slot.dataset.day;
-        tip.hidden = false;
-        // Kept inside the plot
-        var middle = slot.offsetLeft + slot.offsetWidth / 2;
-        var half = tip.offsetWidth / 2;
-        tip.style.left = Math.min(Math.max(middle, half),
-                                  columns.parentNode.offsetWidth - half) + 'px';
-    }
-    function hide() { tip.hidden = true; }
-    columns.addEventListener('mouseover', show);
-    columns.addEventListener('focusin', show);
-    columns.addEventListener('mouseleave', hide);
-    columns.addEventListener('focusout', hide);
-});
+// Dashboard: figures under the mouse
+$(function () {
+    var board = $('.board').css('position', 'relative'), tip = $('<div class="tip" aria-hidden="true">').hide().appendTo(board)
+    board.on('mouseenter', '[data-tip]', function () {
+        var place = this.getBoundingClientRect(), all = board[0].getBoundingClientRect()
+        tip.text($(this).attr('data-tip')).show()
+        // Inside the page
+        var half = tip.outerWidth() / 2 + 4, middle = place.left + place.width / 2 - all.left
+        tip.css({left: Math.min(Math.max(middle, half), all.width - half), top: place.top - all.top - 4})
+    }).on('mouseleave', '[data-tip]', function () { tip.hide() })
+})
