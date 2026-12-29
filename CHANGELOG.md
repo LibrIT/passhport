@@ -16,6 +16,7 @@ this repository (published on [docs.passhport.org](https://docs.passhport.org)).
 
 ### Changed
 
+- **Guides in passhweb:** a menu on the side and one guide at a time, for the server and the system chosen.
 - **Dashboard of passhweb, redone:** first what needs an admin (unreachable targets, users without MFA, accesses which end soon...), each with a link to the list. Then who is connected, the activity compared to the days before, the hours of the week, the state of the security, the most active users and the systems. The other users get their servers, the last used first, with "Connect".
 - **Usergroups and targetgroups in passhweb, redone:** the list and the pages show everybody who is in a group or enters by it, and every target it opens, through the other groups too, with the end of the accesses. A manager can add a user to a usergroup from the list.
 - **Sessions in passhweb:** same features, in the style of the other pages.

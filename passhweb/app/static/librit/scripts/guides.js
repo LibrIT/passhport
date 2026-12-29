@@ -1,4 +1,4 @@
-// Guides: commands of the user's system, copy buttons
+// Guides: one at a time, commands of the user's system, copy buttons
 $(function() {
     var page = $('#guides');
 
@@ -6,8 +6,7 @@ $(function() {
         page.removeClass('windows unix').addClass(os);
         page.find('[data-os]').each(function() {
             var on = $(this).data('os') === os;
-            $(this).toggleClass('btn-primary', on).toggleClass('btn-default', !on)
-                   .attr('aria-pressed', on);
+            $(this).attr('aria-pressed', on);
         });
     }
     var saved = null;
@@ -47,9 +46,28 @@ $(function() {
             select();
         }
     });
-    // The hidden blocks moved the page: go back to the guide asked
-    if (location.hash) {
-        var asked = document.getElementById(location.hash.slice(1));
-        if (asked) { asked.scrollIntoView(); }
+    // The menu has the links of the two pages
+    var guides = page.find('article');
+    function show() {
+        var asked = guides.filter(function() { return this.id === location.hash.slice(1); });
+        asked = (asked.length ? asked : guides).first();
+        guides.removeClass('shown');
+        asked.addClass('shown');
+        page.find('.menu a').removeAttr('aria-current').filter(function() {
+            return this.pathname === location.pathname && this.hash === '#' + asked.attr('id');
+        }).attr('aria-current', 'true');
+    }
+    if (guides.length) {
+        page.addClass('one');
+        // The server chosen stays the same from one guide to the other
+        page.find('.menu a').each(function() {
+            if (this.pathname === location.pathname) { this.search = location.search; }
+        });
+        $(window).on('hashchange', function() {
+            show();
+            // After the browser went to the guide: the choices above it too
+            setTimeout(function() { page.find('.read')[0].scrollIntoView(); }, 0);
+        });
+        show();
     }
 });

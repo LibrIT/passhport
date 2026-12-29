@@ -1,7 +1,7 @@
 {% from "html_elements/macros/cmd.html" import cmd %}
-<link rel="stylesheet" href="/static/librit/dashboard.css">
+<link rel="stylesheet" href="/static/librit/guides.css">
 <section class="content">
-    <div class="container-fluid dashboard guides" id="guides" style="max-width: 560px">
+    <div class="container-fluid guides" id="guides" style="max-width: 560px">
         <div class="login-logo"><p>Pa<b>SSH</b>port</p></div>
         {% for category, message in get_flashed_messages(with_categories=true) if category != "message" %}
         <div class="alert alert-{{ category }}">{{ message }}</div>

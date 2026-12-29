@@ -198,7 +198,7 @@ def test_guide_of_the_phone(client, paths, monkeypatch, method, state, wanted,
 
 
 def test_admin_guide_gives_a_second_factor(client, paths):
-    assert "MFA: user's choice" in page(client, "admin", "/guides/admin")
+    assert "<em>MFA of the users</em>" in page(client, "admin", "/guides/admin")
 
 
 def test_systems(client, paths):

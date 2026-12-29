@@ -2,7 +2,7 @@
 
 
 {% block head %}
-    <link rel="stylesheet" href="/static/librit/dashboard.css">
+    <link rel="stylesheet" href="/static/librit/object.css">
 {% endblock %}
 
 
@@ -13,23 +13,23 @@
 
 {% set titles = {"down": "Unreachable", "system": name, "unknown": "System unknown", "unread": "Not checked yet", "all": "All"} %}
 {% block headtitle %}
-    {{ header.header("Targets", titles[state] ~ ": " ~ data.targets | length) }}
 {% endblock %}
 
 
 {% block body %}
 <section class="content">
-    <div class="container-fluid dashboard">
+    <div class="object full">
+        <p class="soft path"><a href="/list/target">Targets</a></p>
+        <header class="who"><h1>{{ titles[state] }}: {{ data.targets | length }}</h1></header>
         <p>{% if state == "down" %}These servers didn't answer at the last check, the least used first.{% if data.targets | length * 2 > data.total and data.total > 3 %} <strong>It is more than half of your targets: is the network of the bastion all right?</strong>{% endif %}
         {% elif state == "unknown" %}These servers answer, but PaSSHport can't read their system: often, it has no key there. Their users may connect every day, don't delete them for this.
         {% elif state == "unread" %}Added since the last check.{% endif %}
         {% with check = data.check %}{% include "boxes/targets_check.html" %}{% endwith %}
-        {% if data.targets %}<a class="btn btn-default btn-xs" href="/targets/{{ state }}?{{ {"name": name, "csv": 1} | urlencode }}">Export (CSV)</a>{% endif %}</p>
-        {% if state == "down" and data.targets %}<p><button type="button" class="btn btn-danger btn-sm" id="deleteselected" disabled>Delete the selected targets</button></p>{% endif %}
-        <div class="card">
-            <div class="card-body table-responsive p-0">
+        {% if data.targets %}<a class="act small" href="/targets/{{ state }}?{{ {"name": name, "csv": 1} | urlencode }}">Export (CSV)</a>{% endif %}</p>
+        {% if state == "down" and data.targets %}<p class="my-3"><button type="button" class="act danger" id="deleteselected" disabled>Delete the selected targets</button></p>{% endif %}
+        <div class="panel alone">
                 {% if data.targets %}
-                <table class="table table-sm" id="targetsstate">
+                <table class="list" id="targetsstate">
                     <thead><tr>{% if state == "down" %}<th><input type="checkbox" id="selectall" autocomplete="off" aria-label="Select all"></th>{% endif %}<th>Target</th><th>Server</th>{% if state == "all" %}<th>System</th>{% endif %}{% if state in ("all", "down") %}<th>Unreachable since</th>{% endif %}{% if state in ("all", "down", "unknown") %}<th>Reason</th>{% endif %}<th>Last connection</th></tr></thead>
                     <tbody>
                     {% for t in data.targets %}
@@ -38,17 +38,16 @@
                             <td><a href="/edit/target/{{ t.name | urlencode }}">{{ t.name }}</a></td>
                             <td>{{ t.hostname }}{% if t.port != 22 %}:{{ t.port }}{% endif %}</td>
                             {% if state == "all" %}<td>{{ t.system }}</td>{% endif %}
-                            {% if state in ("all", "down") %}<td class="num">{{ t.since }}</td>{% endif %}
+                            {% if state in ("all", "down") %}<td>{{ t.since }}</td>{% endif %}
                             {% if state in ("all", "down", "unknown") %}<td>{{ t.error }}</td>{% endif %}
-                            <td class="num">{{ (t.last | logdate)[:10] or "never" }}</td>
+                            <td>{{ (t.last | logdate)[:10] or "Never" }}</td>
                         </tr>
                     {% endfor %}
                     </tbody>
                 </table>
                 {% else %}
-                <p class="empty">None.</p>
+                <p class="nothing">None.</p>
                 {% endif %}
-            </div>
         </div>
     </div>
 </section>

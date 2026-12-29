@@ -808,6 +808,8 @@ def guides():
                             # Host of "ssh bastion ssh-config"
                             alias = re.sub(r"[^A-Za-z0-9._-]", "_", target),
                             sshport = ssh_port(),
+                            webssh = config.WEB_SSH,
+                            webfiles = config.WEB_FILES,
                             webmfa = config.WEB_MFA,
                             bastion = bastion_address())
 

@@ -190,6 +190,15 @@
 
 /* Always at hand once something changed */
 .object .savebar { position: sticky; bottom: 0; z-index: 5; display: flex; align-items: center; justify-content: flex-end; gap: 12px; padding: 14px 0 16px; background: linear-gradient(transparent, #f4f6f9 35%) }
+/* Replay */
+.object .toolbar { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 16px; margin-bottom: 16px }
+.object .toolbar label { margin: 0 8px 0 0; font-weight: 400 }
+.object #clock { font-variant-numeric: tabular-nums; white-space: nowrap }
+#replaybox { overflow-x: auto }
+/* Larger than the page: the buttons stay in the visible part */
+#replaybox .ap-control-bar { left: var(--left, 0); width: var(--visible, 100%) }
+#replaybox :fullscreen .ap-control-bar { left: 0; width: 100% }
+
 @media (max-width: 860px) {
     .object { padding: 16px 10px 0 }
     .object .row2, .object .overview { grid-template-columns: minmax(0, 1fr) }

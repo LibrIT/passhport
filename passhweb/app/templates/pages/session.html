@@ -2,7 +2,6 @@
 
 
 {% block head %}
-    <link rel="stylesheet" href="/static/librit/dashboard.css">
     <link rel="stylesheet" href="/static/librit/object.css">
     <link rel="stylesheet" href="/static/node_modules/asciinema-player/dist/bundle/asciinema-player.css">
 {% endblock %}
@@ -19,7 +18,7 @@
 
 {% block body %}
 <section class="content">
-    <div class="object full dashboard">
+    <div class="object full">
         <p class="soft path"><a href="/sessions">Sessions</a> / {{ s.id }}</p>
         <header class="who"><div>
             <h1>{{ s.user }} on {{ s.target }}</h1>
@@ -47,7 +46,7 @@
                 </select>
             </label>
             <label><input type="checkbox" id="idle" checked> Skip the idle times</label>
-            <span class="num" id="clock" title="Time of the bastion"></span>
+            <span id="clock" title="Time of the bastion"></span>
         </div>
         <div id="replaybox"><div id="replay" data-session="{{ s.id }}" data-part="{{ part if parts > 1 }}" data-at="{{ at }}"></div></div>
         <p class="soft">Space: play or pause. Arrows: 5 seconds back or forward. 0 to 9: jump in the session. f: full screen.</p>
