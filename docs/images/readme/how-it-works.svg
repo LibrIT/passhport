@@ -1,0 +1,19 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 900 330" width="900" height="330" role="img" aria-label="Users connect to PaSSHport with ssh or a browser. PaSSHport checks who they are, what they can reach and until when, records the session, and connects them to the servers.">
+<style>text{font-family:system-ui,-apple-system,"Segoe UI",Roboto,sans-serif}.b{font-size:15px;font-weight:600;fill:#1d2830}.s{font-size:13px;fill:#5f6b76}.q{font-size:15px;font-weight:600;fill:#fff}.m{font-size:13px;fill:#a9bac7}.h{font-size:13px;fill:#5f6b76}.l{fill:none;stroke:#8aa2b4;stroke-width:2}</style>
+<defs><marker id="a" viewBox="0 0 8 8" refX="6" refY="4" markerWidth="7" markerHeight="7" orient="auto"><path d="M0 0L8 4L0 8z" fill="#8aa2b4"/></marker></defs>
+<rect width="900" height="330" rx="10" fill="#f4f6f9"/>
+<text x="24" y="42" class="h">Your users</text><text x="686" y="42" class="h">Your servers: nothing to install</text>
+<rect x="24" y="62" width="190" height="54" rx="6" fill="#fff" stroke="#c9d3db"/><rect x="24" y="62" width="4" height="54" rx="2" fill="#2a759f"/><text x="42" y="85" class="b">Sysadmin</text><text x="42" y="104" class="s">ssh, scp, rsync</text>
+<path d="M214 89 C 260 89 260 173 304 173" class="l"/>
+<rect x="24" y="146" width="190" height="54" rx="6" fill="#fff" stroke="#c9d3db"/><rect x="24" y="146" width="4" height="54" rx="2" fill="#2a759f"/><text x="42" y="169" class="b">Developer</text><text x="42" y="188" class="s">in a browser</text>
+<path d="M214 173 C 260 173 260 173 304 173" class="l"/>
+<rect x="24" y="230" width="190" height="54" rx="6" fill="#fff" stroke="#c9d3db"/><rect x="24" y="230" width="4" height="54" rx="2" fill="#2a759f"/><text x="42" y="253" class="b">Contractor</text><text x="42" y="272" class="s">until March 31</text>
+<path d="M214 257 C 260 257 260 173 304 173" class="l"/>
+<rect x="686" y="62" width="190" height="54" rx="6" fill="#fff" stroke="#c9d3db"/><rect x="686" y="62" width="4" height="54" rx="2" fill="#1c7549"/><text x="704" y="85" class="b">Linux servers</text><text x="704" y="104" class="s">web01, db01, mail01</text>
+<path d="M596 173 C 640 173 640 89 680 89" class="l" marker-end="url(#a)"/>
+<rect x="686" y="146" width="190" height="54" rx="6" fill="#fff" stroke="#c9d3db"/><rect x="686" y="146" width="4" height="54" rx="2" fill="#1c7549"/><text x="704" y="169" class="b">Switches, routers</text><text x="704" y="188" class="s">sw-core, fw-paris</text>
+<path d="M596 173 C 640 173 640 173 680 173" class="l" marker-end="url(#a)"/>
+<rect x="686" y="230" width="190" height="54" rx="6" fill="#fff" stroke="#c9d3db"/><rect x="686" y="230" width="4" height="54" rx="2" fill="#1c7549"/><text x="704" y="253" class="b">Appliances, NAS</text><text x="704" y="272" class="s">anything with SSH</text>
+<path d="M596 173 C 640 173 640 257 680 257" class="l" marker-end="url(#a)"/>
+<rect x="304" y="28" width="292" height="278" rx="9" fill="#22303c"/><text x="332" y="72" fill="#fff" font-size="23">Pa<tspan font-weight="700">SSH</tspan>port</text><circle cx="336" cy="114" r="4" fill="#62b0dc"/><text x="352" y="119" class="q">Who are you?</text><text x="352" y="137" class="m">SSH key, phone or security key</text><circle cx="336" cy="160" r="4" fill="#62b0dc"/><text x="352" y="165" class="q">Can you go there?</text><text x="352" y="183" class="m">users and targets, in groups</text><circle cx="336" cy="206" r="4" fill="#62b0dc"/><text x="352" y="211" class="q">Until when?</text><text x="352" y="229" class="m">end date, allowed hours</text><circle cx="336" cy="252" r="4" fill="#62b0dc"/><text x="352" y="257" class="q">What did you do?</text><text x="352" y="275" class="m">sessions recorded, copies logged</text>
+</svg>
