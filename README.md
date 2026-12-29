@@ -78,7 +78,7 @@ Next: [getting started](https://docs.passhport.org/en/latest/getting-started.htm
 |---|---|
 | **Access control** | Users and servers in groups, end date of an access, allowed hours |
 | **Audit** | Recording, replay and search of the sessions, history by user and by server, alerts by mail, retention time (GDPR) |
-| **Strong authentication** | Code from a phone (TOTP) or security key (FIDO2, YubiKey, Windows Hello), chosen for each user |
+| **Strong authentication** | Code from a phone (TOTP) or security key (FIDO2, Windows Hello), chosen for each user |
 | **In the browser** | Administration, SSH terminal and file transfer, for people without an SSH client |
 | **SSH keys** | One key per server, replaced automatically; age of the keys of the users |
 | **Automation** | Command line (`passhport-admin`), [REST API](docs/installation-and-configuration/api.rst), tokens which only read |
