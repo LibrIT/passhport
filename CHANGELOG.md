@@ -6,27 +6,28 @@ this repository (published on [docs.passhport.org](https://docs.passhport.org)).
 
 ## [Unreleased]
 
+## [4.6.0] - 2026-12-30
+
+passhweb is redone: the dashboard, the lists and the pages of the users, targets and groups.
+
 ### Added
 
 - **Local accounts**, for the people who are not in the LDAP (contractors for example), with or without SSH key: tick "Local account" in the page of the user, and give them the code shown. They type it as password at their first login, then choose their password, kept in PaSSHport. A lost password: button "New code". They work next to the LDAP or an htaccess file, and a name which is in the LDAP is refused.
-- **Second factor of an account without SSH key:** the admin can impose the phone, or the security key. Without it, the user chooses, as before.
 - **End of an account:** after this date, no SSH and no passhweb.
 - **Hours of connection** of a user: paint the allowed hours on a week, in the page of the user.
-- passhweb warns the user 15 minutes before the end of their access, their account or their hours. What is open is then closed.
+- **Second factor of an account without SSH key:** the admin can impose the phone, or the security key. Without it, the user chooses, as before.
+- **Warning in passhweb** 15 minutes before the end of an access, of an account or of the allowed hours. What is open is then closed.
 
 ### Changed
 
-- **List of the targets in passhweb:** the users who manage nothing only see the targets they can access.
-- **Guides in passhweb:** a menu on the side and one guide at a time, for the server and the system chosen. scp and rsync are ready to copy without `-O`.
-- **Dashboard of passhweb, redone:** first what needs an admin (unreachable targets, users without MFA, accesses which end soon...), each with a link to the list. Then who is connected, the activity compared to the days before, the hours of the week, the state of the security, the most active users and the systems. The other users get their servers, the last used first, with "Connect".
-- **Usergroups and targetgroups in passhweb, redone:** the list and the pages show everybody who is in a group or enters by it, and every target it opens, through the other groups too, with the end of the accesses. A manager can add a user to a usergroup from the list.
-- **Sessions in passhweb:** same features, in the style of the other pages.
-- **Lists of the targets and of the users in passhweb, redone:** figures at the top (unreachable targets, users who can't connect or without MFA, not used for a long time, connected now...), a click on one filters the list. Each line shows its state, the number of users or targets, the groups and the last session, and can be given to a user, a target or a usergroup without leaving the list.
-- **Page of a target in passhweb, redone:** everybody who can access it, by which group and until when, its groups, its last sessions, its keys and its settings, each in its tab, with "Connect" at the top. The users who are not admins only see the target and its connection, no more the other users. Also in the API: `GET /targets/<name>/access`.
-- **Page of a user in passhweb, redone:** an overview (MFA, keys, hours, end, last sessions with their replay), their targets with the group which gives each one, their groups, their keys and MFA, their hours, their settings, each in its tab, with the words of `passhport-admin`. One button saves everything. The code of a new user is shown in large, and stays until you leave the page.
-- **REST API:** `mfa_method` of a user without SSH key is what the admin allows (`choice`, `totp`, `fido2`). `phones` and `browser_keys` say what they use.
-- **Messages of passhweb:** the errors stay on the page until they are closed.
+- **Users who manage nothing** only see, in passhweb, the targets they can access, and no more the other users.
 - **End of an access:** the copies (scp, sftp, rsync) and the commands which are running are now stopped too, as the terminals already were.
+- **Dashboard:** first what needs an admin (unreachable targets, users without MFA, accesses which end soon...), each with a link to the list. Then who is connected, the activity, the hours of the week and the state of the security. The other users get their servers, the last used first, with "Connect".
+- **Lists of the users, targets and groups:** the state of each line, and figures at the top (unreachable, without MFA, not used for a long time...): a click on one filters the list. An access can be given without leaving the list.
+- **Page of a user, a target or a group:** who can access what, by which group and until when, through the groups of groups too. Then the last sessions, the keys, the hours and the settings, each in its tab.
+- **Guides:** one at a time, for the server and the system chosen. scp and rsync are ready to copy without `-O`.
+- **REST API:** `GET /targets/<name>/access` gives everybody who can access a target. `mfa_method` of a user without SSH key is what the admin allows (`choice`, `totp`, `fido2`), `phones` and `browser_keys` say what they use.
+- **Messages of passhweb:** the errors stay on the page until they are closed.
 
 ### Fixed
 
