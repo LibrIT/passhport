@@ -48,11 +48,11 @@ def can_be_replayed(entry):
 
 
 def has_video(entry):
-    """Remote desktop, whose recording can become a video: only once it is
-       over"""
+    """Remote desktop: its recording becomes a video once it is over"""
     path = recording(entry, "output")
-    return bool(entry.endsessiondate and path and os.path.getsize(path) and
-                recording(entry, "channels"))
+    return bool(entry.endsessiondate and (recording(entry, "video") or
+                path and os.path.getsize(path) and
+                recording(entry, "channels")))
 
 
 def positive(text):
@@ -210,16 +210,15 @@ def api_session_file(number, part):
 
 @app.route("/internal/session/video/<int:number>")
 def api_session_video(number):
-    """Video of a remote desktop, made the first time somebody asks for it:
-       202 while it isn't ready. The reader is written in the log"""
+    """Video of a remote desktop, made at the end of the session, or now if
+       somebody is faster: 202 while it isn't ready. The reader is written in the log"""
     row = sessions().filter(Logentry.id == number).first()
     if not row or not has_video(row[0]):
         return utils.response("ERROR: no video of the session " +
                               str(number) + " on this node", 417)
-    failed = recording(row[0], "failed")
-    if failed and time.time() - os.path.getmtime(failed) < 3600:
+    path, failed = (recording(row[0], p) for p in ("video", "failed"))
+    if not path and failed and time.time() - os.path.getmtime(failed) < 3600:
         return utils.response("ERROR: this recording can't be read", 417)
-    path = recording(row[0], "video")
     if not path:
         # Its own process: it goes on after this answer. Only one at a time
         # for a recording, see video.sh

@@ -70,11 +70,13 @@ Sessions
 --------
 
 They are in the page *Sessions* with the others. An admin can close one, or watch its video once it is over.
-The video is made the first time somebody asks for it. The moments without any change are cut to 2 seconds.
+The video is made when the session ends, then the raw recording, much bigger, is deleted. The moments without
+any change are cut to 2 seconds.
 
 The screen is recorded, not the keys nor the clipboard: a password typed or pasted in a field which hides it
-is not in the video. ``LOG_RETENTION_DAYS`` deletes these recordings like the others. They are much bigger than the
-ones of SSH, above all when the screen moves a lot: watch the space left in ``/var/log/passhport``.
+is not in the video. ``LOG_RETENTION_DAYS`` deletes these recordings like the others. During a long
+session, the raw recording can take several GB if the screen moves a lot: watch the space left in
+``/var/log/passhport``.
 
 A session is closed at the end of the access or of the account, and outside of the allowed hours. An access
 removed during a session closes it within five minutes.

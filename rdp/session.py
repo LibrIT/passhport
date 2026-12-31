@@ -269,8 +269,8 @@ class Session(Desk):
 
 def serve(sock, settings, look, tell=lambda text: None):
     """One client of lobby.c, from its screens to the end of its desktop.
-       tell: for the service, the address of the client then "+" once somebody
-       is logged in"""
+       tell: for the service, the address of the client, then "+" once somebody
+       is logged in, and ">" with the file of the recording"""
     from screen import Screen
     sock.settimeout(IDLE_LOGIN)
     text = b""
@@ -321,6 +321,7 @@ def serve(sock, settings, look, tell=lambda text: None):
         if done:
             signal.alarm(0)
             tell("+")
+            tell(">" + session.file)
             session.run()
     except (OSError, ValueError, TypeError) as e:
         # The client left: nothing to say, except for our own mistakes

@@ -93,11 +93,19 @@ static BOOL resize(rdpContext* c)
 	                  freerdp_settings_get_uint32(c->settings, FreeRDP_DesktopHeight));
 }
 
+static UINT not_drawn(RdpgfxClientContext* g, const RDPGFX_SURFACE_COMMAND* command)
+{
+	return CHANNEL_RC_OK;
+}
+
 static void connected(void* v, const ChannelConnectedEventArgs* e)
 {
 	rdpContext* c = v;
-	if (!strcmp(e->name, RDPGFX_DVC_CHANNEL_NAME))
-		gdi_graphics_pipeline_init(c->gdi, e->pInterface);
+	if (strcmp(e->name, RDPGFX_DVC_CHANNEL_NAME))
+		return;
+	gdi_graphics_pipeline_init(c->gdi, e->pInterface);
+	if (!playing) /* only the size of the screen: much faster */
+		((RdpgfxClientContext*)e->pInterface)->SurfaceCommand = not_drawn;
 }
 
 static void disconnected(void* v, const ChannelDisconnectedEventArgs* e)
@@ -223,6 +231,7 @@ int main(int argc, char** argv)
 	freerdp_settings_set_bool(s, FreeRDP_TransportDumpReplay, TRUE);
 	freerdp_settings_set_bool(s, FreeRDP_TransportDumpReplayNodelay, TRUE);
 	freerdp_settings_set_string(s, FreeRDP_TransportDumpFile, path);
+	freerdp_settings_set_uint32(s, FreeRDP_ThreadingFlags, THREADING_FLAGS_DISABLE_THREADS); /* the sessions come first */
 	freerdp_settings_set_bool(s, FreeRDP_SynchronousStaticChannels, TRUE);
 	freerdp_settings_set_bool(s, FreeRDP_SynchronousDynamicChannels, TRUE);
 	freerdp_settings_set_bool(s, FreeRDP_SoftwareGdi, TRUE);

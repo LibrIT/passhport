@@ -134,18 +134,48 @@ class Program(object):
                                         preexec_fn=die_with_parent)
 
 
+class Videos(object):
+    """The recordings become videos, much smaller, once their session is over:
+       one at a time, see video.sh"""
+
+    def __init__(self, logs):
+        self.process, self.waiting = None, []
+        # What a restart has interrupted
+        for directory, _, names in os.walk(logs):
+            for name in sorted(names):
+                path = os.path.join(directory, name[:-len(".channels")])
+                if name.endswith(".channels") and \
+                   not os.path.exists(path + ".mp4.failed"):
+                    self.add(path)
+
+    def add(self, path):
+        if os.path.isfile(path) and os.path.getsize(path):
+            self.waiting.append(path)
+
+    def watch(self):
+        if self.process and self.process.poll() is None:
+            return
+        self.process = None
+        if self.waiting:
+            self.process = subprocess.Popen(
+                ["/bin/bash", os.path.join(HERE, "video.sh"),
+                 self.waiting.pop(0)], stdin=subprocess.DEVNULL,
+                stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+
+
 class Clients(object):
     """The processes of the clients, and which ones are only at the login: a
        stranger must not take the place of the others"""
 
-    def __init__(self):
+    def __init__(self, videos):
         self.address = {} # pid: address, "" before, None once logged in
+        self.files, self.videos = {}, videos # pid: recording
         self.pipe, self.told = os.pipe()
         os.set_blocking(self.pipe, False)
 
     def tell(self, text):
         """In the process of a client. A short line is written at once"""
-        os.write(self.told, ("%d %s\n" % (os.getpid(), text[:60])).encode())
+        os.write(self.told, ("%d %s\n" % (os.getpid(), text[:1000])).encode())
 
     def full(self):
         return len(self.address) >= MAX_CLIENTS or MAX_LOGINS <= sum(
@@ -156,6 +186,8 @@ class Clients(object):
         for pid in list(self.address):
             if os.waitpid(pid, os.WNOHANG)[0]:
                 del self.address[pid]
+                if pid in self.files:
+                    self.videos.add(self.files.pop(pid))
         try:
             lines = os.read(self.pipe, 65536).decode().splitlines()
         except BlockingIOError:
@@ -163,6 +195,12 @@ class Clients(object):
         for line in lines:
             pid, text = line.split(" ", 1)
             pid = int(pid)
+            if text[0] == ">":
+                if pid in self.address:
+                    self.files[pid] = text[1:]
+                else: # already over
+                    self.videos.add(text[1:])
+                continue
             if pid not in self.address:
                 continue
             self.address[pid] = None if text == "+" else text
@@ -201,11 +239,13 @@ def main():
     # Read once here: shared by all the processes
     import screen
     screen.stamp("PaSSHport", 17, 400)
-    clients = Clients()
+    videos = Videos(ours["logs"])
+    clients = Clients(videos)
     while True:
         for program in programs:
             program.watch()
         clients.update()
+        videos.watch()
         try:
             client, _ = screens.accept()
         except OSError as e: # timeout, or no more files

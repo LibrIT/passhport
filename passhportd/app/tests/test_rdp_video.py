@@ -40,6 +40,11 @@ def test_video(client, desktop):
     assert os.path.samefile(started[0][-1], path)
     path.with_name(path.name + ".mp4").write_bytes(b"0123456789")
     assert client.get(url).data == b"0123456789" and len(started) == 1
+    # Then only the video is kept
+    path.unlink()
+    path.with_name(path.name + ".channels").unlink()
+    assert client.get("/internal/session/show/" + str(number)
+                      ).json["video"] is True
     r = client.get(url, headers={"Range": "bytes=2-4"})
     assert r.status_code == 206 and r.data == b"234"
 

@@ -15,7 +15,7 @@ import service  # noqa: E402
 
 @pytest.fixture
 def clients():
-    c = service.Clients()
+    c = service.Clients(service.Videos("/nothing"))
 
     def add(*said):
         """A process which says this, then waits"""
@@ -69,6 +69,29 @@ def test_full(clients, monkeypatch):
         clients.add("192.0.2.1")
     after(clients)
     assert clients.full()
+
+
+def test_recordings_become_videos(clients, tmp_path, monkeypatch):
+    """Even if an admin has killed the session, or after a restart"""
+    path, empty = tmp_path / "one", tmp_path / "empty"
+    path.write_bytes(b"x")
+    for p in (path, empty):
+        p.with_name(p.name + ".channels").touch()
+    empty.touch()
+    (tmp_path / "ssh-log").write_bytes(b"x")
+    assert service.Videos(str(tmp_path)).waiting == [str(path)]
+    pid = clients.add("192.0.2.1", "+", ">" + str(path))
+    after(clients)
+    assert clients.videos.waiting == []
+    os.kill(pid, 9)
+    after(clients)
+    assert clients.videos.waiting == [str(path)]
+    started = []
+    monkeypatch.setattr(service.subprocess, "Popen",
+                        lambda command, **_: started.append(command[-1]))
+    clients.videos.watch()
+    clients.videos.watch()
+    assert started == [str(path)]
 
 
 def test_settings():
