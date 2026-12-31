@@ -26,6 +26,8 @@ ATTEMPTS = 3
 ENROLL_COMMAND = "enroll-key"
 # Code for the login of passhweb: ssh bastion web-login
 WEB_COMMAND = "web-login"
+# Ticket for the remote desktop: ssh bastion rdp-login
+RDP_COMMAND = "rdp-login"
 # Second phone of a totp user: ssh -t bastion add-phone
 PHONE_COMMAND = "add-phone"
 FIDO2_KEYGEN = "ssh-keygen -t ed25519-sk -O verify-required"
@@ -367,6 +369,26 @@ class Mfa(object):
                  self.style("1", str(answer["code"])) + "   (" +
                  str(answer["minutes"]) + " minutes, only once)\n")
         return ACCEPTED
+
+    def rdp_login(self, isatty):
+        """ssh bastion rdp-login: the MFA of a login, but nothing is asked
+           during the grace time, as for scp. A new user enrolls first."""
+        status = self.status()
+        if status is None:
+            return refused("MFA status unavailable, connection refused")
+        enrolled = status.get("state") == "enrolled"
+        if status["method"] == "choice" or \
+           status["method"] == "totp" and not enrolled:
+            if not isatty:
+                return refused("you must first choose your second factor: " +
+                               "ssh -t " + self.address)
+        elif status["method"] == "totp" and \
+                int(status.get("grace_minutes", 0) or 0) > 0 and \
+                self.api("POST", "mfa/grace/check", {
+                    "name": self.username, "ssh_connection":
+                    self.environ.get("SSH_CONNECTION", "")})[0] == 200:
+            return ACCEPTED
+        return self.check(True)
 
     def enroll_key(self, stream):
         """ssh bastion enroll-key: public key of the security key on stdin.

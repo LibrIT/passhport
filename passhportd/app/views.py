@@ -21,6 +21,7 @@ from .views_mod import overview
 from .views_mod import keyage
 from .views_mod import sessions
 from .views_mod import filecopy
+from .views_mod import rdp
 from .views_mod import v1
 from .views_mod import utils
 from .models_mod import logentry
