@@ -60,7 +60,7 @@ apt install -y curl
 bash <(curl -fsSL https://raw.githubusercontent.com/LibrIT/passhport/master/tools/install/install_debian_13.sh)
 ```
 
-At the end, it asks for your name, your SSH public key and a password: you are the first administrator.
+It first asks: production (PostgreSQL) or quick test (SQLite). At the end, it asks for your name, your SSH public key and a password: you are the first administrator.
 It also shows a rescue key, once: save it in your password manager.
 
 **2. Add a server and a user**, in the web interface (`https://bastion/`) or as the `passhport` user:
@@ -109,7 +109,7 @@ to host your bastion yourself.
 
 ## Requirements
 
-- **Bastion:** Debian 13. The installation adds Apache and Python. SQLite by default, or [PostgreSQL](docs/installation-and-configuration/use-postgresql-as-backend.rst).
+- **Bastion:** Debian 13. The installation adds Apache and Python. You choose: PostgreSQL for production, SQLite for a quick test.
 - **Users:** any OpenSSH client, on Linux, macOS or Windows, or a browser.
 - **Servers:** anything with an SSH server.
 

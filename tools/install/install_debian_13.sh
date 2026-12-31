@@ -15,6 +15,8 @@
 
 # Should we run as interactive mode ? (-s non interactive mode)
 INTERACTIVE=1
+# Database: postgresql (production) or sqlite (-q, quick test). Asked if empty
+DATABASE=
 PASSHPORTDO="su - passhport -c"
 POSTGRESDO="su - postgres -c"
 POSTGRESPASS=$(cat /dev/urandom | tr -dc A-Za-z0-9 | head -c 22) # or force it
@@ -58,7 +60,7 @@ install_packages()
   # Install dependances
   echo -e "${BLUE}Installing dependances via APT… ${NC}"
   apt update
-  if [ ${DOCKER_INSTALL} -ne 1 ]
+  if [ "${DATABASE}" = "postgresql" ]
   then
     apt install -y curl build-essential libffi-dev pkg-config python3-pip python3-venv git openssl libpython3-dev postgresql apache2 libapache2-mod-wsgi-py3 libpq-dev
   else
@@ -110,7 +112,6 @@ bootstrap_config()
   #sed -i -e 's#SQLALCHEMY_DATABASE_DIR\s*=.*#SQLALCHEMY_DATABASE_DIR        = /var/lib/passhport/#' /etc/passhport/passhportd.ini
   #sed -i -e 's#LISTENING_IP\s*=.*#LISTENING_IP = 0.0.0.0#' /etc/passhport/passhportd.ini
   #sed -i -e 's#SQLALCHEMY_MIGRATE_REPO\s*=.*#SQLALCHEMY_MIGRATE_REPO        = /var/lib/passhport/db_repository#' /etc/passhport/passhportd.ini
-  #sed -i -e "s#SQLALCHEMY_DATABASE_URI\s*=.*#SQLALCHEMY_DATABASE_URI        = postgresql://passhport:${POSTGRESPASS}@localhost/passhport#" /etc/passhport/passhportd.ini
   #sed -i -e "s#PASSHPORTD_HOSTNAME\s*=.*#PASSHPORTD_HOSTNAME = localhost#" /etc/passhport/passhport-admin.ini
   #sed -i -e "s#PASSHPORTD_HOSTNAME\s*=.*#PASSHPORTD_HOSTNAME = localhost#" /etc/passhport/passhport.ini
   echo
@@ -173,12 +174,19 @@ generate_ssl_certs()
     echo
 }
 
-configure_postgresql()
+configure_database()
 {
-  # Postgresql
-  echo -e "${BLUE}Configure access to postgresql database and initialize it...${NC}"
-  ${POSTGRESDO} "createuser -D -S -R passhport && createdb -O passhport 'passhport'"
-  ${POSTGRESDO} "psql -U postgres -d passhport -c \"alter user passhport with password '${POSTGRESPASS}';\""
+  echo -e "${BLUE}Create the ${DATABASE} database...${NC}"
+  if [ "${DATABASE}" = "postgresql" ]
+  then
+    ${POSTGRESDO} "createuser -D -S -R passhport && createdb -O passhport 'passhport'" && \
+    ${POSTGRESDO} "psql -q -U postgres -d passhport -c \"alter user passhport with password '${POSTGRESPASS}';\"" || \
+    { echo -e "${RED}PostgreSQL doesn't answer, the installation is stopped.${NC}"; exit 1; }
+    # The password is in this file
+    chown root:passhport /etc/passhport/passhportd.ini
+    chmod 640 /etc/passhport/passhportd.ini
+    sed -i -e "s#^SQLALCHEMY_DATABASE_URI\s*=.*#SQLALCHEMY_DATABASE_URI        = postgresql://passhport:${POSTGRESPASS}@localhost/passhport#" /etc/passhport/passhportd.ini
+  fi
   ${PASSHPORTDO} "cd /home/passhport/passhport/passhportd && /home/passhport/passhport-run-env/bin/python /home/passhport/passhport/passhportd/db_create.py"
   echo
 }
@@ -273,7 +281,7 @@ install()
   echo '- install PaSSHport Python dependancies'
   echo '- install a venv (virtualenv for PaSSHport dependancies execution)'
   echo '- add a "passhport" system user'
-  echo '- add a local postgresql installation and link passhport to it'
+  echo '- create a database: PostgreSQL, or SQLite for a quick test'
   echo '- add a local apache with wsgi to run passhport service'
   echo '- create various directories to store conf, log and databases'
   echo
@@ -296,6 +304,17 @@ install()
     echo -e "${BLUE}Please type excatly "${GREEN}yes${BLUE}" or exit by pressing '${RED}CTRL+C${BLUE}'.${NC}"
     read ANSWER
   done
+
+  if [ -z "${DATABASE}" ] && [ ${INTERACTIVE} -eq 1 ]
+  then
+    echo
+    echo "Which installation?"
+    echo "  1) production, with PostgreSQL"
+    echo "  2) quick test, with SQLite"
+    read -r -p "Your choice [1]: " ANSWER
+    [ "${ANSWER}" = "2" ] && DATABASE=sqlite
+  fi
+  DATABASE=${DATABASE:-postgresql}
 
   # First we install packages
   install_packages
@@ -330,7 +349,7 @@ install()
     generate_ssh_keys
     install_bash_completion
     generate_ssl_certs
-    configure_postgresql
+    configure_database
   fi
 
   # Configure apache
@@ -347,11 +366,14 @@ install()
 
 ##### MAIN #####
 DOCKER_INSTALL=0
-while getopts "sdb:p" OPTION
+while getopts "sqdb:p" OPTION
 do
   case ${OPTION} in
     s)
       INTERACTIVE=0
+      ;;
+    q)
+      DATABASE=sqlite
       ;;
     b)
       GITBRANCH=${OPTARG}
@@ -362,6 +384,7 @@ do
       ;;
     d)
       DOCKER_INSTALL=1
+      DATABASE=sqlite
       ;;
     *)
       echo "Unknown option, exiting..."

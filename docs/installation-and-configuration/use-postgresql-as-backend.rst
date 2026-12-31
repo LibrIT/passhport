@@ -1,6 +1,8 @@
 Use PostgreSQL as database backend
 ===================================
 
+The installation script does all this when you choose "production". This page is for a manual installation.
+
 Install psycopg2 and psycopg2-binary python modules
 ---------------------------------------------------
 

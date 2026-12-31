@@ -13,6 +13,8 @@ You can run it directly from command line ( please ensure that curl is installed
 
   root@debian:~#  bash <(curl -s https://raw.githubusercontent.com/librit/passhport/master/tools/install/install_debian_13.sh)
 
+It asks which installation you want: production, with PostgreSQL, or quick test, with SQLite.
+
 Once finished, you can go to the `Getting Started <../getting-started.html>`_ chapter. To update
 later, see :doc:`upgrade`.
 
