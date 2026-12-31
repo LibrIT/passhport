@@ -20,7 +20,7 @@ PROGRAM = os.environ.get("PASSHPORT_RDP_BIN", "/opt/passhport-rdp/bin") + \
 MAX_MESSAGE = 5000000 # from the page: the longest is a text to paste
 # Orders of the page, see browser.c. The clipboard is checked apart
 ORDERS = re.compile(r"(?:(?:k|s) \d{1,5} \d{1,5}|u \d{1,5}|"
-                    r"m \d{1,5} \d{1,5} \d{1,5}|a)$")
+                    r"m \d{1,5} \d{1,5} \d{1,5}|a)")
 
 
 def new_ticket(username, target, address):
@@ -91,7 +91,7 @@ class Desktop(WebSocketHandler):
         if message[:2] == "c ": # text copied on the computer
             text = message[2:].encode()
             order = b"c %d\n" % len(text) + text
-        elif ORDERS.match(message):
+        elif ORDERS.fullmatch(message):
             order = message.encode() + b"\n"
         else:
             return
