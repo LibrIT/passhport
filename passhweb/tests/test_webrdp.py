@@ -108,7 +108,9 @@ def test_guide(client, rdp, monkeypatch):  # noqa: F811
     page = html.unescape(client.get("/guides?target=win01").data.decode())
     assert '"rdp-login --windows win01" | cmd' in page
     assert "'rdp-login --linux win01'" in page
-    assert "rdp-login" in client.get("/guides").data.decode()
+    # Whatever the server: the list first
+    assert '"rdp-login --windows" | cmd' in page
+    assert 'href="/guides/launcher"' in page
     # The commands of ssh never use a Windows server
     assert "TARGET=win01" not in page and "TARGET=web01" in page
     data["accesses"].pop(0)
