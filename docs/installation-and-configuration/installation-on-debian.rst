@@ -15,6 +15,8 @@ You can run it directly from command line ( please ensure that curl is installed
 
 It asks which installation you want: production, with PostgreSQL, or quick test, with SQLite.
 
+It also asks for your logo (address or file) for the login page. The logo, the message, the contact and the name of the bastion of this page are in ``[Login]`` of ``/etc/passhport/passhweb.ini``.
+
 Once finished, you can go to the `Getting Started <../getting-started.html>`_ chapter. To update
 later, see :doc:`upgrade`.
 

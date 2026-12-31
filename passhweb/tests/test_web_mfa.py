@@ -115,7 +115,7 @@ def test_totp_user_types_the_code_of_the_phone(client, server, monkeypatch):
     server.totp = True
     password(client, "bob")
     page = client.get("/login/code").data.decode()
-    assert "code of your phone" in page and "web-login" not in page
+    assert "Code from your phone" in page and "web-login" not in page
 
 
 def test_code_page_without_password(client, server, monkeypatch):
@@ -131,7 +131,7 @@ def test_code_page_without_password(client, server, monkeypatch):
 
 def test_wrong_and_too_many_passwords(client, server, monkeypatch):
     mode(monkeypatch, "all")
-    assert "Wrong credentials" in password(client, "bob", "bad").data.decode()
+    assert "Wrong name or password" in password(client, "bob", "bad").data.decode()
     assert "Too many wrong" in password(client, "bob", "many").data.decode()
     assert client.get("/login/code").status_code == 302
 

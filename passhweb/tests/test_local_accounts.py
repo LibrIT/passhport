@@ -33,7 +33,7 @@ def test_with_ssh_key(web, tmp_path):  # noqa: F811
     dora.get("/logout")
     r = log_in(dora, "dora", code)
     assert "/login/password" in r.location and not is_in(dora)
-    assert "choose your password" in text(dora.get(r.location))
+    assert "Choose your password" in text(dora.get(r.location))
     # The code is not a second factor
     dora.post("/login/code", data={"code": code})
     assert not is_in(dora)

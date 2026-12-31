@@ -1,0 +1,38 @@
+<!DOCTYPE html>
+<html lang="en">
+    <head>
+        <meta charset="utf-8">
+        <meta name="viewport" content="width=device-width, initial-scale=1">
+        <title>PaSSHport</title>
+        <link rel="stylesheet" href="/static/librit/fonts/fonts.css">
+        <link rel="stylesheet" href="/static/librit/login.css">
+    </head>
+    <body>
+        {% set bastion = this_bastion() %}
+        <aside class="bastion">
+            <div class="name">Pa<b>SSH</b>port</div>
+            <svg class="ways" viewBox="0 0 576 460" aria-hidden="true">
+                {% for i in range(11) %}
+                {% set y = 25 + i * 41 %}
+                <path d="M250 230C340 230 350 {{ y }} 500 {{ y }}"/><circle cx="504" cy="{{ y }}" r="4"/>
+                {% endfor %}
+                <path d="M0 230H244"/><rect x="238" y="216" width="13" height="28"/>
+            </svg>
+            {% if bastion.logo %}<img class="logo" src="{{ url_for('logo') }}" alt="">{% endif %}
+            {% if bastion.notice %}<p class="notice">{{ bastion.notice }}</p>{% endif %}
+            <p class="where">{% if bastion.environment %}{{ bastion.environment }} · {% endif %}{{ bastion.address }}</p>
+        </aside>
+        <main class="question">
+            <div class="step">
+                <h1>{% block title %}{% endblock %}</h1>
+                <div class="who">{% block who %}{{ name }} · <a href="/login{{ '?next=' ~ (next | urlencode) if next }}">Not you?</a>{% endblock %}</div>
+                {% for category, message in get_flashed_messages(with_categories=true) if category not in ("message", "code") %}
+                <div class="alert alert-{{ category }}">{{ message }}</div>
+                {% endfor %}
+                {% block step %}{% endblock %}
+            </div>
+        </main>
+        <script src="/static/librit/scripts/login.js"></script>
+        {% block script %}{% endblock %}
+    </body>
+</html>

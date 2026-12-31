@@ -28,6 +28,7 @@ $(document).ready(function () {
             window.location.replace(form.attr('data-leave'))
         } else {
             form.hide()
+            $('h1').text('No security key in this browser')
             $('#other').attr('open', '')
         }
         return

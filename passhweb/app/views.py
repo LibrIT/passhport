@@ -2,11 +2,12 @@ from flask import abort, render_template, flash, redirect, session, url_for
 from flask_login import login_user, logout_user, current_user, login_required
 from app import app, forms as f, requests_functions as rf, login_manager
 from .models import User
-from urllib.parse import quote, urlencode
-from flask import g, request, stream_with_context, Response
+from urllib.parse import quote, unquote, urlencode
+from flask import g, request, send_file, stream_with_context, Response
 import csv
 import io
 import json
+import os
 import re
 import time
 import config
@@ -390,6 +391,7 @@ def login_add_key():
     next = request.args.get("next") or ""
     page = app.make_response(render_template(
         'pages/login_add_key.html', pagename = "Login", first = first,
+        name = name,
         question = question, form = f.CodeForm(),
         only = pending.get("factor") == "fido2",
         phone = url_for("login_phone", next=request.args.get("next")),
@@ -422,6 +424,8 @@ def login_phone():
         return redirect(url_for("login_code", next=request.args.get("next")))
     page = app.make_response(render_template('pages/login_phone.html',
                                              pagename = "Login", form = form,
+                                             name = name,
+                                             next = request.args.get("next"),
                                              qr = phone["qr"],
                                              secret = phone["secret"]))
     page.headers["Cache-Control"] = "no-store"
@@ -457,12 +461,11 @@ def login_code():
 
     # The user types the code of their phone if they have one
     return render_template('pages/login_code.html', pagename = "Login",
-                           form = form,
+                           form = form, name = name,
                            totp = totp,
                            web = web,
                            question = question,
                            next = request.args.get("next"),
-                           web_only = bool(status.get("web")),
                            command = ssh_command("-t") + " web-login")
 
 
@@ -500,6 +503,7 @@ def password_page(name, first=False, **data):
     page = app.make_response(render_template('pages/password.html',
                                              pagename = "Password",
                                              form = form, first = first,
+                                             next = request.args.get("next"),
                                              name = name))
     page.headers["Cache-Control"] = "no-store"
     return page, None
@@ -562,6 +566,55 @@ def atimeleft():
         {"content-type": "application/json", "Cache-Control": "no-store"}
 
 
+@app.context_processor
+def bastion_processor():
+    """Function for the pages before the login: which bastion is it?"""
+    def this_bastion():
+        return {"address": request.host.rsplit(":", 1)[0]
+                           if re.search(r":\d+$", request.host)
+                           else request.host,
+                "logo": bool(logo_type()), "notice": config.NOTICE,
+                "contact": config.CONTACT, "environment": config.ENVIRONMENT}
+    return {"this_bastion": this_bastion}
+
+
+LOGO_TYPES = {"png": "image/png", "jpg": "image/jpeg", "jpeg": "image/jpeg",
+              "webp": "image/webp", "gif": "image/gif",
+              "svg": "image/svg+xml"}
+
+
+def logo_type():
+    """Type of the picture LOGO of passhweb.ini, None without logo"""
+    return LOGO_TYPES.get(config.LOGO.rsplit(".", 1)[-1].lower()) \
+        if config.LOGO and os.path.isfile(config.LOGO) else None
+
+
+@app.route('/logo')
+def logo():
+    """Logo of the pages before the login"""
+    if not logo_type():
+        abort(404)
+    # max_age: a new logo is seen at once, the same one is not sent again
+    answer = send_file(os.path.abspath(config.LOGO), mimetype=logo_type(),
+                       max_age=0)
+    # A SVG opened alone must not run anything
+    answer.headers["Content-Security-Policy"] = \
+        "default-src 'none'; style-src 'unsafe-inline'; sandbox"
+    answer.headers["X-Content-Type-Options"] = "nosniff"
+    return answer
+
+
+def login_page(form, **data):
+    """Page of the login, which says where the link goes"""
+    next = request.args.get("next") or ""
+    server = re.match(r"/(?:terminal|files)/([A-Za-z0-9._@-]{1,60})$",
+                      unquote(next))
+    return render_template('pages/login.html', pagename = "Login", form=form,
+                           next=next if is_safe_url(next) else "",
+                           destination=server.group(1) if server else "",
+                           **data)
+
+
 @app.route('/login',  methods=['GET', 'POST'])
 def login():
     """Login page"""
@@ -572,17 +625,18 @@ def login():
         flash("No authentication configured: set LDAP = True in " +
               "passhweb.ini (LDAP or HTACCESSFILE in passhportd.ini).",
               "danger")
-        return render_template('pages/login.html', pagename = "Login",
-                               form=form)
+        return login_page(form)
     # POST :
     if form.validate_on_submit():
+        refused = None
         if config.LOGINNOPWD == form.email.data:
             r = "Authorized"
         else:
             #Verify user/password through passhportd
             r = rf.post("user/login", {"login" : form.email.data,
                                        "password" : form.password.data,
-                                       "client_ip" : request.remote_addr})
+                                       "client_ip" : request.remote_addr},
+                        errors=True)
 
         if r == "Authorized":
             return password_accepted(form.email.data)
@@ -594,24 +648,22 @@ def login():
                                   "at": int(time.time())}
             return redirect(url_for("login_password",
                                     next=request.args.get("next")))
+        login_manager.login_message = ""
+        if str(r).startswith("Closed: "):
+            refused = r[len("Closed: "):]
+        elif "too many" in str(r):
+            refused = r.replace("ERROR: ", "").capitalize() + "."
+        elif str(r).startswith(("Refused", "ERROR: ")):
+            flash("Wrong name or password.", "danger")
         else:
-                login_manager.login_message = ""
-                if str(r).startswith("Closed: "):
-                    flash(r[len("Closed: "):], "danger")
-                elif "too many" in str(r):
-                    flash(r.replace("ERROR: ", "").capitalize(), "danger")
-                else:
-                    flash("Wrong credentials... try again!", "warning")
-                return render_template('pages/login.html', 
-                                        pagename = "Login",  
-                                        form=form)
+            flash("PaSSHport can't check your password now. " +
+                  "Tell your admin.", "danger")
+        return login_page(form, refused=refused, name=form.email.data)
 
     else :
         # GET :
         if config.LDAP == True:
-            return render_template('pages/login.html', 
-                                   pagename = "Login",
-                                   form=form)
+            return login_page(form)
         else:
             open_session("passhadmin")
 

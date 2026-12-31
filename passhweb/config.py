@@ -10,9 +10,9 @@ import configparser
 conf = configparser.ConfigParser()
 conffile = "passhweb.ini"
 if os.path.isfile("/etc/passhport/" + conffile):
-    conf.read("/etc/passhport/" + conffile)
+    conf.read("/etc/passhport/" + conffile, encoding="utf-8")
 else:
-    conf.read(sys.path[0] + "/" + conffile)
+    conf.read(sys.path[0] + "/" + conffile, encoding="utf-8")
 
 
 """ Server configuration """
@@ -75,6 +75,11 @@ if SECRET in PUBLIC_SECRETS:
 # of this page and 22)
 SSH_HOSTNAME = conf.get("Misc", "SSH_HOSTNAME", fallback="").strip()
 SSH_PORT     = conf.get("Misc", "SSH_PORT", fallback="22").strip()
+
+""" Login page, all optional """
+NOTICE, CONTACT, LOGO, ENVIRONMENT = (
+    conf.get("Login", key, fallback="", raw=True).strip()
+    for key in ("NOTICE", "CONTACT", "LOGO", "ENVIRONMENT"))
 
 """ Module configuration """
 # To enable LDAP you must configure passhportd
