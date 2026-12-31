@@ -631,25 +631,21 @@ if __name__ == '__main__':
 
     # If the user can't access any target (a superadmin can still get an API
     # token, and everybody a code for passhweb)
-    if target_list == [u''] and not apitoken.parse(originalcmd, []) and \
-       not mfa.is_enroll_request(originalcmd, []) and \
-       not mfa.is_web_login(originalcmd, []) and \
-       not mfa.is_add_phone(originalcmd, []) and \
-       not selfkey.request(originalcmd, []):
+    if target_list == [u''] and not apitoken.parse(originalcmd) and \
+       not mfa.is_enroll_request(originalcmd) and \
+       not mfa.is_web_login(originalcmd) and \
+       not mfa.is_add_phone(originalcmd) and \
+       not selfkey.request(originalcmd):
         sys.exit("Sorry you can't access any server") 
 
     # MFA (totp, choice): only the interactive menu asks for a code, the
     # other connections need a recent code from the same address
     # (enroll-key: a choice user registers a security key)
     mfa_check(username, not originalcmd and not passhport_target,
-              mfa.is_enroll_request(originalcmd,
-                                    build_targetnames_list(target_list)),
-              mfa.is_web_login(originalcmd,
-                               build_targetnames_list(target_list)),
-              mfa.is_add_phone(originalcmd,
-                               build_targetnames_list(target_list)),
-              selfkey.request(originalcmd,
-                              build_targetnames_list(target_list)))
+              mfa.is_enroll_request(originalcmd),
+              mfa.is_web_login(originalcmd),
+              mfa.is_add_phone(originalcmd),
+              selfkey.request(originalcmd))
 
     #Construct the indexted targets list
     indexed_target_list = build_targets_list(target_list)
@@ -675,14 +671,13 @@ if __name__ == '__main__':
             print("\n" + reminder + "\n", file=sys.stderr)
 
     # Check if it's interactive ssh or another type of connection:
-    if sshconfig.is_request(originalcmd, build_targetnames_list(target_list)):
+    if sshconfig.is_request(originalcmd):
         # ssh bastion ssh-config > ~/.ssh/passhport_config
         ssh_config(username, target_list)
 
-    elif apitoken.parse(originalcmd, build_targetnames_list(target_list)):
+    elif apitoken.parse(originalcmd):
         # ssh bastion api-token: token for passhport-admin elsewhere
-        api_token(username, *apitoken.parse(originalcmd,
-                  build_targetnames_list(target_list)))
+        api_token(username, *apitoken.parse(originalcmd))
         sys.exit(status_code(exit_status))
 
     elif relay.is_sftp(originalcmd):

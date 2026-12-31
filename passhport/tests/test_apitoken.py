@@ -21,7 +21,7 @@ from ui_utils import apitoken  # noqa: E402
     ("api-token revoke all", ("revoke", "all")),
 ])
 def test_parse(cmd, expected):
-    assert apitoken.parse(cmd, ["web01"]) == expected
+    assert apitoken.parse(cmd) == expected
 
 
 @pytest.mark.parametrize("cmd", [
@@ -30,7 +30,7 @@ def test_parse(cmd, expected):
     "api-token revoke ZZ", "api-token read x", "api-token read 1 2", "api-token create",
 ])
 def test_parse_errors(cmd):
-    action, message = apitoken.parse(cmd, ["web01"])
+    action, message = apitoken.parse(cmd)
     assert action == "error"
     assert message.startswith("usage: api-token")
 
@@ -38,8 +38,5 @@ def test_parse_errors(cmd):
 @pytest.mark.parametrize("cmd", [None, "", "web01 api-token", "api-tokens",
                                  "ssh-config", "/usr/lib/openssh/sftp-server"])
 def test_not_a_request(cmd):
-    assert apitoken.parse(cmd, ["web01"]) is None
+    assert apitoken.parse(cmd) is None
 
-
-def test_target_with_the_same_name_keeps_priority():
-    assert apitoken.parse("api-token", ["web01", "api-token"]) is None

@@ -16,6 +16,10 @@ this repository (published on [docs.passhport.org](https://docs.passhport.org)).
 - **No access to Internet needed:** the browsers don't load the font of passhweb from Google any more.
 - **New installation:** it asks if it is for production (PostgreSQL) or a quick test (SQLite, `-q`). Before, PostgreSQL was installed but the database was always SQLite. The bastions already installed don't change.
 
+### Fixed
+
+- **Names of targets:** a target can't be named like a command of the bastion any more (`web-login`, `add-key`, `enroll-key`, `ssh-config`, `api-token`...). It took the place of the command, and people could not log in. If you already have one, the command now wins: reach the target from the menu, and rename it.
+
 ## [4.6.0] - 2026-12-31
 
 passhweb is redone: the dashboard, the lists and the pages of the users, targets and groups.

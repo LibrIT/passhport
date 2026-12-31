@@ -41,23 +41,20 @@ MAX_LINES = 20
 MAX_LENGTH = 4096
 
 
-def is_enroll_request(originalcmd, targetnames):
-    """True for "ssh bastion enroll-key" (a target with the same name keeps
-       the priority)"""
-    return bool(originalcmd) and originalcmd.strip() == ENROLL_COMMAND and \
-           ENROLL_COMMAND not in targetnames
+def is_enroll_request(originalcmd):
+    """True for "ssh bastion enroll-key". No target can have this name, the
+       same for all the commands"""
+    return bool(originalcmd) and originalcmd.strip() == ENROLL_COMMAND
 
 
-def is_web_login(originalcmd, targetnames):
-    """True for "ssh bastion web-login" (same priority rule)"""
-    return bool(originalcmd) and originalcmd.strip() == WEB_COMMAND and \
-           WEB_COMMAND not in targetnames
+def is_web_login(originalcmd):
+    """True for: ssh bastion web-login"""
+    return bool(originalcmd) and originalcmd.strip() == WEB_COMMAND
 
 
-def is_add_phone(originalcmd, targetnames):
-    """True for "ssh -t bastion add-phone" (same priority rule)"""
-    return bool(originalcmd) and originalcmd.strip() == PHONE_COMMAND and \
-           PHONE_COMMAND not in targetnames
+def is_add_phone(originalcmd):
+    """True for: ssh -t bastion add-phone"""
+    return bool(originalcmd) and originalcmd.strip() == PHONE_COMMAND
 
 
 def has_color(term, isatty):

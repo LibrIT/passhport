@@ -123,6 +123,11 @@ def miss_mandatory(mandatory, form):
     return False
 
 
+# Commands of the bastion (ssh passhport@bastion web-login): no target can have
+# these names, "ssh passhport@bastion <name>" would be ambiguous
+COMMANDS = ("ssh-config", "api-token", "web-login", "rdp-login",
+            "enroll-key", "add-phone", "add-key", "rm-key")
+
 # Characters that would break the authorized_keys line (command="... name")
 # or the API URLs (/user/show/<name>)
 NAME_CHARS = "._@+=,:-"

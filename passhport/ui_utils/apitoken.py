@@ -20,13 +20,13 @@ USAGE = "usage: " + COMMAND + " [read] [hours] | " + COMMAND + " list | " + \
         COMMAND + " revoke <id|all>"
 
 
-def parse(originalcmd, targetnames):
-    """Return None if originalcmd is not an api-token request (a target with
-       the same name keeps the priority), else (action, argument):
+def parse(originalcmd):
+    """Return None if originalcmd is not an api-token request, else
+       (action, argument):
        ("create", hours or ""), ("read", hours or ""), ("list", ""), ("revoke", id) or
        ("error", message)"""
     words = (originalcmd or "").split()
-    if not words or words[0] != COMMAND or COMMAND in targetnames:
+    if not words or words[0] != COMMAND:
         return None
     args = words[1:]
     if not args:

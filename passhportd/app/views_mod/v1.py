@@ -158,6 +158,8 @@ def new_name(model, name, current=None):
        any(c in "/?#%\\" for c in name) or name in (".", "..") or \
        (model is Target and " " in name):
         raise Problem(422, "name: wrong name")
+    if model is Target and name.lower() in utils.COMMANDS:
+        raise Problem(422, 'name: "' + name + '" is a command of PaSSHport')
     if model.query.filter_by(name=name).first():
         raise Problem(409, 'the ' + model.__tablename__ + ' "' + name +
                       '" already exists')
