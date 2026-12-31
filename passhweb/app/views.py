@@ -168,6 +168,13 @@ def can_open_terminal(target):
         rf.access(current_user.id, target)
 
 
+def can_open_desktop(target):
+    """Remote desktop in the browser: the same, for a Windows server"""
+    return config.RDP and config.WEB_SSH and \
+        re.fullmatch(r"[^\s/\x00-\x1f\x7f]+", target) is not None and \
+        rf.access(current_user.id, target, "rdp")
+
+
 def is_allowed(target):
     """ Return true if the user has access to this target """
     return rf.access(current_user.id, target)
@@ -607,7 +614,7 @@ def logo():
 def login_page(form, **data):
     """Page of the login, which says where the link goes"""
     next = request.args.get("next") or ""
-    server = re.match(r"/(?:terminal|files)/([A-Za-z0-9._@-]{1,60})$",
+    server = re.match(r"/(?:terminal|files|desktop)/([A-Za-z0-9._@-]{1,60})$",
                       unquote(next))
     return render_template('pages/login.html', pagename = "Login", form=form,
                            next=next if is_safe_url(next) else "",
@@ -1192,9 +1199,10 @@ def ask_again(page):
 
 
 def server_page(target, page):
-    """Page terminal or files of this target, once the second factor is
-       given"""
-    if not can_open_terminal(target):
+    """Page terminal, files or desktop of this target, once the second factor
+       is given"""
+    if not (can_open_desktop if page == "desktop" else
+            can_open_terminal)(target):
         return redirect('/')
     if not fresh_code():
         return ask_again("/" + page + "/" + quote(target, safe=""))
@@ -1202,7 +1210,8 @@ def server_page(target, page):
                                                target = target))
     # Never inside the page of another site
     answer.headers["Content-Security-Policy"] = "default-src 'self'; " + \
-        "style-src 'self' 'unsafe-inline'; frame-ancestors 'none'"
+        "style-src 'self' 'unsafe-inline'; frame-ancestors 'none'" + \
+        ("; img-src 'self' blob: data:" if page == "desktop" else "")
     answer.headers["Cache-Control"] = "no-store"
     return answer
 
@@ -1213,7 +1222,8 @@ def server_ticket(target, use):
             "Cache-Control": "no-store"}
     if not current_user.is_authenticated:
         return "Log in again", 401, text
-    if not can_open_terminal(target):
+    if not (can_open_desktop if use == "desktop" else
+            can_open_terminal)(target):
         return "Not allowed", 403, text
     if not fresh_code():
         return "Second factor needed", 401, text
@@ -1232,6 +1242,18 @@ def terminal(target):
 @app.route('/ajax/webssh/<target>', methods=["POST"])
 def awebssh(target):
     return server_ticket(target, "terminal")
+
+
+@app.route('/desktop/<target>')
+@login_required
+def desktop(target):
+    """Remote desktop in the browser"""
+    return server_page(target, "desktop")
+
+
+@app.route('/ajax/webrdp/<target>', methods=["POST"])
+def awebrdp(target):
+    return server_ticket(target, "desktop")
 
 
 @app.route('/files/<target>')

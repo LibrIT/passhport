@@ -164,7 +164,8 @@ def rdp_webticket():
         return refused("you can't access " + target)
     ticket = new("ticket", u, TICKET_MINUTES, target, passhweb_login.web_ip())
     res = mfa.commit()
-    return res if res is not True else mfa.json_response({"ticket": ticket})
+    return res if res is not True else mfa.json_response(
+        {"ticket": ticket, "port": config.RDP_PORT})
 
 
 @app.route("/internal/rdp/enter", methods=["POST"])

@@ -132,6 +132,7 @@ class Terminal(TermSocket):
 
 
 def application():
+    settings = {}
     pages = [(r"/webssh/([\w.-]{1,2000})", Terminal,
               {"term_manager": Terminals(shell_command=COMMAND)})]
     if config.WEB_FILES:
@@ -139,8 +140,13 @@ def application():
         Files.command = COMMAND
         pages += [(r"/webssh/files/([\w.-]{1,2000})", Files),
                   (r"/webfiles/([\w-]{1,100})", Transfer)]
+    if config.RDP:
+        from webrdp import Desktop, MAX_MESSAGE
+        pages.append((r"/webssh/desktop/([\w.-]{1,2000})/(\d{1,4})/(\d{1,4})",
+                      Desktop))
+        settings["websocket_max_message_size"] = MAX_MESSAGE
     return Application(
-        pages,
+        pages, **settings,
         websocket_ping_interval=PING, log_function=lambda handler: None)
 
 

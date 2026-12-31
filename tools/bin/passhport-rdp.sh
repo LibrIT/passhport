@@ -15,6 +15,7 @@ HOME_DIR=/home/passhport
 CODE="${HOME_DIR}/passhport"
 VENV="${HOME_DIR}/passhport-run-env"
 INI=/etc/passhport/passhportd.ini
+WEB_INI=/etc/passhport/passhweb.ini
 NAME=passhport-rdp
 UNIT="/etc/systemd/system/${NAME}.service"
 PREFIX=/opt/passhport-rdp
@@ -28,6 +29,11 @@ trap '[ -z "${TMP}" ] || rm -rf "${TMP:?}"' EXIT
 set_ini() {
     "${VENV}/bin/python3" "${CODE}/tools/updates_scripts/update_helper.py" \
         ini-set "${INI}" RDP RDP "$1"
+    [ ! -f "${WEB_INI}" ] || \
+        "${VENV}/bin/python3" "${CODE}/tools/updates_scripts/update_helper.py" \
+            ini-set "${WEB_INI}" Modules RDP "$1"
+    # The desktops in the browser are with the terminals
+    systemctl try-restart passhport-webssh 2>/dev/null || true
 }
 
 build_freerdp() {
@@ -38,7 +44,8 @@ build_freerdp() {
     apt-get update -q > /dev/null
     apt-get install -y -q --no-install-recommends ca-certificates curl cmake \
         ninja-build g++ pkg-config libssl-dev zlib1g-dev libavcodec-dev \
-        libavutil-dev libswscale-dev libicu-dev libcjson-dev libxkbcommon0 \
+        libavutil-dev libswscale-dev libicu-dev libcjson-dev libjpeg-dev \
+        libxkbcommon0 \
         xkb-data ffmpeg > "${TMP}/apt.log" 2>&1 || \
         { tail -5 "${TMP}/apt.log"; die "packages not installed"; }
     if [ -z "${file}" ]
@@ -96,7 +103,8 @@ build_ours() {
         [ -f "${CODE}/rdp/${program}.c" ] || continue
         # shellcheck disable=SC2046
         gcc "${flags[@]}" "${CODE}/rdp/${program}.c" -o "${new}/${program}" \
-            $(pkg-config --cflags --libs freerdp3 freerdp-client3 winpr3)
+            $(pkg-config --cflags --libs freerdp3 freerdp-client3 winpr3) \
+            -ljpeg -lz
     done
     # Replaced at once: the programs which run keep the old ones
     mv -f "${new}/relay.so" "${PREFIX}/lib/freerdp3/proxy/proxy-passhport-plugin.so"
@@ -170,3 +178,5 @@ fi
 set_ini True
 systemctl restart apache2
 echo "The remote desktop is on, port ${PORT:-3389}. Add your Windows servers with the type rdp."
+[ -f /etc/systemd/system/passhport-webssh.service ] || \
+    echo "In the browser too: ${CODE}/tools/bin/passhport-webssh.sh on"

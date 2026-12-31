@@ -37,7 +37,7 @@ typedef struct
 	int fd;             /* session.py, -1 before */
 	HANDLE watcher;
 	FILE* rec;
-	BOOL wait; /* the authentication is not recorded */
+	BOOL wait; /* the authentication is not recorded, nor over */
 	int clip_index, clip;
 } Session;
 
@@ -125,6 +125,9 @@ static int read_pdu(rdpTransport* t, wStream* s)
 			return -1;
 		}
 		x->wait = FALSE;
+		/* the account is accepted */
+		if (send(x->fd, "O\n", 2, MSG_NOSIGNAL) != 2)
+			return -1;
 	}
 	/* people copy passwords */
 	if (len > 12 && d[0] == 3 && d[7] == 0x68 && ((d[10] << 8) | d[11]) == x->clip)
@@ -207,7 +210,7 @@ static int certificate(freerdp* i, const BYTE* data, size_t length, const char* 
 		return 0;
 	if (x->fd < 0) /* our own screens, on this machine */
 		return !strcmp(host, "127.0.0.1") && port == LOBBY_PORT;
-	char* pem = calloc(1, length + 1);
+	char* pem = x->watcher ? NULL : calloc(1, length + 1); /* once for a session */
 	if (!pem)
 		return 0;
 	memcpy(pem, data, length);
@@ -219,6 +222,9 @@ static int certificate(freerdp* i, const BYTE* data, size_t length, const char* 
 	free(print);
 	free(pem);
 	freerdp_certificate_free(cert);
+	/* From now on, session.py says nothing more until the end */
+	if (ok && !x->watcher)
+		ok = (x->watcher = CreateThread(NULL, 0, watch, x, 0, NULL)) != NULL;
 	return ok;
 }
 
@@ -345,23 +351,12 @@ static BOOL channels(proxyPlugin* p, proxyData* pdata, void* arg)
 	return TRUE;
 }
 
-static BOOL connected(proxyPlugin* p, proxyData* pdata, void* arg)
-{
-	Session* x = find(pdata, NULL);
-	(void)p, (void)arg;
-	if (!x || x->fd < 0 || x->watcher)
-		return TRUE;
-	if (send(x->fd, "O\n", 2, MSG_NOSIGNAL) != 2)
-		return FALSE;
-	return (x->watcher = CreateThread(NULL, 0, watch, x, 0, NULL)) != NULL;
-}
-
 /* The side of the server is over: why, if the desktop was never opened */
 static BOOL over(proxyPlugin* p, proxyData* pdata, void* arg)
 {
 	Session* x = find(pdata, NULL);
 	(void)p;
-	if (x && x->fd >= 0 && !x->watcher)
+	if (x && x->fd >= 0 && (x->wait || !x->rec))
 	{
 		char line[128];
 		const char* why = freerdp_get_last_error_name(freerdp_get_last_error((rdpContext*)arg));
@@ -411,7 +406,6 @@ FREERDP_API BOOL proxy_module_entry_point(proxyPluginsManager* m, void* unused)
 	p.ServerPostConnect = ready;
 	p.ClientRedirect = redirect;
 	p.ClientLoadChannels = channels;
-	p.ClientPostConnect = connected;
 	p.ClientUninitConnect = over;
 	p.ServerSessionEnd = end;
 	return m->RegisterPlugin(m, &p);
