@@ -274,7 +274,7 @@ def test_target(api):
         "name": "db", "hostname": "db.lan", "type": "postgresql",
         "login": "root", "port": 5432, "ssh_options": "", "comment": "",
         "change_password": False, "change_key": True,
-        "ssh_key": "key of the bastion",
+        "ssh_key": "key of the bastion", "password_set": False,
         "session_hours": int(config.DB_SESSIONS_TO), "system": None,
         "system_read": None, "unreachable_since": None,
         "unreachable_reason": None}

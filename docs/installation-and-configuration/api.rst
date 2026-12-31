@@ -249,9 +249,18 @@ Create a server
 
     api POST /targets '{"name": "web01", "hostname": "web01.example.org"}'
 
-You can also give ``login`` (``root`` without it), ``port``, ``type`` (``ssh``, ``postgresql``, ``mysql``
-or ``oracle``), ``comment``, ``ssh_options``, ``session_hours``, ``change_key`` and
+You can also give ``login`` (``root`` without it), ``port``, ``type`` (``ssh``, ``rdp``, ``postgresql``,
+``mysql`` or ``oracle``), ``comment``, ``ssh_options``, ``session_hours``, ``change_key`` and
 ``change_password``.
+
+A Windows server, with the account that PaSSHport uses to open it:
+
+.. code-block:: api
+
+    api POST /targets '{"name": "win01", "hostname": "win01.example.org", "type": "rdp", "login": "EXAMPLE\\bastion", "password": "its password"}'
+
+The password is never given back: ``password_set`` says if there is one. It is forgotten if you change
+the ``hostname``, the ``port`` or the ``login`` without giving it again.
 
 Read, change, delete
 ~~~~~~~~~~~~~~~~~~~~
@@ -275,6 +284,16 @@ The bastion opens a real SSH connection to the server:
 .. code-block:: json
 
     {"name": "web01", "ok": true, "code": 0, "command": "ssh -p22 ..."}
+
+New certificate of a Windows server
+~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+
+PaSSHport remembers the certificate of the first connection, and then refuses another one. If you have
+changed it, forget the old one:
+
+.. code-block:: api
+
+    api DELETE /targets/win01/certificate
 
 Passwords of root
 ~~~~~~~~~~~~~~~~~

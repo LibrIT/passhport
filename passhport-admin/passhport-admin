@@ -31,16 +31,17 @@ Usage:
     passhport-admin target show [<name>]
     passhport-admin target create [((<name> <hostname>) [--login=<login>] \
 [--type=<ssh>] [--comment=<comment>] [--changepwd=<yes|no>] [--changekey=<yes|no>] [--sshoptions=<sshoptions>] \
-[--port=<port>] [--sessiondur=<sessiondur>])]
+[--port=<port>] [--sessiondur=<sessiondur>] [--password])]
     passhport-admin target edit [(<name> [--newname=<name>] \
 [--newhostname=<hostname>] [--newtype=<ssh>] [--newlogin=<login>] [--newchangepwd=<yes|no>] [--newchangekey=<yes|no>] \
 [--newcomment=<comment>] [--newsshoptions=<sshoptions>] [--newport=<port>] \
-[--sessiondur=<sessiondur>]) ]
+[--sessiondur=<sessiondur>] [--password]) ]
     passhport-admin target (adduser | rmuser) \
 [(<username> <targetname>) [--expires-at=<expiresat>]]
     passhport-admin target (addusergroup | rmusergroup) \
 [(<usergroupname> <targetname>) [--expires-at=<expiresat>]]
     passhport-admin target delete [([-f | --force] <name>)]
+    passhport-admin target forgetcertificate [<name>]
     passhport-admin usergroup list
     passhport-admin usergroup search [<pattern>]
     passhport-admin usergroup show [<name>]
@@ -100,6 +101,8 @@ mfareset, setmfa).
 the target.
     --sessiondur=<sessiondur>       Set the session duration in hours for \
 when supported.
+    --password                      Ask the password of the Windows account \
+(rdp), or read it on the standard input. It is never shown again.
     --newname=<name>                Set the new name of the object.
     --newcomment=<comment>          Set the new comment of the object.
     --newsshkey=<sshkey>            Set the new SSH key of the user.
@@ -235,6 +238,7 @@ Usage:
     target addusergroup
     target rmusergroup
     target delete
+    target forgetcertificate
         """
         getattr(prompt_functions, self.method(arg.items))("target")
 
