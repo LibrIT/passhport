@@ -126,3 +126,4 @@
     .board .week { gap: 1px }
     .board .week i, .board .week span { height: 20px; line-height: 20px }
 }
+.board .top .object { margin: 0 auto 0 20px }

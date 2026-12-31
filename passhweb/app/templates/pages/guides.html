@@ -57,10 +57,10 @@
     <h2>Open a Windows server</h2>
     {% if webssh %}<p>In the browser: <a href="/index?view=me">your servers</a>, button <em>Connect</em>. Or with the remote desktop of your computer.</p>{% endif %}
     {% if data["keys"] %}
-    <p>Choose the server in a list:</p>
+    <p class="os-windows get"><a href="/guides/launcher">Get the launcher</a> Keep this small file on your desktop. A double click, and you choose your server.</p>
+    <p><span class="os-windows">Or without any file, one line does the same:</span><span class="os-unix">One line, then choose the server in a list:</span></p>
     {{ cmd("ssh " ~ p ~ bastion ~ ' "rdp-login --windows" | cmd', "windows") }}
     {{ cmd('sh -c "$(ssh ' ~ p ~ bastion ~ " 'rdp-login --linux')\"", "unix") }}
-    <p class="os-windows">Or a double click: <a href="/guides/launcher">get the launcher</a>, a small text file which does the same, and keep it on your desktop.</p>
     <p>Or go straight to {{ one }}<span class="os-windows"> (<a href="/guides/launcher?target={{ one | urlencode }}">its launcher</a>)</span>:</p>
     {{ cmd("ssh " ~ p ~ bastion ~ ' "rdp-login --windows ' ~ one ~ '" | cmd', "windows") }}
     {{ cmd('sh -c "$(ssh ' ~ p ~ bastion ~ " 'rdp-login --linux " ~ one ~ "')\"", "unix") }}

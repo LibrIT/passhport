@@ -111,10 +111,13 @@ def test_guide(client, rdp, monkeypatch):  # noqa: F811
     # Whatever the server: the list first
     assert '"rdp-login --windows" | cmd' in page
     assert 'href="/guides/launcher"' in page
+    assert "Windows launcher" in client.get("/index?view=me").data.decode()
     # The commands of ssh never use a Windows server
     assert "TARGET=win01" not in page and "TARGET=web01" in page
     data["accesses"].pop(0)
     assert "rdp-login" not in client.get("/guides").data.decode()
+    assert "Windows launcher" not in client.get("/index?view=me"
+                                                ).data.decode()
 
 
 def test_certificate(client, api):  # noqa: F811
