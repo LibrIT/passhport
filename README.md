@@ -50,6 +50,7 @@ bash <(curl -fsSL https://raw.githubusercontent.com/LibrIT/passhport/master/tool
 ```
 
 At the end, it asks for your name, your SSH public key and a password: you are the first administrator.
+It also shows a rescue key, once: save it in your password manager.
 
 **2. Add a server and a user**, in the web interface (`https://bastion/`) or as the `passhport` user:
 
@@ -62,11 +63,11 @@ passhport-admin target adduser alice@example.com web01 --expires-at=2027-03-31
 **3. Let the bastion in:** add its public key, `/home/passhport/.ssh/id_ed25519.pub`, to
 `/root/.ssh/authorized_keys` on `web01`.
 
-**4. Alice connects:**
+**4. Alice connects.** The first time, she scans a QR code with her phone, or uses a security key:
 
 ```
 ssh passhport@bastion            # the menu with her servers
-ssh -t passhport@bastion web01   # straight to web01
+ssh -t passhport@bastion web01   # then, straight to web01
 ```
 
 Tired of typing the name of the bastion? `ssh passhport@bastion ssh-config` gives the configuration
@@ -97,7 +98,7 @@ to host your bastion yourself.
 
 ## Requirements
 
-- **Bastion:** Debian 13. The installation adds Apache, PostgreSQL and Python.
+- **Bastion:** Debian 13. The installation adds Apache and Python. SQLite by default, or [PostgreSQL](docs/installation-and-configuration/use-postgresql-as-backend.rst).
 - **Users:** any OpenSSH client, on Linux, macOS or Windows, or a browser.
 - **Servers:** anything with an SSH server.
 
