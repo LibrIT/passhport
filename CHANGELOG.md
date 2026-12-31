@@ -6,6 +6,10 @@ this repository (published on [docs.passhport.org](https://docs.passhport.org)).
 
 ## [Unreleased]
 
+### Changed
+
+- **New installation:** it asks if it is for production (PostgreSQL) or a quick test (SQLite, `-q`). Before, PostgreSQL was installed but the database was always SQLite. The bastions already installed don't change.
+
 ## [4.6.0] - 2026-12-31
 
 passhweb is redone: the dashboard, the lists and the pages of the users, targets and groups.

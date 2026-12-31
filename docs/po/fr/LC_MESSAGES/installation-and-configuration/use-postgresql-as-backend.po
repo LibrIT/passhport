@@ -110,3 +110,7 @@ msgstr "On lance alors *passhportd* (arrêtez le process s'il tourne) :"
 #: ../../installation-and-configuration/use-postgresql-as-backend.rst:75
 msgid "PaSSHport now use PostgreSQL backend."
 msgstr "PaSSHport utilise maintenant la base de données PostgreSQL."
+
+#: ../../installation-and-configuration/use-postgresql-as-backend.rst
+msgid "The installation script does all this when you choose \"production\". This page is for a manual installation."
+msgstr "Le script d'installation fait tout cela si vous choisissez « production ». Cette page sert pour une installation manuelle."
