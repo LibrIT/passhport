@@ -21,8 +21,19 @@ Paul works as usual. The session is recorded: an administrator can replay it, or
 ![Users connect to PaSSHport, which checks who they are, where they can go and until when, then opens and records the session on the server](docs/images/readme/how-it-works.svg)
 
 - **Nothing to install on your servers.** They only have to accept the SSH key of the bastion.
-- **Nothing to install for your users.** They keep `ssh`, `scp`, `sftp` and `rsync`, or use their browser.
 - **Somebody leaves? Delete one user.** The servers never had their key.
+
+## Keep your tools
+
+```
+ssh web01
+scp backup.sql web01:/tmp/
+rsync -a site/ web01:/var/www/site/
+```
+
+Nothing new? That's the point: **these commands go through PaSSHport.** No client to install, no new
+command to learn. Your users add [one small SSH configuration](#quick-start), once, and everything
+else happens on the bastion. No SSH client at all? A browser is enough.
 
 ## What it looks like
 
