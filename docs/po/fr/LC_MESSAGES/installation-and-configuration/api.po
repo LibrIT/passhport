@@ -160,23 +160,24 @@ msgid "The answer is the new user:"
 msgstr "La réponse est le nouvel utilisateur :"
 
 #: ../../../../../../../../Documents/PaSSHport/docs/installation-and-configuration/api.rst:102
-msgid ""
-"You can also give ``comment``, ``superadmin`` (``true`` or ``false``), "
-"``mfa_method`` (``none``, ``choice``, ``totp`` or ``fido2``) and "
-"``log_size_mb`` (biggest recording of a session, ``0``: no limit, "
-"``null``: the one of ``passhportd.ini``). For somebody who only uses "
-"passhweb, replace ``ssh_key`` by ``\"web_only\": true``: ``mfa_method`` is"
-" then ``choice`` (phone or security key, as they want), ``totp`` (phone "
-"only) or ``fido2`` (security key only)."
-msgstr ""
-"Vous pouvez aussi donner ``comment``, ``superadmin`` (``true`` ou "
-"``false``), ``mfa_method`` (``none``, ``choice``, ``totp`` ou ``fido2``) "
-"et ``log_size_mb`` (taille maximale de l'enregistrement d'une session, "
-"``0`` : pas de limite, ``null`` : celle de ``passhportd.ini``). Pour "
-"quelqu'un qui n'utilise que passhweb, remplacez ``ssh_key`` par "
-"``\"web_only\": true`` : ``mfa_method`` vaut alors ``choice`` (téléphone "
-"ou clé de sécurité, au choix), ``totp`` (téléphone seulement) ou ``fido2``"
-" (clé de sécurité seulement)."
+msgid "You can also give ``login`` (``root`` without it), ``port``, ``type`` (``ssh``, ``rdp``, ``postgresql``, ``mysql`` or ``oracle``), ``comment``, ``ssh_options``, ``session_hours``, ``change_key`` and ``change_password``."
+msgstr "Vous pouvez aussi donner ``login`` (``root`` par défaut), ``port``, ``type`` (``ssh``, ``rdp``, ``postgresql``, ``mysql`` ou ``oracle``), ``comment``, ``ssh_options``, ``session_hours``, ``change_key`` et ``change_password``."
+
+#: ../../installation-and-configuration/api.rst
+msgid "A Windows server, with the account that PaSSHport uses to open it:"
+msgstr "Un serveur Windows, avec le compte que PaSSHport utilise pour l'ouvrir :"
+
+#: ../../installation-and-configuration/api.rst
+msgid "The password is never given back: ``password_set`` says if there is one. It is forgotten if you change the ``hostname``, the ``port`` or the ``login`` without giving it again."
+msgstr "Le mot de passe n'est jamais redonné : ``password_set`` dit s'il y en a un. Il est effacé si vous changez ``hostname``, ``port`` ou ``login`` sans le redonner."
+
+#: ../../installation-and-configuration/api.rst
+msgid "New certificate of a Windows server"
+msgstr "Nouveau certificat d'un serveur Windows"
+
+#: ../../installation-and-configuration/api.rst
+msgid "PaSSHport remembers the certificate of the first connection, and then refuses another one. If you have changed it, forget the old one:"
+msgstr "PaSSHport retient le certificat de la première connexion, puis en refuse un autre. Si vous l'avez changé, oubliez l'ancien :"
 
 #: ../../../../../../../../Documents/PaSSHport/docs/installation-and-configuration/api.rst:109
 msgid "Local accounts, end and hours"

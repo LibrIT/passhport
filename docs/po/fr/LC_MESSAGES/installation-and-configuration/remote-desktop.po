@@ -1,0 +1,160 @@
+msgid ""
+msgstr ""
+"Project-Id-Version: PaSSHport\n"
+"Language: fr\n"
+"Plural-Forms: nplurals=2; plural=(n > 1);\n"
+"MIME-Version: 1.0\n"
+"Content-Type: text/plain; charset=utf-8\n"
+"Content-Transfer-Encoding: 8bit\n"
+
+#: ../../installation-and-configuration/remote-desktop.rst
+msgid "Remote desktop (Windows servers)"
+msgstr "Bureau à distance (serveurs Windows)"
+
+#: ../../installation-and-configuration/remote-desktop.rst
+msgid "The remote desktop of your Windows servers can go through PaSSHport, as SSH does: the same users, groups and accesses, the same second factor, and each session is recorded. The users never know the Windows password."
+msgstr "Le bureau à distance de vos serveurs Windows peut passer par PaSSHport, comme SSH : les mêmes utilisateurs, groupes et accès, le même second facteur, et chaque session est enregistrée. Les utilisateurs ne connaissent jamais le mot de passe Windows."
+
+#: ../../installation-and-configuration/remote-desktop.rst
+msgid "The user gets a ticket with SSH, and gives it to the relay, which opens the Windows server and records it"
+msgstr "L'utilisateur reçoit un ticket par SSH et le donne au relais, qui ouvre le serveur Windows et l'enregistre"
+
+#: ../../installation-and-configuration/remote-desktop.rst
+msgid "Turn it on"
+msgstr "L'activer"
+
+#: ../../installation-and-configuration/remote-desktop.rst
+msgid "The installation and the update offer it. Later, as root on the bastion:"
+msgstr "L'installation et la mise à jour le proposent. Plus tard, en root sur le bastion :"
+
+#: ../../installation-and-configuration/remote-desktop.rst
+msgid "The first time, it takes a few minutes: FreeRDP, which does the RDP protocol, is downloaded and built. No access to Internet? The script says which file to copy on the bastion, then ``passhport-rdp.sh on FILE``. To stop it: ``passhport-rdp.sh off``."
+msgstr "La première fois, il faut quelques minutes : FreeRDP, qui gère le protocole RDP, est téléchargé et compilé. Pas d'accès à Internet ? Le script indique quel fichier copier sur le bastion, puis ``passhport-rdp.sh on FICHIER``. Pour l'arrêter : ``passhport-rdp.sh off``."
+
+#: ../../installation-and-configuration/remote-desktop.rst
+msgid "Then **open the port 3389 of the bastion to your users only** (internal network, VPN), never to the whole Internet. On the Windows servers, only accept the bastion on this port: nobody can go around it."
+msgstr "Ensuite, **ouvrez le port 3389 du bastion à vos utilisateurs seulement** (réseau interne, VPN), jamais à tout Internet. Sur les serveurs Windows, n'acceptez que le bastion sur ce port : personne ne peut alors le contourner."
+
+#: ../../installation-and-configuration/remote-desktop.rst
+msgid "To have these desktops in the browser too, nothing to install on the computers:"
+msgstr "Pour avoir aussi ces bureaux dans le navigateur, sans rien installer sur les postes :"
+
+#: ../../installation-and-configuration/remote-desktop.rst
+msgid "Add a server"
+msgstr "Ajouter un serveur"
+
+#: ../../installation-and-configuration/remote-desktop.rst
+msgid "In passhweb: *Targets*, *Create*, type *Remote desktop*. Or:"
+msgstr "Dans passhweb : *Targets*, *Create*, type *Remote desktop*. Ou :"
+
+#: ../../installation-and-configuration/remote-desktop.rst
+msgid "The command asks the password of the Windows account. A script can give it on its standard input, with ``--password``. It is encrypted in the database, and nobody can read it again, not even an admin. Changing the address or the account of a server forgets its password: it can never be sent elsewhere."
+msgstr "La commande demande le mot de passe du compte Windows. Un script peut le donner sur son entrée standard, avec ``--password``. Il est chiffré dans la base de données, et personne ne peut le relire, pas même un admin. Changer l'adresse ou le compte d'un serveur efface son mot de passe : il ne peut jamais être envoyé ailleurs."
+
+#: ../../installation-and-configuration/remote-desktop.rst
+msgid "Use an account made for PaSSHport, allowed to use the remote desktop, whose password doesn't expire."
+msgstr "Utilisez un compte créé pour PaSSHport, autorisé à ouvrir le bureau à distance, et dont le mot de passe n'expire pas."
+
+#: ../../installation-and-configuration/remote-desktop.rst
+msgid "With one account for everybody, Windows doesn't know who is there: the page *Sessions* of PaSSHport does. By default, Windows also allows only one desktop for each account: the second person takes the place of the first one. For several people at once, create several targets with different accounts, or allow several sessions for an account in the settings of Windows."
+msgstr "Avec un seul compte pour tout le monde, Windows ne sait pas qui est là : la page *Sessions* de PaSSHport le sait. Par défaut, Windows n'autorise aussi qu'un bureau par compte : la deuxième personne prend la place de la première. Pour travailler à plusieurs en même temps, créez plusieurs targets avec des comptes différents, ou autorisez plusieurs sessions par compte dans les réglages de Windows."
+
+#: ../../installation-and-configuration/remote-desktop.rst
+msgid "If a server refuses the account or doesn't answer, its page and the dashboard say it."
+msgstr "Si un serveur refuse le compte ou ne répond pas, sa page et le tableau de bord le disent."
+
+#: ../../installation-and-configuration/remote-desktop.rst
+msgid "How the users connect"
+msgstr "Comment les utilisateurs se connectent"
+
+#: ../../installation-and-configuration/remote-desktop.rst
+msgid "passhweb shows them how, with their servers: *Guides*, *Open a Windows server*."
+msgstr "passhweb le leur montre, avec leurs serveurs : *Guides*, *Open a Windows server*."
+
+#: ../../installation-and-configuration/remote-desktop.rst
+msgid "**In the browser**: button *Connect*."
+msgstr "**Dans le navigateur** : bouton *Connect*."
+
+#: ../../installation-and-configuration/remote-desktop.rst
+msgid "**With the remote desktop of their computer**: one command, or a launcher to download (a text file, for Windows). Their SSH key and their second factor are asked by SSH, as usual, and not again during the grace time (``GRACE_MINUTES``, ``FIDO2_GRACE_MINUTES``, see :doc:`mfa`)."
+msgstr "**Avec le bureau à distance de leur poste** : une commande, ou un lanceur à télécharger (un fichier texte, pour Windows). Leur clé SSH et leur second facteur sont demandés par SSH, comme d'habitude, et pas de nouveau pendant le grace time (``GRACE_MINUTES``, ``FIDO2_GRACE_MINUTES``, voir :doc:`mfa`)."
+
+#: ../../installation-and-configuration/remote-desktop.rst
+msgid "**Without SSH key**: they open the bastion with their remote desktop, and log in with their password of passhweb and the code of their phone."
+msgstr "**Sans clé SSH** : ils ouvrent le bastion avec leur bureau à distance, et se connectent avec leur mot de passe de passhweb et le code de leur téléphone."
+
+#: ../../installation-and-configuration/remote-desktop.rst
+msgid "The first time, their computer asks if it can trust the bastion. To avoid it, give a certificate that your computers already know (see below)."
+msgstr "La première fois, leur poste demande s'il peut faire confiance au bastion. Pour l'éviter, donnez un certificat que vos postes connaissent déjà (voir plus bas)."
+
+#: ../../installation-and-configuration/remote-desktop.rst
+msgid "Sessions"
+msgstr "Sessions"
+
+#: ../../installation-and-configuration/remote-desktop.rst
+msgid "They are in the page *Sessions* with the others. An admin can close one, or watch its video once it is over. The video is made the first time somebody asks for it. The moments without any change are cut to 2 seconds."
+msgstr "Elles sont dans la page *Sessions*, avec les autres. Un admin peut en couper une, ou regarder sa vidéo une fois qu'elle est terminée. La vidéo est préparée la première fois que quelqu'un la demande. Les moments sans changement sont réduits à 2 secondes."
+
+#: ../../installation-and-configuration/remote-desktop.rst
+msgid "The screen is recorded, not the keys nor the clipboard: a password typed or pasted in a field which hides it is not in the video. ``LOG_RETENTION_DAYS`` deletes these recordings like the others. They are much bigger than the ones of SSH, above all when the screen moves a lot: watch the space left in ``/var/log/passhport``."
+msgstr "L'écran est enregistré, pas le clavier ni le presse-papiers : un mot de passe tapé ou collé dans un champ qui le cache n'est pas dans la vidéo. ``LOG_RETENTION_DAYS`` efface ces enregistrements comme les autres. Ils sont beaucoup plus gros que ceux de SSH, surtout quand l'écran bouge beaucoup : surveillez la place libre dans ``/var/log/passhport``."
+
+#: ../../installation-and-configuration/remote-desktop.rst
+msgid "A session is closed at the end of the access or of the account, and outside of the allowed hours. An access removed during a session closes it within five minutes."
+msgstr "Une session est coupée à la fin de l'accès ou du compte, et en dehors des heures autorisées. Un accès retiré pendant une session la coupe en moins de cinq minutes."
+
+#: ../../installation-and-configuration/remote-desktop.rst
+msgid "Certificate of a server"
+msgstr "Certificat d'un serveur"
+
+#: ../../installation-and-configuration/remote-desktop.rst
+msgid "PaSSHport remembers the certificate of each server at the first connection, as SSH does, and then refuses another one: the password is never sent to a server which took its place. You changed it, or installed the server again? Page of the target, *Settings*, *Accept a new one*, or:"
+msgstr "PaSSHport retient le certificat de chaque serveur à la première connexion, comme le fait SSH, puis en refuse un autre : le mot de passe n'est jamais envoyé à un serveur qui aurait pris sa place. Vous l'avez changé, ou vous avez réinstallé le serveur ? Page de la target, *Settings*, *Accept a new one*, ou :"
+
+#: ../../installation-and-configuration/remote-desktop.rst
+msgid "Settings"
+msgstr "Réglages"
+
+#: ../../installation-and-configuration/remote-desktop.rst
+msgid "In ``/etc/passhport/passhportd.ini``, then ``systemctl restart apache2 passhport-rdp`` (it closes the open desktops):"
+msgstr "Dans ``/etc/passhport/passhportd.ini``, puis ``systemctl restart apache2 passhport-rdp`` (cela ferme les bureaux ouverts) :"
+
+#: ../../installation-and-configuration/remote-desktop.rst
+msgid "``HOSTNAME``: name that the users type. Empty: the one they use for SSH."
+msgstr "``HOSTNAME`` : nom que les utilisateurs tapent. Vide : celui qu'ils utilisent pour SSH."
+
+#: ../../installation-and-configuration/remote-desktop.rst
+msgid "``CLIPBOARD``: ``False`` forbids the copies between the computer and the servers. What is copied is not written in the log."
+msgstr "``CLIPBOARD`` : ``False`` interdit les copies entre le poste et les serveurs. Ce qui est copié n'est pas écrit dans le journal."
+
+#: ../../installation-and-configuration/remote-desktop.rst
+msgid "``CERTIFICATE`` and ``KEY``: certificate shown to the computers of the users, with this name. The user ``passhport`` must be able to read them. Empty: the certificate of ``[SSL]``."
+msgstr "``CERTIFICATE`` et ``KEY`` : certificat présenté aux postes des utilisateurs, avec ce nom. L'utilisateur ``passhport`` doit pouvoir les lire. Vide : le certificat de ``[SSL]``."
+
+#: ../../installation-and-configuration/remote-desktop.rst
+msgid "The name of the bastion, your logo and the message of the login page (``[Login]`` in ``passhweb.ini``) are also on the screen shown before the desktop. A logo in SVG is not shown there: give a PNG or a JPG."
+msgstr "Le nom du bastion, votre logo et le message de la page de connexion (``[Login]`` dans ``passhweb.ini``) sont aussi sur l'écran affiché avant le bureau. Un logo en SVG n'y est pas affiché : donnez un PNG ou un JPG."
+
+#: ../../installation-and-configuration/remote-desktop.rst
+msgid "What it doesn't do"
+msgstr "Ce qu'il ne fait pas"
+
+#: ../../installation-and-configuration/remote-desktop.rst
+msgid "No sound, printers nor disks of the computer."
+msgstr "Ni son, ni imprimantes, ni disques du poste."
+
+#: ../../installation-and-configuration/remote-desktop.rst
+msgid "Farms with a connection broker, and applications without desktop (RemoteApp)."
+msgstr "Les fermes avec un broker de connexion, et les applications sans bureau (RemoteApp)."
+
+#: ../../installation-and-configuration/remote-desktop.rst
+msgid "The remote desktop of Windows (``mstsc``) keeps the size it had when it was opened: open it in full screen, or tick *Smart sizing* in the menu of its window. The browser and FreeRDP follow the size of the window."
+msgstr "Le bureau à distance de Windows (``mstsc``) garde la taille qu'il avait à l'ouverture : ouvrez-le en plein écran, ou cochez *Dimensionnement intelligent* dans le menu de sa fenêtre. Le navigateur et FreeRDP suivent la taille de la fenêtre."
+
+#: ../../installation-and-configuration/remote-desktop.rst
+msgid "It doesn't work"
+msgstr "Ça ne marche pas"
+
+#: ../../installation-and-configuration/remote-desktop.rst
+msgid "Each session is one process: when one stops, the others go on. When the relay itself stops, it starts again alone, and the open desktops are closed."
+msgstr "Chaque session est un processus : quand l'une s'arrête, les autres continuent. Quand le relais lui-même s'arrête, il redémarre tout seul, et les bureaux ouverts sont fermés."
