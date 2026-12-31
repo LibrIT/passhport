@@ -1,38 +1,19 @@
-{% extends "skels/minimal.html" %}
-{% block body %}
-    <body class="hold-transition login-page">
-        <section class="content">
-            <div class="container-fluid" style="max-width: 560px">
-                <div class="login-logo"><p>Pa<b>SSH</b>port</p></div>
-                {% for category, message in get_flashed_messages(with_categories=true) if category != "message" %}
-                <div class="alert alert-{{ category }}">{{ message }}</div>
-                {% endfor %}
-                <div class="card">
-                    <div class="card-body">
-                        {% if first %}
-                        <p><strong>{% if only %}Add your security key{% else %}Your phone or a security key?{% endif %}</strong></p>
-                        <p>It will prove it's you, after your password, each time you log in.</p>
-                        {% else %}
-                        <p><strong>Next time, just touch your security key</strong></p>
-                        <p>No more command to paste: your password, then a touch.</p>
-                        {% endif %}
-                        <form id="webkey" method="post" data-question="{{ question }}" data-leave="{{ phone if first else next }}"{% if not first %} data-optional="1"{% endif %}>
-                            {{ form.hidden_tag() }}
-                            <input type="hidden" name="credential">
-                            <div class="alert alert-warning" style="display: none"></div>
-                            <button type="button" class="btn btn-primary"><i class="fa fa-key"></i> {{ "A security key" if first else "Use my key" }}</button>
-                            {% if only %}
-                            {% elif first %}
-                            <a class="btn btn-primary" href="{{ phone }}"><i class="fa fa-mobile-alt"></i> My phone</a>
-                            {% else %}
-                            <a id="notnow" class="btn btn-default" href="{{ next }}">No thanks</a>
-                            {% endif %}
-                        </form>
-                    </div>
-                </div>
-            </div>
-        </section>
-        {% include 'scripts/minimal.html' %}
-        <script src="/static/librit/scripts/webkey.js"></script>
-    </body>
+{% extends "skels/login.html" %}
+{% import "html_elements/macros/login.html" as login %}
+{% block title %}{{ "Next time, just touch your key" if not first else "Add your security key" if only else "Your phone or a security key?" }}{% endblock %}
+{% block who %}{% if first %}{{ super() }}{% else %}{{ name }}{% endif %}{% endblock %}
+{% block step %}
+<p>{{ "It will prove it's you, after your password." if first else "No more command to run: your password, then a touch." }}</p>
+<form id="webkey" method="post" data-question="{{ question }}" data-leave="{{ phone if first else next }}"{% if not first %} data-optional="1"{% endif %}>
+    {{ form.hidden_tag() }}
+    <input type="hidden" name="credential">
+    <div class="alert" style="display: none"></div>
+    {{ login.key_button("A security key" if first and not only else "Use my key") }}
+    {% if first and not only %}
+    <a class="main" style="margin-top: 12px" href="{{ phone }}">My phone</a>
+    {% elif not first %}
+    <p class="more"><a id="notnow" href="{{ next }}">No thanks</a></p>
+    {% endif %}
+</form>
 {% endblock %}
+{% block script %}{{ login.key_script() }}{% endblock %}

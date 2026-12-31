@@ -1,0 +1,67 @@
+/* Pages before the login: the bastion on the left, one question on the right */
+:root { --ink: #212529; --soft: #5f6b76; --line: #aebac4; --main: #2a759f; --tint: #eef4f8; --night: #22303c }
+* { box-sizing: border-box }
+body { display: flex; min-height: 100vh; margin: 0; background: #fff; color: var(--ink); font: 17px/1.45 "Source Sans Pro", "Segoe UI", sans-serif }
+a { color: var(--main); text-decoration: none }
+a:hover { text-decoration: underline }
+p { margin: 0 0 14px }
+[hidden] { display: none !important }
+
+/* Which bastion is it? */
+.bastion { position: relative; display: flex; flex-direction: column; width: 40%; max-width: 620px; padding: 44px 52px; background: var(--night); color: #fff; overflow: hidden }
+.bastion .name { font-size: 30px; font-weight: 300; line-height: 1.2 }
+.bastion .name b { font-weight: 700 }
+.bastion .ways { flex: 1; min-height: 0; width: calc(100% + 52px); margin: 26px 0 26px -52px; fill: #35566d; stroke: #35566d; stroke-width: 1.3 }
+.bastion .ways path { fill: none }
+.bastion .ways rect { fill: #a9bac7; stroke: none }
+/* Light inside: a dark logo stays visible */
+.bastion .logo { align-self: flex-start; box-sizing: content-box; max-width: 170px; max-height: 46px; margin-bottom: 18px; padding: 8px 12px; border: 4px solid #16212a; border-radius: 3px; background: #f4f6f9 }
+.bastion .notice { margin: 0; color: #d5dfe6; font-size: 16px; white-space: pre-line; overflow-wrap: anywhere }
+.bastion .where { margin: 8px 0 0; color: #a9bac7; font-size: 15px; overflow-wrap: anywhere }
+
+/* One question at a time, always at the same place */
+.question { flex: 1; display: flex; align-items: center; justify-content: center; padding: 32px 24px }
+.step { width: 100%; max-width: 460px; min-height: 410px }
+.step h1 { margin: 0 0 6px; font-size: 31px; font-weight: 700; line-height: 1.2; overflow-wrap: anywhere }
+.step .who { min-height: 25px; margin-bottom: 20px; color: var(--soft); overflow-wrap: anywhere }
+.step .who:empty { min-height: 0; margin-bottom: 14px }
+.step label { display: block; margin-bottom: 4px; font-weight: 600 }
+.step .field { width: 100%; height: 50px; margin-bottom: 18px; padding: 0 14px; border: 1px solid var(--line); border-radius: 3px; background: #fff; color: var(--ink); font: inherit; font-size: 18px }
+.step .field:focus { border-color: var(--main); outline: 1px solid var(--main) }
+.step .code { font-size: 26px; font-weight: 600; letter-spacing: 7px }
+.step .main { display: block; width: 100%; height: 50px; padding: 0; border: 0; border-radius: 3px; background: var(--main); color: #fff; font: inherit; font-size: 18px; font-weight: 600; line-height: 50px; text-align: center; text-decoration: none; cursor: pointer }
+.step .main + .main { margin-top: 12px }
+.step .main:hover { background: #215d7f }
+.step .main:focus-visible, .step a:focus-visible, .step summary:focus-visible, .step .copy:focus-visible { outline: 2px solid var(--main); outline-offset: 2px }
+.step .alert { margin-bottom: 18px; padding: 10px 14px; border-left: 4px solid #c62828; background: #fdf1f0 }
+.step .alert-success { border-color: #1c7549; background: #eef7f2 }
+.step .more { margin-top: 18px; color: var(--soft); font-size: 16px }
+.step summary { color: var(--main); cursor: pointer }
+.step summary + * { margin-top: 14px }
+
+/* Security key: the button waits for the key */
+.step .key { display: flex; align-items: center; justify-content: center; gap: 12px }
+.step .key svg { flex: none; fill: none; stroke: currentColor; stroke-width: 2 }
+.step .key:disabled { border: 1px solid var(--main); background: var(--tint); color: var(--main); cursor: default }
+.step .key:disabled svg { animation: blink 1.2s infinite alternate }
+.step .key:disabled .go, .step .key:not(:disabled) .wait { display: none }
+@keyframes blink { to { opacity: .25 } }
+@media (prefers-reduced-motion: reduce) { .step .key:disabled svg { animation: none } }
+
+/* Command to run, QR code of the phone */
+.step .cmd { display: flex; margin-bottom: 18px; border-radius: 3px; background: var(--night); color: #fff; overflow: hidden }
+.step .cmd pre { flex: 1; min-width: 0; margin: 0; padding: 12px 14px; font: 14px/1.5 Consolas, Menlo, monospace; white-space: pre-wrap; overflow-wrap: anywhere }
+.step .copy { flex: none; min-width: 74px; border: 0; background: none; color: #8dc1e0; font: inherit; font-size: 16px; cursor: pointer }
+.step .copy:hover { color: #fff }
+.step .qr { margin-bottom: 8px }
+.step .qr svg { display: block; width: 190px; height: 190px; margin-left: -12px }
+.step code { overflow-wrap: anywhere }
+
+@media (max-width: 860px) {
+    body { flex-direction: column }
+    .bastion { width: 100%; max-width: none; padding: 18px 24px }
+    .bastion .logo { margin: 14px 0 0 }
+    .bastion .ways { display: none }
+    .bastion .notice { margin-top: 10px }
+    .question { align-items: flex-start }
+}

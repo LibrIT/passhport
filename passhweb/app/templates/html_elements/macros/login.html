@@ -1,0 +1,8 @@
+{% macro key_button(text) %}
+<button type="button" class="main key"><svg width="28" height="28" viewBox="0 0 24 24" aria-hidden="true"><circle cx="8" cy="12" r="4.5"/><path d="M12.5 12H22M18.5 12v4M21.5 12v3"/></svg><span class="wait">Waiting for your key</span><span class="go">{{ text }}</span></button>
+{% endmacro %}
+
+{% macro key_script() %}
+<script src="/static/node_modules/jquery/dist/jquery.min.js"></script>
+<script src="/static/librit/scripts/webkey.js"></script>
+{% endmacro %}

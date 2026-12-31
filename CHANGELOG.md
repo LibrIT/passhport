@@ -6,8 +6,14 @@ this repository (published on [docs.passhport.org](https://docs.passhport.org)).
 
 ## [Unreleased]
 
+### Added
+
+- **Login page:** your logo, a message, a contact for the people who can't log in, and the name of the bastion (production, test...): `[Login]` in `passhweb.ini`. The installation asks for the logo.
+
 ### Changed
 
+- **Login page:** redone, with one question per screen: the password, then the phone, the security key or the command `web-login`. The last digit of the phone sends the code, a link to a server says where it goes, and a refusal says why.
+- **No access to Internet needed:** the browsers don't load the font of passhweb from Google any more.
 - **New installation:** it asks if it is for production (PostgreSQL) or a quick test (SQLite, `-q`). Before, PostgreSQL was installed but the database was always SQLite. The bastions already installed don't change.
 
 ## [4.6.0] - 2026-12-31

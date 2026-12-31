@@ -1,9 +1,32 @@
-{% extends "skels/minimal.html" %}
-{% block body %}
-    <body class="hold-transition login-page">
-        {% include 'boxes/login_code_form.html' %}
-        {% include 'scripts/minimal.html' %}
-        <script src="/static/librit/scripts/guides.js"></script>
-        {% if question %}<script src="/static/librit/scripts/webkey.js"></script>{% endif %}
-    </body>
+{% extends "skels/login.html" %}
+{% import "html_elements/macros/login.html" as login %}
+{% set label = "Code from your phone" if totp else "Code from your admin" if web else "Code it gives you" %}
+{% block title %}{{ "Touch your security key" if question else label if totp or web else "Run this in your terminal" }}{% endblock %}
+{% block step %}
+{% if question %}
+<form id="webkey" method="post" action="{{ url_for('login_key', next=next) }}" data-question="{{ question }}" data-auto="1">
+    {{ form.hidden_tag() }}
+    <input type="hidden" name="credential">
+    <div class="alert" style="display: none"></div>
+    {{ login.key_button("Use my key") }}
+</form>
+<details id="other" class="more"><summary>Another way</summary><div>
+{% endif %}
+{% if not totp and not web %}
+{% if question %}<p>Run this in your terminal:</p>{% endif %}
+<div class="cmd"><pre>{{ command }}</pre><button type="button" class="copy">Copy</button></div>
+{% endif %}
+<form method="post">
+    {{ form.hidden_tag() }}
+    {% if question or not (totp or web) %}<label for="code">{{ label }}</label>{% endif %}
+    {{ form.code(class_="field code", value="", maxlength="20", autocomplete="one-time-code", autofocus=not question, required=True, spellcheck="false", **dict({"aria-label": label}, **({"inputmode": "numeric", "data-digits": "6"} if totp else {}))) }}
+    <button type="submit" class="main">Continue</button>
+</form>
+{% if web %}
+<p class="more">No code, or a new phone? Ask your admin.</p>
+{% elif not totp %}
+<p class="more"><code>Permission denied</code>? Send your public SSH key to your admin.</p>
+{% endif %}
+{% if question %}</div></details>{% endif %}
 {% endblock %}
+{% block script %}{% if question %}{{ login.key_script() }}{% endif %}{% endblock %}

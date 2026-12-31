@@ -1,7 +1,21 @@
-{% extends "skels/minimal.html" %}
-{% block body %}
-    <body class="hold-transition login-page">
-        {% include 'boxes/login_form.html' %}
-        {% include 'scripts/minimal.html' %}
-    </body>
+{% extends "skels/login.html" %}
+{% block title %}{{ "You can't log in now" if refused else "Log in to open " ~ destination if destination else "Log in" }}{% endblock %}
+{% block who %}{% if refused %}{{ super() }}{% endif %}{% endblock %}
+{% block step %}
+{% if refused %}
+<p>{{ refused }}</p>
+{% set contact = this_bastion().contact %}
+{% if contact %}
+<p>Need help? {% if contact.startswith(("https://", "http://")) %}<a href="{{ contact }}">{{ contact }}</a>{% elif "@" in contact and " " not in contact %}<a href="mailto:{{ contact }}">{{ contact }}</a>{% else %}{{ contact }}{% endif %}</p>
+{% endif %}
+{% else %}
+<form method="post">
+    {{ form.hidden_tag() }}
+    <label for="email">Name</label>
+    {{ form.email(class_="field", required=True, autocomplete="username", autocapitalize="none", spellcheck="false", autofocus=not form.email.data) }}
+    <label for="password">Password</label>
+    {{ form.password(class_="field", type="password", value="", required=True, autocomplete="current-password", autofocus=not not form.email.data) }}
+    <button type="submit" class="main">Log in</button>
+</form>
+{% endif %}
 {% endblock %}

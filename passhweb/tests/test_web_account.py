@@ -64,7 +64,7 @@ def test_first_login(client, server):
     r = password(client, query="?next=/list/target")
     assert "/login/code" in r.location and not is_in(client)
     page = client.get(r.location).data.decode()
-    assert "given by your PaSSHport admin" in page and "web-login" not in page
+    assert "Code from your admin" in page and "web-login" not in page
 
     wrong = client.post(r.location, data={"code": "AAAA-AAAA"})
     assert "Invalid or expired code" in wrong.data.decode()
@@ -85,7 +85,7 @@ def test_next_logins(client, server):
     server.state = "enrolled"
     r = password(client)
     page = client.get(r.location).data.decode()
-    assert "code of your phone" in page and "as for SSH" not in page
+    assert "Code from your phone" in page
     client.post(r.location, data={"code": "123456"})
     assert server.posts[-1][0] == "mfa/web/verify" and is_in(client)
 
