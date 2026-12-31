@@ -198,6 +198,14 @@ static BOOL fetch(proxyPlugin* p, proxyData* pdata, void* arg)
 	return e->target_address != NULL;
 }
 
+static char* fingerprint(const char* pem)
+{
+	rdpCertificate* cert = freerdp_certificate_new_from_pem(pem);
+	char* print = cert ? freerdp_certificate_get_fingerprint_by_hash(cert, "sha256") : NULL;
+	freerdp_certificate_free(cert);
+	return print;
+}
+
 /* Before the password is sent. session.py asks passhportd, which remembers the
  * certificate of each server. Not ClientX509Certificate: a plugin inside
  * FreeRDP always answers no after ours */
@@ -208,20 +216,25 @@ static int certificate(freerdp* i, const BYTE* data, size_t length, const char* 
 	(void)flags;
 	if (!x)
 		return 0;
-	if (x->fd < 0) /* our own screens, on this machine */
-		return !strcmp(host, "127.0.0.1") && port == LOBBY_PORT;
 	char* pem = x->watcher ? NULL : calloc(1, length + 1); /* once for a session */
 	if (!pem)
 		return 0;
 	memcpy(pem, data, length);
-	rdpCertificate* cert = freerdp_certificate_new_from_pem(pem);
-	char* print = cert ? freerdp_certificate_get_fingerprint_by_hash(cert, "sha256") : NULL;
+	char* print = fingerprint(pem);
+	if (x->fd < 0) /* our own screens, not another program of this machine */
+	{
+		char* mine = fingerprint(x->pdata->config->CertificatePEM);
+		BOOL same = print && mine && !strcmp(print, mine) && !strcmp(host, "127.0.0.1") && port == LOBBY_PORT;
+		free(mine);
+		free(print);
+		free(pem);
+		return same;
+	}
 	int n = print ? snprintf(line, sizeof(line), "C%s\n", print) : 0;
 	BOOL ok = n > 0 && n < (int)sizeof(line) && send(x->fd, line, n, MSG_NOSIGNAL) == n &&
 	          receive(x->fd, &answer, 1) && answer == 'Y';
 	free(print);
 	free(pem);
-	freerdp_certificate_free(cert);
 	/* From now on, session.py says nothing more until the end */
 	if (ok && !x->watcher)
 		ok = (x->watcher = CreateThread(NULL, 0, watch, x, 0, NULL)) != NULL;
@@ -258,7 +271,7 @@ static BOOL ready(proxyPlugin* p, proxyData* pdata, void* arg)
 	 * password is for nobody: it is not kept */
 	if (password && !strncmp(password, "t-", 2))
 		user = password;
-	return freerdp_settings_set_string(s, FreeRDP_Username, user && *user ? user : "-") &&
+	BOOL ok = freerdp_settings_set_string(s, FreeRDP_Username, user && *user ? user : "-") &&
 	       freerdp_settings_set_string(s, FreeRDP_Password, "-") &&
 	       /* who is there, for the screens */
 	       freerdp_settings_set_string(s, FreeRDP_Domain, pdata->ps->peer->hostname) &&
@@ -266,6 +279,13 @@ static BOOL ready(proxyPlugin* p, proxyData* pdata, void* arg)
 	       freerdp_settings_set_bool(s, FreeRDP_IgnoreCertificate, FALSE) &&
 	       freerdp_settings_set_bool(s, FreeRDP_AutoAcceptCertificate, FALSE) &&
 	       freerdp_settings_set_bool(s, FreeRDP_ExternalCertificateManagement, TRUE);
+	if (!ok) /* freerdp-proxy frees the client itself, without end() */
+	{
+		EnterCriticalSection(&lock);
+		memset(x, 0, sizeof(*x));
+		LeaveCriticalSection(&lock);
+	}
+	return ok;
 }
 
 static BOOL redirect(proxyPlugin* p, proxyData* pdata, void* arg)
@@ -380,6 +400,8 @@ static BOOL end(proxyPlugin* p, proxyData* pdata, void* arg)
 		(void)WaitForSingleObject(x->watcher, INFINITE);
 		(void)CloseHandle(x->watcher);
 	}
+	/* The thread of the client is over */
+	rdpContext* client = pdata->client_thread ? x->client : NULL;
 	EnterCriticalSection(&lock);
 	if (x->rec)
 		fclose(x->rec);
@@ -387,6 +409,9 @@ static BOOL end(proxyPlugin* p, proxyData* pdata, void* arg)
 		close(x->fd);
 	memset(x, 0, sizeof(*x));
 	LeaveCriticalSection(&lock);
+	/* freerdp-proxy 3.35.1 forgets it: memory, files, and the password */
+	if (client)
+		freerdp_client_context_free(client);
 	return TRUE;
 }
 

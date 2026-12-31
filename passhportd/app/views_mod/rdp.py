@@ -9,6 +9,7 @@ import hashlib
 import json
 import secrets
 from datetime import timedelta
+from functools import wraps
 
 from flask import request
 
@@ -30,6 +31,25 @@ SESSION_MINUTES = 10 # to choose a server
 
 def refused(message, status=403):
     return utils.response("ERROR: " + message, status)
+
+
+def relay_only(view):
+    """The other programs of this machine can ask passhportd too: they never
+       get a password, nor write in the name of the relay"""
+    @wraps(view)
+    def checked():
+        try:
+            with open(config.RDP_SECRET_FILE, encoding="ascii") as f:
+                secret = f.read().strip()
+        except (OSError, ValueError):
+            secret = ""
+        if not secret or not secrets.compare_digest(
+                request.headers.get("X-Relay", "").encode(), secret.encode()):
+            app.logger.warning("RDP: " + request.path + " refused to " +
+                               str(request.remote_addr))
+            return refused("only for the relay")
+        return view()
+    return checked
 
 
 def digest(text):
@@ -176,6 +196,7 @@ def rdp_webticket():
 
 
 @app.route("/internal/rdp/enter", methods=["POST"])
+@relay_only
 def rdp_enter():
     """The relay received a ticket"""
     ip = passhweb_login.web_ip()
@@ -191,6 +212,7 @@ def rdp_enter():
 
 
 @app.route("/internal/rdp/login", methods=["POST"])
+@relay_only
 def rdp_login():
     """Without ticket: password, then always the second factor. login and
        name: the user, both are read by what this calls"""
@@ -210,6 +232,7 @@ def rdp_login():
 
 
 @app.route("/internal/rdp/open", methods=["POST"])
+@relay_only
 def rdp_open():
     """The user chose a server: what the relay needs to open it. The
        connection is in the log before"""
@@ -243,6 +266,7 @@ def rdp_open():
 
 
 @app.route("/internal/rdp/state", methods=["POST"])
+@relay_only
 def rdp_state():
     """The relay reached this server (error empty), or not: shown to the
        admins with the other unreachable targets"""
@@ -262,6 +286,7 @@ def rdp_state():
 
 
 @app.route("/internal/rdp/certificate", methods=["POST"])
+@relay_only
 def rdp_certificate():
     """Certificate shown by a server: the first one is remembered, then only
        this one is accepted. Before the password is sent"""

@@ -30,6 +30,8 @@
 #define LOG(...) do { fprintf(stderr, "[lobby] " __VA_ARGS__); fputc('\n', stderr); fflush(stderr); } while (0)
 
 #define PORT 3391
+#define MAX_W 3840
+#define MAX_H 2400
 #define NUMBER 32 /* characters of the number of a session */
 
 static const char *run_dir, *cert_file, *key_file;
@@ -130,9 +132,11 @@ static BOOL activate(freerdp_peer* c)
 	char user[201], address[201];
 	if (l->fd >= 0) /* once is enough */
 		return TRUE;
-	l->w = freerdp_settings_get_uint32(s, FreeRDP_DesktopWidth);
-	l->h = freerdp_settings_get_uint32(s, FreeRDP_DesktopHeight);
-	if (l->w < 200 || l->h < 200 || l->w > 8192 || l->h > 8192 || !(l->img = calloc(l->w, l->h * 4)))
+	/* Several big screens: only the first one. Nobody is logged in yet, and
+	 * these pictures take a lot of memory */
+	l->w = MIN(freerdp_settings_get_uint32(s, FreeRDP_DesktopWidth), MAX_W);
+	l->h = MIN(freerdp_settings_get_uint32(s, FreeRDP_DesktopHeight), MAX_H);
+	if (l->w < 200 || l->h < 200 || !(l->img = calloc(l->w, (size_t)l->h * 4)))
 		return FALSE;
 	hex(user, freerdp_settings_get_string(s, FreeRDP_Username));
 	hex(address, freerdp_settings_get_string(s, FreeRDP_Domain));

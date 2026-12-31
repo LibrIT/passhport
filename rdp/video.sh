@@ -6,6 +6,7 @@ BIN="${PASSHPORT_RDP_BIN:-/opt/passhport-rdp/bin}"
 FILE="$1"
 FPS=5
 umask 027
+set -o pipefail # a video cut short is not a video
 [ -f "${FILE}" ] || exit 1
 exec 9< "${FILE}.channels" || exit 1
 flock -n 9 || exit 0 # somebody else has asked for it
@@ -19,8 +20,9 @@ then
             -video_size "${WIDTH}x${HEIGHT}" -framerate "${FPS}" -i - \
             -c:v libx264 -preset veryfast -pix_fmt yuv420p \
             -movflags +faststart -f mp4 "${FILE}.mp4.part" && \
-        [ -s "${FILE}.mp4.part" ] && mv "${FILE}.mp4.part" "${FILE}.mp4" && exit 0
+        [ -s "${FILE}.mp4.part" ] && mv "${FILE}.mp4.part" "${FILE}.mp4" && \
+        rm -f "${FILE}.mp4.failed" && exit 0
 fi
 rm -f "${FILE}.mp4.part"
-: > "${FILE}.mp4.failed" # not tried again each time somebody comes
+: > "${FILE}.mp4.failed" # tried again one hour later, see sessions.py
 exit 1

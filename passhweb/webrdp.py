@@ -8,7 +8,7 @@ import re
 
 import requests
 from tornado.ioloop import IOLoop
-from tornado.iostream import StreamClosedError
+from tornado.iostream import StreamBufferFullError, StreamClosedError
 from tornado.process import Subprocess
 from tornado.websocket import WebSocketClosedError, WebSocketHandler
 
@@ -69,6 +69,7 @@ class Desktop(WebSocketHandler):
             logging.warning("webrdp: %s", e)
             return self.close(4503, "no relay here")
         # Not an argument: the others would see it
+        self.process.stdin.max_write_buffer_size = 2 * MAX_MESSAGE
         self.process.stdin.write(given[0].encode() + b"\n")
         IOLoop.current().add_callback(self.pictures)
 
@@ -97,7 +98,7 @@ class Desktop(WebSocketHandler):
             return
         try:
             self.process.stdin.write(order)
-        except StreamClosedError:
+        except (StreamClosedError, StreamBufferFullError):
             self.close(1000, "over")
 
     def on_close(self):

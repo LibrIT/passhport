@@ -589,6 +589,10 @@ int main(int argc, char** argv)
 	    !freerdp_settings_set_bool(s, FreeRDP_TlsSecurity, TRUE) ||
 	    /* our own relay, on this machine */
 	    !freerdp_settings_set_bool(s, FreeRDP_IgnoreCertificate, TRUE) ||
+	    /* everything in the loop below: nothing here is made for several threads */
+	    !freerdp_settings_set_uint32(s, FreeRDP_ThreadingFlags, THREADING_FLAGS_DISABLE_THREADS) ||
+	    !freerdp_settings_set_bool(s, FreeRDP_SynchronousStaticChannels, TRUE) ||
+	    !freerdp_settings_set_bool(s, FreeRDP_SynchronousDynamicChannels, TRUE) ||
 	    !freerdp_settings_set_bool(s, FreeRDP_SoftwareGdi, TRUE) ||
 	    !freerdp_settings_set_bool(s, FreeRDP_SupportGraphicsPipeline, TRUE) ||
 	    !freerdp_settings_set_bool(s, FreeRDP_SupportDisplayControl, TRUE) ||

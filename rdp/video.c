@@ -8,6 +8,7 @@
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
+#include <sys/stat.h>
 #include <unistd.h>
 #include <freerdp/freerdp.h>
 #include <freerdp/client.h>
@@ -171,6 +172,24 @@ static BOOL client_new(freerdp* i, rdpContext* c)
 	return TRUE;
 }
 
+/* Did the reading stop long before the end of the recording? */
+static BOOL cut(void)
+{
+	UINT64 t = last, size;
+	BYTE dir[5];
+	struct stat st;
+	if (fstat(fileno(idx), &st))
+		return TRUE;
+	/* a last packet not written completely: not counted */
+	for (UINT64 k; fread(&k, 8, 1, idx) == 1 && fread(dir, 5, 1, idx) == 1 && fread(&size, 8, 1, idx) == 1; t = k)
+	{
+		UINT64 at = (UINT64)ftello(idx);
+		if (size > (UINT64)st.st_size - at || fseeko(idx, (off_t)(at + size), SEEK_SET))
+			break;
+	}
+	return t > last + QUIET;
+}
+
 int main(int argc, char** argv)
 {
 	if (argc < 3)
@@ -237,5 +256,5 @@ int main(int argc, char** argv)
 	if (!playing)
 		fprintf(out, "%d %d\n", (maxw + 1) & ~1, (maxh + 1) & ~1), fflush(out);
 	fprintf(stderr, "[video] connected %d, %.1f s, %llu pictures\n", ok, video / 1000.0, (unsigned long long)shown);
-	_exit(ok ? 0 : 2);
+	_exit(!ok ? 2 : playing && cut() ? 5 : 0);
 }

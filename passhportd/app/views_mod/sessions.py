@@ -26,6 +26,7 @@ SEARCH_LINES = 50
 PARTS = {"output": "", "timing": ".timing", "channels": ".channels",
          "video": ".mp4", "failed": ".mp4.failed"}
 TEXT = ("output", "timing") # of a terminal
+WATCHED = {} # (reader, session): when its video was written in the log
 VIDEO = os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "..",
                      "..", "rdp", "video.sh")
 
@@ -215,7 +216,8 @@ def api_session_video(number):
     if not row or not has_video(row[0]):
         return utils.response("ERROR: no video of the session " +
                               str(number) + " on this node", 417)
-    if recording(row[0], "failed"):
+    failed = recording(row[0], "failed")
+    if failed and time.time() - os.path.getmtime(failed) < 3600:
         return utils.response("ERROR: this recording can't be read", 417)
     path = recording(row[0], "video")
     if not path:
@@ -225,8 +227,13 @@ def api_session_video(number):
                          stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL,
                          stderr=subprocess.DEVNULL, start_new_session=True)
         return utils.response("not ready", 202)
-    # Then the player asks other parts of the file
-    if request.headers.get("Range", "bytes=0-") == "bytes=0-":
+    # Then the player asks other parts of the file: written once
+    who, now = (reader(), number), time.monotonic()
+    if request.headers.get("Range", "bytes=0-").startswith("bytes=0-") or \
+       now - WATCHED.get(who, now - 3600) >= 3600:
+        for old in [w for w, t in WATCHED.items() if now - t >= 3600]:
+            del WATCHED[old]
+        WATCHED[who] = now
         app.logger.warning(
             "SESSION READ " + str(number) + " (" + str(row[1]) + " on " +
             str(row[2]) + ", " + row[0].connectiondate + ") by " + reader())

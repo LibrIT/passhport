@@ -1,5 +1,7 @@
 # -*-coding:Utf-8 -*-
 """Video of a remote desktop: made once, never while the session is open"""
+import os
+
 import pytest
 
 from app import db
@@ -35,7 +37,7 @@ def test_video(client, desktop):
     shown = client.get("/internal/session/show/" + str(number)).json
     assert shown["video"] is True and shown["replay"] is False
     assert client.get(url).status_code == 202
-    assert started[0][-1] == str(path)
+    assert os.path.samefile(started[0][-1], path)
     path.with_name(path.name + ".mp4").write_bytes(b"0123456789")
     assert client.get(url).data == b"0123456789" and len(started) == 1
     r = client.get(url, headers={"Range": "bytes=2-4"})
@@ -57,6 +59,19 @@ def test_not_tried_again_and_again(client, desktop):
     assert client.get("/internal/session/video/" + str(number)
                       ).status_code == 417
     assert not started
+    os.utime(path.with_name(path.name + ".mp4.failed"), (1, 1))
+    assert client.get("/internal/session/video/" + str(number)
+                      ).status_code == 202
+
+
+def test_watching_is_always_in_the_log(client, desktop, caplog):
+    number, path, _ = desktop
+    sessions.WATCHED.clear()
+    path.with_name(path.name + ".mp4").write_bytes(b"0123456789")
+    for part, lines in (("bytes=1-", 1), ("bytes=5-", 1), ("bytes=0-9", 2)):
+        client.get("/internal/session/video/" + str(number) + "?by=eve",
+                   headers={"Range": part})
+        assert caplog.text.count("SESSION READ") == lines
 
 
 def test_raw_recording_is_never_given(client, desktop):

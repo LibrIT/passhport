@@ -38,9 +38,14 @@ def win(api, key, monkeypatch):  # noqa: F811
 
 
 @pytest.fixture
-def post(client, win):
-    def call(path, **data):
-        r = client.post("/internal/rdp/" + path, data=data)
+def post(client, win, tmp_path_factory, monkeypatch):
+    secret = tmp_path_factory.mktemp("relay") / "secret"
+    secret.write_text("s3cret")
+    monkeypatch.setattr(config, "RDP_SECRET_FILE", str(secret))
+
+    def call(path, relay="s3cret", **data):
+        r = client.post("/internal/rdp/" + path, data=data,
+                        headers={"X-Relay": relay})
         return r.status_code, r.json if r.is_json else r.data.decode()
     return call
 
@@ -64,6 +69,42 @@ def test_from_the_ticket_to_the_server(post):
     assert entry.show_username() == "bob" and entry.pid == 77
     # Once only
     assert post("open", session=home["session"], **LOG)[0] == 403
+
+
+def test_only_for_the_relay(post, monkeypatch):
+    """Another program of the bastion never gets a password"""
+    session = post("enter", ticket=ticket(post))[1]["session"]
+    for path in ("enter", "login", "open", "state", "certificate"):
+        for wrong in ("", "other", "\u00e9"):
+            assert post(path, relay=wrong, session=session, **LOG) == (
+                403, "ERROR: only for the relay")
+    monkeypatch.setattr(config, "RDP_SECRET_FILE", "/nothing/here")
+    assert post("open", relay="", session=session, **LOG)[0] == 403
+    assert not Logentry.query.count()
+
+
+def test_same_number_after_a_restart(post, monkeypatch):
+    """The process of an old desktop is now the one of somebody else"""
+    import os
+    import psutil
+    from app import views
+    post("open", session=post("enter", ticket=ticket(post))[1]["session"],
+         **dict(LOG, pid=str(os.getpid()), logfilename=config.NODE_NAME + "-x"))
+    e = Logentry.query.one()
+    assert e.connectioncmd == "rdp" and not views.is_another_desktop(e)
+    e.connectioncmd, e.connectiondate = "rdp win01.lan:3389", "20991231T120000"
+    db.session.commit()
+    killed = []
+    monkeypatch.setattr(psutil.Process, "kill",
+                        lambda self: killed.append(self.pid))
+    monkeypatch.setattr(psutil.Process, "children", lambda self: [])
+    assert not views.is_another_desktop(e)
+    e.connectiondate = "20200101T120000"
+    db.session.commit()
+    assert views.is_another_desktop(e)
+    assert "no open session" in views.sshdisconnection(e.pid)
+    assert not killed
+    assert views.close_orphan_sessions() == 1
 
 
 def test_ticket_works_once_and_not_long(post):

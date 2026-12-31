@@ -228,6 +228,7 @@ def currecntsshconnectionskillbiglog():
                logentry.Logentry.logfilename.like(
                                     config.NODE_NAME + '-%'),
                logentry.Logentry.connectioncmd.like('%ssh%'),
+               logentry.Logentry.connectioncmd.notlike('rdp %'),
 	           logentry.Logentry.user != None)).all()
 
     killedpid = ""
@@ -271,6 +272,21 @@ def is_pid_running(pid):
            "/rdp/service.py" in cmdline
 
 
+def is_another_desktop(entry):
+    """Remote desktops: all the processes of the relay look the same. This
+       one started after the session: it has only the same number"""
+    if not (entry.connectioncmd or "").startswith("rdp "):
+        return False
+    try:
+        date = datetime.strptime(entry.connectiondate, "%Y%m%dT%H%M%S")
+        started = psutil.Process(int(entry.pid)).create_time()
+    except (psutil.Error, ValueError, TypeError):
+        return False
+    # fold: the hour which comes twice in autumn
+    return started > max(date.timestamp(),
+                         date.replace(fold=1).timestamp()) + 2
+
+
 def session_end_date(entry):
     """End date of a session whose end was not received: last write of its
        log file, else now"""
@@ -291,7 +307,8 @@ def close_orphan_sessions():
                                    config.NODE_NAME + '-%'))).all()
     closed = 0
     for entry in lentries:
-        if entry.pid is not None and not is_pid_running(entry.pid):
+        if entry.pid is not None and (not is_pid_running(entry.pid) or
+                                      is_another_desktop(entry)):
             entry.setenddate(session_end_date(entry))
             closed = closed + 1
             app.logger.warning("Orphan connection with PID:" + \
@@ -369,10 +386,12 @@ def sshdisconnection(pid):
         pid = int(pid)
     except ValueError:
         return "Error: invalid PID"
-    if not logentry.Logentry.query.filter(db.and_(
-           logentry.Logentry.pid == pid,
-           logentry.Logentry.endsessiondate == None,
-           logentry.Logentry.logfilename.like(config.NODE_NAME + '-%'))).first():
+    entry = logentry.Logentry.query.filter(db.and_(
+        logentry.Logentry.pid == pid,
+        logentry.Logentry.endsessiondate == None,
+        logentry.Logentry.logfilename.like(config.NODE_NAME + '-%'))).order_by(
+        logentry.Logentry.id.desc()).first()
+    if not entry or is_another_desktop(entry):
         app.logger.warning("Refused to kill PID " + str(pid) + \
                            ": no open session with this PID")
         return "Error: no open session with this PID"

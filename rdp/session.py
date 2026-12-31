@@ -7,6 +7,7 @@ with relay.c, and never writes the password of the server anywhere."""
 import os
 import secrets
 import select
+import signal
 import socket
 import struct
 import sys
@@ -16,6 +17,8 @@ from datetime import datetime
 import requests
 
 IDLE = 300 # seconds without anything on the screens
+IDLE_LOGIN = 90 # the same before the login
+LOGIN = 300 # seconds in all to log in
 CHECK = 300 # seconds between two readings of the access, during a session
 # Errors of FreeRDP, for the admins
 WRONG = dict.fromkeys((
@@ -57,7 +60,8 @@ class Desk(object):
         try:
             r = requests.request(
                 method, self.settings["url"] + "internal/" + path, data=data,
-                verify=self.settings["certificate"], timeout=30)
+                verify=self.settings["certificate"], timeout=30,
+                headers={"X-Relay": self.settings.get("secret", "")})
         except requests.RequestException as e:
             log("passhportd:", type(e).__name__)
             return None, ""
@@ -198,7 +202,7 @@ class Session(Desk):
                                              for t in (self.user, self.target)))
             if status == 200 and isinstance(text, str):
                 self.end = "" if text == "unlimited" else text
-            elif status is not None: # no answer: the end we know
+            elif status and status < 500: # no answer: the end we know
                 return False
         return not self.end or datetime.now() < datetime.strptime(
             self.end, "%Y-%m-%dT%H:%M:%S")
@@ -263,10 +267,12 @@ class Session(Desk):
         self.ask("GET", "connection/ssh/endsession/" + str(os.getpid()))
 
 
-def serve(sock, settings, look):
-    """One client of lobby.c, from its screens to the end of its desktop"""
+def serve(sock, settings, look, tell=lambda text: None):
+    """One client of lobby.c, from its screens to the end of its desktop.
+       tell: for the service, the address of the client then "+" once somebody
+       is logged in"""
     from screen import Screen
-    sock.settimeout(IDLE)
+    sock.settimeout(IDLE_LOGIN)
     text = b""
 
     def lines():
@@ -288,11 +294,17 @@ def serve(sock, settings, look):
     if len(first) != 7 or first[0] != b"hello":
         return
     session = Session(settings, hexa(first[6]))
+    tell(session.ip)
+    signal.alarm(LOGIN) # stopped, even if somebody types slowly
     try:
         screen = Screen(session, sock.sendall, look,
                         *(int(v) for v in first[1:5]), hexa(first[5]))
         if not screen.done:
             for line in received:
+                if session.home and sock.gettimeout() != IDLE:
+                    sock.settimeout(IDLE)
+                    signal.alarm(0)
+                    tell("+")
                 what, *values = line.split()
                 values = [int(v) for v in values]
                 if what == b"key":
@@ -307,6 +319,8 @@ def serve(sock, settings, look):
                     break
         done, screen = screen.done, None # its pictures take a lot of memory
         if done:
+            signal.alarm(0)
+            tell("+")
             session.run()
     except (OSError, ValueError, TypeError) as e:
         # The client left: nothing to say, except for our own mistakes

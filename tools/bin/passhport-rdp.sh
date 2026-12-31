@@ -8,10 +8,11 @@
 #   passhport-rdp.sh build [FILE]
 #                                only build, to have it ready (Docker)
 #
-# The second factor is always asked. Open its port (3389, see [RDP] in
+# The rules are the ones of SSH, second factor included. Open its port (3389, see [RDP] in
 # passhportd.ini) to your users only, never to the whole Internet. Run as root.
 # apache2 is restarted.
 set -Eeuo pipefail
+umask 022 # the installation has a stricter one: passhport must read what is built
 
 HOME_DIR=/home/passhport
 CODE="${HOME_DIR}/passhport"
@@ -170,6 +171,9 @@ ProtectSystem=full
 LimitNOFILE=16384
 # Never the memory of these programs in a file: it has passwords
 LimitCORE=0
+# Too many clients: SSH and the rest of the bastion go on
+MemoryMax=75%
+OOMPolicy=continue
 Restart=on-failure
 RestartSec=2
 TimeoutStopSec=10

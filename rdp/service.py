@@ -5,6 +5,7 @@ starts them again if they stop, and gives a process to each client."""
 import configparser
 import ctypes
 import os
+import secrets
 import signal
 import socket
 import subprocess
@@ -18,6 +19,8 @@ import session # noqa: E402
 BIN = os.environ.get("PASSHPORT_RDP_BIN", "/opt/passhport-rdp/bin")
 CONF = "/etc/passhport/"
 MAX_CLIENTS = 200 # screens and sessions
+# Screens where nobody is logged in yet: in all, and from one address
+MAX_LOGINS, MAX_LOGINS_IP = 40, 8
 RELAY = """[Server]
 Host = {listen}
 Port = {port}
@@ -131,12 +134,56 @@ class Program(object):
                                         preexec_fn=die_with_parent)
 
 
+class Clients(object):
+    """The processes of the clients, and which ones are only at the login: a
+       stranger must not take the place of the others"""
+
+    def __init__(self):
+        self.address = {} # pid: address, "" before, None once logged in
+        self.pipe, self.told = os.pipe()
+        os.set_blocking(self.pipe, False)
+
+    def tell(self, text):
+        """In the process of a client. A short line is written at once"""
+        os.write(self.told, ("%d %s\n" % (os.getpid(), text[:60])).encode())
+
+    def full(self):
+        return len(self.address) >= MAX_CLIENTS or MAX_LOGINS <= sum(
+            a is not None for a in self.address.values())
+
+    def update(self):
+        """Processes which are over, and what the others said"""
+        for pid in list(self.address):
+            if os.waitpid(pid, os.WNOHANG)[0]:
+                del self.address[pid]
+        try:
+            lines = os.read(self.pipe, 65536).decode().splitlines()
+        except BlockingIOError:
+            return
+        for line in lines:
+            pid, text = line.split(" ", 1)
+            pid = int(pid)
+            if pid not in self.address:
+                continue
+            self.address[pid] = None if text == "+" else text
+            # The browsers all come from this machine
+            if text not in ("+", "127.0.0.1", "::1") and MAX_LOGINS_IP < sum(
+                    a == text for a in self.address.values()):
+                session.log("too many logins from", text)
+                os.kill(pid, signal.SIGKILL)
+
+
 def main():
     ours, look, relay = settings()
     run = ours["run"]
     os.umask(0o027)
     for name in os.listdir(run):
         os.unlink(os.path.join(run, name))
+    # passhportd gives a password only to who can read it: us
+    ours["secret"] = secrets.token_hex(32)
+    with open(os.open(os.path.join(run, "secret"),
+                      os.O_WRONLY | os.O_CREAT | os.O_EXCL, 0o600), "w") as f:
+        f.write(ours["secret"])
     with open(os.path.join(run, "relay.ini"), "w") as f:
         f.write(relay)
     section = configparser.ConfigParser(interpolation=None)
@@ -154,31 +201,40 @@ def main():
     # Read once here: shared by all the processes
     import screen
     screen.stamp("PaSSHport", 17, 400)
-    children = set()
+    clients = Clients()
     while True:
         for program in programs:
             program.watch()
-        for pid in list(children):
-            if os.waitpid(pid, os.WNOHANG)[0]:
-                children.discard(pid)
+        clients.update()
         try:
             client, _ = screens.accept()
-        except socket.timeout:
+        except OSError as e: # timeout, or no more files
+            if not isinstance(e, socket.timeout):
+                session.log(e)
+                time.sleep(1)
             continue
-        if len(children) >= MAX_CLIENTS:
+        if clients.full():
             session.log("too many clients")
             client.close()
             continue
-        pid = os.fork()
+        try:
+            pid = os.fork()
+        except OSError as e:
+            session.log(e)
+            client.close()
+            continue
         if pid:
-            children.add(pid)
+            clients.address[pid] = ""
             client.close()
             continue
         status = 1
         try:
             signal.signal(signal.SIGTERM, signal.SIG_DFL)
+            # No memory left: this one before the desktops of everybody
+            with open("/proc/self/oom_score_adj", "w") as f:
+                f.write("500")
             screens.close()
-            session.serve(client, ours, look)
+            session.serve(client, ours, look, clients.tell)
             status = 0
         except Exception as e:
             session.log(type(e).__name__, e)

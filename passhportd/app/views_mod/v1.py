@@ -587,6 +587,9 @@ def write_target(t, data):
         raise Problem(422, "password: only for the rdp targets")
     if len(data.get("password") or "") > 255:
         raise Problem(422, "password: 255 characters at most")
+    for name in ("login", "password"):
+        if any(ord(c) < 32 for c in data.get(name) or ""):
+            raise Problem(422, name + ": wrong value")
     if not 1 <= data.get("port", 1) <= 65535:
         raise Problem(422, "port: wrong number")
     if not 1 <= data.get("session_hours", 1) <= 100000:
