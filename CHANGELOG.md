@@ -6,7 +6,7 @@ this repository (published on [docs.passhport.org](https://docs.passhport.org)).
 
 ## [Unreleased]
 
-## [4.6.0] - 2026-12-30
+## [4.6.0] - 2026-12-31
 
 passhweb is redone: the dashboard, the lists and the pages of the users, targets and groups.
 
