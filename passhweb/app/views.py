@@ -1317,6 +1317,27 @@ def session_file(number, part):
                              "X-Content-Type-Options": "nosniff"})
 
 
+@app.route('/sessions/<int:number>/video')
+@login_required
+def session_video(number):
+    """Video of a remote desktop. 202: not ready yet, the page asks again"""
+    text = {"content-type": "text/plain; charset=utf-8"}
+    if not is_superadmin():
+        return "Not allowed", 403, text
+    r = rf.video(number, current_user.id, request.headers.get("Range"))
+    if r is None or r.status_code not in (200, 202, 206, 416):
+        return "This recording can't be read", 404, text
+    if r.status_code == 202:
+        return "Not ready", 202, text
+    headers = {name: r.headers[name] for name in
+               ("Content-Range", "Content-Length", "Accept-Ranges")
+               if name in r.headers}
+    headers.update({"Cache-Control": "no-store",
+                    "X-Content-Type-Options": "nosniff"})
+    return Response(r.iter_content(chunk_size=65536), status=r.status_code,
+                    content_type="video/mp4", headers=headers)
+
+
 def download_data():
     """Return (data for passhportd, None) or (None, refusal): the user can
        access this target, and gave their second factor as for a terminal"""

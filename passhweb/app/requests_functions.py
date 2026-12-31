@@ -170,6 +170,19 @@ def stream(path):
     return r
 
 
+def video(number, reader, part):
+    """Video of a remote desktop, or the part (header Range) that the player
+       wants. None without answer"""
+    try:
+        return requests.get(address("session/video/" + str(number)),
+                            params={"by": reader}, stream=True,
+                            headers={"Range": part} if part else None,
+                            verify=config.certificate_path)
+    except requests.RequestException as e:
+        app.logger.error("ERROR connecting to PaSSHportd: " + str(e))
+        return None
+
+
 def proxypost(path, data):
     """Return a streaming object"""
     url = address(path)

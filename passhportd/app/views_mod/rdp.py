@@ -48,11 +48,11 @@ def new(kind, u, minutes, target="", ip=""):
 
 
 def read(kind, text):
-    """(User, target) of this ticket, None if it is wrong, too old, or already
+    """(User, target, address) of this ticket, None if it is wrong, too old, or already
        used"""
     t = this_one(kind, text).first()
     u = db.session.get(User, t.user_id) if t else None
-    return (u, t.target) if u else None
+    return (u, t.target, t.client_ip) if u else None
 
 
 def this_one(kind, text):
@@ -102,7 +102,7 @@ def welcome(u, target="", ip=""):
     used, found = last_used(u), servers(u)
     if target and target not in found:
         return refused("you can't access " + target + " any more")
-    items = [{"name": t.name, "hostname": t.hostname,
+    items = [{"name": t.name, "hostname": t.hostname, "port": t.show_port(),
               "comment": t.comment or "", "last": used.get(t.id) or ""}
              for t, _ in found.values()]
     items.sort(key=lambda i: i["name"].casefold())
@@ -112,7 +112,7 @@ def welcome(u, target="", ip=""):
     if res is not True:
         return res
     return mfa.json_response({"session": session, "name": u.name,
-                              "target": target, "targets": items})
+                              "target": target, "targets": items, "ip": ip})
 
 
 @app.route("/internal/rdp/ticket", methods=["POST"])
@@ -151,6 +151,22 @@ def rdp_ticket():
                               "port": config.RDP_PORT})
 
 
+@app.route("/internal/rdp/webticket", methods=["POST"])
+def rdp_webticket():
+    """Called by passhweb, once it has checked the second factor"""
+    u, error = mfa.post_user()
+    if error:
+        return error
+    target = request.form.get("target", "")
+    if why_not(u):
+        return refused(why_not(u))
+    if target not in servers(u):
+        return refused("you can't access " + target)
+    ticket = new("ticket", u, TICKET_MINUTES, target, passhweb_login.web_ip())
+    res = mfa.commit()
+    return res if res is not True else mfa.json_response({"ticket": ticket})
+
+
 @app.route("/internal/rdp/enter", methods=["POST"])
 def rdp_enter():
     """The relay received a ticket"""
@@ -159,7 +175,10 @@ def rdp_enter():
     if found is None:
         app.logger.warning("RDP: ticket refused ip=" + ip)
         return refused("this ticket is too old, or already used")
-    u, target = found
+    u, target, first_ip = found
+    # Through our web page: the address of the browser
+    if ip in ("127.0.0.1", "::1"):
+        ip = first_ip
     return refused(why_not(u)) if why_not(u) else welcome(u, target, ip)
 
 
@@ -190,7 +209,7 @@ def rdp_open():
     found = read("session", session)
     if found is None:
         return refused("you waited too long, start again")
-    u, wanted = found
+    u, wanted, _ = found
     name = request.form.get("target", "")
     if why_not(u):
         return refused(why_not(u))
@@ -213,6 +232,25 @@ def rdp_open():
         "hostname": t.hostname, "port": t.show_port(), "login": login,
         "domain": domain, "password": password,
         "end": min(ends).strftime("%Y-%m-%dT%H:%M:%S") if ends else ""})
+
+
+@app.route("/internal/rdp/state", methods=["POST"])
+def rdp_state():
+    """The relay reached this server (error empty), or not: shown to the
+       admins with the other unreachable targets"""
+    t = Target.query.filter_by(name=request.form.get("target", "")).first()
+    if t is None or not t.is_rdp():
+        return refused("wrong request", 417)
+    error = request.form.get("error", "")[:200]
+    if error:
+        app.logger.warning("RDP: " + t.name + ": " + error)
+        t.check_error, t.down_since = error, t.down_since or mfa.now()
+    elif t.down_since is None:
+        return utils.response("OK", 200)
+    else:
+        t.check_error = t.down_since = None
+    res = mfa.commit()
+    return res if res is not True else utils.response("OK", 200)
 
 
 @app.route("/internal/rdp/certificate", methods=["POST"])

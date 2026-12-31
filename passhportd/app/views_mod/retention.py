@@ -19,7 +19,9 @@ from .keyage import in_background, once_every
 LOG_DATE = "%Y%m%dT%H%M%S"  # Logentry.connectiondate, sorted as text
 BATCH = 200
 # Files of a session: "script" and its timing, scp, sftp and rsync
-SUFFIXES = ("", ".timing", "-scp.log", "-sftp.log", "-rsync.log")
+SUFFIXES = ("", ".timing", "-scp.log", "-sftp.log", "-rsync.log",
+            ".channels", ".mp4", ".mp4.part",
+            ".mp4.failed") # remote desktop
 # The sessions of another node are left to it, unless it didn't delete them
 # (node renamed or removed)
 OTHER_NODE_DAYS = 30

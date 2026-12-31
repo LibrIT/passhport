@@ -4,6 +4,7 @@ passhweb (superadmins). The recordings are the files of "script", on the node
 where the session took place."""
 import json
 import os
+import subprocess
 import time
 from datetime import datetime
 
@@ -22,7 +23,11 @@ PAGE = 50
 SEARCH_TIME = 2
 SEARCH_LINES = 50
 # Files of a recording: suffix of the log file
-PARTS = {"output": "", "timing": ".timing"}
+PARTS = {"output": "", "timing": ".timing", "channels": ".channels",
+         "video": ".mp4", "failed": ".mp4.failed"}
+TEXT = ("output", "timing") # of a terminal
+VIDEO = os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "..",
+                     "..", "rdp", "video.sh")
 
 
 def recording(entry, part):
@@ -37,8 +42,16 @@ def recording(entry, part):
 
 def can_be_replayed(entry):
     """The files are empty at the beginning of a session"""
-    paths = [recording(entry, part) for part in PARTS]
+    paths = [recording(entry, part) for part in TEXT]
     return all(path and os.path.getsize(path) for path in paths)
+
+
+def has_video(entry):
+    """Remote desktop, whose recording can become a video: only once it is
+       over"""
+    path = recording(entry, "output")
+    return bool(entry.endsessiondate and path and os.path.getsize(path) and
+                recording(entry, "channels"))
 
 
 def positive(text):
@@ -79,7 +92,7 @@ def summary(entry, user, target):
                       " (deleted)",
             "target_exists": bool(target),
             "command": entry.connectioncmd or "",
-            "replay": can_be_replayed(entry)}
+            "replay": can_be_replayed(entry), "video": has_video(entry)}
 
 
 def sessions():
@@ -175,7 +188,7 @@ def api_session_file(number, part):
     """A file of a recording, or ?part= of it. The reader is written in the
        log"""
     row = sessions().filter(Logentry.id == number).first()
-    path = recording(row[0], part) if row and part in PARTS else None
+    path = recording(row[0], part) if row and part in TEXT else None
     if not path:
         return utils.response("ERROR: no recording of the session " +
                               str(number) + " on this node", 417)
@@ -192,6 +205,32 @@ def api_session_file(number, part):
             return utils.response("ERROR: no such part", 417)
         return Response(data, content_type="application/octet-stream")
     return send_file(path, mimetype="application/octet-stream", max_age=0)
+
+
+@app.route("/internal/session/video/<int:number>")
+def api_session_video(number):
+    """Video of a remote desktop, made the first time somebody asks for it:
+       202 while it isn't ready. The reader is written in the log"""
+    row = sessions().filter(Logentry.id == number).first()
+    if not row or not has_video(row[0]):
+        return utils.response("ERROR: no video of the session " +
+                              str(number) + " on this node", 417)
+    if recording(row[0], "failed"):
+        return utils.response("ERROR: this recording can't be read", 417)
+    path = recording(row[0], "video")
+    if not path:
+        # Its own process: it goes on after this answer. Only one at a time
+        # for a recording, see video.sh
+        subprocess.Popen(["/bin/bash", VIDEO, recording(row[0], "output")],
+                         stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL,
+                         stderr=subprocess.DEVNULL, start_new_session=True)
+        return utils.response("not ready", 202)
+    # Then the player asks other parts of the file
+    if request.headers.get("Range", "bytes=0-") == "bytes=0-":
+        app.logger.warning(
+            "SESSION READ " + str(number) + " (" + str(row[1]) + " on " +
+            str(row[2]) + ", " + row[0].connectiondate + ") by " + reader())
+    return send_file(path, mimetype="video/mp4", max_age=0, conditional=True)
 
 
 @app.route("/internal/session/search", methods=["POST"])

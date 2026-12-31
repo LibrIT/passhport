@@ -296,7 +296,7 @@ def requests_object_method(opt):
                "adduser", "rmuser", "addusergroup", "rmusergroup", "toggleadmin",
                "addtarget", "rmtarget", "addtargetgroup", "rmtargetgroup",
                "mfareset", "mfaunlock", "setmfa", "addkey", "rmkey",
-               "listkeys", "code"}
+               "listkeys", "code", "forgetcertificate"}
     param = {}
 
     # Determine which object/method to use

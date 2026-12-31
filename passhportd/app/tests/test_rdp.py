@@ -207,6 +207,20 @@ def test_certificate(post):
                     )[0] == 417
 
 
+def test_state_for_the_admins(post, api):  # noqa: F811
+    def shown():
+        t = api("GET", "targets/win01")[1]
+        return bool(t["unreachable_since"]), t["unreachable_reason"]
+    assert post("state", target="win01", error="account refused")[0] == 200
+    since = api("GET", "targets/win01")[1]["unreachable_since"]
+    post("state", target="win01", error="doesn't answer")
+    assert shown() == (True, "doesn't answer")
+    assert api("GET", "targets/win01")[1]["unreachable_since"] == since
+    post("state", target="win01", error="")
+    assert shown() == (False, None)
+    assert post("state", target="web", error="x")[0] == 417
+
+
 def test_user_deleted(post, api):  # noqa: F811
     t = ticket(post)
     assert api("DELETE", "users/bob")[0] in (200, 204)

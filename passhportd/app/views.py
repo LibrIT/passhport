@@ -267,7 +267,8 @@ def is_pid_running(pid):
     except (psutil.Error, ValueError, TypeError):
         return False
     return config.PASSHPORT_PATH in cmdline or \
-           "passhport-connect.sh" in cmdline
+           "passhport-connect.sh" in cmdline or \
+           "/rdp/service.py" in cmdline
 
 
 def session_end_date(entry):

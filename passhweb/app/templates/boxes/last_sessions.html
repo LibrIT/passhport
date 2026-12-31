@@ -9,7 +9,7 @@
         {% for s in lastsessions %}
             <tr><td>{% if s[who + "_exists"] %}<a href="/edit/{{ who }}/{{ s[who] | urlencode }}">{{ s[who] }}</a>{% else %}{{ s[who] }}{% endif %}</td>
                 <td>{{ s.start | logdate }}</td><td>{{ s | sessionlength }}{{ ", connected" if s.open }}</td>
-                <td>{% if s.replay and superadmin %}<a href="/sessions/{{ s.id }}" title="Replay" aria-label="Replay the session of {{ s.user }} on {{ s.target }}, {{ s.start | logdate }}"><i class="fa fa-play"></i></a>{% endif %}</td></tr>
+                <td>{% if (s.replay or s.video) and superadmin %}<a href="/sessions/{{ s.id }}" title="Replay" aria-label="Replay the session of {{ s.user }} on {{ s.target }}, {{ s.start | logdate }}"><i class="fa fa-play"></i></a>{% endif %}</td></tr>
         {% endfor %}
         </tbody>
     </table>
