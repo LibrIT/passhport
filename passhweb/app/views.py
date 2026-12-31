@@ -27,13 +27,17 @@ def edit_form(element, form, name=None):
        number is not sent: default value, or no change"""
     data = {"name": form.name.data or "", "comment": form.comment.data or ""}
     if element == "target":
-        for field in ("hostname", "login"):
-            data[field] = (getattr(form, field).data or "").replace(" ", "")
+        rdp = form.targettype.data == "rdp"
+        data["hostname"] = (form.hostname.data or "").replace(" ", "")
+        data["login"] = (form.login.data or "").strip() if rdp else \
+            (form.login.data or "").replace(" ", "")
         data["name"] = data["name"].replace(" ", "")
         if not data["login"]:
             del data["login"]
         data.update({"type": form.targettype.data,
-                     "ssh_options": form.sshoptions.data or ""})
+                     "ssh_options": "" if rdp else form.sshoptions.data or ""})
+        if rdp and form.secret.data: # empty: it doesn't change
+            data["password"] = form.secret.data
         # Not in the page of a database
         if form.targettype.data == "ssh" and (not name or (rf.ask(
                 "targets", name) or {}).get("type") == "ssh"):
@@ -712,7 +716,8 @@ def to_look_at(data):
     # The only superadmin already has a message on every page
     lone = len(data["superadmins"]) == 1
     found = [
-        ("no", data["targets_state"]["down"], "Targets unreachable",
+        ("no", data["targets_state"]["down"] +
+         data["targets_state"].get("desktops_down", 0), "Targets unreachable",
          "/list/target#down"),
         ("no", len(data["mfa_expired"]), "MFA enrollments to reset",
          "/list/user#blocked"),
@@ -780,6 +785,7 @@ def index():
                             quiet = quiet_hours(data["per_hour"])
                                     if admin and data else 0,
                             webssh = config.WEB_SSH,
+                            rdp = config.RDP,
                             webfiles = config.WEB_FILES,
                             DBP = config.DBP)
 
@@ -850,13 +856,27 @@ def guides_admin():
                             webmfa = config.WEB_MFA)
 
 
+def rdp_place():
+    """Address to type in a remote desktop"""
+    try:
+        r = json.loads(rf.get("rdp/place"))
+    except (TypeError, ValueError):
+        r = {}
+    host = r.get("host") or bastion_address().rpartition("@")[2]
+    return host + (":" + str(r["port"]) if r.get("port", 3389) != 3389
+                   else "")
+
+
 @app.route('/guides')
 @login_required
 def guides():
     """How to use the bastion, with commands ready to copy"""
     data = rf.get_dashboard("user/" + quote(current_user.id, safe="")) or {}
-    targets = [a["name"] for a in data.get("accesses", [])]
-    target = request.args.get("target", "")
+    desktops = [a["name"] for a in data.get("accesses", [])
+                if a.get("type") == "rdp"] if config.RDP else []
+    targets = [a["name"] for a in data.get("accesses", [])
+               if a.get("type") != "rdp"]
+    asked = target = request.args.get("target", "")
     if target not in targets:
         target = targets[0] if targets else "TARGET"
     return render_template('pages/guides.html',
@@ -867,6 +887,10 @@ def guides():
                             data = data,
                             targets = targets,
                             target = target,
+                            desktops = desktops,
+                            desktop = asked if asked in desktops else "",
+                            rdp = config.RDP,
+                            place = rdp_place() if desktops else "",
                             # Host of "ssh bastion ssh-config"
                             alias = re.sub(r"[^A-Za-z0-9._-]", "_", target),
                             sshport = ssh_port(),
@@ -1008,7 +1032,8 @@ def edit_element(element, name):
     if name:
         # Users see their own page (SSH keys) and the targets they can access
         own = element == "user" and name == current_user.id or \
-              element == "target" and is_allowed(name)
+              element == "target" and (is_allowed(name) or rf.access(
+                  current_user.id, name, "rdp"))
         if not own and not is_superadmin() and not is_manager():
             return redirect('/')
 
@@ -1018,6 +1043,10 @@ def edit_element(element, name):
         if element == "target":
             # Set target type for select2 field
             form = f.TargetForm(targettype = elt["type"])
+            if elt["type"] not in dict(form.targettype.choices):
+                # Kind of target which is off now
+                form.targettype.choices = form.targettype.choices + [
+                    (elt["type"], elt["type"])]
         access, groups, last, closed = [], [], [], []
         if element == "user":
             # Without "default": it is only for a new user
@@ -1069,6 +1098,9 @@ def edit_element(element, name):
                                manager = is_manager(element, name),
                                managesomething = is_manager(),
                                is_allowed = is_allowed(name),
+                               desktop = element == "target" and config.RDP
+                                   and elt["type"] == "rdp" and
+                                   rf.access(current_user.id, name, "rdp"),
                                DBP = config.DBP,
                                webssh = config.WEB_SSH,
                                ldap = config.LDAP,
@@ -1254,6 +1286,36 @@ def desktop(target):
 @app.route('/ajax/webrdp/<target>', methods=["POST"])
 def awebrdp(target):
     return server_ticket(target, "desktop")
+
+
+@app.route('/ajax/target/forgetcertificate/<name>', methods=["POST"])
+@login_required
+def aforget_certificate(name):
+    """The certificate of a Windows server was changed on purpose"""
+    if not is_superadmin():
+        return "Not allowed", 403, \
+               {"content-type": "text/plain; charset=utf-8"}
+    error = rf.change("DELETE", "targets", name, "certificate")
+    return (error, 400) if error else "OK"
+
+
+@app.route('/guides/launcher')
+@login_required
+def launcher():
+    """File for Windows: a double click opens the remote desktop, with the SSH
+       key of the user. Only commands of Windows, that anybody can read"""
+    target = request.args.get("target", "")
+    # Nothing that cmd would understand as a command
+    if not re.fullmatch(r"[A-Za-z0-9._@-]{1,100}", target) or \
+       not rf.access(current_user.id, target, "rdp"):
+        target = ""
+    text = render_template("launcher.cmd", target=target,
+                           ssh=ssh_command()).replace("\r", "").strip()
+    name = "PaSSHport" + ("-" + target if target else "") + ".cmd"
+    return Response(text.replace("\n", "\r\n") + "\r\n", headers={
+        "Content-Type": "application/octet-stream",
+        "Content-Disposition": 'attachment; filename="' + name + '"',
+        "X-Content-Type-Options": "nosniff", "Cache-Control": "no-store"})
 
 
 @app.route('/files/<target>')

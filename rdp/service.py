@@ -97,7 +97,8 @@ def settings():
                      "passhport@" + host + " web-login"}
     relay = RELAY.format(
         listen=daemon.get("RDP", "LISTENING_IP", fallback="0.0.0.0"),
-        port=daemon.getint("RDP", "PORT", fallback=3389),
+        port=daemon.getint("RDP", "LISTENING_PORT", fallback=daemon.getint(
+            "RDP", "PORT", fallback=3389)),
         channels="cliprdr," if clipboard else "", clipboard=clipboard,
         certificate=daemon.get("RDP", "CERTIFICATE", fallback="").strip() or
                     daemon.get("SSL", "SSL_CERTIFICAT"),

@@ -561,10 +561,15 @@ def write_target(t, data):
     """Check the fields given and write them"""
     if "name" in data:
         new_name(Target, data["name"], t.name)
+    kind = data.get("type", t.targettype or "ssh")
     for name in ("hostname", "login"):
         value = data.get(name)
-        if value is not None and (not value or value[0] == "-" or
-                                  any(c.isspace() for c in value)):
+        if value is None or name == "login" and not value and kind == "rdp":
+            continue # required below
+        # "CORP\\Jean Dupont": the name of a Windows account can have spaces
+        text = value.replace(" ", "") if name == "login" and \
+            kind == "rdp" and value == value.strip() else value
+        if not text or text[0] == "-" or any(c.isspace() for c in text):
             raise Problem(422, name + ": wrong value")
     try:
         shlex.split(data.get("ssh_options", ""))
@@ -572,7 +577,6 @@ def write_target(t, data):
         raise Problem(422, "ssh_options: a quote is not closed")
     if data.get("type", "ssh") not in PORTS:
         raise Problem(422, "type: use " + ", ".join(PORTS))
-    kind = data.get("type", t.targettype or "ssh")
     if kind == "rdp":
         if not data.get("login", t.login):
             raise Problem(422, "login: the Windows account is required")

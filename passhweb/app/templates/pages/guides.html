@@ -27,11 +27,12 @@
 <div class="read">
 <div class="tools">
     <div class="choice" role="group" aria-label="Your computer"><button type="button" data-os="windows">Windows</button><button type="button" data-os="unix">Linux, macOS</button></div>
-    {% if targets %}
+    {% if targets or desktops %}
     <form method="get">
         <label for="target">Server</label>
         <select id="target" name="target" class="form-control">
-            {% for t in targets %}<option{% if t == target %} selected{% endif %}>{{ t }}</option>{% endfor %}
+            {% for t in desktops %}<option{% if t == desktop %} selected{% endif %}>{{ t }}</option>{% endfor %}
+            {% for t in targets %}<option{% if t == target and not desktop %} selected{% endif %}>{{ t }}</option>{% endfor %}
         </select>
         <noscript><button>Show</button></noscript>
     </form>
@@ -49,6 +50,31 @@
     <p>Or run one command on it:</p>
     {{ cmd("ssh " ~ p ~ bastion ~ " " ~ target ~ " uptime") }}
 </article>
+
+{% if desktops %}
+{% set word = (" " ~ desktop) if desktop else "" %}
+<article id="desktop">
+    <h2>Open {{ desktop or "a Windows server" }}</h2>
+    {% if webssh %}<p>In the browser: <a href="{{ "/desktop/" ~ (desktop | urlencode) if desktop else "/index?view=me" }}"{% if desktop %} target="_blank" rel="noopener"{% endif %}>{{ desktop or "your servers" }}</a>{% if not desktop %}, button <em>Connect</em>{% endif %}. Or with the remote desktop of your computer:</p>{% endif %}
+    {% if data["keys"] %}
+    <p>One line opens it, with your SSH key{% if not desktop %}. You choose the server in a list{% endif %}:</p>
+    {{ cmd("ssh " ~ p ~ bastion ~ ' "rdp-login --windows' ~ word ~ '" | cmd', "windows") }}
+    {{ cmd('sh -c "$(ssh ' ~ p ~ bastion ~ " 'rdp-login --linux" ~ word ~ "')\"", "unix") }}
+    <div class="os-windows">
+        <p>Or a double click: <a href="/guides/launcher?target={{ desktop | urlencode }}">get the launcher</a>, a small text file which does the same, and keep it on your desktop.</p>
+        <p class="soft">The first time, Windows asks if you trust this bastion: tick the box, and accept.</p>
+    </div>
+    <p class="os-unix soft">Linux: install FreeRDP first (<code>freerdp3-x11</code> on Debian). macOS: the command below, then follow what it says.</p>
+    <h3>Without this line</h3>
+    <p>This shows what to type in any remote desktop. It works once, for two minutes:</p>
+    {{ cmd("ssh -t " ~ p ~ bastion ~ " rdp-login" ~ word) }}
+    {% endif %}
+    {% if data["keys"] %}<h3>Without your SSH key</h3>{% endif %}
+    <p>Open the remote desktop of your computer on <code>{{ place }}</code>, and log in there as on this website.</p>
+    {{ cmd("mstsc /v:" ~ place, "windows") }}
+    <p class="soft">What happens on the server is recorded.</p>
+</article>
+{% endif %}
 
 <article id="configure">
     <h2>Configure your SSH once for all</h2>

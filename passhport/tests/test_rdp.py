@@ -90,6 +90,13 @@ def test_lines_to_paste():
     assert "/v:rdp.example.org:13389 /f" in text
 
 
+def test_linux():
+    text = login(api("none", "none"), mode="linux")[1]
+    assert text.startswith("exec $(command -v xfreerdp3 || echo xfreerdp) /v:"
+                           "bastion.example.org /u:PaSSHport /p:t-abc ")
+    assert text.count("\n") == 1
+
+
 @pytest.mark.parametrize("host", ["a & calc", "a\"b", "", "a\r\nb", "-x y"])
 def test_host_never_adds_a_command(host):
     result, given, _ = login(api("none", "none"), mode="windows", host=host)

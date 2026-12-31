@@ -48,6 +48,13 @@ def test_wrong_values(api):  # noqa: F811
     assert status == 422 # the Windows account is required
 
 
+def test_account_with_a_space(api):  # noqa: F811
+    t = api("POST", "targets", dict(WIN, login="CORP\\Jean Dupont"))[1]
+    assert t["login"] == "CORP\\Jean Dupont"
+    for wrong in (" x", "x ", "a\tb", "-x"):
+        assert api("PATCH", "targets/win01", {"login": wrong})[0] == 422
+
+
 def test_password_changed_and_forgotten(api, win):  # noqa: F811
     api("PATCH", "targets/win01", {"password": "other"})
     assert target().read_secret() == "other"

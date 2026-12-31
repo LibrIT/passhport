@@ -8,6 +8,10 @@
         {{ line("Login", edit, elt.login) }}
         {{ line("System", "", elt.system or "not known yet") }}
         {{ line("SSH key", "keys" if superadmin else "", elt.ssh_key, "failed" in (elt.ssh_key or "")) }}
+        {% elif elt.type == "rdp" %}
+        {{ line("Type", edit, "Remote desktop") }}
+        {{ line("Windows account", edit, elt.login) }}
+        {% if superadmin %}{{ line("Password", edit, "known by PaSSHport only" if elt.password_set else "missing: nobody can connect", not elt.password_set) }}{% endif %}
         {% else %}
         {{ line("Type", edit, elt.type) }}
         {{ line("Session", edit, "closed after " ~ elt.session_hours ~ " h") }}

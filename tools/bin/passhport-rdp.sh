@@ -5,6 +5,8 @@
 #                                takes a few minutes: FreeRDP is downloaded, or
 #                                read from FILE (no access to Internet)
 #   passhport-rdp.sh off         stop it. The open remote desktops are closed
+#   passhport-rdp.sh build [FILE]
+#                                only build, to have it ready (Docker)
 #
 # The second factor is always asked. Open its port (3389, see [RDP] in
 # passhportd.ini) to your users only, never to the whole Internet. Run as root.
@@ -116,10 +118,17 @@ build_ours() {
 }
 
 case "${1:-}" in
-    on|off) ;;
-    *) sed -n '2,13p' "$0" | sed 's/^# \{0,1\}//'; exit 1 ;;
+    on|off|build) ;;
+    *) sed -n '2,15p' "$0" | sed 's/^# \{0,1\}//'; exit 1 ;;
 esac
 [ "$(id -u)" -eq 0 ] || die "run as root"
+if [ "$1" = "build" ]
+then
+    TMP="$(mktemp -d)"
+    build_freerdp "${2:-}"
+    build_ours
+    exit 0
+fi
 [ -f "${INI}" ] || die "${INI} not found"
 [ -d /run/systemd/system ] || die "systemd is needed"
 
@@ -135,8 +144,12 @@ then
 fi
 
 TMP="$(mktemp -d)"
-build_freerdp "${2:-}"
-build_ours
+# In a container, everything is in the image
+if [ ! -e "${PREFIX}/image" ]
+then
+    build_freerdp "${2:-}"
+    build_ours
+fi
 
 cat > "${UNIT}" <<TEXT
 # Written by ${CODE}/tools/bin/passhport-rdp.sh
@@ -167,10 +180,17 @@ TEXT
 systemctl daemon-reload
 systemctl enable --quiet "${NAME}"
 systemctl restart "${NAME}"
-sleep 3
-PORT="$(sed -n '/^\[RDP\]/,/^\[/s/^PORT[[:space:]]*=[[:space:]]*\([0-9]*\).*/\1/p' "${INI}")"
+port() { sed -n "/^\[RDP\]/,/^\[/s/^$1[[:space:]]*=[[:space:]]*\([0-9]*\).*/\1/p" "${INI}"; }
+PORT="$(port PORT)"
+HERE="$(port LISTENING_PORT)"
+HERE="${HERE:-${PORT:-3389}}"
+for _ in 1 2 3 4 5 6 7 8 9 10
+do
+    sleep 1
+    timeout 2 bash -c "exec 3<> /dev/tcp/127.0.0.1/${HERE}" 2>/dev/null && break
+done
 if ! systemctl is-active --quiet "${NAME}" || \
-   ! timeout 5 bash -c "exec 3<> /dev/tcp/127.0.0.1/${PORT:-3389}" 2>/dev/null
+   ! timeout 2 bash -c "exec 3<> /dev/tcp/127.0.0.1/${HERE}" 2>/dev/null
 then
     systemctl disable --quiet --now "${NAME}" || true
     die "the service doesn't start: journalctl -u ${NAME}"

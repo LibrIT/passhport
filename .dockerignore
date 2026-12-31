@@ -8,5 +8,5 @@ docs
 *.md
 *.pem
 .env
-compose.yaml
+compose*.yaml
 Dockerfile

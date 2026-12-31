@@ -4,6 +4,8 @@
     ssh -t bastion rdp-login [target]        the line to paste
     ssh bastion rdp-login --windows [target] | cmd
                                              opens the remote desktop
+    sh -c "$(ssh bastion rdp-login --linux [target])"
+                                             the same on Linux
     ssh bastion rdp-login --ticket [target]  the ticket alone, for the launcher
 
 The ticket works once, for two minutes. Without target: the list."""
@@ -12,18 +14,18 @@ import re
 
 from . import mfa
 
-USAGE = "usage: " + mfa.RDP_COMMAND + " [--windows | --ticket] [target]"
+USAGE = "usage: " + mfa.RDP_COMMAND + " [--windows | --linux | --ticket] [target]"
 HOST = re.compile(r"[A-Za-z0-9._-]+$|[0-9a-fA-F:.]+$")
 
 
 def parse(originalcmd):
     """None if it is not a rdp-login request, else (mode, target). mode: "",
-       windows, ticket or error"""
+       windows, linux, ticket or error"""
     words = (originalcmd or "").split()
     if not words or words[0] != mfa.RDP_COMMAND:
         return None
     mode = ""
-    if len(words) > 1 and words[1] in ("--windows", "--ticket"):
+    if len(words) > 1 and words[1] in ("--windows", "--linux", "--ticket"):
         mode = words.pop(1)[2:]
     if len(words) > 2 or len(words) == 2 and words[1][0] == "-":
         return ("error", USAGE)
@@ -51,6 +53,9 @@ def answer(mode, host, port, ticket, minutes):
     """What is printed for the user"""
     if mode == "ticket":
         return host + " " + str(port) + " " + ticket + "\n"
+    if mode == "linux":
+        return "exec $(command -v xfreerdp3 || echo xfreerdp) " + \
+            linux(host, port, ticket).split(" ", 1)[1] + "\n"
     first, second = windows(host, port, ticket)
     if mode == "windows":
         return "@echo off\r\n" + first + "\r\nstart \"\" " + second + "\r\n"

@@ -151,6 +151,13 @@ def rdp_ticket():
                               "port": config.RDP_PORT})
 
 
+@app.route("/internal/rdp/place")
+def rdp_place():
+    """Address for the users, for the guides"""
+    return mfa.json_response({"host": config.RDP_HOSTNAME,
+                              "port": config.RDP_PORT})
+
+
 @app.route("/internal/rdp/webticket", methods=["POST"])
 def rdp_webticket():
     """Called by passhweb, once it has checked the second factor"""
@@ -165,7 +172,7 @@ def rdp_webticket():
     ticket = new("ticket", u, TICKET_MINUTES, target, passhweb_login.web_ip())
     res = mfa.commit()
     return res if res is not True else mfa.json_response(
-        {"ticket": ticket, "port": config.RDP_PORT})
+        {"ticket": ticket, "port": config.RDP_LISTENING_PORT})
 
 
 @app.route("/internal/rdp/enter", methods=["POST"])
