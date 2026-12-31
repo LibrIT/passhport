@@ -76,8 +76,8 @@ msgid "**In the browser**: button *Connect*."
 msgstr "**Dans le navigateur** : bouton *Connect*."
 
 #: ../../installation-and-configuration/remote-desktop.rst
-msgid "**With the remote desktop of their computer**: one command, or a launcher to download (a text file, for Windows). Their SSH key and their second factor are asked by SSH, as usual, and not again during the grace time (``GRACE_MINUTES``, ``FIDO2_GRACE_MINUTES``, see :doc:`mfa`)."
-msgstr "**Avec le bureau à distance de leur poste** : une commande, ou un lanceur à télécharger (un fichier texte, pour Windows). Leur clé SSH et leur second facteur sont demandés par SSH, comme d'habitude, et pas de nouveau pendant le grace time (``GRACE_MINUTES``, ``FIDO2_GRACE_MINUTES``, voir :doc:`mfa`)."
+msgid "**With the remote desktop of their computer**: one command, or a launcher to download (a text file, for Windows and Linux). Their SSH key and their second factor are asked by SSH, as usual, and not again during the grace time (``GRACE_MINUTES``, ``FIDO2_GRACE_MINUTES``, see :doc:`mfa`)."
+msgstr "**Avec le bureau à distance de leur poste** : une commande, ou un lanceur à télécharger (un fichier texte, pour Windows et Linux). Leur clé SSH et leur second facteur sont demandés par SSH, comme d'habitude, et pas de nouveau pendant le grace time (``GRACE_MINUTES``, ``FIDO2_GRACE_MINUTES``, voir :doc:`mfa`)."
 
 #: ../../installation-and-configuration/remote-desktop.rst
 msgid "**Without SSH key**: they open the bastion with their remote desktop, and log in with their password of passhweb and the code of their phone."

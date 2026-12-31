@@ -340,10 +340,14 @@ class Screen(object):
         self.draw()
 
     def found(self):
-        words = self.values["search"].casefold().split()
-        return [t for t in self.home["targets"]
-                if all(w in " ".join((t["name"], t["hostname"], t["comment"]))
-                       .casefold() for w in words)]
+        search = " ".join(self.values["search"].casefold().split())
+        found = [t for t in self.home["targets"]
+                 if all(w in " ".join((t["name"], t["hostname"], t["comment"]))
+                        .casefold() for w in search.split())]
+        # Enter opens the first one: the names before the addresses
+        return sorted(found, key=lambda t: (
+            t["name"].casefold() != search,
+            not t["name"].casefold().startswith(search)))
 
     ## Pictures
     def draw(self):

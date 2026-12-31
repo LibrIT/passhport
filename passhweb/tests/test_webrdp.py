@@ -1,6 +1,7 @@
 # -*-coding:Utf-8 -*-
 """Windows servers: form, guide, launcher, desktop in the browser, video"""
 import html
+import re
 
 import pytest
 
@@ -100,6 +101,22 @@ def test_launcher(client, rdp):  # noqa: F811
         assert launcher(client, wrong) == launcher(client)
 
 
+def test_linux_launcher(client, rdp, monkeypatch):  # noqa: F811
+    login(client, "bob")
+    monkeypatch.setattr(config, "SSH_PORT", "2222")
+    r = client.get("/guides/launcher?os=linux")
+    assert 'filename="PaSSHport.desktop"' in r.headers["Content-Disposition"]
+    text = r.data.decode()
+    assert text.startswith("[Desktop Entry]\n") and "\r" not in text
+    line = [e for e in text.split("\n") if e.startswith("Exec=")][0]
+    # What the desktops do: the escapes of the file, then the quotes
+    line = line[5:].replace("\\\\", "\\")
+    assert line.startswith('sh -c "') and line.endswith('"')
+    script = re.sub(r'\\(["`$\\])', r"\1", line[7:-1])
+    assert "c=$(ssh -p 2222 passhport@" in script
+    assert "rdp-login --linux) && { sh -c \"$c\"; [ $? -lt 100 ]; }" in script
+
+
 def test_guide(client, rdp, monkeypatch):  # noqa: F811
     login(client, "bob")
     data = {"mfa_method": "none", "keys": 1, "accesses": [
@@ -111,13 +128,18 @@ def test_guide(client, rdp, monkeypatch):  # noqa: F811
     # Whatever the server: the list first
     assert '"rdp-login --windows" | cmd' in page
     assert 'href="/guides/launcher"' in page
-    assert "Windows launcher" in client.get("/index?view=me").data.decode()
+    for agent, button in (("Windows NT 10.0", "Windows launcher"),
+                          ("X11; Ubuntu; Linux x86_64", "Linux launcher"),
+                          ("Linux; Android 14", ""), ("Macintosh", "")):
+        home = client.get("/index?view=me", headers={
+            "User-Agent": "Mozilla/5.0 (" + agent + ")"}).data.decode()
+        assert button in home and (button or " launcher" not in home)
     # The commands of ssh never use a Windows server
     assert "TARGET=win01" not in page and "TARGET=web01" in page
     data["accesses"].pop(0)
     assert "rdp-login" not in client.get("/guides").data.decode()
-    assert "Windows launcher" not in client.get("/index?view=me"
-                                                ).data.decode()
+    assert " launcher" not in client.get("/index?view=me", headers={
+        "User-Agent": "Windows"}).data.decode()
 
 
 def test_certificate(client, api):  # noqa: F811

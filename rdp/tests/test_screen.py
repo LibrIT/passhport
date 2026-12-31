@@ -228,3 +228,11 @@ def test_last_time():
                            ("20261201T000000", "1 Dec"),
                            ("20250105T000000", "5 Jan 2025"), ("", "")):
         assert screen.last_time(date, now) == expected
+
+
+def test_the_name_comes_before_the_address():
+    s, d = show("t-good", servers=[("old", "was win02", ""),
+                                   ("win02-test", "", ""), ("win02", "", "")])
+    assert [t["name"] for t in s.found()] == ["old", "win02-test", "win02"]
+    text(s, "win02")
+    assert [t["name"] for t in s.found()] == ["win02", "win02-test", "old"]

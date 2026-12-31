@@ -58,7 +58,7 @@ passhweb shows them how, with their servers: *Guides*, *Open a Windows server*.
 
 - **In the browser**: button *Connect*.
 - **With the remote desktop of their computer**: one command, or a launcher to download (a text file, for
-  Windows). Their SSH key and their second factor are asked by SSH, as usual, and not again during the grace
+  Windows and Linux). Their SSH key and their second factor are asked by SSH, as usual, and not again during the grace
   time (``GRACE_MINUTES``, ``FIDO2_GRACE_MINUTES``, see :doc:`mfa`).
 - **Without SSH key**: they open the bastion with their remote desktop, and log in with their password of
   passhweb and the code of their phone.

@@ -32,12 +32,16 @@ msgid "On Windows, in PowerShell:"
 msgstr "Sous Windows, dans PowerShell :"
 
 #: ../../user-side-usage/remote-desktop.rst
-msgid "On Linux, with FreeRDP (package ``freerdp3-x11`` on Debian):"
-msgstr "Sous Linux, avec FreeRDP (paquet ``freerdp3-x11`` sous Debian) :"
+msgid "On Linux, with FreeRDP (package ``freerdp3-x11`` on Debian and Ubuntu):"
+msgstr "Sous Linux, avec FreeRDP (paquet ``freerdp3-x11`` sous Debian et Ubuntu) :"
 
 #: ../../user-side-usage/remote-desktop.rst
 msgid "Your SSH key and your second factor are asked as usual. Then choose the server: type a part of its name, and press Enter. To go straight to it, add its name after ``--windows`` or ``--linux``."
 msgstr "Votre clé SSH et votre second facteur sont demandés comme d'habitude. Choisissez ensuite le serveur : tapez une partie de son nom, puis Entrée. Pour y aller directement, ajoutez son nom après ``--windows`` ou ``--linux``."
+
+#: ../../user-side-usage/remote-desktop.rst
+msgid "On Windows and Linux, the guide also has a launcher to download: an icon opens the list of your servers."
+msgstr "Sous Windows et Linux, le guide propose aussi un lanceur à télécharger : une icône ouvre la liste de vos serveurs."
 
 #: ../../user-side-usage/remote-desktop.rst
 msgid "On macOS, or with another program, this command shows what to type. It works once, for two minutes:"

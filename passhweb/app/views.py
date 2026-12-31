@@ -773,7 +773,11 @@ def index():
             data = None # older passhportd
     else:
         data = rf.get_dashboard("user/" + quote(current_user.id, safe=""))
+    agent = request.user_agent.string
     return render_template('pages/index.html', 
+                            system = "windows" if "Windows" in agent else
+                                     "linux" if "Linux" in agent and
+                                     "Android" not in agent else "",
                             pagename = "Dashboard",
                             userid = current_user.id,
                             superadmin = superadmin,
@@ -1299,11 +1303,28 @@ def aforget_certificate(name):
     return (error, 400) if error else "OK"
 
 
+def linux_launcher():
+    """The same for Linux: an icon of the applications. The terminal stays
+       open if something goes wrong (FreeRDP: 100 and more are errors)"""
+    script = """command -v xfreerdp3 || command -v xfreerdp || \
+{ echo "Install FreeRDP first: sudo apt install freerdp3-x11"; read x; exit; }
+c=$(SSH rdp-login --linux) && { sh -c "$c"; [ $? -lt 100 ]; } || \
+{ echo "Press Enter to close"; read x; }"""
+    script = script.replace("SSH", ssh_command()).replace("\n", "; ")
+    # Quotes of the "Exec" line, then those of the file
+    script = re.sub(r'(["`$\\])', r"\\\1", script).replace("\\", "\\\\")
+    return render_template("launcher.desktop",
+                           script=script.replace("%", "%%")
+                           ).replace("\r", "").strip() + "\n"
+
+
 @app.route('/guides/launcher')
 @login_required
 def launcher():
     """File for Windows: a double click opens the remote desktop, with the SSH
        key of the user. Only commands of Windows, that anybody can read"""
+    if request.args.get("os") == "linux":
+        return launcher_file(linux_launcher(), "PaSSHport.desktop")
     target = request.args.get("target", "")
     # Nothing that cmd would understand as a command
     if not re.fullmatch(r"[A-Za-z0-9._@-]{1,100}", target) or \
@@ -1311,8 +1332,12 @@ def launcher():
         target = ""
     text = render_template("launcher.cmd", target=target,
                            ssh=ssh_command()).replace("\r", "").strip()
-    name = "PaSSHport" + ("-" + target if target else "") + ".cmd"
-    return Response(text.replace("\n", "\r\n") + "\r\n", headers={
+    return launcher_file(text.replace("\n", "\r\n") + "\r\n", "PaSSHport" +
+                         ("-" + target if target else "") + ".cmd")
+
+
+def launcher_file(text, name):
+    return Response(text, headers={
         "Content-Type": "application/octet-stream",
         "Content-Disposition": 'attachment; filename="' + name + '"',
         "X-Content-Type-Options": "nosniff", "Cache-Control": "no-store"})

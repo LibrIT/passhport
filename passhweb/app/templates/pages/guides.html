@@ -58,14 +58,18 @@
     {% if webssh %}<p>In the browser: <a href="/index?view=me">your servers</a>, button <em>Connect</em>. Or with the remote desktop of your computer.</p>{% endif %}
     {% if data["keys"] %}
     <p class="os-windows get"><a href="/guides/launcher">Get the launcher</a> Keep this small file on your desktop. A double click, and you choose your server.</p>
-    <p><span class="os-windows">Or without any file, one line does the same:</span><span class="os-unix">One line, then choose the server in a list:</span></p>
+    <div class="os-unix">
+        <p class="get"><a href="/guides/launcher?os=linux">Get the launcher for Linux</a> Then paste this line once: PaSSHport is in your applications.</p>
+        {{ cmd('install -D "$(xdg-user-dir DOWNLOAD)"/PaSSHport.desktop* ~/.local/share/applications/PaSSHport.desktop') }}
+    </div>
+    <p>Or without any file, one line does the same:</p>
     {{ cmd("ssh " ~ p ~ bastion ~ ' "rdp-login --windows" | cmd', "windows") }}
     {{ cmd('sh -c "$(ssh ' ~ p ~ bastion ~ " 'rdp-login --linux')\"", "unix") }}
     <p>Or go straight to {{ one }}<span class="os-windows"> (<a href="/guides/launcher?target={{ one | urlencode }}">its launcher</a>)</span>:</p>
     {{ cmd("ssh " ~ p ~ bastion ~ ' "rdp-login --windows ' ~ one ~ '" | cmd', "windows") }}
     {{ cmd('sh -c "$(ssh ' ~ p ~ bastion ~ " 'rdp-login --linux " ~ one ~ "')\"", "unix") }}
     <p class="os-windows soft">The first time, Windows asks if you trust this bastion: tick the box, and accept.</p>
-    <p class="os-unix soft">Linux: install FreeRDP first (<code>freerdp3-x11</code> on Debian). macOS: the command below, then follow what it says.</p>
+    <p class="os-unix soft">Linux: install FreeRDP first (<code>sudo apt install freerdp3-x11</code>). The first time, answer Y to trust this bastion. macOS: the command below, then follow what it says.</p>
     <h3>With another program</h3>
     <p>This shows what to type in any remote desktop. It works once, for two minutes:</p>
     {{ cmd("ssh -t " ~ p ~ bastion ~ " rdp-login") }}

@@ -18,7 +18,7 @@ On Windows, in PowerShell:
 
     ssh passhport@bastion "rdp-login --windows" | cmd
 
-On Linux, with FreeRDP (package ``freerdp3-x11`` on Debian):
+On Linux, with FreeRDP (package ``freerdp3-x11`` on Debian and Ubuntu):
 
 .. code-block:: none
 
@@ -26,6 +26,8 @@ On Linux, with FreeRDP (package ``freerdp3-x11`` on Debian):
 
 Your SSH key and your second factor are asked as usual. Then choose the server: type a part of its name, and
 press Enter. To go straight to it, add its name after ``--windows`` or ``--linux``.
+
+On Windows and Linux, the guide also has a launcher to download: an icon opens the list of your servers.
 
 On macOS, or with another program, this command shows what to type. It works once, for two minutes:
 
