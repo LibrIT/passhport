@@ -10,7 +10,6 @@ import pytest
 from cryptography.fernet import Fernet
 
 import config
-from app import db
 from app.models_mod import user
 from app.models_mod.mfa import MfaTotp, MfaSession
 from app.views_mod.mfa import mfa, totp
@@ -42,20 +41,20 @@ def clock(monkeypatch):
 
 
 def create(client, name, key, method):
-    r = client.post("/user/create", data={"name": name, "sshkey": key,
-                                          "comment": "", "mfa_method": method})
-    assert r.status_code == 200, r.data
+    r = client.post("/api/v1/users",
+        json={"name": name, "ssh_key": key, "mfa_method": method})
+    assert r.status_code == 201, r.data
     return r
 
 
 def status(client, name):
-    r = client.get("/mfa/status/" + name)
+    r = client.get("/internal/mfa/status/" + name)
     assert r.status_code == 200
     return json.loads(r.data)
 
 
 def start(client, name):
-    return client.post("/mfa/totp/enroll/start", data={"name": name,
+    return client.post("/internal/mfa/totp/enroll/start", data={"name": name,
                                                        "ssh_connection": SSHC})
 
 
@@ -63,7 +62,7 @@ def post(client, url, name, **extra):
     data = {"name": name}
     data.update(CONN)
     data.update(extra)
-    return client.post(url, data=data)
+    return client.post("/internal" + url, data=data)
 
 
 def code(secret, offset=0):
@@ -145,7 +144,7 @@ def test_status_none_and_fido2(client, key):
     assert status(client, "nobody")["state"] == "none"
     assert status(client, "keyuser") == dict(status(client, "keyuser"),
                                              method="fido2", state="none")
-    assert client.get("/mfa/status/ghost").status_code == 417
+    assert client.get("/internal/mfa/status/ghost").status_code == 417
 
 
 def test_enrollment(client, key, mfakey):
@@ -178,9 +177,10 @@ def test_enrollment(client, key, mfakey):
 
 def test_secret_never_shown(client, key, mfakey):
     secret = enrolled(client, key)
-    for url in ("/user/show/alice", "/api/user/show/alice", "/api/user/list",
-                "/mfa/status/alice"):
+    for url in ("/api/v1/users/alice", "/api/v1/users",
+                "/internal/mfa/status/alice"):
         r = client.get(url)
+        assert r.status_code == 200
         assert secret not in r.data.decode(), url
     assert secret not in repr(MfaTotp.query.first())
 
@@ -192,8 +192,7 @@ def test_enrollment_window(client, key, mfakey, clock):
     assert start(client, "alice").status_code == 403
 
     # an admin reset opens a new window
-    assert client.post("/mfa/totp/reset", data={"name": "alice"}
-                       ).status_code == 200
+    assert client.delete("/api/v1/users/alice/mfa").status_code == 204
     assert status(client, "alice")["state"] == "pending"
     assert start(client, "alice").status_code == 200
 
@@ -247,15 +246,14 @@ def test_unlock(client, key, mfakey, monkeypatch):
     for _ in range(config.TOTP_MAX_FAILURES):
         post(client, "/mfa/totp/verify", "alice", code="000000")
     assert status(client, "alice")["locked"]
-    assert client.post("/mfa/totp/unlock", data={"name": "alice"}
-                       ).status_code == 200
+    assert client.delete("/api/v1/users/alice/lock").status_code == 204
     assert post(client, "/mfa/totp/verify", "alice", code=code(secret)
                 ).status_code == 200
 
 
 def test_verify_needs_connection(client, key, mfakey):
     secret = enrolled(client, key)
-    r = client.post("/mfa/totp/verify", data={"name": "alice",
+    r = client.post("/internal/mfa/totp/verify", data={"name": "alice",
                                               "code": code(secret)})
     assert r.status_code == 417
 
@@ -301,33 +299,28 @@ def test_grace_only_for_totp(client, key, mfakey):
 
 def test_purge(client, key, mfakey, clock):
     enrolled(client, key)
-    assert b"0 expired" in client.get("/mfa/session/purge").data
+    assert b"0 expired" in client.get("/internal/mfa/session/purge").data
     clock.shift(hours=config.MFA_SESSION_MAX_HOURS + 1)
-    assert b"1 expired" in client.get("/mfa/session/purge").data
+    assert b"1 expired" in client.get("/internal/mfa/session/purge").data
 
 
 # Method changes, reset, deletion ############################################
 
 def test_leaving_totp_deletes_secret(client, key, mfakey):
     enrolled(client, key)
-    r = client.post("/user/edit", data={"name": "alice", "new_name": "",
-                                        "new_sshkey": "", "new_comment": "",
-                                        "new_mfa_method": "none"})
+    r = client.patch("/api/v1/users/alice", json={"mfa_method": "none"})
     assert r.status_code == 200, r.data
     assert MfaTotp.query.count() == 0 and MfaSession.query.count() == 0
     assert status(client, "alice")["state"] == "none"
 
     # back to totp: a new enrollment
-    client.post("/user/edit", data={"name": "alice", "new_name": "",
-                                    "new_sshkey": "", "new_comment": "",
-                                    "new_mfa_method": "totp"})
+    client.patch("/api/v1/users/alice", json={"mfa_method": "totp"})
     assert status(client, "alice")["state"] == "pending"
 
 
 def test_reset(client, key, mfakey):
     enrolled(client, key)
-    assert client.post("/mfa/totp/reset", data={"name": "alice"}
-                       ).status_code == 200
+    assert client.delete("/api/v1/users/alice/mfa").status_code == 204
     assert MfaTotp.query.count() == 0 and MfaSession.query.count() == 0
     assert status(client, "alice")["state"] == "pending"
     assert start(client, "alice").status_code == 200
@@ -335,7 +328,7 @@ def test_reset(client, key, mfakey):
 
 def test_delete_user(client, key, mfakey):
     enrolled(client, key)
-    assert client.get("/user/delete/alice").status_code == 200
+    assert client.delete("/api/v1/users/alice").status_code == 204
     assert MfaTotp.query.count() == 0 and MfaSession.query.count() == 0
 
 
@@ -354,8 +347,7 @@ def test_choice_totp(client, key, mfakey):
 def test_choice_fido2(client, key, mfakey, authorized_keys):
     classic = key()
     create(client, "ext", classic, "choice")
-    client.post("/user/sshkey/add", data={"name": "ext", "sshkey": key(),
-                                          "comment": ""})
+    client.post("/api/v1/users/ext/keys", json={"ssh_key": key()})
     assert post(client, "/mfa/choice/fido2", "ext", sshkey=key()
                 ).status_code == 417 # not a security key
 
@@ -401,11 +393,11 @@ def test_no_deadline(client, key, mfakey, clock, monkeypatch):
 
 def test_state_in_user_show(client, key, mfakey):
     create(client, "alice", key(), "totp")
-    assert "MFA: totp (pending enrollment until" in \
-           client.get("/user/show/alice").data.decode()
+    assert client.get("/api/v1/users/alice").json["mfa_state"].startswith(
+        "pending enrollment until")
     enrolled(client, key, "bob")
-    assert "MFA: totp (enrolled)" in client.get("/user/show/bob").data.decode()
-    shown = json.loads(client.get("/api/user/show/bob").data)[0]
+    shown = client.get("/api/v1/users/bob").json
     assert shown["mfa_method"] == "totp" and shown["mfa_state"] == "enrolled"
     create(client, "nobody", key(), "none")
-    assert "MFA: none\n" in client.get("/user/show/nobody").data.decode()
+    shown = client.get("/api/v1/users/nobody").json
+    assert shown["mfa_method"] == "none" and shown["mfa_state"] is None

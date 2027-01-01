@@ -1,0 +1,9 @@
+{# kind: what is attached. ends: the access can have an end #}
+<div class="above add" data-kind="{{ kind }}" hidden>
+    <div class="input-group"><input class="form-control" id="inputadd{{ kind }}" type="text" placeholder="Add a {{ kind }}" aria-label="Add a {{ kind }}"></div>
+    {% if ends %}
+    <select class="form-control end short" aria-label="End of the access"><option value="">No end</option><option value="1">1 hour</option><option value="8">8 hours</option><option value="24">1 day</option><option value="168">1 week</option><option value="date">Until...</option></select>
+    <input type="datetime-local" step="60" class="form-control enddate" aria-label="Date of the end" hidden>
+    {% endif %}
+    <button type="button" class="act addaccess">Add</button>
+</div>

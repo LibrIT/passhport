@@ -14,6 +14,5 @@ To do so, toggle the admin role of a specific user with passhport-admin:
   $ passhport-admin user toggleadmin username
   This user is now: NOT administrator
 
-Replace "username" with the user you want to assign the admin role to. The same call through
-the API, on the bastion: ``passhportd-call user/togglesuperadmin/username`` (in
-``/home/passhport/passhport/tools/bin``, run with the python of the PaSSHport venv).
+Replace "username" with the user you want to assign the admin role to. The same change is in the
+:doc:`REST API <api>`: field ``superadmin`` of the users.

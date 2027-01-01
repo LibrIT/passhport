@@ -1,0 +1,26 @@
+{# Users of a target, of a usergroup or of a targetgroup #}
+{% set ends = element != "usergroup" %}
+{% set edit = superadmin or manager and element == "usergroup" %}
+<div class="above">
+    {% if access %}{% with lines = access, what = "user" %}{% include "boxes/access_filter.html" %}{% endwith %}{% endif %}
+    {% if edit %}<button type="button" class="act showadd" data-show="user">Add a user</button>{% endif %}
+</div>
+{% if edit %}{% with kind = "user" %}{% include "boxes/access_add.html" %}{% endwith %}{% endif %}
+{% if access %}
+<table class="list paged">
+    <thead><tr><th>User</th><th class="wide">Comment</th>{% if not ends %}<th>MFA</th>{% endif %}<th>{{ "Access" if ends else "Member" }}</th>{% if ends %}<th>Expires</th>{% endif %}{% if edit %}<th class="nosort"></th>{% endif %}</tr></thead>
+    <tbody>
+    {% for a in access %}
+        {% set name = a.user or a.name %}
+        <tr{% if a.out %} class="out"{% endif %} data-through="{% include "boxes/access_through.html" %}">
+            <td><a href="/edit/user/{{ name | urlencode }}">{{ name }}</a>{% if a.out and not ends %} <span class="role">{{ a.out }}</span>{% endif %}</td><td class="wide">{{ a.comment }}</td>
+            {% if not ends %}<td>{{ a.mfa }}</td>{% endif %}
+            <td>{% include "boxes/access_paths.html" %}</td>
+            {% if ends %}<td>{% with canend = superadmin and a.own, kind = "user" %}{% include "boxes/access_end.html" %}{% endwith %}</td>{% endif %}
+            {% if edit %}<td class="do">{% if a.own %}<button type="button" class="act small danger removeaccess" data-kind="user" data-name="{{ name }}">Remove</button>{% endif %}</td>{% endif %}</tr>
+    {% endfor %}
+    </tbody>
+</table>
+{% else %}
+<div class="nothing">{{ "No user yet." if not ends else "Nobody can access this " + element + " yet." }}</div>
+{% endif %}

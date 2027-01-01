@@ -1,0 +1,18 @@
+{# They add and remove the users of this usergroup #}
+{% if superadmin %}
+<div class="above"><button type="button" class="act showadd" data-show="manager">Add a manager</button></div>
+{% with kind = "manager", ends = False %}{% include "boxes/access_add.html" %}{% endwith %}
+{% endif %}
+{% if group.managers %}
+<table class="list">
+    <thead><tr><th>Manager</th><th>Comment</th>{% if superadmin %}<th></th>{% endif %}</tr></thead>
+    <tbody>
+    {% for m in group.managers %}
+        <tr><td><a href="/edit/user/{{ m.name | urlencode }}">{{ m.name }}</a></td><td>{{ m.comment }}</td>
+            {% if superadmin %}<td class="do"><button type="button" class="act small danger removeaccess" data-kind="manager" data-name="{{ m.name }}">Remove</button></td>{% endif %}</tr>
+    {% endfor %}
+    </tbody>
+</table>
+{% else %}
+<div class="nothing">No manager: only the superadmins add users.</div>
+{% endif %}

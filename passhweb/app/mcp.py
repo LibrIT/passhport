@@ -12,7 +12,7 @@ import ipaddress
 import json
 import re
 from datetime import datetime, timedelta
-from urllib.parse import quote, urlencode, urlsplit
+from urllib.parse import urlencode, urlsplit
 
 from flask import request
 
@@ -63,7 +63,7 @@ def ask(path, **args):
 
 
 def list_accesses(user="", target="", unused_days=0):
-    data = ask("api/access/list", user=user, target=target,
+    data = ask("access/list", user=user, target=target,
                unused_days=unused_days or "")
     for a in data["accesses"]:
         a["last_used"] = readable(a.pop("last")) or "never"
@@ -74,7 +74,7 @@ def list_accesses(user="", target="", unused_days=0):
 def list_sessions(user="", target="", last_days=0, page=1):
     first = (datetime.now() - timedelta(days=last_days - 1)) \
         .strftime("%Y-%m-%d") if last_days else ""
-    data = ask("api/session/list", user=user, target=target, page=page,
+    data = ask("session/list", user=user, target=target, page=page,
                **{"from": first})
     return {"page": data["page"], "more_pages": data["more"], "sessions": [
         {"user": s["user"], "target": s["target"],
@@ -86,7 +86,7 @@ def list_sessions(user="", target="", last_days=0, page=1):
 
 
 def overview():
-    data = ask("api/dashboard/admin", days=30)
+    data = ask("dashboard/admin", days=30)
     for name in ("per_day", "recent", "top_targets", "single_key_admins"):
         data.pop(name, None)
     for a in data["superadmins"]:
@@ -189,6 +189,11 @@ def refusal():
     return None
 
 
+def allowed(user):
+    """Superadmin, whose account has not ended, during their hours"""
+    return user.get("superadmin") is True and not user.get("closed")
+
+
 def person():
     """Superadmin who asks. The chatbot answers for their identity"""
     name = request.headers.get("X-PaSSHport-User", "").strip()
@@ -196,8 +201,7 @@ def person():
         raise Refused("the chatbot doesn't say who asks: header "
                       "X-PaSSHport-User")
     if not re.fullmatch(r"[^\s/\\?#%\x00-\x1f\x7f]{1,256}", name) or \
-       name.strip(".") == "" or \
-       rf.get("user/issuperadmin/" + quote(name, safe="@")) != "True":
+       name.strip(".") == "" or not allowed(rf.user(name) or {}):
         raise Refused("this person is not a superadmin of PaSSHport: " +
                       "".join(c for c in name if c.isprintable())[:100])
     return name

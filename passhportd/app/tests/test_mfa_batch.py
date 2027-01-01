@@ -11,9 +11,9 @@ SK = "sk-ssh-ed25519@openssh.com"
 
 
 def create(client, name, key, method="none"):
-    r = client.post("/user/create", data={"name": name, "sshkey": key,
-                                          "comment": "", "mfa_method": method})
-    assert r.status_code == 200, r.data
+    r = client.post("/api/v1/users",
+        json={"name": name, "ssh_key": key, "mfa_method": method})
+    assert r.status_code == 201, r.data
 
 
 def method(name):
@@ -21,7 +21,7 @@ def method(name):
 
 
 def batch(client, **data):
-    return client.post("/mfa/batch", data=data)
+    return client.patch("/api/v1/users", json=data)
 
 
 @pytest.fixture
@@ -30,66 +30,64 @@ def groups(client, key):
     for name in ("alice", "bob", "carol", "dave"):
         create(client, name, key())
     for g in ("ext", "partners"):
-        client.post("/usergroup/create", data={"name": g, "comment": ""})
+        client.post("/api/v1/usergroups", json={"name": g})
     for name in ("bob", "carol"):
-        client.post("/usergroup/adduser", data={"username": name,
-                                                "usergroupname": "ext"})
-    client.post("/usergroup/adduser", data={"username": "dave",
-                                            "usergroupname": "partners"})
-    client.post("/usergroup/addusergroup", data={"subusergroupname": "partners",
-                                                 "usergroupname": "ext"})
+        client.put(f"/api/v1/usergroups/ext/users/{name}")
+    client.put("/api/v1/usergroups/partners/users/dave")
+    client.put("/api/v1/usergroups/ext/usergroups/partners")
 
 
 def test_usergroup_with_subgroups(client, groups):
-    r = batch(client, method="choice", usergroup="ext")
+    r = batch(client, mfa_method="choice", usergroup="ext")
     assert r.status_code == 200, r.data
-    assert b"OK: 3 user(s) set to choice" in r.data
+    assert len(r.json["changed"]) == 3
     assert [method(n) for n in ("alice", "bob", "carol", "dave")] == \
            ["none", "choice", "choice", "choice"]
     # enrollment window opened
-    s = json.loads(client.get("/mfa/status/bob").data)
+    s = json.loads(client.get("/internal/mfa/status/bob").data)
     assert s["state"] == "pending" and s["enroll_before"]
 
 
 def test_dry_run(client, groups):
-    r = batch(client, method="totp", usergroup="ext", names="alice",
-              dryrun="1")
-    assert b"DRY RUN" in r.data and b"4 user(s) would be set" in r.data
-    assert b"alice: none -> totp" in r.data
+    r = batch(client, mfa_method="totp", usergroup="ext", names=["alice"],
+              dry_run=True)
+    assert len(r.json["changed"]) == 4
+    assert r.json["changed"][0] == {"name": "alice", "from": "none"}
     assert all(method(n) == "none" for n in ("alice", "bob", "carol", "dave"))
 
 
 def test_names_and_unchanged(client, groups):
-    batch(client, method="totp", names="alice")
-    r = batch(client, method="totp", names="alice, bob")
-    assert b"OK: 1 user(s)" in r.data and b"Already totp: alice" in r.data
+    batch(client, mfa_method="totp", names=["alice"])
+    r = batch(client, mfa_method="totp", names=["alice", "bob"])
+    assert [u["name"] for u in r.json["changed"]] == ["bob"]
+    assert r.json["unchanged"] == ["alice"]
     assert method("bob") == "totp"
 
 
 def test_unknown_user_applies_nothing(client, groups):
-    r = batch(client, method="totp", names="alice ghost")
-    assert r.status_code == 417 and b"ghost" in r.data
+    r = batch(client, mfa_method="totp", names=["alice", "ghost"])
+    assert r.status_code == 404 and b"ghost" in r.data
     assert method("alice") == "none"
 
 
 def test_errors(client, groups):
-    assert batch(client, method="sms", names="alice").status_code == 417
-    assert batch(client, method="totp").status_code == 417
-    assert batch(client, method="totp", usergroup="nope").status_code == 417
+    assert batch(client, mfa_method="sms", names=["alice"]).status_code == 422
+    assert batch(client, mfa_method="totp").status_code == 422
+    assert batch(client, mfa_method="totp", usergroup="nope").status_code == 404
 
 
 def test_fido2_skips_classic_keys(client, key, authorized_keys):
     create(client, "classic", key())
     sk = key(SK)
     create(client, "haskey", sk)
-    r = batch(client, method="fido2", names="classic haskey")
-    assert b"OK: 1 user(s)" in r.data
-    assert b"Skipped (no security key): classic" in r.data
+    r = batch(client, mfa_method="fido2", names=["classic", "haskey"])
+    assert len(r.json["changed"]) == 1
+    assert r.json["no_security_key"] == ["classic"]
     assert method("haskey") == "fido2" and method("classic") == "none"
     assert "verify-required " + sk in authorized_keys()
 
     # and back: the option is removed
-    batch(client, method="none", names="haskey")
+    batch(client, mfa_method="none", names=["haskey"])
     assert "verify-required" not in authorized_keys()
 
 
@@ -101,7 +99,7 @@ def test_leaving_totp_in_batch_deletes_secrets(client, key, tmp_path,
     (tmp_path / "mfa.key").chmod(0o600)
     monkeypatch.setattr(config, "TOTP_KEY_FILE", str(tmp_path / "mfa.key"))
     create(client, "alice", key(), "totp")
-    client.post("/mfa/totp/enroll/start", data={"name": "alice"})
+    client.post("/internal/mfa/totp/enroll/start", data={"name": "alice"})
     assert MfaTotp.query.count() == 1
-    batch(client, method="none", names="alice")
+    batch(client, mfa_method="none", names=["alice"])
     assert MfaTotp.query.count() == 0

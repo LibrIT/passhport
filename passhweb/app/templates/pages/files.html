@@ -1,0 +1,102 @@
+<!DOCTYPE html>
+{% set theme = user_news().theme %}
+<html{% if theme and theme != "light" %} data-theme="{{ theme }}"{% endif %}>
+<head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <title>Files of {{ target }} - PaSSHport</title>
+    <meta name="csrf-token" content="{{ csrf_token() }}">
+    <link rel="stylesheet" href="/static/plugins/fontawesome-free/css/all.min.css">
+    <style>
+        :root { --main: #3c8dbc; --hover: #f1f6fa; --text: #222; --soft: #5f6b76; --line: #e8ecef }
+        * { box-sizing: border-box }
+        [hidden] { display: none !important }
+        body { font: 15px/1.4 system-ui, "Segoe UI", Roboto, sans-serif; color: var(--text); background: var(--main); margin: 0 }
+        header { display: flex; align-items: center; gap: 10px; height: 50px; padding: 0 20px; color: #fff; font-size: 17px }
+        header b { overflow: hidden; text-overflow: ellipsis; white-space: nowrap }
+        main { max-width: 1080px; min-height: calc(100vh - 62px); margin: 0 auto 12px; padding: 14px 20px 20px; background: #fff; border-radius: 14px }
+        button { font: inherit; color: inherit; cursor: pointer; background: none; border: 0; padding: 0; text-align: left }
+        button:focus-visible { outline: 2px solid var(--main); outline-offset: 2px }
+        .bar { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; gap: 10px; margin-bottom: 10px }
+        #path { display: flex; flex-wrap: wrap; align-items: center; min-width: 0 }
+        #path button { padding: 6px 10px; border-radius: 8px; color: var(--soft); overflow-wrap: anywhere }
+        #path button:hover { background: var(--hover) }
+        #path button:last-of-type { color: var(--text); font-weight: 600 }
+        #path .fa-angle-right { color: #a9b3bc }
+        #path .fa-hdd { font-size: 20px }
+        .pill { padding: 9px 18px; border-radius: 20px; background: #e6f0f6; color: #1d5f87; font-weight: 600; white-space: nowrap }
+        .pill:hover { background: #d5e6f0 }
+        .pill.main { background: var(--main); color: #fff }
+        .pill.main:hover { background: #327aa4 }
+        .pill:disabled { opacity: .5; cursor: default }
+        .pill i { margin-right: 6px }
+        .tell { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin: 10px 0; padding: 10px 14px; background: #fff6dc; border-radius: 10px; overflow-wrap: anywhere }
+        .tell span { flex: 1 1 260px; white-space: pre-line }
+        .tell .pill { padding: 5px 14px; background: #fff }
+        #sending { margin: 10px 0; padding: 12px 14px; background: var(--hover); border-radius: 10px }
+        #sending div { display: flex; justify-content: space-between; align-items: center; gap: 12px }
+        #doing { overflow: hidden; text-overflow: ellipsis; white-space: nowrap }
+        progress { width: 100%; height: 8px; margin-top: 8px; accent-color: var(--main) }
+        table { width: 100%; border-collapse: collapse; table-layout: fixed }
+        th { padding: 8px; color: var(--soft); font-weight: 400; text-align: left; border-bottom: 1px solid var(--line) }
+        th i { margin-left: 5px }
+        td { height: 54px; padding: 4px 8px; border-bottom: 1px solid var(--line) }
+        .size { width: 100px; text-align: right }
+        .date { width: 160px; text-align: right }
+        .act { width: 58px; text-align: right }
+        td.size, td.date { color: var(--soft); white-space: nowrap }
+        tr.folder { cursor: pointer }
+        tbody tr:hover { background: var(--hover) }
+        tbody tr.over { background: #cfe4f1 }
+        .name { display: flex; align-items: center; gap: 14px; width: 100% }
+        .name > i { flex: none; width: 34px; font-size: 27px; text-align: center; color: #8a96a1 }
+        .name > .fa-folder { font-size: 32px; color: var(--main) }
+        .name > .image { color: #2e9e6b } .name > .pdf { color: #cf4436 } .name > .pack { color: #b9862a } .name > .code { color: #7a5cc0 }
+        .name span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap }
+        .get { width: 40px; height: 40px; border-radius: 50%; text-align: center; font-size: 18px; color: var(--soft) }
+        .get:hover { background: #d5e6f0; color: #1d5f87 }
+        #empty { padding: 70px 20px; text-align: center; color: var(--soft) }
+        #empty i { display: block; margin-bottom: 14px; font-size: 64px; color: #c9d3db }
+        footer { padding: 14px 8px 0; color: var(--soft); font-size: 13px }
+        footer button { color: #1d5f87; text-decoration: underline }
+        #drop { position: fixed; inset: auto 0 28px; text-align: center; pointer-events: none }
+        #drop > span { display: inline-block; max-width: 90vw; padding: 14px 26px; border-radius: 30px; background: var(--main); color: #fff; font-weight: 600; box-shadow: 0 4px 18px rgba(0, 0, 0, .3); overflow-wrap: anywhere }
+        #drop i { margin-right: 8px }
+        body.over main { outline: 3px dashed #fff; outline-offset: -8px; background: #edf5fa }
+        @media (max-width: 640px) { .date { display: none } .size { width: 76px } main { padding: 10px; border-radius: 0 } }
+    </style>
+    {% if theme and theme != "light" %}<link rel="stylesheet" href="/static/librit/theme.css">{% endif %}
+</head>
+<body class="files">
+    <header><i class="fa fa-server"></i><b>{{ target }}</b></header>
+    <main data-target="{{ target }}">
+        <div class="bar">
+            <nav id="path">Connecting...</nav>
+            <div>
+                <button type="button" class="pill send" id="sendfolder" disabled><i class="far fa-folder-open"></i>Send a folder</button>
+                <button type="button" class="pill main send" id="send" disabled><i class="fa fa-upload"></i>Send files</button>
+            </div>
+        </div>
+        <input type="file" id="chosen" multiple hidden>
+        <input type="file" id="chosenfolder" webkitdirectory hidden>
+        <div class="tell" id="message" role="alert" hidden></div>
+        <div class="tell" id="question" role="alert" hidden></div>
+        <div id="sending" hidden><div><span id="doing"></span><button type="button" class="pill" id="cancel">Cancel</button></div><progress id="progress" value="0"></progress></div>
+        <table id="list" hidden>
+            <thead><tr>
+                <th><button type="button" data-sort="name">Name</button></th>
+                <th class="size"><button type="button" data-sort="size">Size</button></th>
+                <th class="date"><button type="button" data-sort="date">Modified</button></th>
+                <th class="act"></th>
+            </tr></thead>
+            <tbody id="files"></tbody>
+        </table>
+        <div id="empty" hidden><i class="far fa-folder-open"></i>Nothing here.<br>Drop files or folders on this page.</div>
+        <footer><div id="note"></div>Each copy is logged.</footer>
+    </main>
+    <div id="drop" hidden><span><i class="fa fa-cloud-upload-alt"></i><span id="where"></span></span></div>
+    <script src="/static/node_modules/jquery/dist/jquery.min.js"></script>
+    <script src="/static/librit/scripts/files.js"></script>
+    <script src="/static/librit/scripts/timeleft.js"></script>
+</body>
+</html>

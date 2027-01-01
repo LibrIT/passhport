@@ -121,26 +121,23 @@ def server(tmp_path, monkeypatch, bastion):
 
 
 def create(client, name="web", login="root", hostname="web.lan", **extra):
-    data = {"name": name, "hostname": hostname, "targettype": "ssh",
-            "login": login, "port": "22", "sshoptions": "", "comment": "",
-            "changepwd": "", "sessiondur": "0"}
-    data.update(extra)
-    assert client.post("/target/create", data=data).status_code == 200
+    data = dict(extra, name=name, login=login, hostname=hostname)
+    assert client.post("/api/v1/targets", json=data).status_code == 201
 
 
 def rotate(client, name="web"):
-    r = client.get("/target/rotatekey/" + name, environ_base=LOCAL)
+    r = client.get("/internal/target/rotatekey/" + name, environ_base=LOCAL)
     assert r.status_code == 200
     return r.data.decode()
 
 
 def options(client, name="web", ip="127.0.0.1"):
-    return client.get("/target/sshoptions/" + name,
+    return client.get("/internal/target/sshoptions/" + name,
                       environ_base={"REMOTE_ADDR": ip}).data.decode()
 
 
 def show(client):
-    return json.loads(client.get("/api/target/show/web").data)[0]
+    return json.loads(client.get("/api/v1/targets/web").data)
 
 
 def active(name="web"):
@@ -203,11 +200,10 @@ def mails(monkeypatch):
 def test_old_key_used(client, server, bastion, mails, monkeypatch):
     """Snapshot: a new key at once, even before 30 days, and a mail"""
     monkeypatch.setattr(config, "TARGET_KEY_DAYS", 30)
-    client.post("/user/create", data={
-        "name": "alice@example.org", "comment": "",
-        "sshkey": keys.new_keypair()[1]})
+    client.post("/api/v1/users",
+        json={"name": "alice@example.org", "ssh_key": keys.new_keypair()[1]})
     create(client)
-    url = "/target/rotatekey/web/alice@example.org"
+    url = "/internal/target/rotatekey/web/alice@example.org"
     end = lambda: client.get(url, environ_base=LOCAL).data.decode()
     assert end() == "Key changed" and mails == [] # first key: normal
     snapshot, first = server.file().read_text(), active().created_at
@@ -242,7 +238,7 @@ def test_old_key_used(client, server, bastion, mails, monkeypatch):
     assert rotate(client) == "Key changed" and mails == []
     server.down = True
     assert "less than 30 days" in rotate(client) and mails == []
-    assert "failed" not in show(client)["SSH key"]
+    assert "failed" not in show(client)["ssh_key"]
 
 
 def test_previous_key_chosen_by_an_admin(client, server, mails, monkeypatch):
@@ -266,14 +262,14 @@ def test_nothing_without_the_rescue_key(client, server):
 
 
 def test_switched_off(client, server):
-    create(client, changekey="False")
+    create(client, change_key=False)
     create(client, "db", hostname="db.lan")
     assert rotate(client) == "Key unchanged"
-    client.post("/api/targetkeys", data={"enabled": "False"})
+    client.post("/internal/targetkeys", data={"enabled": "False"})
     assert rotate(client, "db") == "Key unchanged"
-    client.post("/api/targetkeys", data={"enabled": "True"})
+    client.post("/internal/targetkeys", data={"enabled": "True"})
     assert rotate(client, "db") == "Key changed"
-    assert client.post("/api/targetkeys", data={"enabled": "x"}
+    assert client.post("/internal/targetkeys", data={"enabled": "x"}
                        ).status_code == 417
     create(client, "mail", login="$email")
     assert rotate(client, "mail") == "Key unchanged"
@@ -293,11 +289,10 @@ def test_a_failure_changes_nothing(client, server, problem, message):
         assert active().publickey == key
         assert Targetkey.query.filter_by(status="pending").count() == 0
         setattr(server, problem, False)
-        state = show(client)["SSH key"]
+        state = show(client)["ssh_key"]
         assert "its own" in state and message in state
         assert rotate(client) == "Key changed"
-    assert "failed" not in show(client)[
-        "SSH key"]
+    assert "failed" not in show(client)["ssh_key"]
 
 
 def test_old_key_removed_later(client, server, bastion):
@@ -340,7 +335,7 @@ def test_targets_sharing_an_account(client, server, bastion):
 
 def test_root_needed_by_the_password_change(client, server, bastion):
     create(client)
-    create(client, "bob", login="bob", changepwd="True")
+    create(client, "bob", login="bob", change_password=True)
     rotate(client)
     assert bastion[0] in "\n".join(server.lines())
     # and it can use the key of the root target
@@ -352,13 +347,13 @@ def test_root_needed_by_the_password_change(client, server, bastion):
 def test_only_on_the_bastion(client, server):
     create(client)
     rotate(client)
-    assert client.get("/target/rotatekey/web", environ_base={
+    assert client.get("/internal/target/rotatekey/web", environ_base={
         "REMOTE_ADDR": "198.51.100.7"}).status_code == 403
     assert options(client, ip="198.51.100.7") == ""
 
 
 def test_own_identity_of_the_admin_comes_after(client, server):
-    create(client, sshoptions="-i /keys/special")
+    create(client, ssh_options="-i /keys/special")
     assert keys.identity_options(Target.query.first()) == []
     t = Target.query.first()
     server.set(open(os.path.join(keys.ssh_dir(), "id_ed25519.pub")).read())
@@ -377,9 +372,10 @@ def test_private_keys_are_never_shown(client, server):
     private = k.decryptkey().decode()
     assert "PRIVATE" in private and b"PRIVATE" not in k.privatekey
     middle = private.splitlines()[3]
-    for url in ("/target/show/web", "/api/target/show/web",
-                "/api/targetkeys", "/target/sshoptions/web"):
-        assert middle not in client.get(url).data.decode()
+    for url in ("/api/v1/targets/web", "/api/v1/targets",
+                "/internal/targetkeys", "/internal/target/sshoptions/web"):
+        r = client.get(url)
+        assert r.status_code == 200 and middle not in r.data.decode()
     # the file is written again from the database
     path = options(client).split()[1]
     os.remove(path)
@@ -390,23 +386,17 @@ def test_state_and_deletion(client, server):
     create(client)
     create(client, "db", hostname="db.lan")
     rotate(client)
-    d = client.get("/api/targetkeys").json
+    d = client.get("/internal/targetkeys").json
     assert d == {"enabled": True, "days": 0, "rescue": True, "targets": 2, "own": 1,
                  "shared": ["db"], "errors": []}
-    client.get("/target/delete/web")
+    client.delete("/api/v1/targets/web")
     assert Targetkey.query.count() == 0
 
 
 def test_edit(client, server):
     create(client)
-    data = dict.fromkeys(["new_name", "new_hostname", "new_targettype",
-                          "new_login", "new_port", "new_sshoptions",
-                          "new_comment", "new_changepwd"], "")
-    client.post("/target/edit", data=dict(data, name="web",
-                                          new_changekey="False"))
-    assert not show(client)["Change key"] in (
-        True, "True")
-    client.post("/target/edit", data=dict(data, name="web")) # older client
+    client.patch("/api/v1/targets/web", json={"change_key": False})
+    assert show(client)["change_key"] is False
     assert rotate(client) == "Key unchanged"
 
 
@@ -471,7 +461,7 @@ def test_other_servers_and_accounts(client, server):
 
 
 def restore(client, key, name="web"):
-    r = client.post("/api/targetkeys/" + name, data={"key": key})
+    r = client.post("/internal/targetkeys/" + name, data={"key": key})
     return r.status_code, r.data.decode()
 
 
@@ -514,7 +504,7 @@ def test_choose_a_key(client, server):
     create(client, "db", hostname="db.lan")
     for _ in range(3):
         rotate(client)
-    listed = json.loads(client.get("/api/targetkeys/web").data)
+    listed = json.loads(client.get("/internal/targetkeys/web").data)
     assert [k["status"] for k in listed] == ["active", "old", "old"]
     assert listed[0]["fingerprint"].startswith("SHA256:")
     assert set(listed[0]) == {"id", "status", "created", "fingerprint"}

@@ -1,7 +1,6 @@
 # -*-coding:Utf-8 -*-
 from app import db, models_mod
 from app.models_mod import target,targetgroup
-from app.models_mod.jsontext import to_json, to_json_list
 
 
 # Table to handle the self-referencing many-to-many relationship
@@ -55,30 +54,6 @@ class Usergroup(db.Model):
         secondary="ug_admins",
         back_populates="adminofug")
 
-    def __repr__(self):
-        """Return main data of the usergroup as a string"""
-        output = []
-
-        output.append("Name: {}".format(self.name))
-        output.append("Comment: {}".format(self.comment))
-        output.append("User list: " + " ".join(self.username_list()))
-        output.append("Usergroup list: " + " ".join(self.usergroupname_list()))
-
-        output.append("All users: " + " ".join(self.all_username_list()))
-        output.append("All usergroups: " + \
-            " ".join(self.all_usergroupname_list()))
-
-        return "\n".join(output)
-
-
-    def simplejson(self):
-        """Return a simplified data of the usergroup as json but not all the data"""
-        return to_json({"Name": self.name,
-                        "Comment": self.comment,
-                        "Directsize": len(self.members),
-                        "Totalsize": len(self.all_username_list())})
-
-
     def show_name(self):
         """Return a string containing the usergroup's name"""
         return self.name
@@ -103,76 +78,6 @@ class Usergroup(db.Model):
             self.members.append(user)
 
         return self
-
-
-    def rmuser(self, user):
-        """Remove a user from the relation table"""
-        if self.is_member(user):
-            self.members.remove(user)
-
-        return self
-
-
-    def is_manager(self, user):
-        """Return true if the given user is a manager of the usergroup,
-        false otherwise
-        """
-        return user in self.ugadmins
-
-    def name_is_manager(self, user):
-        """Return true if the given username is manager"""
-        for manager in self.ugadmins:
-            if user == manager.name:
-                return True
-        return False
-
-
-    def addmanager(self, user):
-        """Add a manager to the relation table"""
-        if not self.is_manager(user):
-            self.ugadmins.append(user)
-
-        return self
-
-
-    def rmmanager(self, user):
-        """Remove a maanger from the relation table"""
-        if self.is_manager(user):
-            self.ugadmins.remove(user)
-
-        return self
-
-
-    def rmtarget(self, target):
-        """Remove a target from the relation table"""
-        self.tmembers.remove(target)
-
-
-    def rmtargetgroup(self, targetgroup):
-        """Remove a group from the relation table"""
-        self.tgmembers.remove(targetgroup)
-
-
-    def username_in_usergroup(self, username):
-        """Return true if the given username belongs to a member
-        of the usergroup
-        """
-        for user in self.members:
-            if user.show_name() == username:
-                return True
-
-        return False
-
-
-    def manager_in_usergroup(self, username):
-        """Return true if the given username belongs to a manager
-        of the usergroup
-        """
-        for user in self.ugadmins:
-            if user.show_name() == username:
-                return True
-
-        return False
 
 
     def username_list(self):
@@ -230,42 +135,6 @@ class Usergroup(db.Model):
 
 
     # Usergroup management
-    def is_gmember(self, usergroup):
-        """Return true if the given usergroup is a member
-        of the usergroup, false otherwise
-        """
-        return usergroup in self.gmembers
-
-
-    def addusergroup(self, usergroup):
-        """Add a usergroup to the relation table"""
-        if not self.is_gmember(usergroup) and not self == usergroup:
-            self.gmembers.append(usergroup)
-        else:
-            return False
-
-        return self
-
-
-    def rmusergroup(self, usergroup):
-        """Remove a usergroup from the relation table"""
-        if self.is_gmember(usergroup):
-            self.gmembers.remove(usergroup)
-
-        return self
-
-
-    def subusergroupname_in_usergroup(self, subusergroupname):
-        """Return true if the given subusergroupname belongs to a member
-        of the usergroup, false otherwise
-        """
-        for subusergroup in self.gmembers:
-            if subusergroup.show_name() == subusergroupname:
-                return True
-
-        return False
-
-
     def usergroupname_list(self):
         """Return usergroupnames which belong to subusergroups
         in the usergroup
@@ -430,22 +299,3 @@ class Usergroup(db.Model):
 
 
 ### JSON ###
-    def username_list_json(self):
-        """Return all the direct users names"""
-        return to_json_list([{"Name": user.show_name(),
-                              "Comment": user.show_comment()}
-                             for user in self.members])
-
-
-    def managername_list_json(self):
-        """Return all the direct managers names"""
-        return to_json_list([{"Name": user.show_name(),
-                              "Comment": user.show_comment()}
-                             for user in self.ugadmins])
-
-
-    def usergroupname_list_json(self):
-        """Return all the direct usergoups names"""
-        return to_json_list([{"Name": usergroup.show_name(),
-                              "Comment": usergroup.show_comment()}
-                             for usergroup in self.gmembers])

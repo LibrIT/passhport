@@ -1,11 +1,15 @@
 #-*-coding:Utf-8 -*-
 
 """Contains functions which make requests to the passhportd server"""
-import sys, locale, requests, ast, html, json, re
-from datetime import datetime, timedelta
-from flask import jsonify
+import requests, ast, html, json, re
+from datetime import datetime
+from urllib.parse import quote, urlencode
+from flask import g, has_request_context
+from flask_login import current_user
 from app import app
 import config
+from urllib.parse import unquote
+from werkzeug.exceptions import abort
 
 
 def safe_list(text):
@@ -17,7 +21,7 @@ def safe_list(text):
 
 
 def escape(value):
-    """Escape a value for HTML and for the hand made JSON of datatables"""
+    """Escape a value for HTML"""
     if isinstance(value, dict):
         return {k: escape(v) for k, v in value.items()}
     if isinstance(value, list):
@@ -27,10 +31,21 @@ def escape(value):
         return re.sub(r"[\x00-\x1f]", " ", value)
     return value
 
+def address(path, part="internal/"):
+    """Address of this page of passhportd, in its internal part (login,
+       second factor, sessions...) or in its REST API. What a user typed never leads to
+       another page"""
+    page = unquote(path.partition("?")[0])
+    if {".", ".."} & set(re.split(r"[/\\?#]", page)):
+        app.logger.warning("Address refused: " + repr(path))
+        abort(400)
+    return config.url_passhportd + part + path
+
+
 def get(path, errors = False):
     """Send the GET request to the passhport server and print a result. None
        if it is refused, or the message of passhportd if errors is True."""
-    url = config.url_passhportd + path
+    url = address(path)
     app.logger.info("==> Connection to passhportd: " + url)
     try:
         r = requests.get(url, verify=config.certificate_path)
@@ -47,7 +62,7 @@ def get(path, errors = False):
 def post(path, data, author = None, errors = False):
     """Send the POST request to the server and print a result. None if it is
        refused, or the message of passhportd if errors is True."""
-    url = config.url_passhportd + path
+    url = address(path)
     app.logger.info("Connection to passhportd: " + url)
 
     # Add request author on data
@@ -79,10 +94,73 @@ def post(path, data, author = None, errors = False):
     return None
 
 
+def v1(method, *path, data=None, query=None):
+    """Call the API v1 of passhportd (docs/installation-and-configuration/
+       api.rst): v1("GET", "users", name). Return (status, answer), (None, {})
+       if it doesn't answer. Each part of the path is quoted here."""
+    url = address("/".join(quote(p, safe="") for p in path), "api/v1/")
+    headers = {}
+    if method != "GET" and has_request_context():
+        g.pop("users", None) # see user()
+        if current_user.is_authenticated:
+            headers["X-Author"] = quote(current_user.id)
+    try:
+        r = requests.request(method, url, json=data, params=query,
+                             headers=headers, timeout=60,
+                             verify=config.certificate_path)
+        answer = r.json() if r.status_code != 204 else {}
+    except (requests.RequestException, ValueError) as e:
+        app.logger.error("ERROR connecting to PaSSHportd: " + str(e))
+        return None, {}
+    if not r.ok:
+        app.logger.info("passhportd: " + method + " " + url + " " + str(answer))
+    return r.status_code, answer
+
+
+def ask(*path, **query):
+    """Answer of a GET, None if there is none"""
+    status, answer = v1("GET", *path, query=query)
+    return answer if status == 200 else None
+
+
+def items(*path):
+    """List of the API v1, empty if there is no answer"""
+    return (ask(*path) or {}).get("items", [])
+
+
+def change(method, *path, **options):
+    """Return None if it is done, else the reason as text. g.warnings: what
+       the admin must know"""
+    status, answer = v1(method, *path, **options)
+    g.warnings = answer.get("warnings", [])
+    if status is None:
+        return "passhportd doesn't answer"
+    return None if status < 300 else answer.get("error", "refused")
+
+
+def user(name):
+    """User of passhportd: {} if they don't exist, None without a clear
+       answer. Asked once for each page."""
+    if "users" not in g:
+        g.users = {}
+    if name not in g.users:
+        status, answer = v1("GET", "users", name)
+        g.users[name] = answer if status == 200 else \
+            {} if status == 404 else None
+    return g.users[name]
+
+
+def access(username, target, kind="ssh"):
+    """True if this user can open an SSH session (or rdp: a remote desktop) on
+       this target now"""
+    return any(a["target"] == target and a["type"] == kind
+               for a in items("users", username, "access"))
+
+
 def stream(path):
     """GET of a file, not loaded in memory. None if it is refused"""
     try:
-        r = requests.get(config.url_passhportd + path, stream=True,
+        r = requests.get(address(path), stream=True,
                          verify=config.certificate_path)
     except requests.RequestException as e:
         app.logger.error("ERROR connecting to PaSSHportd: " + str(e))
@@ -93,9 +171,22 @@ def stream(path):
     return r
 
 
+def video(number, reader, part):
+    """Video of a remote desktop, or the part (header Range) that the player
+       wants. None without answer"""
+    try:
+        return requests.get(address("session/video/" + str(number)),
+                            params={"by": reader}, stream=True,
+                            headers={"Range": part} if part else None,
+                            verify=config.certificate_path)
+    except requests.RequestException as e:
+        app.logger.error("ERROR connecting to PaSSHportd: " + str(e))
+        return None
+
+
 def proxypost(path, data):
     """Return a streaming object"""
-    url = config.url_passhportd + path
+    url = address(path)
     print("==> Connection to passhportd via stream: " + url)
     return requests.post(url, data = data, stream = True, verify=config.certificate_path)
 
@@ -112,95 +203,26 @@ def check_list(api_resp, escaped=True):
         return None
 
 
-def get_dict(element):
-    """Return a list of existing element"""
-    return check_list(get("api/" + element + "/list"))
-
-def get_names_dict(element):
-    """Return a list of existing elements names"""
-    elements=check_list(get("api/" + element + "/list"))
-    if elements and element == "user":
-        return str([e["email"] for e in elements])
-    return "[]"
-
-
-def get_specific_dict(element, name):
-    """Return a list of existing element accessible by name"""
-    return check_list(get("api/" + element + "/list/" + name))
-
-
-def get_attached(element, attached, name):
-    """Return a list of attached user/target/targetgroup/usergroup"""
-    return check_list(get("api/" + element + "/" + attached + "/" + name))
-
-
-def get_element(element, name):
-    """Return an element details"""
-    # Used to fill the forms: Jinja escapes the values
-    return check_list(get("api/" + element + "/show/" + name), escaped=False)
-
-
-def addrmelt(obj, elt, operation, data, author = None):
-    """Remove or add an element from an object on passhportd via API""" 
-    return post(obj + "/" + operation + elt, data, author, errors=True)
-
-
-def listeltlink(element, data):
-    """Return a list of html links in str format created from data"""
-    output = ""
-    if not data:
-        return "None"
-    
-    for obj in data[1:-1].replace("', ",",").replace("'","").split(","):
-        # Names are user data: escaped before being put in HTML
-        obj = escape(obj)
-        link = "/edit/" + element + "/" + obj
-        output = output + htmllink(link, obj) + ", "
-
-    output = output[:-2]
-    return output
-
-
 def get_dashboard(path):
     """Return the figures of the home page (admin or user/<name>), None if
        passhportd doesn't answer. Not escaped: Jinja does it."""
     try:
-        return json.loads(get("api/dashboard/" + path))
+        return json.loads(get("dashboard/" + path))
     except (ValueError, TypeError):
         return None
 
 
-def get_effective_access(username):
-    """Return the html list of the targets a user can access now, with the
-       effective expiration (merged over every access path)"""
-    try:
-        r = json.loads(get("api/user/access/" + username))
-    except (ValueError, TypeError):
-        return "None"
-    if not isinstance(r, type([])) or not r:
-        return "None"
-    lines = []
-    for entry in r:
-        name = escape(entry.get("Name", ""))
-        lines.append(htmllink("/edit/target/" + name, name) + " " +
-                     htmlexpires(entry.get("Expires"), False))
-    return "<br>".join(lines)
-
-
 ### Datatables formatting ###
+def datatable(rows):
+    """Return the lines of a table in the json format of datatables. The cells
+       are HTML: values already escaped by check_list"""
+    return json.dumps({"data": rows})
+
+
 def htmllink(link, text):
-    """Return a html formatted link"""
+    """Return a html formatted link. Both are already escaped"""
+    link = quote(html.unescape(link), safe="/@:+=,")
     return "<a href=\'" + link + "\'>" + text + "</a>"
-
-
-def htmldelbutton(obj1, obj2):
-    """Return html code for  delete button of obj1 from obj2"""
-    return "<button id='deleteclose' type='button' " + \
-           "class='deleteclose btn btn-block btn-danger' data-toggle=" + \
-           "'tooltip' title='Remove " + obj1 + " from this " + obj2 +\
-           "'>\\n" + \
-           "<span id='butdelspan'>&times;</span>\\n" + \
-           "</button>"
 
 
 def htmlaskbutton(targetname, data):
@@ -219,7 +241,7 @@ def htmlaskbutton(targetname, data):
     return "<button id='accessask' type='button' " + \
            "class='accessask btn btn-block " + butclass + "' data-toggle=" + \
            "'tooltip' title='"+ tooltip + "'" + \
-           "'>\\n" + msg + "\\n" + \
+           "'>\n" + msg + "\n" + \
            "</button>"
 
 
@@ -235,348 +257,150 @@ def htmldbcloseaccess(targetname, data, ishidden=True):
         hidden = " style='visibility: hidden'"
     if data:
         if targetname in data:
-            return "<" + buttondef + ">\\n" + msg + "\\n" + \
+            return "<" + buttondef + ">\n" + msg + "\n" + \
                   "</button>"
 
-    return "<" + buttondef + hidden + ">\\n" + msg + "\\n" + \
+    return "<" + buttondef + hidden + ">\n" + msg + "\n" + \
            "</button>"
 
 
-def htmlclosebutton(targetname):
-    """Return html code for closing opened access"""
-    msg = "X"
-    return "<button id='accessclose' type='button' " + \
-           "class='accessclose btn btn-block btn-error' data-toggle=" + \
-           "'tooltip' title='Close this access" + \
-           "'>\\n" + msg + "\\n" + \
-           "</button>"
+def user_state(u):
+    """Can this user connect? ("ok", "wait" or "no", text)"""
+    keys, mfa = u.get("ssh_keys"), u.get("mfa_state") or ""
+    if u.get("ended"):
+        return "no", "Account ended " + (u["ends"] or "")[:10]
+    if u.get("closed"):
+        return "wait", "Outside allowed hours (" + (u["login_hours"] or "") + \
+               ")"
+    if not keys and (u.get("local") and not u.get("password_set") or
+                     mfa.startswith("pending")):
+        return "wait", "First login not done"
+    if "expired" in mfa or "locked" in mfa or u.get("locked") and not keys:
+        return "no", "Can't connect now, see MFA"
+    return "ok", "Can connect"
 
 
-def get_attached_datatable(element, attached, name, editable=False):
-    """Return a list of attached user/target/targetgroup/usergroup"""
-    tocall = "get_attached" + attached + "_datatable"
-    if attached in ("users", "usergroups"):
-        return getattr(sys.modules[__name__], tocall)(element, name,
-                                                      editable)
-    return getattr(sys.modules[__name__], tocall)(element , name)
-
-
-# Access relations with an expiration date (target and targetgroup members)
-EXPIRABLE = ("target", "targetgroup")
-EXPIRES_FORMAT = re.compile(r"^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}$")
-# An access expiring within this delay is highlighted
-EXPIRES_SOON = timedelta(hours=24)
-
-
-def htmlexpires(expires, editable, now=None):
-    """Return the html of an expiration cell: date (red when expired,
-       orange when soon) or Unlimited, and the edit button"""
-    expires = (expires or "").strip()
-    if expires and not EXPIRES_FORMAT.match(expires):
-        expires = "" # never put an unexpected value in the page
-    if expires:
-        now = now or datetime.now()
-        date = datetime.strptime(expires, "%Y-%m-%dT%H:%M:%S")
-        text = date.strftime("%Y-%m-%d %H:%M")
-        if date <= now:
-            html = "<span class='badge badge-danger'>" + text + \
-                   " (expired)</span>"
-        elif date - now <= EXPIRES_SOON:
-            html = "<span class='badge badge-warning'>" + text + "</span>"
-        else:
-            html = "<span>" + text + "</span>"
+def overview(element, username, people):
+    """All the targets, users... for their list. people: this user
+       manages something and sees the figures too. None: no answer.
+       Who manages nothing only sees the targets they can access"""
+    try:
+        # Without the figures: only the names, much faster
+        found = json.loads(get(element + "s/overview")) if people else \
+            ask(element + "s")
+        found["items"]
+        access = ask("users", username, "access")["items"] \
+            if element == "target" else []
+    except (KeyError, TypeError, ValueError):
+        return None
+    shown = ("name", "comment")
+    if element == "target":
+        shown = shown + ("hostname", "login", "port", "type", "connect",
+                         "files")
+        if not people and not (user(username) or {}).get("manager_of"):
+            own = {a["target"] for a in access}
+            found["items"] = [t for t in found["items"] if t["name"] in own]
+        reached = {a["target"] for a in access
+                   if a["type"] == "ssh" or a["type"] == "rdp" and config.RDP
+                   } if config.WEB_SSH else ()
+        for t in found["items"]:
+            t["connect"] = t["name"] in reached
+            t["files"] = t["connect"] and t["type"] == "ssh" and \
+                bool(config.WEB_FILES)
+    elif element in ("usergroup", "targetgroup"):
+        mine = (user(username) or {}).get("manager_of", [])
+        shown = shown + ("users", "targets", "groups", "managers", "down",
+                         "ends", "mine") if people else shown
+        for group in found["items"]:
+            group["mine"] = element == "usergroup" and group["name"] in mine
     else:
-        html = "<span class='text-muted'>Unlimited</span>"
-    # data-expires is also read by the remove/undo buttons
-    html = "<span class='expires' data-expires='" + expires + "'>" + \
-           html + "</span>"
-    if editable:
-        html = html + " <button type='button' class='editexpires btn " + \
-               "btn-sm btn-outline-secondary' data-toggle='tooltip' " + \
-               "title='Change the expiration'>&#9998;</button>"
-    return html
+        shown = shown + ("prints", "superadmin", "mfa_method", "targets",
+                         "usergroups",
+                         "targetgroups", "last", "open", "inactive", "ends",
+                         "state", "why") if people else shown
+        for u in found["items"]:
+            u["state"], u["why"] = user_state(u)
+            # Whose key is this? As ssh-keygen -l writes it
+            u["prints"] = ["SHA256:" + k["id"].replace("-", "+").replace(
+                           "_", "/") for k in u.get("ssh_keys", [])]
+    if element != "target" or not people:
+        found["items"] = [{k: i[k] for k in shown} for i in found["items"]]
+    return found
 
 
-def get_users_datatable():
-    """Return a list compatible with datatable"""
-    output = "{\"data\":[]}"
-    r = get_dict("user")
-    if r:
-        output = '{"data":['
-        for data in r:
-            output = output + "\n["
-            output = output + "\"" + \
-                 htmllink("/edit/user/" + data["email"], data["email"]) + "\","
-            output = output + "\""+ data["sshkeyhash"] + "\","
-            output = output + "\""+ data["comment"] + "\""
-            output = output + "],"
-        output = output[:-1] + "]}"""
-
-    return output
+def group_page(element, name):
+    """Users, targets, groups and managers of a group. None: no answer"""
+    try:
+        found = json.loads(get(element + "/overview/" + quote(name, safe="")))
+    except (TypeError, ValueError):
+        return None
+    return found if isinstance(found, dict) and "users" in found else None
 
 
-def get_users_select2():
-    """Return a list compatible with select2"""
-    output = "{\"results\":[]}"
-    r = get_dict("user")
-    if r:
-        output = '{"results":['
-        i = 1
-        for data in r:
-            output = output + "\n{"
-            output = output + "\"id\": \"" + str(i) + "\",\n"
-            output = output + "\"text\": \"" + data["email"] + "\"\n"
-            output = output + "},\n"
-            i = i + 1
-        output = output[:-2] + "],\n"
-        output = output + "\"pagination\": {\"more\": false}\n}"""
-
-    return output
+def last_sessions(element, name):
+    """The open sessions of this user or target then the last ones, None if
+       there is no answer"""
+    try:
+        found = json.loads(get("session/list?" + urlencode(
+            {"owner" if element == "user" else "on": name})))
+    except (TypeError, ValueError):
+        return None
+    # An older passhportd gives the sessions of everybody
+    return [s for s in found["sessions"] if s[element] == name][:8]
 
 
-def get_player_datatable(name=None):
-    """Return the list of the players accessible to the user "name" #jcd"""
-    output = "{\"data\":[]}"
-    if not name:
-        return output
-
-    # List all the players the user can access
-    r =  get("user/access/" + name)
-    print(r)
-    if not r or len(r) == 0:
-        return output
-    players = [p for p in escape(safe_list(r)) if p[:3] == "jcd"]
-
-    # List all the targets
-    r = get_dict("target")
-    if not r or len(r) == 0:
-        return output
-    
-    output = '{"data":['
-    # Get the players details by comparing the lists
-    for target in r:
-        if target["Name"] in players:
-            output = output + "\n["
-            output = output + "\"" + \
-                 htmllink("/show/player/" + target["Name"], 
-                          target["Name"]) + "\","
-            output = output + "\""+ target["Comment"] + "\""
-            output = output + "],"
-    output = output[:-1] + "]}"
-    return output
-
-
-def get_targets_datatable():
-    """Return a list compatible with datatable"""
-    output = "{\"data\":[]}"
-    r = get_dict("target")
-    if r:
-        output = '{"data":['
-        for data in r:
-            output = output + "\n["
-            output = output + "\"" + \
-                 htmllink("/edit/target/" + data["Name"], data["Name"]) + "\","
-            output = output + "\""+ data["Hostname"] + "\","
-            output = output + "\""+ data["Target type"] + "\","
-            if data["Target type"] != "ssh":
-                output = output + "\"-\","
-            else:
-                output = output + "\""+ data["Login"] + "\","
-            output = output + "\""+ data["Port"] + "\","
-            output = output + "\""+ data["Comment"] + "\""
-            output = output + "],"
-        output = output[:-1] + "]}"
-
-    return output
+def people_of(name):
+    """(lines of the list "Users", lines of the list "Groups") of a target.
+       own: attached to the target itself, end: when this access ends"""
+    now = datetime.now().isoformat()
+    users = {a["user"]: dict(a, own=False) for a in
+             items("targets", name, "access")}
+    for u in items("targets", name, "users"):
+        line = users.setdefault(u["name"], {
+            "user": u["name"], "comment": u["comment"], "expires":
+            u["expires"], "through": [{"usergroup": None,
+                                       "targetgroup": None}],
+            "out": "access ended" if u["expires"] and u["expires"] < now
+                   else "account ended"})
+        line.update(own=True, end=(u["expires"] or "")[:16])
+    groups = {("usergroup", g["name"]): {
+        "kind": "usergroup", "name": g["name"], "own": True, "users": 0,
+        "expires": g["expires"], "end": (g["expires"] or "")[:16],
+        "out": bool(g["expires"] and g["expires"] < now)}
+        for g in items("targets", name, "usergroups")}
+    for group in (ask("targets", name, "memberof") or {}).get("targetgroups", []):
+        groups["targetgroup", group] = {"kind": "targetgroup", "name": group,
+                                        "direct": True, "users": 0}
+    for u in users.values():
+        if "out" in u:
+            continue
+        for kind in ("usergroup", "targetgroup"):
+            for group in {t[kind] for t in u["through"] if t[kind]}:
+                groups.setdefault((kind, group), {"kind": kind, "name": group,
+                                                  "users": 0})["users"] += 1
+    return (sorted(users.values(), key=lambda u: u["user"].lower()),
+            sorted(groups.values(), key=lambda g: (g["name"].lower(),
+                                                   g["kind"])))
 
 
-def loglink(element, name):
-    """Link to a user or a target of the connection log, only the name once
-       it is deleted"""
-    if name == "None" or name.endswith(" (deleted)"):
-        return str(escape(name))
-    return htmllink("/edit/" + element + "/" + name, name)
-
-
-def get_target_lastconnections_datatable(name, replay=False):
-    """Return a list of logfile compatible with datatable. replay: links to
-       the sessions instead of the names of the files"""
-    output = '{"data":[ '
-    r = check_list(get("target/lastlog/" + name))
-    if not r or r == []:
-        return '{"data": ""}'
-
-    for data in r:
-        output = output + "\n["
-        output = output + "\""+ dateisotohuman(r[data]["Start date"]) + "\","
-        if r[data]["End date"] != "Connected":
-            output = output + "\""+ dateisotohuman(r[data]["End date"]) + "\","
-        else:
-            output = output + "\"Still connected\","
-        output = output + "\"" + \
-                loglink("user", r[data]["User"]) + "\","
-        logfile = r[data]["Logfile"]
-        if replay and logfile and r[data].get("ID"):
-            logfile = htmllink("/sessions/" + str(r[data]["ID"]), "Replay")
-        output = output + "\""+ logfile + "\""
-        output = output + "],"
-    output = output[:-1] + "]}"
-
-    return output
-
-
-def get_accesstargets_datatable(name):
-    """Return a list compatible with datatable"""
-    output = '{"data":['
-    r = get_specific_dict("accesstarget", name)
-    if r == []:
-        return '{"data": ""}'
-
-    for data in r:
-        output = output + "\n["
-        output = output + "\"" + \
-                 htmllink("/edit/target/" + data["Name"], data["Name"]) + "\","
-        output = output + "\""+ data["Hostname"] + "\","
-        output = output + "\""+ data["Lastconnection"] + "\""
-        output = output + "],"
-    output = output[:-1] + "]}"
-    
-    return output
-
-
-def get_usergroups_datatable():
-    """Return a list compatible with datatable"""
-    output = "{\"data\":[]}"
-    r = get_dict("usergroup")
-    if r:
-        output = '{"data":['
-        for data in r:
-            output = output + "\n["
-            output = output + "\"" + \
-                     htmllink("/edit/usergroup/" + data["Name"], data["Name"]) + "\","
-            output = output + "\""+ data["Comment"] + "\""
-            output = output + "],"
-        output = output[:-1] + "]}"
-    
-
-    return output
-
-
-def get_targetgroups_datatable():
-    """Return a list compatible with datatable"""
-    output = "{\"data\":[]}"
-    r = get_dict("targetgroup")
-    if r:
-        output = '{"data":['
-        for data in r:
-            output = output + "\n["
-            output = output + "\"" + \
-                     htmllink("/edit/targetgroup/" + data["Name"], data["Name"]) + "\","
-            output = output + "\""+ data["Comment"] + "\""
-            output = output + "],"
-        output = output[:-1] + "]}"
-
-    return output
-
-
-def get_attachedmanager_datatable(element, name):
-    """Return a attached list compatible with datatable"""
-    output = "{\"data\":[]}"
-    r = get_attached(element, "manager", name)
-    if r:
-        output = '{"data":['
-        for data in r:
-            output = output + "\n["
-            output = output + "\"" + \
-                     htmllink("/edit/user/" + data["Name"], data["Name"]) + "\","
-            output = output + "\""+ data["Comment"] + "\","
-            output = output + "\""+ htmldelbutton("user", "target") + "\""
-            output = output + "],"
-        output = output[:-1] + "]}"""
-
-    return output
-
-
-def get_attachedusers_datatable(element, name, editable=False):
-    """Return a attached list compatible with datatable"""
-    output = "{\"data\":[]}"
-    r = get_attached(element, "user", name)
-    if r:
-        output = '{"data":['
-        for data in r:
-            output = output + "\n["
-            output = output + "\"" + \
-                     htmllink("/edit/user/" + data["Name"], data["Name"]) + "\","
-            output = output + "\""+ data["Comment"] + "\","
-            if element in EXPIRABLE:
-                output = output + "\"" + \
-                         htmlexpires(data.get("Expires"), editable) + "\","
-            output = output + "\""+ htmldelbutton("user", "target") + "\""
-            output = output + "],"
-        output = output[:-1] + "]}"""
-
-    return output
-
-
-def get_attachedusergroups_datatable(element, name, editable=False):
-    """Return a attached usergroup list compatible with datatable"""
-    output = "{\"data\":[]}"
-    r = get_attached(element , "usergroup", name)
-    if r:
-        output = '{"data":['
-        for data in r:
-            output = output + "\n["
-            output = output + "\"" + \
-                     htmllink("/edit/usergroup/" + \
-                     data["Name"], data["Name"]) + "\","
-            output = output + "\""+ data["Comment"] + "\","
-            if element in EXPIRABLE:
-                output = output + "\"" + \
-                         htmlexpires(data.get("Expires"), editable) + "\","
-            output = output + "\""+ htmldelbutton("usergroup", "target") + "\""
-            output = output + "],"
-        output = output[:-1] + "]}"""
-
-    return output
-
-
-def get_attachedtargets_datatable(element, name):
-    """Return a attached target list compatible with datatable"""
-    output = "{\"data\":[]}"
-    r = get_attached(element , "target", name)
-    if r:
-        output = '{"data":['
-        for data in r:
-            output = output + "\n["
-            output = output + "\"" + \
-                     htmllink("/edit/target/" + \
-                     data["Name"], data["Name"]) + "\","
-            output = output + "\""+ data["Comment"] + "\","
-            output = output + "\""+ htmldelbutton("target", "target") + "\""
-            output = output + "],"
-        output = output[:-1] + "]}"""
-
-    return output
-
-
-def get_attachedtargetgroups_datatable(element, name):
-    """Return a attached targetgroup list compatible with datatable"""
-    output = "{\"data\":[]}"
-    r = get_attached(element , "targetgroup", name)
-    if r:
-        output = '{"data":['
-        for data in r:
-            output = output + "\n["
-            output = output + "\"" + \
-                     htmllink("/edit/targetgroup/" + \
-                     data["Name"], data["Name"]) + "\","
-            output = output + "\""+ data["Comment"] + "\","
-            output = output + "\""+ \
-                     htmldelbutton("targetgroup", "target") + "\""
-            output = output + "],"
-        output = output[:-1] + "]}"""
-
-    return output
+def groups_of(member, access):
+    """Groups of a user, with the number of targets each one gives. member:
+       where the user is, in the API v1"""
+    found = {(kind, group): {"kind": kind, "name": group, "direct": True,
+                             "targets": 0}
+             for kind in ("usergroup", "targetgroup")
+             for group in member.get(kind + "s", [])}
+    for target in access:
+        through = target.get("through", [])
+        # A usergroup can also give accesses by a usergroup it belongs to
+        for group in {t["usergroup"] for t in through if t["usergroup"]}:
+            found.setdefault(("usergroup", group), {
+                "kind": "usergroup", "name": group, "direct": False,
+                "targets": 0})["targets"] += 1
+        for group in {t["targetgroup"] for t in through}:
+            if ("targetgroup", group) in found:
+                found["targetgroup", group]["targets"] += 1
+    return sorted(found.values(), key=lambda g: (g["name"].lower(), g["kind"]))
 
 
 def get_live_databases():
@@ -587,44 +411,19 @@ def get_live_databases():
 
 
 def get_accessible_database_datatable(user):
-    """Return a datatable compatible list of current user accessible DB"""
-    output = "{\"data\":[]}"
-    r = check_list(get("api/target/list/" + user))
-    useraccess = check_list(get("api/target/openedaccess/" + user))
-    if r:
-        output = '{"data":['
-        for data in r:
-            output = output + "\n["
-            output = output + "\"" + \
-                 htmllink("/edit/target/" + data["Name"], data["Name"]) + "\","
-            output = output + "\""+ data["Hostname"] + "\","
-            output = output + "\""+ data["Target type"] + "\","
-            output = output + "\"" + htmlaskbutton(data["Name"], useraccess) + "\","
-            output = output + "\"" + \
-                 htmldbcloseaccess(data["Name"], useraccess) + "\""
-            output = output + "],"
-        output = output[:-1] + "]}"
-
-    return output
+    """Return the databases accessible to the user"""
+    useraccess = check_list(get("target/openedaccess/" + user))
+    return datatable([[htmllink("/edit/target/" + data["target"],
+                                data["target"]),
+                       data["hostname"], data["type"],
+                       htmlaskbutton(data["target"], useraccess),
+                       htmldbcloseaccess(data["target"], useraccess)]
+                      for data in escape(items("users", user, "access"))
+                      if data["type"] not in ("ssh", "rdp")])
 
 
 def get_password_datatable(targetname):
-    """Return a datatable compatible list of target passwords"""
-    output = "{\"data\":[]}"
-    r = check_list(get("target/getpassword/" + targetname))
-    if r:
-        output = '{"data":['
-        for data in r:
-            output = output + "\n["
-            output = output + "\"" + dateisotohuman(data["date"]) + "\","
-            output = output + "\"" + data["password"] + "\""
-            output = output + "],"
-        output = output[:-1] + "]}"""
-
-    return output
-
-def dateisotohuman(d):
-    """Takes a datein ISO format like 20180225T145522 and return it
-    in human readable format"""
-    return  d[0:4] + "-" + d[4:6] + "-" + d[6:8] + " at " + d[9:11] + ":" + d[11:13] + ":" + d[13:15]
-
+    """Return the passwords of a target"""
+    return datatable([[(data["date"] or "").replace("T", " at "),
+                        data["password"]] for data in escape(
+                            items("targets", targetname, "passwords"))])

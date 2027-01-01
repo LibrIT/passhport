@@ -9,17 +9,88 @@ this repository (published on [docs.passhport.org](https://docs.passhport.org)).
 ### Added
 
 - **MCP: an AI chatbot (Open WebUI...) answers questions about PaSSHport**, for example "who went on web01 this week?" or "which accesses are not used any more?". Read only, without the content of the sessions, and only for the superadmins: the chatbot sends the name of the person. Off by default, `tools/bin/passhport-mcp.sh on` gives the key of the chatbot. The names of the users and of the servers are sent to the AI: prefer a local one.
+- **Remote desktop of the Windows servers**, through PaSSHport: the same accesses and second factor as SSH, the Windows password is never given to the users, and each session is recorded, with a video in the page Sessions. In the browser, or with the remote desktop of the computer: one command, `ssh passhport@bastion "passh-rdp --windows" | cmd`, or a launcher (Windows, Linux). Off by default: `tools/bin/passhport-rdp.sh on`, and targets of the type `rdp`. See [Remote desktop](docs/installation-and-configuration/remote-desktop.rst).
+- **Login page:** your logo, a message, a contact for the people who can't log in, and the name of the bastion (production, test...): `[Login]` in `passhweb.ini`. The installation asks for the logo.
+- **What's new, in the website:** this button shows the main features on the real pages, in a few bubbles, and waits for your command when there is one to type. Never mandatory: "Not now" puts it away. Each one gives an achievement, that only you see in your page, and ranks which open themes (the dark one is for everybody), also for the menu of SSH if you want.
+
+### Changed
+
+- **Breaking: the commands of the bastion start with `passh-`**, and no target can any more. `ssh passhport@bastion passh-help` shows yours.
+
+  | Before | Now |
+  |---|---|
+  | `web-login` | `passh-login` |
+  | `ssh-config` | `passh-ssh-config` |
+  | `add-key`, `rm-key` | `passh-add-key`, `passh-rm-key` |
+  | `add-phone`, `enroll-key` | `passh-add-phone`, `passh-enroll-key` |
+  | `api-token` | `passh-api-token` (also in `TOKEN_COMMAND` of `passhport-admin.ini`) |
+
+- **Names of new targets:** only letters, digits and `._@+=,:-`, as for the users. The ones you have are kept.
+- **The menu of SSH is a list which shrinks while you type**: a part of the name, of the address or of the comment, or a group. The servers used last are just above what you type, Enter goes back to the last one, and a typing error shows the close names. The number, the name and Tab work as before. `/theme` changes the colours, with the themes of the website. **Breaking:** a script which waits for the question "Type the number, name or hostname..." must use `ssh passhport@bastion target command` instead; without a terminal, the former list is still shown.
+- **Login page:** redone, with one question per screen: the password, then the phone, the security key or the command `passh-login`. The last digit of the phone sends the code, a link to a server says where it goes, and a refusal says why.
+- **No access to Internet needed:** the browsers don't load the font of passhweb from Google any more.
+- **New installation:** it asks if it is for production (PostgreSQL) or a quick test (SQLite, `-q`). Before, PostgreSQL was installed but the database was always SQLite. The bastions already installed don't change.
+
+## [4.6.0] - 2026-12-31
+
+passhweb is redone: the dashboard, the lists and the pages of the users, targets and groups.
+
+### Added
+
+- **Local accounts**, for the people who are not in the LDAP (contractors for example), with or without SSH key: tick "Local account" in the page of the user, and give them the code shown. They type it as password at their first login, then choose their password, kept in PaSSHport. A lost password: button "New code". They work next to the LDAP or an htaccess file, and a name which is in the LDAP is refused.
+- **End of an account:** after this date, no SSH and no passhweb.
+- **Hours of connection** of a user: paint the allowed hours on a week, in the page of the user.
+- **Second factor of an account without SSH key:** the admin can impose the phone, or the security key. Without it, the user chooses, as before.
+- **Warning in passhweb** 15 minutes before the end of an access, of an account or of the allowed hours. What is open is then closed.
+
+### Changed
+
+- **Users who manage nothing** only see, in passhweb, the targets they can access, and no more the other users.
+- **End of an access:** the copies (scp, sftp, rsync) and the commands which are running are now stopped too, as the terminals already were.
+- **Dashboard:** first what needs an admin (unreachable targets, users without MFA, accesses which end soon...), each with a link to the list. Then who is connected, the activity, the hours of the week and the state of the security. The other users get their servers, the last used first, with "Connect".
+- **Lists of the users, targets and groups:** the state of each line, and figures at the top (unreachable, without MFA, not used for a long time...): a click on one filters the list. An access can be given without leaving the list.
+- **Page of a user, a target or a group:** who can access what, by which group and until when, through the groups of groups too. Then the last sessions, the keys, the hours and the settings, each in its tab.
+- **Guides:** one at a time, for the server and the system chosen. scp and rsync are ready to copy without `-O`.
+- **REST API:** `GET /targets/<name>/access` gives everybody who can access a target. `mfa_method` of a user without SSH key is what the admin allows (`choice`, `totp`, `fido2`), `phones` and `browser_keys` say what they use.
+- **Messages of passhweb:** the errors stay on the page until they are closed.
+
+### Fixed
+
+- **Search in the recordings:** a command is found even if a character was corrected while typing it, or if Tab rang the bell.
+
+## [4.5.0] - 2026-12-28
+
+### Security
+
+- **Security flaws in passhweb:** 3.0.0 and 4.1.0 are affected, the update is recommended. After it, check the list of the superadmins.
+
+### Added
+
+- **Names proposed in passhweb** when you attach users, managers, targets or groups: type a part of the name, then Enter or a click.
+- **REST API** (`/api/v1`): users, targets, groups, accesses and connections in JSON, for the scripts of the admins ([documentation](docs/installation-and-configuration/api.rst)). `GET` never changes anything.
+- `passhport-admin` and passhweb use this REST API: they need a passhportd of the same version.
+- **API tokens which only read:** `ssh passhport@bastion api-token read`.
+- **Search in the recordings of the sessions** (page "Sessions", superadmins only): choose a target and type a text, the answer gives the sessions where it was displayed, with a link to the replay.
+- **SSH in the browser:** button "Connect" next to the servers in passhweb, no SSH client needed. It starts the same script as `ssh bastion server`: same accesses, same recording and replay. The second factor is always asked, then not again during `GRACE_MINUTES` (`FIDO2_GRACE_MINUTES` with a security key). Asked at the installation (default: yes) and at the update (default: no), or `tools/bin/passhport-webssh.sh on|off`. An update closes the open terminals: don't start it from one of them. Made with [xterm.js](https://xtermjs.org) and [terminado](https://github.com/jupyter/terminado).
+- **Accounts without SSH key**, for the people who only use passhweb (needs SSH in the browser): leave the key empty when you create the user, and give them the code shown. At their first login they type their password, this code, then choose: a code from their phone, or a security key. Add an SSH key to open SSH to them, remove the last key to close it.
+- **Security key in the browser** (YubiKey or any other FIDO2 key, Windows Hello, Touch ID): the second factor of passhweb is a touch, no more `ssh web-login`. It is proposed after a `web-login`, and at the first login of an account without SSH key. The browser needs the name of the bastion (not its address) and a certificate it trusts: without them, nothing changes. An admin removes a lost key in the page of the user. Made with [python-fido2](https://github.com/Yubico/python-fido2).
+- **State of the targets**, on the home page of passhweb: how many don't answer any more, and the share of each distribution. Each line opens the list of its targets, with their last connection: the old ones are easy to find, and to delete several at once. PaSSHport checks all the targets in the background after an update, then every week, and with the button "Check again": one try, 2 seconds for a server which doesn't answer, 50 servers at once. Export as CSV. The end of a terminal session also refreshes its target. `/etc/os-release` is read, nothing is written on the targets.
+- **Files in the browser** (page "Files", needs SSH in the browser, off by default: `tools/bin/passhport-webssh.sh files on`): open the folders of a server, download files and whole folders (as a zip file), send files and folders by dropping them on the page or on one of its folders. Same second factor as the terminal, same accesses as `sftp` through the bastion. Each copy is written in "Sessions" and in the log: who, which file, its size. Nothing is stored on the bastion, an existing file is only replaced after a question.
 - **Replay of the sessions in passhweb** (page "Sessions", superadmins only): search by user, target and date, then play, go back and forward, change the speed and the size of the text, skip the idle times (more than 2 seconds): a session of several hours is often read in a few minutes, with its real time next to the player. An open session can be read too: the recordings are now written at once. No more `scriptreplay` on the bastion. Each reading is written in the log of passhportd, with the name of the reader. Player: [asciinema-player](https://github.com/asciinema/asciinema-player).
 - **Retention of the logs, for the GDPR** (`[MISC] LOG_RETENTION_DAYS`): the connections and the recordings of the sessions are deleted after 365 days on a new installation. An update asks, the default answer keeps everything. The date of the last connection of a user to each target is kept. The backups are not changed.
 
 ### Changed
 
+- **The former API is removed** (`/user/list`, `/target/create`...): a script which used it must use the REST API. What PaSSHport keeps for itself is now in `/internal`, closed to the API tokens. With several nodes, update them together. During the update, the new SSH connections are refused until passhportd restarts.
+- **Download of a file from the page of a target** (without the page "Files"): the second factor is asked, as for the terminal, and the download is written in "Sessions".
 - **Menu of passhweb:** in groups (people, servers, help). The page "Administration" is removed: the open sessions are at the top of the list in "Sessions", with "Replay" and "Disconnect", the SSH keys of the targets in "Targets".
 - **Home page of passhweb:** a box lists the users not connected for more than 30 days, with the number of days, the longest first. It replaces the line "Users not connected for 90 days".
 
 ### Fixed
 
-- **Summary of the update:** "Done" only lists what the update did. What was already right is on one line, "Checked, nothing to do".
+- A user whose log size limit is 0 ("no limit") had their sessions cut.
+- passhweb: adding or removing the members of a group whose name has a space or an accent.
+- **Summary of the update:** "Done" only lists what the update did. What was already right is no longer listed.
 - **Update refused by git** (local branch with its own history, after a change of repository): it is checked before any change, with the command to repair. The code was left on the old branch.
 
 ## [4.1.0] - 2026-12-25
@@ -130,8 +201,8 @@ The update script checks most of them and proposes the fix.
 ### Migration
 
 - **Supported path:** updates from 3.0.x, with SQLite or PostgreSQL ([upgrade guide](docs/installation-and-configuration/upgrade.rst)).
-- **From 3.0, once:** get the new update script, then run it (the 3.0 script doesn't know the new steps):
-  `git show origin/master:tools/bin/update-passhport.sh > /tmp/update-passhport.sh && bash /tmp/update-passhport.sh -r master` (details in the guide).
+- **From 3.0, one command**, as root, with `curl` installed (the 3.0 script doesn't know the new steps):
+  `bash <(curl -fsSL https://raw.githubusercontent.com/LibrIT/passhport/master/tools/bin/update-passhport.sh) -r master`
 - **Next updates, one command:** `tools/bin/update-passhport.sh`, or `git pull` then `tools/updates_scripts/update-latest.sh`.
 - **What it does:** backup, code, `requirements.txt` (new: `pyotp`, `qrcode`), database migrations (head `e7a1c4b9d2f6`), version scripts (authorized_keys hardening), restart, then one question per new feature with its impact (passhweb login, sshd `DisableForwarding`, TOTP key file, MFA), checks, and a summary of what is left to do.
 - **No ini key is required.** Every new setting has a default.

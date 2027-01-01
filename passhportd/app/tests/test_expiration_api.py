@@ -1,6 +1,5 @@
 # -*-coding:Utf-8 -*-
 """Access expirations given to passhweb: member lists and effective access"""
-import json
 from datetime import datetime, timedelta
 
 import pytest
@@ -14,7 +13,7 @@ def iso(d):
 
 
 def ok(r):
-    assert r.status_code == 200, r.data
+    assert r.status_code < 300, r.data
     return r
 
 
@@ -22,105 +21,98 @@ def ok(r):
 def objects(client, key):
     """alice, bob, usergroup ops, targets web01/web02, targetgroup prod"""
     for name in ("alice", "bob"):
-        ok(client.post("/user/create", data={"name": name, "sshkey": key(),
-                                             "comment": ""}))
+        ok(client.post("/api/v1/users", json={"name": name, "ssh_key": key()}))
     for name in ("web01", "web02"):
-        ok(client.post("/target/create", data={
-            "name": name, "hostname": name, "targettype": "ssh",
-            "login": "root", "port": "22", "sshoptions": "", "comment": "",
-            "changepwd": "False"}))
-    ok(client.post("/usergroup/create", data={"name": "ops", "comment": ""}))
-    ok(client.post("/targetgroup/create", data={"name": "prod",
-                                                "comment": ""}))
-    ok(client.post("/targetgroup/addtarget", data={"targetname": "web02",
-                   "targetgroupname": "prod"}))
+        ok(client.post("/api/v1/targets",
+            json={"name": name, "hostname": name, "type": "ssh", "login":
+            "root", "port": 22, "change_password": False}))
+    ok(client.post("/api/v1/usergroups", json={"name": "ops"}))
+    ok(client.post("/api/v1/targetgroups", json={"name": "prod"}))
+    ok(client.put("/api/v1/targetgroups/prod/targets/web02"))
 
 
 def members(client, path):
-    return {m["Name"]: m for m in json.loads(ok(client.get(path)).data)}
+    return {m["name"]: m["expires"]
+            for m in ok(client.get("/api/v1/" + path)).json["items"]}
 
 
 def test_target_users_with_expiration(client, objects):
-    ok(client.post("/target/adduser", data={"username": "alice",
-       "targetname": "web01", "expires_at": iso(FUTURE)}))
-    ok(client.post("/target/adduser", data={"username": "bob",
-       "targetname": "web01"}))
-    m = members(client, "/api/target/user/web01")
-    assert m["alice"]["Expires"] == iso(FUTURE)
-    assert m["bob"]["Expires"] == ""
+    ok(client.put("/api/v1/targets/web01/users/alice",
+        json={"expires": iso(FUTURE)}))
+    ok(client.put("/api/v1/targets/web01/users/bob"))
+    m = members(client, "targets/web01/users")
+    assert m["alice"] == iso(FUTURE)
+    assert m["bob"] is None
 
 
 def test_browser_format_and_update(client, objects):
     """datetime-local inputs send YYYY-MM-DDTHH:MM; adding again updates"""
-    ok(client.post("/target/adduser", data={"username": "alice",
-       "targetname": "web01", "expires_at": "2031-06-30T18:30"}))
-    assert members(client, "/api/target/user/web01")["alice"]["Expires"] \
+    ok(client.put("/api/v1/targets/web01/users/alice",
+        json={"expires": "2031-06-30T18:30"}))
+    assert members(client, "targets/web01/users")["alice"] \
         == "2031-06-30T18:30:00"
-    ok(client.post("/target/adduser", data={"username": "alice",
-       "targetname": "web01", "expires_at": "unlimited"}))
-    assert members(client, "/api/target/user/web01")["alice"]["Expires"] == ""
-    # Without expires_at, an existing relation keeps its date
-    ok(client.post("/target/adduser", data={"username": "alice",
-       "targetname": "web01", "expires_at": "2031-06-30T18:30"}))
-    ok(client.post("/target/adduser", data={"username": "alice",
-       "targetname": "web01"}))
-    assert members(client, "/api/target/user/web01")["alice"]["Expires"] \
+    ok(client.put("/api/v1/targets/web01/users/alice",
+        json={"expires": None}))
+    assert members(client, "targets/web01/users")["alice"] is None
+    # Without expires, an existing relation keeps its date
+    ok(client.put("/api/v1/targets/web01/users/alice",
+        json={"expires": "2031-06-30T18:30"}))
+    ok(client.put("/api/v1/targets/web01/users/alice"))
+    assert members(client, "targets/web01/users")["alice"] \
         == "2031-06-30T18:30:00"
 
 
 def test_bad_date_refused(client, objects):
-    r = client.post("/target/adduser", data={"username": "alice",
-                    "targetname": "web01", "expires_at": "next friday"})
-    assert r.status_code == 417
+    r = client.put("/api/v1/targets/web01/users/alice",
+        json={"expires": "next friday"})
+    assert r.status_code == 422
 
 
 def test_target_usergroups_with_expiration(client, objects):
-    ok(client.post("/target/addusergroup", data={"usergroupname": "ops",
-       "targetname": "web01", "expires_at": iso(FUTURE)}))
-    assert members(client, "/api/target/usergroup/web01")["ops"]["Expires"] \
+    ok(client.put("/api/v1/targets/web01/usergroups/ops",
+        json={"expires": iso(FUTURE)}))
+    assert members(client, "targets/web01/usergroups")["ops"] \
         == iso(FUTURE)
 
 
 def test_targetgroup_members_with_expiration(client, objects):
-    ok(client.post("/targetgroup/adduser", data={"username": "alice",
-       "targetgroupname": "prod", "expires_at": iso(FUTURE)}))
-    ok(client.post("/targetgroup/addusergroup", data={"usergroupname": "ops",
-       "targetgroupname": "prod"}))
-    assert members(client, "/api/targetgroup/user/prod")["alice"]["Expires"] \
+    ok(client.put("/api/v1/targetgroups/prod/users/alice",
+        json={"expires": iso(FUTURE)}))
+    ok(client.put("/api/v1/targetgroups/prod/usergroups/ops"))
+    assert members(client, "targetgroups/prod/users")["alice"] \
         == iso(FUTURE)
-    assert members(client, "/api/targetgroup/usergroup/prod")["ops"]["Expires"] \
-        == ""
+    assert members(client, "targetgroups/prod/usergroups")["ops"] is None
 
 
 def test_effective_access(client, objects):
     # web01 directly until FUTURE, web02 through prod (unlimited)
-    ok(client.post("/target/adduser", data={"username": "alice",
-       "targetname": "web01", "expires_at": iso(FUTURE)}))
-    ok(client.post("/targetgroup/adduser", data={"username": "alice",
-       "targetgroupname": "prod"}))
-    access = {e["Name"]: e["Expires"] for e in
-              json.loads(ok(client.get("/api/user/access/alice")).data)}
-    assert access == {"web01": iso(FUTURE), "web02": ""}
+    ok(client.put("/api/v1/targets/web01/users/alice",
+        json={"expires": iso(FUTURE)}))
+    ok(client.put("/api/v1/targetgroups/prod/users/alice"))
+    access = {e["target"]: e["expires"] for e in
+              ok(client.get("/api/v1/users/alice/access")).json["items"]}
+    assert access == {"web01": iso(FUTURE), "web02": None}
 
 
 def test_effective_access_hides_expired(client, objects):
-    ok(client.post("/target/adduser", data={"username": "bob",
-       "targetname": "web01", "expires_at": iso(PAST)}))
-    assert json.loads(ok(client.get("/api/user/access/bob")).data) == []
+    ok(client.put("/api/v1/targets/web01/users/bob",
+        json={"expires": iso(PAST)}))
+    assert ok(client.get("/api/v1/users/bob/access")).json["items"] == []
 
 
 def test_effective_access_latest_path_wins(client, objects):
-    ok(client.post("/target/adduser", data={"username": "alice",
-       "targetname": "web02", "expires_at": iso(FUTURE)}))
+    ok(client.put("/api/v1/targets/web02/users/alice",
+        json={"expires": iso(FUTURE)}))
     later = FUTURE + timedelta(days=10)
-    ok(client.post("/targetgroup/adduser", data={"username": "alice",
-       "targetgroupname": "prod", "expires_at": iso(later)}))
-    access = json.loads(ok(client.get("/api/user/access/alice")).data)
-    assert access == [{"Name": "web02", "Expires": iso(later)}]
+    ok(client.put("/api/v1/targetgroups/prod/users/alice",
+        json={"expires": iso(later)}))
+    access = ok(client.get("/api/v1/users/alice/access")).json["items"]
+    assert [(e["target"], e["expires"]) for e in access] == [
+        ("web02", iso(later))]
 
 
 def test_effective_access_unknown_user(client, objects):
-    assert client.get("/api/user/access/nobody").status_code == 417
+    assert client.get("/api/v1/users/nobody/access").status_code == 404
 
 
 @pytest.fixture
@@ -134,35 +126,32 @@ def notifs(monkeypatch):
 
 
 def test_notifications_new_access_and_change(client, objects, notifs):
-    ok(client.post("/target/adduser", data={"username": "alice",
-       "targetname": "web01", "expires_at": iso(FUTURE)}))
-    assert notifs[-1][0] == "[PaSSHport] alice can access web01"
+    ok(client.put("/api/v1/targets/web01/users/alice",
+        json={"expires": iso(FUTURE)}))
+    assert notifs[-1][0] == \
+        "[PaSSHport] alice added to target web01"
     assert "until " + iso(FUTURE) in notifs[-1][1]
     # Changing the date of an existing access is not a new access
-    ok(client.post("/target/adduser", data={"username": "alice",
-       "targetname": "web01", "expires_at": "unlimited"}))
+    ok(client.put("/api/v1/targets/web01/users/alice",
+        json={"expires": None}))
     assert notifs[-1] == ("[PaSSHport] access of alice to web01 changed",
                           "Access of alice to web01: no expiration.")
     # Adding again without date: nothing changes, no notification
     count = len(notifs)
-    ok(client.post("/target/adduser", data={"username": "alice",
-       "targetname": "web01"}))
+    ok(client.put("/api/v1/targets/web01/users/alice"))
     assert len(notifs) == count
 
 
-@pytest.mark.parametrize("path, data, who, what", [
-    ("/target/addusergroup", {"usergroupname": "ops", "targetname": "web01"},
-     "group ops", "web01"),
-    ("/targetgroup/adduser", {"username": "alice",
-     "targetgroupname": "prod"}, "alice", "prod"),
-    ("/targetgroup/addusergroup", {"usergroupname": "ops",
-     "targetgroupname": "prod"}, "group ops", "prod"),
+@pytest.mark.parametrize("path, who, what", [
+    ("targets/web01/usergroups/ops", "group ops", "web01"),
+    ("targetgroups/prod/users/alice", "alice", "prod"),
+    ("targetgroups/prod/usergroups/ops", "group ops", "prod"),
 ])
 def test_notifications_change_other_relations(client, objects, notifs, path,
-                                              data, who, what):
-    ok(client.post(path, data=data))
+                                              who, what):
+    ok(client.put("/api/v1/" + path))
     assert "access of" not in notifs[-1][0]
-    ok(client.post(path, data=dict(data, expires_at=iso(FUTURE))))
+    ok(client.put("/api/v1/" + path, json={"expires": iso(FUTURE)}))
     assert notifs[-1] == ("[PaSSHport] access of " + who + " to " + what +
                           " changed", "Access of " + who + " to " + what +
                           ": until " + iso(FUTURE) + ".")

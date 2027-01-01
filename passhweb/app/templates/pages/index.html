@@ -3,48 +3,49 @@
 
 {% block head %}
     <link rel="stylesheet" href="/static/node_modules/datatables.net-bs4/css/dataTables.bootstrap4.min.css">
-    <link rel="stylesheet" href="/static/librit/dashboard.css">
+    <link rel="stylesheet" href="/static/librit/object.css">
+    <link rel="stylesheet" href="/static/librit/board.css">
 {% endblock %}
 
 {% block links %}
-    {{ links.sidebarlinks('/index', superadmin, managesomething, player) }}
+    {{ links.sidebarlinks('/index', superadmin, managesomething) }}
 {% endblock links %}
 
 
 {% block headtitle %}
-    {% if admin %}
-        {{ header.header("Dashboard", "Activity of the bastion") }}
-    {% else %}
-        {{ header.header("Dashboard", "Your accesses") }}
-    {% endif %}
 {% endblock %}
 
 
 {% block body %}
 <section class="content">
-    <div class="container-fluid dashboard">
-        {% if data is none %}
-            <div class="alert alert-warning">The figures are not available: passhportd doesn't answer, or its version is older than passhweb.</div>
-        {% elif admin %}
-            {% include "boxes/dashboard_admin.html" %}
-        {% else %}
-            {% include "boxes/dashboard_user.html" %}
-        {% endif %}
-        {% if userid == "passhadmin" %}
-            {% include "boxes/welcome_message_passhmin.html" %}
-        {% elif DBP and not admin %}
-            {% include "boxes/welcome_message.html" %}
-            {% include "boxes/accessible_database_list.html" %}
-        {% endif %}
+{{ header.messages() }}
+<div class="board">
+    {% if data is none %}
+        <h1>Dashboard</h1>
+        <p class="box">Not available: passhportd doesn't answer.</p>
+    {% elif admin %}
+        {% include "boxes/dashboard_admin.html" %}
+    {% else %}
+        {% include "boxes/dashboard_user.html" %}
+    {% endif %}
+</div>
+{% if userid == "passhadmin" %}
+    <div class="container-fluid">{% include "boxes/welcome_message_passhmin.html" %}</div>
+{% elif DBP and not admin %}
+    <div class="container-fluid">
+    {% include "boxes/welcome_message.html" %}
+    {% include "boxes/accessible_database_list.html" %}
     </div>
+{% endif %}
 </section>
 {% endblock %}
 
 
 {% block script %}
     <script src="/static/librit/scripts/dashboard.js"></script>
-    {% if DBP and not admin and userid != "passhadmin" %}
+    {% if not admin %}
         {% include "scripts/lists_common.html" %}
-        {% include "scripts/accessible_database_list.html" %}
+        <script src="/static/librit/scripts/object_page.js"></script>
+        {% if DBP and userid != "passhadmin" %}{% include "scripts/accessible_database_list.html" %}{% endif %}
     {% endif %}
 {% endblock %}

@@ -22,17 +22,16 @@ def mails(monkeypatch):
 def connect(client, key, mails):
     """Connection of a user: return the new mails"""
     for name in ("alice", "bob"):
-        assert client.post("/user/create", data={
-            "name": name, "comment": "", "sshkey": key()}).status_code == 200
+        assert client.post("/api/v1/users",
+            json={"name": name, "ssh_key": key()}).status_code == 201
     for name in ("web", "db"):
-        assert client.post("/target/create", data={
-            "name": name, "hostname": name + ".lab", "targettype": "ssh",
-            "login": "root", "port": "22", "sshoptions": "", "comment": "",
-            "changepwd": "", "sessiondur": "0"}).status_code == 200
+        assert client.post("/api/v1/targets",
+            json={"name": name, "hostname": name + ".lab", "type": "ssh",
+            "login": "root", "port": 22}).status_code == 201
 
     def run(user, target, day, **data):
         del mails[:]
-        r = client.post("/logentry/create", data=dict({
+        r = client.post("/internal/logentry/create", data=dict({
             "connectiondate": day + "T101500", "connectioncmd": "ssh",
             "pid": "42", "logfilepath": "/", "logfilename": "f",
             "user": user, "target": target}, **data))
@@ -78,7 +77,7 @@ def test_disabled(connect, monkeypatch):
 
 def test_deleted_target(client, connect):
     connect("alice", "db", "20260101")
-    assert client.get("/target/delete/db").status_code == 200
+    assert client.delete("/api/v1/targets/db").status_code == 204
     (subject, text), = connect("alice", "web", "20260901")
     assert "Previous connection: 2026-01-01." in text
 

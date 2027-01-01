@@ -335,3 +335,11 @@ msgid ""
 msgstr ""
 "Well done ! Vous avez installé PaSSHport. Vous pouvez maintenant lire le "
 "chapitre `Première utilisation <../getting-started.html>`_."
+
+#: ../../installation-and-configuration/installation-on-debian.rst
+msgid "It asks which installation you want: production, with PostgreSQL, or quick test, with SQLite."
+msgstr "Il demande quelle installation vous voulez : production, avec PostgreSQL, ou essai rapide, avec SQLite."
+
+#: ../../installation-and-configuration/installation-on-debian.rst
+msgid "It also asks for your logo (address or file) for the login page. The logo, the message, the contact and the name of the bastion of this page are in ``[Login]`` of ``/etc/passhport/passhweb.ini``."
+msgstr "Il demande aussi votre logo (adresse ou fichier) pour la page de connexion. Le logo, le message, le contact et le nom du bastion affichés sur cette page se règlent dans ``[Login]`` de ``/etc/passhport/passhweb.ini``."

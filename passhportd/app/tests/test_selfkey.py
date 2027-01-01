@@ -24,13 +24,13 @@ def h(sshkey):
 
 def post(client, action, name="alice", **data):
     data.update(FIELDS, name=name)
-    r = client.post("/user/selfkey/" + action, data=data)
+    r = client.post("/internal/user/selfkey/" + action, data=data)
     return r.status_code, r.data.decode()
 
 
 def names(client):
     return [(k["sshkeyhash"], k["new"])
-            for k in client.get("/user/selfkey/list/alice").json["keys"]]
+            for k in client.get("/internal/user/selfkey/list/alice").json["keys"]]
 
 
 def set_method(method):
@@ -92,7 +92,7 @@ def test_not_enabled(client, key, monkeypatch):
     monkeypatch.setattr(config, "SSH_KEY_SELF_SERVICE", False)
     assert post(client, "add", sshkey=key())[0] == 403
     assert post(client, "remove", sshkeyhash="x")[0] == 403
-    assert client.get("/user/selfkey/list/alice").json["enabled"] is False
+    assert client.get("/internal/user/selfkey/list/alice").json["enabled"] is False
 
 
 def test_second_factor(client, key, monkeypatch):

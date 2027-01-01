@@ -2,86 +2,90 @@
 
 
 {% block head %}
-    <link rel="stylesheet" href="/static/node_modules/datatables.net-bs4/css/dataTables.bootstrap4.min.css">
-    <link rel="stylesheet" href="/static/node_modules/icheck/skins/all.css">
-
+<link rel="stylesheet" href="/static/node_modules/datatables.net-bs4/css/dataTables.bootstrap4.min.css">
+<link rel="stylesheet" href="/static/librit/object.css">
 {% endblock %}
 
 
 {% block links %}
-    {{ links.sidebarlinks('/list/target', superadmin, managesomething, player) }}
+    {{ links.sidebarlinks('/list/target', superadmin, managesomething) }}
 {% endblock links %}
 
 
 {% block headtitle %}
-    {{ header.header('Target', 'Create or edit a target') }}
 {% endblock %}
 
 
 {% block body %}
 <section class="content">
-    <div class="container-fluid">
-        <div class="row">
-            <!-- left column -->
-            <div class="col-md-6">
-                {% include "boxes/target_form.html" %}
-                {% if elt %}
-                    {% if superadmin %}
-                        {% include "boxes/delete.html" %}
-                    {% endif %}
-                    {% if superadmin and oldkeys %}
-                        {% include "boxes/target_oldkeys.html" %}
-                    {% endif %}
-                    {% include "boxes/target_infos.html" %}
-                    {% include "boxes/target_lastconnections.html" %}
-                    {% if  elt[0]["Target type"] == "ssh" %}
-                        {% include "boxes/target_password_list.html" %}
-                    {% endif %}
-                {% endif %}
-            </div>
-            <!-- right-column -->
-            <div class="col-md-6">
-                {% if elt %}
-                    {% if  elt[0]["Target type"] == "ssh" %}
-                        {% if is_allowed %}
-                            {% include "boxes/target_download_file.html" %}
-                        {% endif %}
-                    {% endif %}
-                    {% if superadmin %}
-                        {% include "boxes/user_add.html" %}
-                    {% endif %}
-                    {% include "boxes/user_attached_table.html" %}
-                    {% if superadmin %}
-                        {% include "boxes/usergroup_add.html" %}
-                    {% endif %}
-                    {% include "boxes/usergroup_attached_table.html" %}
-                {%endif%}
-            </div>
+{{ header.messages() }}
+{% if not elt %}
+<div class="object new">
+    <h1>New target</h1>
+    <p class="soft mb-3">The accesses are given afterwards.</p>
+    <form method="post" id="objectform">
+        {{ form.hidden_tag() }}
+        <div class="panel">{% include "boxes/target_settings.html" %}</div>
+        <div class="savebar"><a class="act" href="/list/target">Cancel</a><button type="submit" class="act main">Create this target</button></div>
+    </form>
+</div>
+{% else %}
+{% set ssh = elt.type == "ssh" %}
+{% set people = superadmin or managesomething %}
+<div class="object" data-now="{{ servernow }}">
+    {% if people %}<p class="soft path"><a href="/list/target">Targets</a> / {{ elt.name }}</p>{% endif %}
+    <header class="who">
+        <div>
+            <h1>{{ elt.name }}</h1>
+            {% if elt.comment %}<p class="soft">{{ elt.comment }}</p>{% endif %}
+            {% if elt.unreachable_since %}<p class="state no">Unreachable since {{ elt.unreachable_since[:10] }}{% if elt.unreachable_reason %} ({{ elt.unreachable_reason }}){% endif %}</p>
+            {% elif elt.system_read %}<p class="state ok">Reachable, seen on {{ elt.system_read[:10] }}</p>{% endif %}
         </div>
-    </div>
+        {% if desktop %}
+        <div class="acts">{% if webssh %}<a class="act main" target="_blank" rel="noopener" href="/desktop/{{ elt.name | urlencode }}">Connect</a>{% endif %}
+            <a class="act{{ " main" if not webssh }}" href="/guides?target={{ elt.name | urlencode }}#desktop">{{ "With my remote desktop" if webssh else "How to connect" }}</a></div>
+        {% elif ssh and is_allowed and webssh %}
+        <div class="acts"><a class="act main" target="_blank" rel="noopener" href="/terminal/{{ elt.name | urlencode }}">Connect</a>
+            {% if webfiles %}<a class="act" target="_blank" rel="noopener" href="/files/{{ elt.name | urlencode }}">Files</a>{% endif %}</div>
+        {% endif %}
+    </header>
+    <nav class="tabs" role="tablist">
+        <a href="#overview" role="tab" aria-controls="tab-overview">Overview</a>
+        {% if people %}
+        <a href="#users" role="tab" aria-controls="tab-users">Users <span>{{ access | rejectattr("out", "defined") | list | length }}</span></a>
+        <a href="#groups" role="tab" aria-controls="tab-groups">Groups <span>{{ usergroups | length }}</span></a>
+        {% endif %}
+        {% if ssh and (superadmin or is_allowed and elt.change_password) %}<a href="#keys" role="tab" aria-controls="tab-keys">{{ "Keys" if superadmin else "Passwords" }}</a>{% endif %}
+        {% if superadmin %}<a href="#settings" role="tab" aria-controls="tab-settings">Settings</a>{% endif %}
+    </nav>
+    <form method="post" id="objectform">
+        {{ form.hidden_tag() }}
+        <div class="panel" id="tab-overview" role="tabpanel">{% include "boxes/target_overview.html" %}</div>
+        {% if people %}
+        <div class="panel" id="tab-users" role="tabpanel">{% include "boxes/access_users.html" %}</div>
+        <div class="panel" id="tab-groups" role="tabpanel">{% include "boxes/target_groups.html" %}</div>
+        {% endif %}
+        {% if ssh and (superadmin or is_allowed and elt.change_password) %}
+        <div class="panel" id="tab-keys" role="tabpanel">{% include "boxes/target_keys.html" %}</div>
+        {% endif %}
+        {% if superadmin %}
+        <div class="panel" id="tab-settings" role="tabpanel">{% include "boxes/target_settings.html" %}</div>
+        <div class="savebar" id="savebar"><span class="soft">Not saved yet</span><button type="reset" class="act">Undo</button><button type="submit" class="act main">Save the changes</button></div>
+        {% endif %}
+    </form>
+</div>
+{% endif %}
 </section>
 {% endblock %}
 
 
 {% block script %}
     {% include "scripts/lists_common.html" %}
-    {% include "scripts/access_expiration.html" %}
-    {% include "scripts/target_form.html" %}
-    {% if superadmin and elt %}
+    <script src="/static/librit/scripts/names.js"></script>
+    <script src="/static/librit/scripts/object_page.js"></script>
+    {% if elt and not webfiles %}{% include "scripts/target_download_file.html" %}{% endif %}
+    {% if elt and superadmin %}
         {% include "scripts/element_delete.html" %}
         <script src="/static/librit/scripts/targetkeys.js"></script>
     {% endif %}
-        {% include "scripts/target_lastconnections.html" %}
-        {% include "scripts/target_password_list.html" %}
-    {% if elt %}
-        {% include "scripts/target_infos.html" %}
-        {% if superadmin %}
-            {% include "scripts/target_attach_user.html" %}
-            {% include "scripts/target_attach_usergroup.html" %}
-        {% endif %}
-        {% include "scripts/target_download_file.html" %}
-        {% include "scripts/target_attached_user_list.html" %}
-        {% include "scripts/target_attached_usergroup_list.html" %}
-    {% endif %}
 {% endblock %}
-

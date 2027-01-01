@@ -1,0 +1,50 @@
+#!/bin/bash
+# There is no systemd in the container: the few commands of the PaSSHport
+# scripts, for apache2, passhport-webssh and passhport-rdp (started by start.sh)
+STOPPED=/run/apache2-stopped
+QUIET=0
+WORDS=()
+for word in "$@"
+do
+    case "${word}" in
+        --quiet|-q) QUIET=1 ;;
+        -*) ;;
+        *) WORDS+=("${word%.service}") ;;
+    esac
+done
+STATUS=0
+for unit in "${WORDS[@]:1}"
+do
+    case "${WORDS[0]} ${unit}" in
+        "is-active apache2") [ ! -e "${STOPPED}" ] && pgrep -x apache2 > /dev/null || STATUS=3 ;;
+        "stop apache2") touch "${STOPPED}"; apache2ctl stop ;;
+        "start apache2"|"restart apache2"|"reload apache2")
+            if [ -e "${STOPPED}" ]
+            then
+                while pgrep -x apache2 > /dev/null; do sleep 0.2; done
+                apache2ctl start && rm -f "${STOPPED}" || STATUS=1
+            else
+                apache2ctl graceful || STATUS=1
+            fi ;;
+        # start.sh starts it again if it is on in passhweb.ini
+        "restart passhport-webssh"|"stop passhport-webssh"|"disable passhport-webssh")
+            pkill -u passhport -f passhweb/webssh.py || true ;;
+        # The same, with passhportd.ini
+        "restart passhport-rdp") touch /run/passhport-rdp.start; pkill -u passhport -f rdp/service.py || true ;;
+        "stop passhport-rdp"|"disable passhport-rdp") pkill -u passhport -f rdp/service.py || true ;;
+        "is-active passhport-rdp")
+            pgrep -u passhport -f rdp/service.py > /dev/null || STATUS=3 ;;
+        "is-active passhport-webssh")
+            for i in 1 2 3 4 5 6
+            do
+                pgrep -u passhport -f passhweb/webssh.py > /dev/null && continue 2
+                sleep 1
+            done
+            STATUS=3 ;;
+    esac
+done
+if [ "${WORDS[0]}" = "is-active" ] && [ "${QUIET}" -eq 0 ]
+then
+    [ "${STATUS}" -eq 0 ] && echo active || echo inactive
+fi
+exit "${STATUS}"

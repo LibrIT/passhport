@@ -15,6 +15,7 @@ from test_security import api, client  # noqa: F401 (fixtures)
 
 KEY = "k" * 43
 HEADERS = {"X-PaSSHport-Key": KEY, "X-PaSSHport-User": "admin"}
+ANSWERS = ("session/", "access/", "dashboard/")
 SESSION = {"id": 7, "start": "20261201T080000", "end": "", "open": True,
            "user": "bob", "target": "web01", "command": "secret",
            "replay": True}
@@ -27,14 +28,14 @@ def asked(api, monkeypatch):
 
     def fake(path):
         calls.append(path)
-        if path.startswith("api/session/list"):
+        if path.startswith("session/list"):
             return json.dumps({"page": 1, "more": False,
                                "sessions": [SESSION]})
-        if path.startswith("api/access/list"):
+        if path.startswith("access/list"):
             return json.dumps({"total": 1, "accesses": [
                 {"user": "bob", "target": "web01", "hostname": "h",
                  "via": ["direct"], "last": "", "expires": ""}]})
-        if path.startswith("api/dashboard/admin"):
+        if path.startswith("dashboard/admin"):
             return json.dumps({"superadmins": [{"name": "admin", "last": ""}],
                                "expiring": [{"expires": "20261201T080000"}],
                                "per_day": [1], "old_keys": list(range(500))})
@@ -96,10 +97,20 @@ def test_only_the_superadmins(client, asked, caplog, name):
         failed, answer = tool(client, question, headers=dict(
             HEADERS, **{"X-PaSSHport-User": name}))
         assert failed and list(answer) == ["error"]
-    assert not [path for path in asked if path.startswith("api/")]
+    assert not [path for path in asked if path.startswith(ANSWERS)]
     assert "refused" in caplog.text
     headers = {"X-PaSSHport-Key": KEY}
     assert tool(client, "overview", headers=headers)[0]
+
+
+@pytest.mark.parametrize("user, good", [
+    ({"superadmin": True, "closed": None}, True),
+    ({"superadmin": True, "closed": "ended"}, False),
+    ({"superadmin": False, "closed": None}, False), ({}, False), (None, False)])
+def test_end_and_hours_of_the_account(client, asked, monkeypatch, user, good):
+    monkeypatch.setattr(rf, "user", lambda name: user)
+    assert tool(client, "overview")[0] is not good
+    assert bool([p for p in asked if p.startswith(ANSWERS)]) is good
 
 
 def test_answers(client, asked, caplog):
@@ -126,7 +137,7 @@ def test_wrong_arguments(client, asked, monkeypatch):
                       {"user": "a" * 201}, {"last_days": "1"},
                       {"last_days": -1}, {"last_days": True}):
         assert tool(client, "list_sessions", **arguments)[0]
-    assert not [path for path in asked if path.startswith("api/")]
+    assert not [path for path in asked if path.startswith(ANSWERS)]
     r = send(client, "tools/call", {"name": "delete_user"})
     assert r.json["error"]["code"] == -32602
     monkeypatch.setattr(rf, "get", lambda path: "True"

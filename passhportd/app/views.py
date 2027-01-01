@@ -1,6 +1,5 @@
 # -*-coding:Utf-8 -*-
 import psutil
-import re
 import shlex
 import subprocess
 import os
@@ -14,15 +13,19 @@ from app import db
 from .views_mod import user
 from .views_mod import target
 from .views_mod.target import keys as target_keys
-from .views_mod import usergroup
-from .views_mod import targetgroup
 from .views_mod import logentry
 from .views_mod import apitoken
 from .views_mod import mfa
 from .views_mod import dashboard
+from .views_mod import overview
 from .views_mod import keyage
 from .views_mod import sessions
 from .views_mod import accesses
+from .views_mod import filecopy
+from .views_mod import rdp
+from .views_mod import news
+from .views_mod import menu
+from .views_mod import v1
 from .views_mod import utils
 from .models_mod import logentry
 from .models_mod import user
@@ -60,7 +63,7 @@ def imalive():
 
 #########################
 #### EMAIL REPORTING ####
-@app.route("/reporting/daily")
+@app.route("/internal/reporting/daily")
 def dailyreport():
     """Return text containing previous day connections"""
     # 1. Define yesterday date at midnight.
@@ -108,7 +111,7 @@ def dailyreport():
     return output
 
 
-@app.route("/reporting/weekly/<weeksnb>")
+@app.route("/internal/reporting/weekly/<weeksnb>")
 def weeklyreport(weeksnb=4):
     """Return text contening unused servers and unused accounts"""
     output = "This users haven't used their account in weeks:\n"
@@ -156,7 +159,7 @@ def hours_minutes(td):
 
 ########################################
 #### Current connections management ####
-@app.route("/connection/ssh/current")
+@app.route("/internal/connection/ssh/current")
 def currentsshconnections():
     """Return a json presenting the current ssh connections associated 
        to their PID"""
@@ -191,7 +194,7 @@ def currentsshconnections():
     return output[:-1] + "]"
 
 
-@app.route("/connection/db/current")
+@app.route("/internal/connection/db/current")
 def currentdbconnections():
     """Return a json presenting the current database connections associated 
        to their PID"""
@@ -218,7 +221,7 @@ def currentdbconnections():
     return output[:-1] + "]"
 
 
-@app.route("/connection/ssh/current/killbiglog")
+@app.route("/internal/connection/ssh/current/killbiglog")
 def currecntsshconnectionskillbiglog():
     """Kill the actives sessions whith log files too big"""
     # Request to check only the connections on this node
@@ -228,6 +231,7 @@ def currecntsshconnectionskillbiglog():
                logentry.Logentry.logfilename.like(
                                     config.NODE_NAME + '-%'),
                logentry.Logentry.connectioncmd.like('%ssh%'),
+               logentry.Logentry.connectioncmd.notlike('rdp %'),
 	           logentry.Logentry.user != None)).all()
 
     killedpid = ""
@@ -238,7 +242,7 @@ def currecntsshconnectionskillbiglog():
             maxsize = confmaxsize
             # First we check if the user has a specific file size
             specsize = entry.user[0].show_logfilesize()
-            if specsize != 0: # 0 means unlimited
+            if str(specsize) != "0": # 0 means unlimited (text in database)
                 if specsize != "Default":
                     maxsize = int(specsize)*1024*1024 # we set the maxsize for this user
                 # Now we check this size against the actual file
@@ -267,7 +271,23 @@ def is_pid_running(pid):
     except (psutil.Error, ValueError, TypeError):
         return False
     return config.PASSHPORT_PATH in cmdline or \
-           "passhport-connect.sh" in cmdline
+           "passhport-connect.sh" in cmdline or \
+           "/rdp/service.py" in cmdline
+
+
+def is_another_desktop(entry):
+    """Remote desktops: all the processes of the relay look the same. This
+       one started after the session: it has only the same number"""
+    if not (entry.connectioncmd or "").startswith("rdp "):
+        return False
+    try:
+        date = datetime.strptime(entry.connectiondate, "%Y%m%dT%H%M%S")
+        started = psutil.Process(int(entry.pid)).create_time()
+    except (psutil.Error, ValueError, TypeError):
+        return False
+    # fold: the hour which comes twice in autumn
+    return started > max(date.timestamp(),
+                         date.replace(fold=1).timestamp()) + 2
 
 
 def session_end_date(entry):
@@ -290,7 +310,8 @@ def close_orphan_sessions():
                                    config.NODE_NAME + '-%'))).all()
     closed = 0
     for entry in lentries:
-        if entry.pid is not None and not is_pid_running(entry.pid):
+        if entry.pid is not None and (not is_pid_running(entry.pid) or
+                                      is_another_desktop(entry)):
             entry.setenddate(session_end_date(entry))
             closed = closed + 1
             app.logger.warning("Orphan connection with PID:" + \
@@ -305,38 +326,28 @@ def close_orphan_sessions():
     return closed
 
 
-@app.route("/connection/ssh/checkandterminate")
+def close_ended_accounts():
+    """Close the open sessions of this node whose user can't connect any more:
+       an admin may have just changed the end of the account or the hours"""
+    for entry in logentry.Logentry.query.filter(db.and_(
+                 logentry.Logentry.endsessiondate == None,
+                 logentry.Logentry.logfilename.like(
+                                   config.NODE_NAME + '-%'))).all():
+        if entry.pid is not None and entry.user and entry.user[0].closed():
+            app.logger.warning("Session of " + entry.user[0].name +
+                               " closed: " + entry.user[0].closed())
+            sshdisconnect(entry.pid)
+
+
+@app.route("/internal/connection/ssh/checkandterminate")
 def checkandterminatesshsession():
     """Check all the connections and close those without a process runing"""
     close_orphan_sessions()
+    close_ended_accounts()
     return "Active connections: check done."
 
 
-@app.route("/connection/ssh/endsession/")
-def oldentriesendsession():
-    """Force old entries without PID to be noted as closed"""
-    isodate    = datetime.now().isoformat().replace(":",""). \
-                 replace("-","").split('.')[0]
-    lentries = logentry.Logentry.query.filter(
-             logentry.Logentry.pid is None).all()
-
-    if not lentries:
-        return "Error: no logentry without PID"
-
-    for entry in lentries:
-        if entry.endsessiondate:
-            return "Already ended"
-        entry.setenddate(isodate)
-
-    try:
-        db.session.commit()
-    except exc.SQLAlchemyError as e:
-        return utils.response('ERROR: logentries update -> ' + str(e), 409)
-
-    return "Done"
-
-
-@app.route("/connection/ssh/disconnect/<pid>")
+@app.route("/internal/connection/ssh/disconnect/<pid>")
 def sshdisconnect(pid):
     """Check if the session is well terminated and log infos about the end"""
     # Be sure the session is closed or forceclose
@@ -345,7 +356,7 @@ def sshdisconnect(pid):
     return endsshsession(pid)
 
 
-@app.route("/connection/ssh/endsession/<pid>")
+@app.route("/internal/connection/ssh/endsession/<pid>")
 def endsshsession(pid):
     """log infos about the end of a session"""
     # modify the associated Logentry to signal the end date
@@ -378,10 +389,12 @@ def sshdisconnection(pid):
         pid = int(pid)
     except ValueError:
         return "Error: invalid PID"
-    if not logentry.Logentry.query.filter(db.and_(
-           logentry.Logentry.pid == pid,
-           logentry.Logentry.endsessiondate == None,
-           logentry.Logentry.logfilename.like(config.NODE_NAME + '-%'))).first():
+    entry = logentry.Logentry.query.filter(db.and_(
+        logentry.Logentry.pid == pid,
+        logentry.Logentry.endsessiondate == None,
+        logentry.Logentry.logfilename.like(config.NODE_NAME + '-%'))).order_by(
+        logentry.Logentry.id.desc()).first()
+    if not entry or is_another_desktop(entry):
         app.logger.warning("Refused to kill PID " + str(pid) + \
                            ": no open session with this PID")
         return "Error: no open session with this PID"
@@ -400,26 +413,10 @@ def sshdisconnection(pid):
 
 ########################
 #### FILES DOWNLOAD ####
-# Players (targets not registered in passhport, reached with a dedicated key)
-# and file names come from passhweb users: they are checked and never given
-# to a shell on the bastion. The file name is quoted for the target's shell.
-SAFE_PLAYER = re.compile(r"^[A-Za-z0-9._-]+(@[A-Za-z0-9._-]+)?$")
-SAFE_KEYNAME = re.compile(r"^[A-Za-z0-9._-]+$")
-
-
-def download_ssh_command(t, targetname, player):
-    """Return the ssh argument list to reach the target (or the player),
-       or None if the player is invalid"""
-    if player:
-        keyname = targetname.split("@", 1)[0]
-        # No option (-oProxyCommand...) nor path traversal in the key path
-        if not SAFE_PLAYER.match(player) or not SAFE_KEYNAME.match(keyname) \
-           or keyname in (".", ".."):
-            return None
-        # You need the key in the right place as shown below
-        return ["ssh", "-oBatchMode=yes", "-i",
-                "/home/passhport/players_keys/" + keyname + "/.ssh/" + \
-                keyname, "--", player]
+# File names come from passhweb users: they are never given to a shell on the
+# bastion, and quoted for the target's shell.
+def download_ssh_command(t):
+    """Return the ssh argument list to reach the target"""
     return ["ssh", "-p" + str(t.show_port())] + \
            target_keys.identity_options(t) + \
            shlex.split(t.show_options()) + \
@@ -430,20 +427,16 @@ def download_request():
     """Return [target, ssh command, quoted file name] or an error response"""
     targetname = request.form["target"]
     filename = request.form["filename"]
-    player = request.form.get("player")
 
     t = target.Target.query.filter_by(name=targetname).first()
     if t is None:
         return utils.response('ERROR: No target with this name', 417)
     if not filename or "\n" in filename or "\0" in filename:
         return utils.response('ERROR: invalid file name', 417)
-    command = download_ssh_command(t, targetname, player)
-    if command is None:
-        return utils.response('ERROR: invalid player', 417)
-    return [t, command, shlex.quote(filename)]
+    return [t, download_ssh_command(t), shlex.quote(filename)]
 
 
-@app.route("/prepdownload", methods=["POST"])
+@app.route("/internal/prepdownload", methods=["POST"])
 def prepdownload():
     """Check if the file is a regular avalaible file before any transfer"""
     req = download_request()
@@ -462,13 +455,18 @@ def prepdownload():
     return utils.response("OK", 200)
 
 
-@app.route("/download", methods=["POST"])
+@app.route("/internal/download", methods=["POST"])
 def directdownload():
     """Return a stream containing file from target"""
     req = download_request()
     if not isinstance(req, list):
         return req
     t, command, filename = req
+
+    # In the log first: no copy without trace
+    res = filecopy.download_session(t, request.form["filename"])
+    if res is not True:
+        return res
 
     try:
         p = subprocess.Popen(command + ["cat -- " + filename],

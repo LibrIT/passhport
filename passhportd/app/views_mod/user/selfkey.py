@@ -1,6 +1,6 @@
 # -*-coding:Utf-8 -*-
 """The users add and remove their own SSH keys ([SSHKEYS]
-SSH_KEY_SELF_SERVICE): ssh -t bastion add-key, ssh -t bastion rm-key.
+SSH_KEY_SELF_SERVICE): ssh -t bastion passh-add-key, ssh -t bastion passh-rm-key.
 
 A key added this way is "new" until the first login with it (utils.NEW_KEY):
 a user can't remove their last key known to work."""
@@ -13,10 +13,6 @@ from app.views_mod.keyage import label
 from .. import utilities as utils
 from ..mfa import mfa
 from .user import add_sshkey, remove_sshkey
-
-KEY_TYPES = ("ssh-ed25519", "ssh-rsa", "ecdsa-sha2-nistp256",
-             "ecdsa-sha2-nistp384", "ecdsa-sha2-nistp521") + \
-            tuple(utils.SK_KEY_TYPES)
 
 
 def self_user():
@@ -39,9 +35,9 @@ def self_user():
     return u, None
 
 
-@app.route("/user/selfkey/list/<name>")
+@app.route("/internal/user/selfkey/list/<name>")
 def user_selfkey_list(name):
-    """Keys of a user, as they are shown by rm-key"""
+    """Keys of a user, as they are shown by passh-rm-key"""
     u = utils.get_user(name)
     if not u:
         return utils.response('ERROR: No user with the name "' + name +
@@ -57,7 +53,7 @@ def user_selfkey_list(name):
         for sshkey, keyhash, comment, created in keys]})
 
 
-@app.route("/user/selfkey/add", methods=["POST"])
+@app.route("/internal/user/selfkey/add", methods=["POST"])
 def user_selfkey_add():
     """Add a key, next to the others"""
     u, error = self_user()
@@ -65,7 +61,7 @@ def user_selfkey_add():
         return error
     sshkey = request.form.get("sshkey", "").strip()
     # No options (from="..." ssh-rsa ...): they would break our line
-    if not sshkey or sshkey.split()[0] not in KEY_TYPES:
+    if not sshkey or sshkey.split()[0] not in utils.KEY_TYPES:
         return utils.response("ERROR: The SSHkey format is not recognized",
                               417)
     if u.show_mfa_method() == "fido2" and not utils.sshkey_is_sk(sshkey) and \
@@ -83,7 +79,7 @@ def user_selfkey_add():
     return res
 
 
-@app.route("/user/selfkey/remove", methods=["POST"])
+@app.route("/internal/user/selfkey/remove", methods=["POST"])
 def user_selfkey_remove():
     """Remove a key, if another one is known to work"""
     u, error = self_user()
@@ -101,7 +97,7 @@ def user_selfkey_remove():
     return remove_sshkey(u, sshkeyhash)
 
 
-@app.route("/user/selfkey/used", methods=["POST"])
+@app.route("/internal/user/selfkey/used", methods=["POST"])
 def user_selfkey_used():
     """First login with a new key: it works, give it a usual line"""
     u, error = mfa.post_user()

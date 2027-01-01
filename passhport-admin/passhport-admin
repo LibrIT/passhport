@@ -10,9 +10,12 @@ Usage:
     passhport-admin user search [<pattern>]
     passhport-admin user show [<name>]
     passhport-admin user create [((<name> <sshkey>) \
-[--comment=<comment>] [--mfa=<method>])]
+[--comment=<comment>] [--mfa=<method>] [--local] [--ends=<date>] \
+[--hours=<hours>])]
     passhport-admin user edit [(<name> [--newname=<name>] \
-[--newsshkey=<sshkey>] [--newcomment=<comment>] [--newmfa=<method>])]
+[--newsshkey=<sshkey>] [--newcomment=<comment>] [--newmfa=<method>] \
+[--newlocal=<yes|no>] [--newends=<date>] [--newhours=<hours>])]
+    passhport-admin user code [<name>]
     passhport-admin user mfareset [([-f | --force] <name>)]
     passhport-admin user mfaunlock [<name>]
     passhport-admin user setmfa [(<method> [--usergroup=<usergroupname>] \
@@ -28,16 +31,17 @@ Usage:
     passhport-admin target show [<name>]
     passhport-admin target create [((<name> <hostname>) [--login=<login>] \
 [--type=<ssh>] [--comment=<comment>] [--changepwd=<yes|no>] [--changekey=<yes|no>] [--sshoptions=<sshoptions>] \
-[--port=<port>] [--sessiondur=<sessiondur>])]
+[--port=<port>] [--sessiondur=<sessiondur>] [--password])]
     passhport-admin target edit [(<name> [--newname=<name>] \
 [--newhostname=<hostname>] [--newtype=<ssh>] [--newlogin=<login>] [--newchangepwd=<yes|no>] [--newchangekey=<yes|no>] \
 [--newcomment=<comment>] [--newsshoptions=<sshoptions>] [--newport=<port>] \
-[--sessiondur=<sessiondur>]) ]
+[--sessiondur=<sessiondur>] [--password]) ]
     passhport-admin target (adduser | rmuser) \
 [(<username> <targetname>) [--expires-at=<expiresat>]]
     passhport-admin target (addusergroup | rmusergroup) \
 [(<usergroupname> <targetname>) [--expires-at=<expiresat>]]
     passhport-admin target delete [([-f | --force] <name>)]
+    passhport-admin target forgetcertificate [<name>]
     passhport-admin usergroup list
     passhport-admin usergroup search [<pattern>]
     passhport-admin usergroup show [<name>]
@@ -95,14 +99,27 @@ mfareset, setmfa).
     --sshoptions=<sshoptions>       Set SSH options to the target.
     --port=<port>                   Set port used to connect with \
 the target.
-    --sessiondur=<sessiondur>       Set the session duration in minutes for \
+    --sessiondur=<sessiondur>       Set the session duration in hours for \
 when supported.
+    --password                      Ask the password of the Windows account \
+(rdp), or read it on the standard input. It is never shown again.
     --newname=<name>                Set the new name of the object.
     --newcomment=<comment>          Set the new comment of the object.
     --newsshkey=<sshkey>            Set the new SSH key of the user.
     --mfa=<method>                  MFA method of the new user (default: \
 DEFAULT_MFA_METHOD of passhportd.ini).
     --newmfa=<method>               Set the new MFA method of the user.
+    --local                         Local account: its password of passhweb \
+is in PaSSHport, not in the LDAP. A code is shown for the first login.
+    --newlocal=<yes|no>             Same option, for an existing user.
+    --ends=<date>                   End of the account (time of the bastion, \
+YYYY-mm-ddTHH:MM:SS or partial).
+    --newends=<date>                Same option, for an existing user (none: \
+no end).
+    --hours=<hours>                 When the user can connect, for example \
+"mon-fri 08:00-19:00, sat 09:00-12:00".
+    --newhours=<hours>              Same option, for an existing user (none: \
+always).
     --usergroup=<usergroupname>     setmfa: every member of the usergroup \
 and of its subgroups.
     --dry-run                       setmfa: only show what would change.
@@ -114,7 +131,7 @@ regularly (default: yes).
     --newsshoptions=<sshoptions>    Set the new SSH options \
 of the target.
     --newport=<port>                Set the new port used
-    --newsessiondur=<sessiondur>    Set the new session duration in minutes for \
+    --newsessiondur=<sessiondur>    Set the new session duration in hours for \
 when supported.
     --expires-at=<expiresat>        Set access expiration (local time, \
 YYYY-mm-ddTHH:MM:SS or partial).
@@ -197,6 +214,7 @@ Usage:
     user toggleadmin
     user mfareset
     user mfaunlock
+    user code
     user setmfa
     user addkey
     user rmkey
@@ -220,6 +238,7 @@ Usage:
     target addusergroup
     target rmusergroup
     target delete
+    target forgetcertificate
         """
         getattr(prompt_functions, self.method(arg.items))("target")
 
@@ -277,7 +296,7 @@ def requests_object_method(opt):
                "adduser", "rmuser", "addusergroup", "rmusergroup", "toggleadmin",
                "addtarget", "rmtarget", "addtargetgroup", "rmtargetgroup",
                "mfareset", "mfaunlock", "setmfa", "addkey", "rmkey",
-               "listkeys"}
+               "listkeys", "code", "forgetcertificate"}
     param = {}
 
     # Determine which object/method to use

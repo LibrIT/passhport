@@ -1,0 +1,13 @@
+{% extends "skels/login.html" %}
+{% block title %}Add your phone{% endblock %}
+{% block step %}
+<p>Scan this in an application like Google Authenticator, Microsoft Authenticator or FreeOTP:</p>
+<div class="qr">{{ qr | safe }}</div>
+<details class="more" style="margin: 0 0 18px"><summary>I can't scan it</summary><p>Type this key in the application: <code>{{ secret }}</code></p></details>
+<form method="post">
+    {{ form.hidden_tag() }}
+    <label for="code">Code it shows</label>
+    {{ form.code(class_="field code", value="", maxlength="10", inputmode="numeric", autocomplete="one-time-code", autofocus=True, required=True, **{"data-digits": "6"}) }}
+    <button type="submit" class="main">Continue</button>
+</form>
+{% endblock %}

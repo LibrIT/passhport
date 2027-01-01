@@ -1,61 +1,61 @@
-{% if superadmin %}
-<div class="toolbar"><a class="btn btn-default btn-sm" href="/index">Activity of the bastion</a></div>
-{% endif %}
+{% macro open(a) %}{% if a.type == "rdp" %}{% if webssh and rdp %}<a class="act main{{ " small" if small }}" target="_blank" rel="noopener" href="/desktop/{{ a.name | urlencode }}">Connect</a> {% endif %}{% if rdp %}<a class="act{{ " small" if small }}" href="/guides?target={{ a.name | urlencode }}#desktop">{{ "Remote desktop" if webssh else "How to connect" }}</a>{% endif %}{% elif webssh and a.type == "ssh" %}<a class="act main{{ " small" if small }}" target="_blank" rel="noopener" href="/terminal/{{ a.name | urlencode }}">Connect</a> {% if webfiles %}<a class="act{{ " small" if small }}" target="_blank" rel="noopener" href="/files/{{ a.name | urlencode }}">Files</a> {% endif %}{% if data["keys"] %}<a class="act{{ " small" if small }}" href="/guides?target={{ a.name | urlencode }}" title="Connect from a terminal">SSH</a>{% endif %}{% elif data["keys"] %}<a class="act{{ " small" if small }}" href="/guides?target={{ a.name | urlencode }}">How to connect</a>{% endif %}{% endmacro %}
+<header class="top">
+    <h1>Your servers</h1>
+    {% if rdp and system and data["keys"] and data.accesses | selectattr("type", "equalto", "rdp") | list %}<div class="object"><a class="act" href="{{ "/guides/launcher" if system == "windows" else "/guides#desktop" }}" title="Opens your Windows servers with a double click">Get the {{ system | capitalize }} launcher</a></div>{% endif %}
+    {% if superadmin %}<nav class="period"><a class="me" href="/index">Dashboard of the bastion</a></nav>{% endif %}
+</header>
 
-<div class="card">
-    <div class="card-header"><h3 class="card-title">Servers you can access</h3></div>
-    <div class="card-body table-responsive p-0">
-        {% if data.accesses %}
-        <table class="table table-sm">
-            <thead><tr><th>Name</th><th>Host</th><th>Comment</th><th>Access until</th><th>Your last connection</th><th></th></tr></thead>
+{% if not data.accesses %}
+<p class="box">You can't access any server yet. Ask your PaSSHport admin.</p>
+{% else %}
+{% set used = data.accesses | selectattr("last") | sort(attribute="last", reverse=True) | list %}
+{% set many = data.accesses | length > 8 %}
+<div class="servers object">
+    {% for a in (used[:4] if many else data.accesses) %}
+    <article class="server">
+        <strong>{{ a.name }}</strong>
+        <span class="soft">{{ a.hostname }}{% if a.comment %}, {{ a.comment }}{% endif %}</span>
+        {% if a.last %}<span class="soft">Last session {{ a.last | logdate }}</span>{% endif %}
+        {% if a.expires %}<span class="soft">Until {{ a.expires | logdate }}</span>{% endif %}
+        <div class="acts">{{ open(a) }}</div>
+    </article>
+    {% endfor %}
+</div>
+{% endif %}
+{% if many %}
+<section class="box">
+    <h2>All of them <span>{{ data.accesses | length }}</span></h2>
+    <div class="object"><div class="panel">
+        <div class="above"><input type="search" data-search class="form-control" placeholder="Search a server" aria-label="Search a server"></div>
+        <table class="list paged">
+            <thead><tr><th>Server</th><th class="wide">Hostname</th><th class="wide">Last session</th><th class="wide">Until</th><th class="nosort"></th></tr></thead>
             <tbody>
+            {% set small = True %}
             {% for a in data.accesses %}
-                <tr>
-                    <td><strong>{{ a.name }}</strong></td>
-                    <td>{{ a.hostname }}</td>
-                    <td>{{ a.comment }}</td>
-                    <td class="num">{{ (a.expires | logdate) or "no limit" }}</td>
-                    <td class="num">{{ (a.last | logdate) or "never" }}</td>
-                    <td><a href="/guides?target={{ a.name | urlencode }}">How to connect</a></td>
-                </tr>
+                <tr><td><a href="/edit/target/{{ a.name | urlencode }}">{{ a.name }}</a>{% if a.comment %}<div class="soft">{{ a.comment }}</div>{% endif %}</td><td class="wide">{{ a.hostname }}</td><td class="wide">{{ (a.last | logdate) or "Never" }}</td><td class="wide">{{ (a.expires | logdate) or "No end" }}</td><td class="do">{{ open(a) }}</td></tr>
             {% endfor %}
             </tbody>
         </table>
-        {% else %}
-        <p class="empty">You can't access any server yet. Ask your PaSSHport admin.</p>
-        {% endif %}
-    </div>
-</div>
-
-<div class="row">
-    <div class="col-lg-6">{% include "boxes/dashboard_recent.html" %}</div>
-    <div class="col-lg-6">
-        <div class="card">
-            <div class="card-header"><h3 class="card-title">Your account</h3></div>
-            <div class="card-body">
-                <p><strong>{{ userid }}</strong>, <a href="/edit/user/{{ userid | urlencode }}#sshkeys">{{ data["keys"] }} SSH key{{ "s" if data["keys"] > 1 }}</a></p>
-                <p>Second factor:
-                {% if data.mfa_method == "totp" %}code from your phone ({{ data.mfa_state }})
-                {% elif data.mfa_method == "fido2" %}security key
-                {% elif data.mfa_method == "choice" %}to choose at your next SSH connection ({{ data.mfa_state }})
-                {% else %}none{% endif %}</p>
-            </div>
-        </div>
-        <div class="card">
-            <div class="card-header"><h3 class="card-title">Guides</h3></div>
-            <div class="card-body">
-                <ul class="guidelinks">
-                    <li><a href="/guides#connect">Connect to a server</a></li>
-                    <li><a href="/guides#configure">Configure your SSH once for all</a></li>
-                    <li><a href="/guides#scp">Copy files with scp</a></li>
-                    <li><a href="/guides#rsync">Synchronise a folder with rsync</a></li>
-                    <li><a href="/guides#key">Change your SSH key</a></li>
-                    <li><a href="/guides#second">Connect with a second key</a></li>
-                    <li><a href="/guides#phone">Use your phone (code)</a></li>
-                    <li><a href="/guides#fido2">Use a security key (YubiKey)</a></li>
-                    <li><a href="/guides#help">It doesn't work</a></li>
-                </ul>
-            </div>
-        </div>
-    </div>
-</div>
+    </div></div>
+</section>
+{% endif %}
+<section class="box half">
+    <h2>Your account <a href="/edit/user/{{ userid | urlencode }}">See</a></h2>
+    <ul>
+        <li><span>MFA</span><span>{{ data.mfa_method }}{% if data.mfa_state and data.mfa_state != "enrolled" %}, {{ data.mfa_state }}{% endif %}</span></li>
+        <li><span>SSH keys</span><span>{{ data["keys"] or "none, browser only" }}</span></li>
+    </ul>
+    <h2 class="mt-4">Guides <a href="/guides">See all</a></h2>
+    <ul>
+        <li><a href="/guides#connect">Connect to a server</a></li>
+        {% if rdp and data.accesses | selectattr("type", "equalto", "rdp") | list %}<li><a href="/guides#desktop">Open a Windows server</a></li>{% endif %}
+        <li><a href="/guides#scp">Copy files</a></li>
+        <li><a href="/guides#key">Change your SSH key</a></li>
+        <li><a href="/guides#phone">Use your phone (code)</a></li>
+        <li><a href="/guides#help">It doesn't work</a></li>
+    </ul>
+</section>
+<section class="box half">
+    <h2>Your last sessions</h2>
+    {% if data.recent %}<ul>{% for c in data.recent[:7] %}<li><span>{{ c.target }}</span><span>{% if c.open %}<span class="dot"></span>Connected{% else %}{{ c.start | logdate }}{% endif %}</span></li>{% endfor %}</ul>{% else %}<p class="soft">None yet.</p>{% endif %}
+</section>

@@ -23,11 +23,11 @@ def server(api, monkeypatch):
     s, get = Server(), rf.get
     s.posts = []
 
-    def fake_get(path):
+    def fake_get(path, errors=False):
         if path.startswith("mfa/status/"):
             return json.dumps({"method": "totp" if s.totp else "fido2",
                                "state": "enrolled" if s.totp else "none"})
-        if path.startswith("api/dashboard/superadmins/"):
+        if path.startswith("dashboard/superadmins/"):
             return json.dumps(s.superadmins)
         return get(path)
 
@@ -68,7 +68,7 @@ def test_superadmin_needs_the_code(client, server, monkeypatch):
     assert "/login/code" in r.location
     assert not is_in(client) # the password alone opens nothing
     page = html.unescape(client.get(r.location).data.decode())
-    assert "ssh -t passhport@localhost web-login" in page
+    assert "ssh -t passhport@localhost passh-login" in page
 
     server.code = "ERROR: invalid or expired code"
     r2 = client.post(r.location, data={"code": "AAAA-AAAA"})
@@ -81,8 +81,8 @@ def test_superadmin_needs_the_code(client, server, monkeypatch):
     server.code = "OK"
     r2 = client.post(r.location, data={"code": "K7QM-2XRD"})
     assert r2.location.endswith("/list/user")
-    assert server.posts[-1] == ("mfa/web/verify", {
-        "name": "admin", "code": "K7QM-2XRD", "client_ip": "127.0.0.1"})
+    assert ("mfa/web/verify", {
+        "name": "admin", "code": "K7QM-2XRD", "client_ip": "127.0.0.1"}) in server.posts
     assert is_in(client, "/guides/admin")
     client.get("/logout")
     assert not is_in(client)
@@ -115,7 +115,7 @@ def test_totp_user_types_the_code_of_the_phone(client, server, monkeypatch):
     server.totp = True
     password(client, "bob")
     page = client.get("/login/code").data.decode()
-    assert "code of your phone" in page and "web-login" not in page
+    assert "Code from your phone" in page and "passh-login" not in page
 
 
 def test_code_page_without_password(client, server, monkeypatch):
@@ -131,7 +131,7 @@ def test_code_page_without_password(client, server, monkeypatch):
 
 def test_wrong_and_too_many_passwords(client, server, monkeypatch):
     mode(monkeypatch, "all")
-    assert "Wrong credentials" in password(client, "bob", "bad").data.decode()
+    assert "Wrong name or password" in password(client, "bob", "bad").data.decode()
     assert "Too many wrong" in password(client, "bob", "many").data.decode()
     assert client.get("/login/code").status_code == 302
 
@@ -159,13 +159,12 @@ def test_next_page_of_the_site(client, server):
                     ).location.endswith("/list/user?a=1")
 
 
-def test_code_asked_without_a_clear_answer(client, server, monkeypatch):
+def test_code_asked_without_a_clear_answer(client, server, api, monkeypatch):
     mode(monkeypatch, "superadmins")
-    get = rf.get
-    monkeypatch.setattr(rf, "get", lambda path, **kw: None
-                        if "issuperadmin" in path else get(path))
-    assert "/login/code" in password(client, "admin").location
-    assert not is_in(client)
+    for answer in ((None, {}), (404, {})):
+        api.answers["users/admin"] = answer
+        assert "/login/code" in password(client, "admin").location
+        assert not is_in(client)
 
 
 def test_session_length(client, server, monkeypatch):
@@ -180,7 +179,8 @@ def test_session_length(client, server, monkeypatch):
 @pytest.mark.parametrize("superadmins, keys, phones, warned", [
     (["admin"], 1, None, "one key"), (["admin"], 2, None, ""),
     (["admin"], 1, 1, "one key"), (["admin"], 2, 1, "one phone"),
-    (["admin"], 2, 2, ""), (["admin", "other"], 1, 1, "")])
+    (["admin"], 2, 2, ""), (["admin"], 0, 1, "one phone"),
+    (["admin", "other"], 1, 1, "")])
 def test_warning_of_the_lone_superadmin(client, server, superadmins, keys,
                                         phones, warned):
     server.superadmins = {"superadmins": superadmins, "keys": keys,

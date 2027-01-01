@@ -4,7 +4,7 @@ $(document).ready(function () {
         var url        = '/download'
         var prepurl    = '/ajax/prepdownload'
         var pathArray  = window.location.pathname.split( '/' );
-        var targetname = pathArray[pathArray.length -1];
+        var targetname = decodeURIComponent(pathArray[pathArray.length -1]);
         var filename   = document.getElementById('inputdownload').value
         var failed     = "Error during the process for this file: </br> - Check the file path</br>- Support only one file at a time</br> - The target login must have the right on the file</br>- Special system files will be empty (eg: /proc/cpuinfo)"
 
@@ -17,6 +17,11 @@ $(document).ready(function () {
                     jQuery.download(url, targetname, filename)
                 },
                 error: function(XMLHttpRequest, textStatus, errorThrown) {
+                    // Second factor, then back here
+                    if (XMLHttpRequest.status === 401) {
+                        window.location = '/login/again?next=' + encodeURIComponent(window.location.pathname)
+                        return
+                    }
                     bootbox.alert({message:failed,
                                    className: "modal modal-danger fade in",
                                   })
@@ -42,6 +47,7 @@ $(document).ready(function () {
     $('#inputdownload').keypress(function(event){
         var keycode = (event.keyCode ? event.keyCode : event.which);
         if(keycode == '13'){
+            event.preventDefault() // inside the form of the page
             apicall()
         }
     })

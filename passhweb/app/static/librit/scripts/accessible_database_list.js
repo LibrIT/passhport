@@ -29,7 +29,7 @@ $(document).ready(function () {
         target = firstcell.innerText
             
         $.ajax({
-            url: '/ajax/user/database/access/close/' + target,
+            url: '/ajax/user/database/access/close/' + encodeURIComponent(target),
             type: 'post',
             success: function(data) {
                 openbutton.innerText = data
@@ -54,8 +54,8 @@ $(document).ready(function () {
         // First time we press the button, we open a connection
         if(button.classList.contains("btn-primary")) {
             $.ajax({
-                url: '/ajax/user/database/access/' + target,
-                type: 'get',
+                url: '/ajax/user/database/access/' + encodeURIComponent(target),
+                type: 'post',
                 success: function(data) {
                     button.innerText = data
 		            if(data.includes("ERROR")) {
@@ -74,7 +74,7 @@ $(document).ready(function () {
             });
         } else {
             $.ajax({
-                url: '/ajax/user/database/access/close/' + target,
+                url: '/ajax/user/database/access/close/' + encodeURIComponent(target),
                 type: 'post',
                 success: function(data) {
                     button.innerText = data

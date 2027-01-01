@@ -13,7 +13,7 @@ Supported upgrades
 Installed version             Procedure
 ============================= =============================================================
 4.0 and later                 `Update`_: one command
-3.0.x                         `From 3.0`_: get the new update script once
+3.0.x                         `From 3.0`_: one command
 2.5                           `From 3.0`_: the same procedure
 ============================= =============================================================
 
@@ -51,16 +51,15 @@ backup (not recommended), ``-k`` creates the TOTP key file of the MFA (see :doc:
 From 3.0
 ^^^^^^^^
 
-The update script of 3.0 doesn't know the new steps (it would skip the backup, the new Python
-packages and the configuration). Get the one of the new version, then run it:
+As root:
 
 .. code-block:: none
 
-    su passhport -c "git -C /home/passhport/passhport fetch --tags origin"
-    su passhport -c "git -C /home/passhport/passhport show origin/master:tools/bin/update-passhport.sh" > /tmp/update-passhport.sh
-    bash /tmp/update-passhport.sh -r master
+    apt install -y curl
+    bash <(curl -fsSL https://raw.githubusercontent.com/LibrIT/passhport/master/tools/bin/update-passhport.sh) -r master
 
-(``-r <tag>`` for a release). The next updates use the one-line command above.
+It runs the update script of the new version: the one of 3.0 would skip the backup. The next
+updates use the command above.
 
 What the update does
 ^^^^^^^^^^^^^^^^^^^^
@@ -236,7 +235,7 @@ Older versions
 --------------
 
 ``update-passhport.sh`` stopped with "not managed by the migrations"? The Debian 12 installer
-didn't write the revision of the database. The new update script repairs it by itself: get it as
-described in `From 3.0`_.
+didn't write the revision of the database. The new update script repairs it by itself: use the
+command of `From 3.0`_.
 
 Versions older than 2.5 can't be updated.

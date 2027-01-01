@@ -13,13 +13,15 @@ from app import app, db
 from app.models import (Target_Log, User_Log, Target_Extaccess,
                         User_Extaccess)
 from app.models_mod.exttargetaccess import Exttargetaccess
-from app.models_mod.logentry import Logentry
+from app.models_mod.logentry import FileCopy, Logentry
 from .keyage import in_background, once_every
 
 LOG_DATE = "%Y%m%dT%H%M%S"  # Logentry.connectiondate, sorted as text
 BATCH = 200
 # Files of a session: "script" and its timing, scp, sftp and rsync
-SUFFIXES = ("", ".timing", "-scp.log", "-sftp.log", "-rsync.log")
+SUFFIXES = ("", ".timing", "-scp.log", "-sftp.log", "-rsync.log",
+            ".channels", ".mp4", ".mp4.part",
+            ".mp4.failed") # remote desktop
 # The sessions of another node are left to it, unless it didn't delete them
 # (node renamed or removed)
 OTHER_NODE_DAYS = 30
@@ -85,7 +87,7 @@ def delete_old():
         if not batch:
             break
         last_id = batch[-1].id
-        ids = []
+        ids, blank = [], []
         for entry in batch:
             try:
                 files = files + delete_files(entry.logfilepath,
@@ -99,6 +101,10 @@ def delete_old():
             elif entry.logfilename:
                 entry.logfilepath = entry.logfilename = ""
                 entry.connectioncmd = ""
+            if entry.id in keep:
+                blank.append(entry.id)
+        FileCopy.query.filter(FileCopy.logentry_id.in_(ids + blank)).delete(
+            synchronize_session=False)
         for link in (User_Log, Target_Log):
             link.query.filter(link.logentry_id.in_(ids)).delete(
                 synchronize_session=False)

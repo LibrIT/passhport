@@ -17,7 +17,9 @@ import config
 from app import app, db
 from app.models_mod import user
 from app.models_mod import mfa as mfa_model
-from app.models_mod.mfa import MfaTotp, MfaTotpSpare, MfaSession, WebCode
+from app.models_mod.mfa import MfaTotp, MfaTotpSpare, MfaSession, WebCode, \
+    WebChallenge, WebKey
+from app.models_mod.rdpticket import RdpTicket
 from .. import utilities as utils
 from . import totp
 
@@ -78,6 +80,7 @@ def method_change(user_id, new_method):
        fields to update. The caller commits."""
     MfaSession.query.filter_by(user_id=user_id).delete()
     WebCode.query.filter_by(user_id=user_id).delete()
+    delete_webkeys(user_id)
     if new_method != "totp":
         # Leaving totp: the secret is deleted, a return means a new enrollment
         delete_phones(user_id)
@@ -86,11 +89,38 @@ def method_change(user_id, new_method):
     return {"mfa_enroll_before": None}
 
 
+def keep_factor(u):
+    """An admin imposes the second factor of a user without SSH key (web_mfa):
+       the other one is forgotten. False if the user had nothing else: they
+       need a new code. The caller commits"""
+    if not u.web_mfa or u.show_mfa_method() == "choice":
+        return True # not enrolled yet: the code of the admin is still good
+    t = get_totp(u)
+    if u.web_mfa == "totp" and t is not None and t.confirmed:
+        delete_webkeys(u.id)
+    elif u.web_mfa == "fido2" and mfa_model.user_webkeys(u):
+        delete_phones(u.id)
+    else:
+        u.mfa_enroll_before = method_change(u.id, "choice") \
+                              ["mfa_enroll_before"]
+        u.mfa_method = "choice"
+        return False
+    u.mfa_method = u.web_mfa
+    return True
+
+
 def delete_user_data(user_id):
     """User deletion (bulk delete: no ORM cascade). The caller commits."""
     WebCode.query.filter_by(user_id=user_id).delete()
     MfaSession.query.filter_by(user_id=user_id).delete()
+    RdpTicket.query.filter_by(user_id=user_id).delete()
+    delete_webkeys(user_id)
     delete_phones(user_id)
+
+
+def delete_webkeys(user_id):
+    WebChallenge.query.filter_by(user_id=user_id).delete()
+    WebKey.query.filter_by(user_id=user_id).delete()
 
 
 def delete_phones(user_id):
@@ -98,12 +128,19 @@ def delete_phones(user_id):
     MfaTotp.query.filter_by(user_id=user_id).delete()
 
 
+def forget_code(user_id):
+    """Forget the passhweb code (passh-login or first login). The caller
+       commits."""
+    WebCode.query.filter_by(user_id=user_id).delete()
+
+
 def end_grace(user_id):
     """A security key is removed: the grace time it opened and the passhweb
-       code end. The sessions are kept, so that a connection which is still
+       code end, and its use in the browser: it may be the same device. The sessions are kept, so that a connection which is still
        open doesn't start a grace time again. The caller commits."""
     MfaSession.query.filter_by(user_id=user_id).update(
         {"verified_at": datetime(2000, 1, 1)}, synchronize_session=False)
+    delete_webkeys(user_id)
     WebCode.query.filter_by(user_id=user_id).delete()
 
 
@@ -140,10 +177,15 @@ def mfa_status(u):
     """Return the MFA status of a user as a dict (no secret)"""
     method = u.show_mfa_method()
     status = {"method": method, "state": "none", "locked": False,
+              "web": u.is_web_account(), "local": u.is_local(),
+              "factor": u.web_mfa,
+              "webkeys": len(mfa_model.user_webkeys(u)),
               "locked_until": "", "enroll_before": "",
               "grace_minutes": config.GRACE_MINUTES,
               "fido2_grace_minutes": config.FIDO2_GRACE_MINUTES}
     if method not in ENROLL_METHODS:
+        if u.is_web_account():
+            status["state"] = mfa_model.user_state(u, now())[0]
         return status
 
     locked_until(get_totp(u)) # clears an expired lockout
@@ -251,7 +293,7 @@ def locked_response(lock):
 ###############################################################################
 # Status
 ###############################################################################
-@app.route("/mfa/status/<name>")
+@app.route("/internal/mfa/status/<name>")
 def mfa_status_view(name):
     """MFA method and state of a user, as JSON (never the secret)"""
     u, error = get_user_or_error(name)
@@ -267,7 +309,7 @@ def mfa_status_view(name):
 ###############################################################################
 # Enrollment (totp, or choice when the user picks totp)
 ###############################################################################
-@app.route("/mfa/totp/enroll/start", methods=["POST"])
+@app.route("/internal/mfa/totp/enroll/start", methods=["POST"])
 def mfa_totp_enroll_start():
     """Generate a new secret (every call while not confirmed) and return it
        with its QR code. Refused once the enrollment is confirmed."""
@@ -277,6 +319,12 @@ def mfa_totp_enroll_start():
     if u.show_mfa_method() not in ENROLL_METHODS:
         return utils.response("ERROR: TOTP is not the MFA method of " +
                               u.name, 403)
+    return new_phone(u, client_ip(request.form.get("ssh_connection")))
+
+
+def new_phone(u, ip, keep=False):
+    """Secret of the first phone of this user and its QR code. keep: the same
+       one until its confirmation"""
     t = get_totp(u)
     if t is not None and t.confirmed:
         return utils.response("ERROR: TOTP already enrolled, an admin " +
@@ -288,8 +336,11 @@ def mfa_totp_enroll_start():
         return utils.response("ERROR: the enrollment window expired, " +
                               "contact an admin", 403)
 
-    secret = totp.new_secret()
     try:
+        if keep and t is not None:
+            secret = totp.decrypt_secret(t.secret)
+        else:
+            secret = totp.new_secret()
         encrypted = totp.encrypt_secret(secret)
     except totp.MfaKeyError as e:
         return key_error(u.name, e)
@@ -304,13 +355,14 @@ def mfa_totp_enroll_start():
     if res is not True:
         return res
 
-    log("enroll_start", u.name, client_ip(request.form.get("ssh_connection")))
+    log("enroll_start", u.name, ip)
     uri = totp.provisioning_uri(secret, u.name)
-    return json_response({"qr": totp.ascii_qr(uri), "secret": secret,
-                          "uri": uri})
+    return json_response({"qr": totp.svg_qr(uri) if keep else
+                                totp.ascii_qr(uri),
+                          "secret": secret, "uri": uri})
 
 
-@app.route("/mfa/totp/enroll/confirm", methods=["POST"])
+@app.route("/internal/mfa/totp/enroll/confirm", methods=["POST"])
 def mfa_totp_enroll_confirm():
     """First code of the new secret: the enrollment is confirmed, a choice
        user becomes a totp user, an MFA session is opened"""
@@ -321,6 +373,13 @@ def mfa_totp_enroll_confirm():
     if fields is None:
         return utils.response("ERROR: ssh_connection, pid and node are " +
                               "required", 417)
+    return confirm_phone(u, request.form.get("code", ""), fields[1],
+                         fields[3], lambda: new_session(u, fields))
+
+
+def confirm_phone(u, code, ip, node, confirmed):
+    """First code of the new phone. confirmed: called before the commit,
+       refused if it returns False"""
     t = get_totp(u)
     if u.show_mfa_method() not in ENROLL_METHODS or t is None or \
        t.confirmed:
@@ -333,12 +392,11 @@ def mfa_totp_enroll_confirm():
                               "contact an admin", 403)
 
     try:
-        counter = totp.match_counter(totp.decrypt_secret(t.secret),
-                                     request.form.get("code", ""))
+        counter = totp.match_counter(totp.decrypt_secret(t.secret), code)
     except totp.MfaKeyError as e:
         return key_error(u.name, e)
     if counter is None:
-        return failure(u, t, "enroll_fail", fields[1])
+        return failure(u, t, "enroll_fail", ip)
 
     t.confirmed = True
     t.confirmed_at = now()
@@ -347,19 +405,21 @@ def mfa_totp_enroll_confirm():
     old_method = u.show_mfa_method()
     u.mfa_method = "totp"
     u.mfa_enroll_before = None
-    new_session(u, fields)
+    if confirmed() is False:
+        db.session.rollback()
+        return utils.response("ERROR: invalid or expired code", 403)
     res = commit()
     if res is not True:
         return res
 
     detail = "choice->totp" if old_method == "choice" else ""
-    msg = log("enroll_ok", u.name, fields[1], fields[3], detail)
+    msg = log("enroll_ok", u.name, ip, node, detail)
     utils.notif(msg, "PaSSHport MFA: TOTP enrolled")
     return utils.response("OK", 200)
 
 
 ###############################################################################
-# Second phone (spare) of a totp user: ssh -t bastion add-phone
+# Second phone (spare) of a totp user: ssh -t bastion passh-add-phone
 ###############################################################################
 def open_mfa_session(u, fields):
     """True if a code was typed in this very SSH connection"""
@@ -389,7 +449,7 @@ def spare_request():
     return u, fields, None
 
 
-@app.route("/mfa/totp/spare/start", methods=["POST"])
+@app.route("/internal/mfa/totp/spare/start", methods=["POST"])
 def mfa_totp_spare_start():
     """New secret for a second phone, not used before its confirmation"""
     u, fields, error = spare_request()
@@ -413,7 +473,7 @@ def mfa_totp_spare_start():
                           "uri": uri})
 
 
-@app.route("/mfa/totp/spare/confirm", methods=["POST"])
+@app.route("/internal/mfa/totp/spare/confirm", methods=["POST"])
 def mfa_totp_spare_confirm():
     """First code of the second phone"""
     u, fields, error = spare_request()
@@ -443,13 +503,7 @@ def mfa_totp_spare_confirm():
     return utils.response("OK", 200)
 
 
-@app.route("/mfa/totp/phone/remove", methods=["POST"])
-def mfa_totp_phone_remove():
-    """Admin: forget one of the two phones (phone = main or spare)"""
-    u, error = post_user()
-    if error:
-        return error
-    phone = request.form.get("phone", "")
+def remove_phone(u, phone):
     t, spare = get_totp(u), get_spare(u)
     if phone not in ("main", "spare") or t is None or spare is None or \
        not spare.confirmed:
@@ -510,7 +564,7 @@ def check_totp(u, code, ip, count=True):
     return True
 
 
-@app.route("/mfa/totp/verify", methods=["POST"])
+@app.route("/internal/mfa/totp/verify", methods=["POST"])
 def mfa_totp_verify():
     """Code typed in the interactive menu: opens an MFA session"""
     u, error = post_user()
@@ -532,7 +586,7 @@ def mfa_totp_verify():
     return utils.response("OK", 200)
 
 
-@app.route("/mfa/session/check", methods=["POST"])
+@app.route("/internal/mfa/session/check", methods=["POST"])
 def mfa_session_check():
     """Same SSH connection, same node, same script (KEEPCONNECT relaunch)"""
     u, error = post_user()
@@ -572,7 +626,7 @@ def grace_sessions(u):
             MfaSession.expires_at > now())
 
 
-@app.route("/mfa/grace/check", methods=["POST"])
+@app.route("/internal/mfa/grace/check", methods=["POST"])
 def mfa_grace_check():
     """totp: non-interactive connection (scp, rsync, direct command) accepted
        if the user typed a code in the menu from the same IP within
@@ -592,7 +646,7 @@ def mfa_grace_check():
     return utils.response("OK", 200)
 
 
-@app.route("/mfa/fido2/login", methods=["POST"])
+@app.route("/internal/mfa/fido2/login", methods=["POST"])
 def mfa_fido2_login():
     """New connection with a security key (checked by sshd): the classic SSH
        keys of this user are accepted from this IP for FIDO2_GRACE_MINUTES"""
@@ -662,7 +716,7 @@ def write_grace_keys(name):
     return grace[1]
 
 
-@app.route("/mfa/session/purge")
+@app.route("/internal/mfa/session/purge")
 def mfa_session_purge():
     """Called by tools/bin/garbage-collector.sh"""
     count = purge_sessions()
@@ -676,7 +730,7 @@ def mfa_session_purge():
 ###############################################################################
 # Choice: the user picks a security key instead of TOTP
 ###############################################################################
-@app.route("/mfa/choice/fido2", methods=["POST"])
+@app.route("/internal/mfa/choice/fido2", methods=["POST"])
 def mfa_choice_fido2():
     """A choice user gives the public key of their security key (sk-*): it
        becomes their primary key and they become a fido2 user. Their next
@@ -758,7 +812,7 @@ def batch_users(form):
             return None, utils.response('ERROR: No usergroup with the name "' +
                                         groupname + '" in the database.', 417)
         names = ug.all_username_list([])
-    for name in form.get("names", "").replace(",", " ").split():
+    for name in form.get("names", []):
         if name not in names:
             names.append(name)
     if not names:
@@ -773,28 +827,25 @@ def batch_users(form):
     return sorted(users, key=lambda u: u.name), None
 
 
-@app.route("/mfa/batch", methods=["POST"])
-def mfa_batch():
-    """Set the MFA method of several users: method, usergroup (members of
-       its subgroups included) and/or names (separated by spaces or commas),
-       dryrun=1 to only list what would change, author (notification).
-       A fido2 user needs security keys only: the others are skipped."""
-    if not utils.is_post(request):
-        return utils.response("ERROR: POST method is required ", 405)
-    method = request.form.get("method", "").strip().lower()
+def change_methods(form):
+    """Same fields as mfa_batch(). Return (response, result): result is None
+       if it is refused"""
+    method = form.get("method", "").strip().lower()
     if method not in utils.MFA_METHODS:
         return utils.response('ERROR: Unknown MFA method "' + method +
                               '". Available: ' + ", ".join(utils.MFA_METHODS),
-                              417)
-    users, error = batch_users(request.form)
+                              417), None
+    users, error = batch_users(form)
     if error:
-        return error
-    dryrun = request.form.get("dryrun", "") in ("1", "true", "yes")
+        return error, None
+    dryrun = form.get("dryrun", "") in ("1", "true", "yes")
 
-    changed, unchanged, skipped = [], [], []
+    changed, unchanged, skipped, web = [], [], [], []
     for u in users:
         if u.show_mfa_method() == method:
             unchanged.append(u)
+        elif u.is_web_account():
+            web.append(u)
         elif method == "fido2" and \
              not any(utils.sshkey_is_sk(k) for k in u.all_sshkeys()):
             skipped.append(u)
@@ -810,7 +861,7 @@ def mfa_batch():
                 u.use_security_key()
         res = commit()
         if res is not True:
-            return res
+            return res, None
 
     lines = []
     errors = []
@@ -840,22 +891,23 @@ def mfa_batch():
     if skipped:
         output = output + "\nSkipped (no security key): " + \
                  ", ".join(u.name for u in skipped)
+    if web:
+        output = output + "\nSkipped (no SSH key): " + \
+                 ", ".join(u.name for u in web)
     if errors:
         output = output + "\nWARNING authorized_keys: " + "; ".join(errors)
     if changed and not dryrun:
         utils.notif("MFA batch: " + output, "PaSSHport MFA: method changed",
                     request)
-    return utils.response(output, 200)
+    return utils.response(output, 200), {
+        "changed": [{"name": u.name, "from": old} for u, old in changed],
+        "unchanged": [u.name for u in unchanged],
+        "no_security_key": [u.name for u in skipped],
+        "no_ssh_key": [u.name for u in web], "warnings": errors}
 
 
 
-@app.route("/mfa/totp/reset", methods=["POST"])
-def mfa_totp_reset():
-    """Forget the TOTP secret and the sessions: a totp (or choice) user
-       enrolls again, with a new enrollment window"""
-    u, error = post_user()
-    if error:
-        return error
+def reset(u):
     u.mfa_enroll_before = method_change(u.id, u.show_mfa_method()) \
                           ["mfa_enroll_before"]
     delete_phones(u.id)
@@ -867,15 +919,13 @@ def mfa_totp_reset():
     return utils.response('OK: "' + u.name + '" -> MFA reset', 200)
 
 
-@app.route("/mfa/totp/unlock", methods=["POST"])
-def mfa_totp_unlock():
-    u, error = post_user()
-    if error:
-        return error
+def unlock_user(u):
     t = get_totp(u)
     if t is not None:
         t.locked_until = None
         t.failed_count = 0
+    from .passhweb_login import unlock
+    unlock(u.name)
     res = commit()
     if res is not True:
         return res

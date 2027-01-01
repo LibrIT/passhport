@@ -1,6 +1,7 @@
 #!/usr/bin/env bash
 # End of an interactive session, started detached by passhport-connect.sh:
-# ask passhportd to change the SSH key of the target.
+# read the distribution of the target for the dashboard, then ask passhportd to
+# change its SSH key.
 #
 # If the target has no key of PaSSHport yet (the user typed a password), put
 # the one of the bastion there first. The password is not known: the
@@ -17,11 +18,13 @@ USERNAME="$8"
 PASSHHOMEDIR="/home/passhport"
 PUBLIC="${PASSHHOMEDIR}/.ssh/id_ed25519.pub"
 
-change_key() {
+call_passhportd() {
     "${PASSHHOMEDIR}/passhport-run-env/bin/python3" \
         "${PASSHHOMEDIR}/passhport/tools/bin/passhportd-call" \
-        --url "${URL}" --cert "${CERT}" "target/rotatekey/${TARGETNAME}/${USERNAME}"
+        --url "${URL}" --cert "${CERT}" "$@"
 }
+
+change_key() { call_passhportd "target/rotatekey/${TARGETNAME}/${USERNAME}"; }
 
 # Only through the connection of the user: never a new one
 through_session() {
@@ -29,6 +32,11 @@ through_session() {
         -o BatchMode=yes -o ProxyCommand=false \
         -p "${PORT}" -l "${LOGIN}" -- "${HOST}" "$1"
 }
+
+# Only read, nothing is written on the target
+SYSTEM="$(timeout 15 bash -c "$(declare -p PORT LOGIN HOST CONTROLPATH; declare -f through_session)
+    through_session 'cat /etc/os-release'" < /dev/null 2> /dev/null | head -c 9000 | tr -d '\0')"
+[ -z "${SYSTEM}" ] || call_passhportd --stdin content "target/system/${TARGETNAME}" <<< "${SYSTEM}"
 
 ANSWER="$(change_key)"
 case "${ANSWER}" in

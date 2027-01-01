@@ -13,7 +13,7 @@ $(document).ready(function () {
             window.location.href = '/list/' + elttype;
         }).fail(function(XMLHttpRequest) {
             bootbox.alert({message: text(XMLHttpRequest.responseText ||
-                                         "No answer from passhweb"),
+                                         "PaSSHport doesn't answer"),
                            className: "modal modal-danger fade in"});
         });
     };

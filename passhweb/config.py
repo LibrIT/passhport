@@ -11,9 +11,9 @@ import configparser
 conf = configparser.ConfigParser()
 conffile = "passhweb.ini"
 if os.path.isfile("/etc/passhport/" + conffile):
-    conf.read("/etc/passhport/" + conffile)
+    conf.read("/etc/passhport/" + conffile, encoding="utf-8")
 else:
-    conf.read(sys.path[0] + "/" + conffile)
+    conf.read(sys.path[0] + "/" + conffile, encoding="utf-8")
 
 
 """ Server configuration """
@@ -34,8 +34,6 @@ certificate_path = conf.get("SSL", "SSL_CERTIFICAT")
 DEBUG = conf.getboolean("Misc", "DEBUG", fallback=False)
 # Allow a username to connect without the right password when LDAP enabled
 LOGINNOPWD  = conf.get("Misc", "LOGINNOPWD", fallback=False)
-FIRSTLAUNCH = conf.getboolean("Misc", "FIRSTLAUNCH",
-            fallback=os.path.exists("/home/passhport/passhport/.firstlaunch"))
 SECRET = conf.get("Misc", "SECRET", fallback="").strip()
 # Secret given in the sources: anybody could sign a session cookie with it
 PUBLIC_SECRETS = ("", "bsqdttyqiuceccmcmpgg")
@@ -73,12 +71,16 @@ def persistent_secret(path):
 
 if SECRET in PUBLIC_SECRETS:
     SECRET = persistent_secret(SECRET_FILE)
-CONFIGSCRIPT = conf.get("Misc", "CONFIGSCRIPT", fallback="/home/passhport/passhport/passhweb/passhconfig/deployconf.sh")
 
 # Address of the bastion in the commands of the guides (default: the address
 # of this page and 22)
 SSH_HOSTNAME = conf.get("Misc", "SSH_HOSTNAME", fallback="").strip()
 SSH_PORT     = conf.get("Misc", "SSH_PORT", fallback="22").strip()
+
+""" Login page, all optional """
+NOTICE, CONTACT, LOGO, ENVIRONMENT = (
+    conf.get("Login", key, fallback="", raw=True).strip()
+    for key in ("NOTICE", "CONTACT", "LOGO", "ENVIRONMENT"))
 
 """ Module configuration """
 # To enable LDAP you must configure passhportd
@@ -87,10 +89,17 @@ LDAP           = conf.getboolean("Modules", "LDAP", fallback=False)
 # every visitor is superadmin: only allowed if explicitly set to True
 ANONYMOUS_ADMIN = conf.getboolean("Modules", "ANONYMOUS_ADMIN", fallback=False)
 # Second factor after the password: off, superadmins or all. TOTP code of the
-# user, or code given by "ssh passhport@bastion web-login"
+# user, or code given by "ssh passhport@bastion passh-login"
 WEB_MFA = conf.get("Modules", "WEB_MFA", fallback="off").strip().lower()
 if WEB_MFA not in ("off", "superadmins", "all"):
     raise ValueError("passhweb.ini: WEB_MFA must be off, superadmins or all")
+# SSH in the browser, needs the service of tools/bin/passhport-webssh.sh and
+# a login: without one, nobody has a second factor
+WEB_SSH = LDAP and conf.getboolean("Modules", "WEB_SSH", fallback=False)
+# Page Files (tools/bin/passhport-webssh.sh files on)
+WEB_FILES = WEB_SSH and conf.getboolean("Modules", "WEB_FILES", fallback=False)
+# Remote desktop of the Windows servers (tools/bin/passhport-rdp.sh)
+RDP = conf.getboolean("Modules", "RDP", fallback=False)
 # Longest session, in hours. 0 = until the browser is closed
 SESSION_HOURS = conf.getint("Modules", "SESSION_HOURS",
                             fallback=0 if WEB_MFA == "off" else 8)
@@ -104,14 +113,4 @@ MCP_KEY_HASH = conf.get("MCP", "KEY_HASH", fallback="").strip().lower()
 MCP_ALLOWED_IPS = [ipaddress.ip_network(n.strip(), strict=False) for n in
                    conf.get("MCP", "ALLOWED_IPS", fallback="").split(",")
                    if n.strip()]
-
-""" Configuration paths """
-PUBSSH = conf.get("ConfigFiles", "PUBSSH",
-            fallback="/home/passhport/passhweb/passhconfig/sshkey.pub")
-PRIVSSH = conf.get("ConfigFiles", "PRIVSSH",
-            fallback="/home/passhport/passhweb/passhconfig/sshkey")
-SSLCERT = conf.get("ConfigFiles", "SSLCERT",
-            fallback="/home/passhport/passhweb/passhconfig/ssl.cert")
-SSLKEY  = conf.get("ConfigFiles", "SSLKEY",
-            fallback="/home/passhport/passhweb/passhconfig/ssl.key")
 

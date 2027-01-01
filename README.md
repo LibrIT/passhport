@@ -1,148 +1,133 @@
-PaSSHport
-=========
-[![Documentation Status](https://readthedocs.org/projects/passhport/badge/?version=latest)](http://docs.passhport.org/en/latest/?badge=latest)
+# PaSSHport: open source SSH bastion with session recording
 
-**An SSH bastion that answers one question: who can reach which server, and what did they do there?**
+[![Release](https://img.shields.io/github/v/release/LibrIT/passhport)](https://github.com/LibrIT/passhport/releases/latest)
+[![License: AGPL v3](https://img.shields.io/github/license/LibrIT/passhport)](LICENSE)
+[![Documentation](https://readthedocs.org/projects/passhport/badge/?version=latest)](https://docs.passhport.org)
 
-Your main sysadmin leaves the company. Are you sure all their SSH accesses are revoked? What about
-the interns, the consultants, the contractor who came for two weeks? With SSH keys copied on
-every server, nobody really knows. PaSSHport puts a single gateway in front of your servers,
-switches, routers and appliances: users connect through it, accesses are granted and revoked in
-one place, and every session is recorded.
+**Your main sysadmin leaves the company. Are you sure all their SSH accesses are revoked?
+And the interns? The contractor who came for two weeks?**
 
-Features
---------
+With SSH keys copied on every server, nobody really knows. With PaSSHport, everybody goes through
+one gateway: you decide who can reach which server, and you can replay what they did there.
 
-- **Centralized access control**: users and targets (any SSH server or appliance), grouped in
-  usergroups and targetgroups (roles: sysadmins, network team, supervision...). Revoke a user
-  once, everywhere.
-- **Session recording**: every session is logged and recorded, with the connection history per
-  user and per target.
-- **Transparent for the users**: `ssh`, `scp` (with or without `-O`), `sftp`, `sshfs`, `rsync`
-  and direct commands go through the bastion; `ssh bastion ssh-config` gives a ready-made
-  `~/.ssh` configuration so that `ssh <target>` just works.
-- **Multi-factor authentication, per user** *(new)*: a TOTP code from a phone application, a
-  FIDO2 security key (YubiKey, Windows Hello...), or the user's choice. Enrollment in
-  self-service, batch assignment per usergroup.
-- **Access expiration** *(new in the web interface)*: give an access until a date; sessions end
-  when it expires.
-- **Administration** from the command line (`passhport-admin`), the web interface
-  (`passhweb`) or the REST API, also from a workstation with short-lived API tokens *(new)*.
-- **Several SSH keys per user** *(new)*: second computer, spare security key.
-- **Guided updates, backup and restore** *(new)*: one command updates, asks about the new
-  features and lists what is left to do; secrets synchronization for high availability.
+![A user connects to the bastion with ssh, chooses a server and works on it](docs/images/readme/terminal.svg)
 
-What makes it different
------------------------
+Paul works as usual. The session is recorded: an administrator can replay it, or find it by a word seen on the screen.
 
-- **No agent on the targets**: PaSSHport only needs SSH access to them with its own key.
-- **No change on the client side**: a standard OpenSSH client (Linux, macOS, Windows) is enough.
-- **Independent of any directory**: works on its own (LDAP is optional, for the web interface).
-- **One Unix account on the bastion**: all users log in as `passhport`; their SSH key tells who
-  they are (forced command), which keeps the bastion simple to audit. Port, agent and X11
-  forwarding are forbidden to them.
-- **Open source** (AGPL v3), built only on open source components (OpenSSH, Python, Flask,
-  Apache, PostgreSQL or SQLite).
+[Quick start](#quick-start) · [What you get](#what-you-get) · [Documentation](https://docs.passhport.org) · [Changelog](CHANGELOG.md)
 
-Requirements
-------------
+## How it works
 
-- **Bastion**: Debian 13 (an existing one on Debian 12 can still be updated) with OpenSSH server (≥ 8.2 for security keys, ≥ 8.4 for their
-  PIN). The installation script adds Python 3, Apache with mod_wsgi and PostgreSQL or SQLite.
-- **Users**: any OpenSSH client (≥ 7.8 for `ssh-config` and scp without `-O`; ≥ 8.2 with
-  libfido2 for security keys, Windows ≥ 8.9).
-- **Targets**: an SSH server accepting the public key of the bastion.
+![Users connect to PaSSHport, which checks who they are, where they can go and until when, then opens and records the session on the server](docs/images/readme/how-it-works.svg)
 
-Quick start
------------
+- **Nothing to install on your servers.** They only have to accept the SSH key of the bastion.
+- **Somebody leaves? Delete one user.** The servers never had their key.
 
-On a fresh Debian 13, as root, with curl installed:
+## Keep your tools
 
 ```
-bash <(curl -s https://raw.githubusercontent.com/librit/passhport/master/tools/install/install_debian_13.sh)
+ssh web01
+scp backup.sql web01:/tmp/
+rsync -a site/ web01:/var/www/site/
 ```
 
-It installs everything, creates the `root@localhost` target and offers to create your first
-user. Then, as the `passhport` user:
+Nothing new? That's the point: **these commands go through PaSSHport.** No client to install, no new
+command to learn. Your users add [one small SSH configuration](#quick-start), once, and everything
+else happens on the bastion. No SSH client at all? A browser is enough.
+
+## What it looks like
+
+**Who can access this server, and why?** Directly or through a group, and until when.
+
+![The users who can access a server, with the group which gives the access and its end date](docs/images/readme/who-can-access.png)
+
+**What did they do there?** Replay the session, or search a word seen on the screen.
+
+![Replay of a recorded SSH session in the browser](docs/images/readme/replay.png)
+
+**What should I look at today?**
+
+![Dashboard: unreachable servers, users without MFA, accesses about to end, activity and open sessions](docs/images/readme/dashboard.png)
+
+## Quick start
+
+You need a fresh Debian 13, and one server to connect to.
+
+**1. Install the bastion**, as root ([read the script first](tools/install/install_debian_13.sh)):
 
 ```
-passhport-admin user create alice@example.com "ssh-ed25519 AAAA... alice@laptop"
+apt install -y curl
+bash <(curl -fsSL https://raw.githubusercontent.com/LibrIT/passhport/master/tools/install/install_debian_13.sh)
+```
+
+It first asks: production (PostgreSQL) or quick test (SQLite). At the end, it asks for your name, your SSH public key and a password: you are the first administrator.
+It also shows a rescue key, once: save it in your password manager.
+
+**2. Add a server and a user**, in the web interface (`https://bastion/`) or as the `passhport` user:
+
+```
 passhport-admin target create web01 web01.example.com
-passhport-admin target adduser alice@example.com web01
+passhport-admin user create alice@example.com "ssh-ed25519 AAAA... alice@laptop"
+passhport-admin target adduser alice@example.com web01 --expires-at=2027-03-31
 ```
 
-Put the bastion's public key (`/home/passhport/.ssh/id_ed25519.pub`) in
-`~root/.ssh/authorized_keys` of `web01`. Alice can now connect:
+**3. Let the bastion in:** add its public key, `/home/passhport/.ssh/id_ed25519.pub`, to
+`/root/.ssh/authorized_keys` on `web01`.
+
+**4. Alice connects.** The first time, she scans a QR code with her phone, or uses a security key:
 
 ```
-ssh passhport@bastion          # menu with her targets
-ssh -t passhport@bastion web01 # straight to web01
+ssh passhport@bastion            # the menu with her servers
+ssh -t passhport@bastion web01   # then, straight to web01
 ```
 
-The web interface is on `https://bastion/`: configure its login first (LDAP or a password file,
-see [Web interface login](docs/installation-and-configuration/installation-on-debian.rst)).
-Next steps: [Getting started](docs/getting-started.rst).
+Tired of typing the name of the bastion? `ssh passhport@bastion passh-ssh-config` gives the configuration
+which makes `ssh web01` enough.
 
-Installation and deployment
----------------------------
+Next: [getting started](https://docs.passhport.org/en/latest/getting-started.html), with groups and a real example.
 
-- **Automated installation** on Debian 13: `tools/install/install_debian_13.sh` (above),
-  [details and manual installation](docs/installation-and-configuration/installation-on-debian.rst).
-- **Production with Apache and TLS**:
-  [Apache/WSGI](docs/installation-and-configuration/apache-wsgi-for-production.rst),
-  [PostgreSQL backend](docs/installation-and-configuration/use-postgresql-as-backend.rst),
-  [certificate renewal](docs/installation-and-configuration/renew-certificate.rst).
-- **Docker image** (build): `docker build -t passhport .` (Debian 13, installation script in
-  container mode).
-- **Several nodes** sharing a PostgreSQL database: same configuration and key files on every node,
-  a unique `NODE_NAME` each (see the [MFA](docs/installation-and-configuration/mfa.rst) and
-  [upgrade](docs/installation-and-configuration/upgrade.rst) pages).
+## What you get
 
-Documentation
--------------
+| | |
+|---|---|
+| **Access control** | Users and servers in groups, end date of an access, allowed hours |
+| **Audit** | Recording, replay and search of the sessions, history by user and by server, alerts by mail, retention time (GDPR) |
+| **Strong authentication** | Code from a phone (TOTP) or security key (FIDO2, Windows Hello), chosen for each user |
+| **Windows servers** | Remote desktop (RDP) with the same accesses and second factor, recorded in video; the users never know the password |
+| **In the browser** | Administration, SSH terminal, Windows desktops and file transfer, for people without an SSH client |
+| **SSH keys** | One key per server, replaced automatically; age of the keys of the users |
+| **Automation** | Command line (`passhport-admin`), [REST API](docs/installation-and-configuration/api.rst), tokens which only read |
+| **Accounts** | LDAP or local accounts, for the contractors who are not in your directory |
 
-Full documentation: **https://docs.passhport.org** (sources in [`docs/`](docs/)).
+It relies on the OpenSSH of your system, not on a rewritten SSH server.
 
-- [Introduction](docs/introduction.rst) and [getting started](docs/getting-started.rst)
-- [passhport-admin reference](docs/passhport-admin/index.rst)
-- Users: [connect](docs/user-side-usage/connect_to_passhport.rst),
-  [scp, sftp, rsync](docs/user-side-usage/scp.rst), [second factor](docs/user-side-usage/mfa.rst)
-- Admins: [multi-factor authentication](docs/installation-and-configuration/mfa.rst),
-  [remote administration with API tokens](docs/installation-and-configuration/api-remote-access.rst),
-  [transparent connections (`PASSHPORT_TARGET`)](docs/installation-and-configuration/make-passhport-more-transparent-for-user.rst)
+## Is it for me?
 
-Upgrade and migration
----------------------
+**Yes** if you manage Linux servers, switches, routers, firewalls or appliances with SSH, and want
+to host your bastion yourself.
 
-One command, as root. It backs everything up first, updates, asks about each new feature (with
-its impact), and ends with a summary of what is left to do and how to go back if needed:
+**Not yet** if you need to record Kubernetes or database queries: PaSSHport does SSH and the remote desktop of Windows (RDP).
+
+## Requirements
+
+- **Bastion:** Debian 13. The installation adds Apache and Python. You choose: PostgreSQL for production, SQLite for a quick test.
+- **Users:** any OpenSSH client, on Linux, macOS or Windows, or a browser.
+- **Servers:** anything with an SSH server.
+
+## Update
+
+One command, as root. It makes a backup, explains each new feature before asking, and ends with what is left to do:
 
 ```
 bash /home/passhport/passhport/tools/bin/update-passhport.sh
 ```
 
-From 3.0.x, get the new update script once (the 3.0 one doesn't know the new steps):
+From 3.0, or to go back: [upgrade guide](docs/installation-and-configuration/upgrade.rst).
 
-```
-su passhport -c "git -C /home/passhport/passhport fetch --tags origin"
-su passhport -c "git -C /home/passhport/passhport show origin/master:tools/bin/update-passhport.sh" > /tmp/update-passhport.sh
-bash /tmp/update-passhport.sh -r master
-```
+## Help and contributions
 
-Read the **[upgrade guide](docs/installation-and-configuration/upgrade.rst)** first (breaking
-changes, older versions, backup and restore) and the **[changelog](CHANGELOG.md)**.
+- A question, a bug, an idea: [open an issue](https://github.com/LibrIT/passhport/issues).
+- Pull requests are welcome. Run the tests of the part you change: `python -m pytest` in `passhportd`,
+  `passhport`, `passhweb` or `passhport-admin`.
 
-License and contributing
-------------------------
-
-PaSSHport is free software, released under the [GNU Affero General Public License v3](LICENSE),
-by LibrIT and its contributors.
-
-Bug reports and feature requests: [GitHub issues](https://github.com/LibrIT/passhport/issues)
-(templates provided). Contributions are welcome as pull requests on
-[LibrIT/passhport](https://github.com/LibrIT/passhport); run the tests of the parts you change
-(`python -m pytest` in `passhportd`, `passhport`, `passhweb` and `passhport-admin`).
-
-Since 2026, PaSSHport is co-developed with AI.
-
-Website: http://www.passhport.org
+PaSSHport is free software ([AGPL v3](LICENSE)) by LibrIT and its contributors. Since 2026, it is co-developed with AI.

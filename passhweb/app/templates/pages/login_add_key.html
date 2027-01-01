@@ -1,0 +1,19 @@
+{% extends "skels/login.html" %}
+{% import "html_elements/macros/login.html" as login %}
+{% block title %}{{ "Next time, just touch your key" if not first else "Add your security key" if only else "Your phone or a security key?" }}{% endblock %}
+{% block who %}{% if first %}{{ super() }}{% else %}{{ name }}{% endif %}{% endblock %}
+{% block step %}
+<p>{{ "It will prove it's you, after your password." if first else "No more command to run: your password, then a touch." }}</p>
+<form id="webkey" method="post" data-question="{{ question }}" data-leave="{{ phone if first else next }}"{% if not first %} data-optional="1"{% endif %}>
+    {{ form.hidden_tag() }}
+    <input type="hidden" name="credential">
+    <div class="alert" style="display: none"></div>
+    {{ login.key_button("A security key" if first and not only else "Use my key") }}
+    {% if first and not only %}
+    <a class="main" style="margin-top: 12px" href="{{ phone }}">My phone</a>
+    {% elif not first %}
+    <p class="more"><a id="notnow" href="{{ next }}">No thanks</a></p>
+    {% endif %}
+</form>
+{% endblock %}
+{% block script %}{{ login.key_script() }}{% endblock %}

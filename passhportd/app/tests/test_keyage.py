@@ -1,7 +1,6 @@
 # -*-coding:Utf-8 -*-
 """Age of the SSH keys: dates, dashboard and reminders"""
 import base64
-import json
 import os
 from datetime import date, datetime, timedelta
 
@@ -12,6 +11,8 @@ from app import db
 from app.models_mod.targetkey import Setting
 from app.models_mod.user import User
 from app.views_mod import keyage
+
+from .conftest import key_path
 
 
 def security_key():
@@ -33,9 +34,8 @@ def mails(monkeypatch):
 
 
 def create(client, name, sshkey):
-    r = client.post("/user/create", data={"name": name, "comment": "",
-                                          "sshkey": sshkey})
-    assert r.status_code == 200, r.data
+    r = client.post("/api/v1/users", json={"name": name, "ssh_key": sshkey})
+    assert r.status_code == 201, r.data
 
 
 def user(name="alice"):
@@ -52,21 +52,24 @@ def set_age(name, days, extra=None):
 
 
 def message(client, name="alice"):
-    r = client.get("/api/user/keyreminder/" + name)
+    r = client.get("/internal/user/keyreminder/" + name)
     assert r.status_code == 200
     return r.json["message"]
 
 
 def dashboard(client):
-    return client.get("/api/dashboard/admin").json
+    return client.get("/internal/dashboard/admin").json
+
+
+def keys_of(client):
+    return client.get("/api/v1/users/alice/keys").json["items"]
 
 
 def test_old_keys(client, key, mails):
     today = date.today().isoformat()
     create(client, "alice", key() + " laptop")
     create(client, "bob", key())
-    assert "SSH key date: " + today in client.get(
-        "/user/show/alice").data.decode()
+    assert keys_of(client)[0]["added"].startswith(today)
     assert message(client) == "" and mails == []
     assert dashboard(client)["old_keys"] == []
 
@@ -75,17 +78,16 @@ def test_old_keys(client, key, mails):
     assert [k["user"] for k in old["old_keys"]] == ["alice"]
     assert old["old_keys_age"] == "2 years" and old["unknown_keys"] == 0
     assert "more than 2 years old" in message(client)
-    assert json.loads(client.get("/api/user/show/alice").data)[0][
-        "sshkeys"][0]["old"]
+    assert keys_of(client)[0]["old"]
     assert message(client, "bob") == ""
 
     # The spare key is new, then old too
-    client.post("/user/sshkey/add", data={"name": "alice", "sshkey": key(),
-                                          "comment": "desk\x1b[31m"})
+    client.post("/api/v1/users/alice/keys",
+        json={"ssh_key": key(), "comment": "desk"})
     assert len(dashboard(client)["old_keys"]) == 1
     set_age("alice", 1000, 0)
     keys = dashboard(client)["old_keys"]
-    assert [k["key"] for k in keys][0] == "desk[31m" and len(keys) == 2
+    assert [k["key"] for k in keys][0] == "desk" and len(keys) == 2
     assert message(client).startswith("Your SSH keys desk")
 
 
@@ -124,8 +126,7 @@ def test_unknown_dates(client, key, mails):
     since.value = date.today().isoformat()
     db.session.commit()
     assert dashboard(client)["unknown_keys"] == 1 and message(client) == ""
-    assert "SSH key date: before " in client.get("/user/show/alice"
-                                                 ).data.decode()
+    assert keys_of(client)[0]["added"] is None
 
 
 def test_one_mail_by_month(client, key, mails):
@@ -147,9 +148,7 @@ def test_one_mail_by_month(client, key, mails):
 
 
 def edit(client, **data):
-    form = dict.fromkeys(("new_name", "new_sshkey", "new_comment"), "")
-    form.update(data, name="alice")
-    r = client.post("/user/edit", data=form)
+    r = client.patch("/api/v1/users/alice", json=data)
     assert r.status_code == 200, r.data
 
 
@@ -158,21 +157,19 @@ def test_the_date_follows_the_key(client, key, mails):
     create(client, "alice", first)
     set_age("alice", 800)
     old = user().sshkey_date
-    edit(client, new_comment="x", new_sshkey=first) # same key
+    edit(client, comment="x", ssh_key=first) # same key
     assert user().sshkey_date == old
-    edit(client, new_sshkey=key())
+    edit(client, ssh_key=key())
     assert user().sshkey_date > old
 
     # Spare security key, first with fido2, and back when it is removed
     set_age("alice", 800)
     old = user().sshkey_date
-    client.post("/user/sshkey/add", data={"name": "alice", "comment": "",
-                                          "sshkey": security_key()})
+    client.post("/api/v1/users/alice/keys", json={"ssh_key": security_key()})
     added = user().extrakeys[0].created_at
-    edit(client, new_mfa_method="fido2")
+    edit(client, mfa_method="fido2")
     assert user().sshkey.startswith("sk-") and user().sshkey_date == added
     assert user().extrakeys[0].created_at == old
-    edit(client, new_mfa_method="none")
-    assert client.post("/user/sshkey/remove", data={
-        "name": "alice", "sshkeyhash": user().sshkeyhash}).status_code == 200
+    edit(client, mfa_method="none")
+    assert client.delete(key_path("alice", user().sshkeyhash)).status_code == 204
     assert user().sshkey_date == old

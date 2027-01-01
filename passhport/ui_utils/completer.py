@@ -1,10 +1,7 @@
 # -*-coding:Utf-8 -*-
 
 """Contains an object used to complete the targets names on the menu cli"""
-import os
-import sys
 import readline
-import glob
 
 class tabCompleter(object):
     """ https://gist.github.com/iamatypeofwalrus/5637895 """

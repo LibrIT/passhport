@@ -15,7 +15,6 @@ from . import user as user
 from . import target as target
 from . import usergroup as usergroup
 from . import targetgroup as targetgroup
-import config
 
 
 def list(obj):
@@ -50,17 +49,7 @@ def show(obj):
 def delete(obj):
     """Ask arguments for deleting an existing object"""
     name = input("Name: ")
-
-    if req.show(obj, {"<name>": name}) == 0:
-        confirmed = req.ask_confirmation("Are you sure you want to delete " + \
-            name + "? [y/N] ")
-
-        if confirmed:
-            return req.get(config.url_passhport + obj + "/delete/" + name)
-        else:
-            print("Operation aborted.")
-
-    return None
+    return req.delete(obj, {"<name>": name})
 
 
 def create(obj):
@@ -192,6 +181,12 @@ def mfaunlock(obj):
     return req.mfaunlock(obj, {"<name>": name})
 
 
+def code(obj):
+    """Ask the user who needs a code"""
+    name = input("Name: ")
+    return req.code(obj, {"<name>": name})
+
+
 def setmfa(obj):
     """Ask arguments for a batch MFA assignment"""
     return req.setmfa(obj, user.prompt_setmfa())
@@ -214,3 +209,8 @@ def listkeys(obj):
     """Ask the user whose keys are listed"""
     name = input("Name of the user: ")
     return req.listkeys(obj, {"<name>": name})
+
+
+def forgetcertificate(obj):
+    """Ask the name, then send the request"""
+    req.forgetcertificate(obj, {"<name>": input("Name: ")})

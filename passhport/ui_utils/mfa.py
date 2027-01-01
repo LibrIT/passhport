@@ -23,11 +23,13 @@ ATTEMPTS = 3
 # reach a key plugged there. One line, the same in PowerShell, bash and zsh:
 # no "&&" nor "<" (PowerShell 5.1), no "-f ~/..." (PowerShell gives ~ as is to
 # ssh-keygen). The default file is right everywhere and ssh tries it without -i.
-ENROLL_COMMAND = "enroll-key"
-# Code for the login of passhweb: ssh bastion web-login
-WEB_COMMAND = "web-login"
-# Second phone of a totp user: ssh -t bastion add-phone
-PHONE_COMMAND = "add-phone"
+ENROLL_COMMAND = "passh-enroll-key"
+# Code for the login of passhweb: ssh bastion passh-login
+WEB_COMMAND = "passh-login"
+# Ticket for the remote desktop: ssh bastion passh-rdp
+RDP_COMMAND = "passh-rdp"
+# Second phone of a totp user: ssh -t bastion passh-add-phone
+PHONE_COMMAND = "passh-add-phone"
 FIDO2_KEYGEN = "ssh-keygen -t ed25519-sk -O verify-required"
 FIDO2_LINE = FIDO2_KEYGEN + "; cat ~/.ssh/id_ed25519_sk.pub | ssh "
 
@@ -36,28 +38,25 @@ FIDO2_LINE = FIDO2_KEYGEN + "; cat ~/.ssh/id_ed25519_sk.pub | ssh "
 GRACE_KEY = "grace-key"
 KEEPCONNECT = "keepconnect"
 
-# Lines of stdin read by enroll-key, and their size
+# Lines of stdin read by passh-enroll-key, and their size
 MAX_LINES = 20
 MAX_LENGTH = 4096
 
 
-def is_enroll_request(originalcmd, targetnames):
-    """True for "ssh bastion enroll-key" (a target with the same name keeps
-       the priority)"""
-    return bool(originalcmd) and originalcmd.strip() == ENROLL_COMMAND and \
-           ENROLL_COMMAND not in targetnames
+def is_enroll_request(originalcmd):
+    """True for "ssh bastion passh-enroll-key". No target can have this name, the
+       same for all the commands"""
+    return bool(originalcmd) and originalcmd.strip() == ENROLL_COMMAND
 
 
-def is_web_login(originalcmd, targetnames):
-    """True for "ssh bastion web-login" (same priority rule)"""
-    return bool(originalcmd) and originalcmd.strip() == WEB_COMMAND and \
-           WEB_COMMAND not in targetnames
+def is_web_login(originalcmd):
+    """True for: ssh bastion passh-login"""
+    return bool(originalcmd) and originalcmd.strip() == WEB_COMMAND
 
 
-def is_add_phone(originalcmd, targetnames):
-    """True for "ssh -t bastion add-phone" (same priority rule)"""
-    return bool(originalcmd) and originalcmd.strip() == PHONE_COMMAND and \
-           PHONE_COMMAND not in targetnames
+def is_add_phone(originalcmd):
+    """True for: ssh -t bastion passh-add-phone"""
+    return bool(originalcmd) and originalcmd.strip() == PHONE_COMMAND
 
 
 def has_color(term, isatty):
@@ -83,6 +82,8 @@ def refused(message):
 
 
 ACCEPTED = (True, "", 0)
+# Terminal of passhweb, which checked the second factor (passhweb/webssh.py)
+WEB = "web"
 
 
 class Mfa(object):
@@ -135,6 +136,8 @@ class Mfa(object):
 
     def check(self, interactive):
         """Return (accepted, message for stderr, exit status)"""
+        if self.origin == WEB:
+            return ACCEPTED
         status = self.status()
         if status is None:
             # Fail closed: we can't know if the user needs MFA
@@ -243,7 +246,7 @@ class Mfa(object):
                  self.address + " " + PHONE_COMMAND + "\n")
 
     def add_phone(self, isatty):
-        """ssh -t bastion add-phone: second phone of a totp user, proved by a
+        """ssh -t bastion passh-add-phone: second phone of a totp user, proved by a
            code of the first one"""
         if not isatty:
             return refused("a terminal is needed: ssh -t " + self.address +
@@ -338,7 +341,7 @@ class Mfa(object):
         return (False, "", 0)
 
     def web_login(self, isatty):
-        """ssh -t bastion web-login: code for the login of passhweb, once the
+        """ssh -t bastion passh-login: code for the login of passhweb, once the
            MFA of the user is accepted (grace time of the security key
            included). A new user enrolls first."""
         status = self.status()
@@ -367,8 +370,28 @@ class Mfa(object):
                  str(answer["minutes"]) + " minutes, only once)\n")
         return ACCEPTED
 
+    def rdp_login(self, isatty):
+        """ssh bastion passh-rdp: the MFA of a login, but nothing is asked
+           during the grace time, as for scp. A new user enrolls first."""
+        status = self.status()
+        if status is None:
+            return refused("MFA status unavailable, connection refused")
+        enrolled = status.get("state") == "enrolled"
+        if status["method"] == "choice" or \
+           status["method"] == "totp" and not enrolled:
+            if not isatty:
+                return refused("you must first choose your second factor: " +
+                               "ssh -t " + self.address)
+        elif status["method"] == "totp" and \
+                int(status.get("grace_minutes", 0) or 0) > 0 and \
+                self.api("POST", "mfa/grace/check", {
+                    "name": self.username, "ssh_connection":
+                    self.environ.get("SSH_CONNECTION", "")})[0] == 200:
+            return ACCEPTED
+        return self.check(True)
+
     def enroll_key(self, stream):
-        """ssh bastion enroll-key: public key of the security key on stdin.
+        """ssh bastion passh-enroll-key: public key of the security key on stdin.
            Same rules as the menu, checked by passhportd (choice users only,
            within the enrollment window)."""
         sshkey = read_key(stream)

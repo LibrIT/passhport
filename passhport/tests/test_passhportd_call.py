@@ -32,6 +32,19 @@ class FakeGet(object):
         return self.answer
 
 
+def test_post_of_the_standard_input(ini, monkeypatch):
+    import io
+    post = FakeGet(Answer("System: x"))
+    monkeypatch.setattr(call.sys, "stdin", io.TextIOWrapper(
+        io.BytesIO(b"ID=debian\n\xff")))
+    assert call.main(["--stdin", "content", "target/system/web"],
+                     post=post) == 0
+    url, kwargs = post.calls[0]
+    assert url.endswith("/target/system/web")
+    assert kwargs["data"] == {"content": "ID=debian\n\ufffd"}
+    assert kwargs["verify"] == "/etc/cert.pem"
+
+
 @pytest.fixture
 def ini(tmp_path, monkeypatch):
     path = tmp_path / "passhport.ini"
@@ -56,7 +69,7 @@ def test_call_checks_the_certificate(ini, capsys):
     get = FakeGet(Answer("Done"))
     assert call.main(["connection/ssh/endsession/42"], get) == 0
     url, kwargs = get.calls[0]
-    assert url == "https://localhost:5000/connection/ssh/endsession/42"
+    assert url == "https://localhost:5000/internal/connection/ssh/endsession/42"
     assert kwargs["verify"] == "/etc/cert.pem"
     assert capsys.readouterr().out == "Done\n"
 
@@ -67,7 +80,7 @@ def test_url_and_cert_given(ini):
     call.main(["--url", "https://bastion:5000", "--cert", "/dev/null",
                "/target/changepassword/web01"], get)
     url, kwargs = get.calls[0]
-    assert url == "https://bastion:5000/target/changepassword/web01"
+    assert url == "https://bastion:5000/internal/target/changepassword/web01"
     assert kwargs["verify"] is True # /dev/null: no CA file given
 
 
@@ -88,3 +101,9 @@ def test_connection_error(ini, capsys):
     get = FakeGet(error=requests.ConnectionError("refused"))
     assert call.main(["x"], get) == 1
     assert "refused" in capsys.readouterr().err
+
+
+def test_rest_api(ini):
+    get = FakeGet(Answer("{}"))
+    call.main(["api/v1/users"], get)
+    assert get.calls[0][0] == "https://localhost:5000/api/v1/users"

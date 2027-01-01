@@ -30,7 +30,8 @@ def old_keys(user_id=None):
     if config.SSH_KEY_MAX_DAYS <= 0:
         return [], 0
     since = keyage.dates_since()
-    first = db.session.query(User.name, User.sshkey, User.sshkey_date)
+    first = db.session.query(User.name, User.sshkey, User.sshkey_date) \
+        .filter(User.sshkey != "")
     others = db.session.query(User.name, UserSshkey.sshkey,
                               UserSshkey.created_at, UserSshkey.comment) \
         .join(UserSshkey, UserSshkey.user_id == User.id)
@@ -95,7 +96,7 @@ def mail_admins():
                   "[PaSSHport] SSH keys to change: " + str(len(lines)))
 
 
-@app.route("/api/user/keyreminder/<name>")
+@app.route("/internal/user/keyreminder/<name>")
 def api_user_keyreminder(name):
     """What to tell this user about their old keys, empty if nothing"""
     u = utils.get_user(name)

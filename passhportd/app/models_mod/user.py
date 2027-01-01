@@ -1,19 +1,17 @@
 # -*-coding:Utf-8 -*-
 
-import sys
 import uuid
 from datetime import datetime
-from datetime import timedelta
-from datetime import date
 from sshpubkeys import SSHKey
 
 from app import app
 from app import db
+from app.models_mod import hours
 from app.models_mod import target
 from app.models_mod import usergroup
 from app.models_mod import targetgroup
-from app.models_mod.jsontext import to_json
-from app.models import Target_User, Target_Group, TGroup_User, Tgroup_Group
+from app.models import Target_User, Target_Group, TGroup_User, \
+    Tgroup_Group, User_Log
    
 class User(db.Model):
     """User defines information for every adminsys using passhport"""
@@ -35,6 +33,18 @@ class User(db.Model):
                            default="none", server_default="none")
     # totp and choice: self-service enrollment deadline (None: no deadline)
     mfa_enroll_before = db.Column(db.DateTime, nullable=True)
+    # Local account: password of passhweb (bcrypt), "" before the first login.
+    # NULL: LDAP or htaccess
+    password    = db.Column(db.String(100), nullable=True)
+    password_date = db.Column(db.DateTime, nullable=True)
+    # Without SSH key: only "totp" or "fido2", NULL if the user chooses.
+    # mfa_method is what they use
+    web_mfa     = db.Column(db.String(10), nullable=True)
+    # End of the account, and when the user can connect: models_mod/hours.py
+    ends_at     = db.Column(db.DateTime, nullable=True)
+    login_hours = db.Column(db.String(500), nullable=True)
+    # News seen in passhweb, and theme (JSON): views_mod/news.py
+    progress    = db.Column(db.Text, nullable=True)
 
 
     # Relations (in targetgroups)
@@ -77,44 +87,6 @@ class User(db.Model):
         order_by="UserSshkey.id")
 
 
-    def __repr__(self):
-        """Return main data of the user as a string"""
-        output = []
-
-        output.append("Email: {}".format(self.name))
-        dates = [k["created"] or "unknown" for k in self.show_sshkeys()]
-        output.append("SSH key: {}".format(self.sshkey))
-        output.append("SSH key date: {}".format(dates[0]))
-        for k, date in zip(self.extrakeys, dates[1:]):
-            output.append("Additional SSH key: {}".format(k.sshkey))
-            output.append("Additional SSH key date: {}".format(date))
-        output.append("Comment: {}".format(self.comment))
-        output.append("MFA: {}".format(self.show_mfa()))
-        output.append("Accessible target list: " + \
-            " ".join(self.accessible_targetname_list()))
-        output.append("\nDetails in access:\n" + \
-            "".join(self.accessible_target_list("details")))
-        if self.superadmin:
-            output.append("This user is a web interface superadmin")
-
-        return "\n".join(output)
-
-
-    def simplejson(self):
-        """Return a simplified data of the user as json but not all the data"""
-        return to_json({"email": self.name,
-                        "sshkey": self.sshkey,
-                        "sshkeyhash": self.show_sshkeyhash(),
-                        "logfilesize": self.show_logfilesize(),
-                        "mfa_method": self.show_mfa_method(),
-                        "mfa_state": self.show_mfa_state(),
-                        "extra_sshkeyhashes": [k.sshkeyhash
-                                       for k in self.extrakeys],
-                        "sshkeys": self.show_sshkeys(),
-                        "phones": self.show_phones(),
-                        "comment": self.comment})
-
-
     def show_name(self):
         """Return a string containing the user's name"""
         return self.name
@@ -147,17 +119,46 @@ class User(db.Model):
         return text
 
 
-    def show_mfa(self):
-        """Return the MFA method and its state, e.g. totp (enrolled)"""
-        state = self.show_mfa_state()
-        if state:
-            return self.show_mfa_method() + " (" + state + ")"
-        return self.show_mfa_method()
-
-
     def all_sshkeys(self):
-        """Return every SSH key of the user, the primary one first"""
-        return [self.sshkey] + [k.sshkey for k in self.extrakeys]
+        """Return every SSH key of the user, the primary one first. Empty:
+           web account, see is_web_account()"""
+        return [k for k in [self.sshkey] + [k.sshkey for k in self.extrakeys]
+                if k]
+
+
+    def is_web_account(self):
+        """Return True if the user has no SSH key: they only use passhweb.
+           Their second factor is a phone (totp) or a security key in the
+           browser (fido2), choice before their first login"""
+        return not self.sshkey
+
+
+    def is_local(self):
+        """Return True if the password of passhweb is in PaSSHport"""
+        return self.password is not None
+
+
+    def has_ended(self):
+        return self.ends_at is not None and self.ends_at <= datetime.now()
+
+
+    def closes_at(self):
+        """When what this user has open is closed: end of the account or of
+           the hours, None if never"""
+        ends = [self.ends_at, hours.closes_at(self.login_hours,
+                                              datetime.now())]
+        return min((e for e in ends if e), default=None)
+
+
+    def closed(self):
+        """Why this user can't connect now, "" if they can"""
+        if self.has_ended():
+            return "Your account ended on " + \
+                   self.ends_at.isoformat(" ", "minutes") + "."
+        if not hours.is_open(self.login_hours, datetime.now()):
+            return "You can only connect at these hours: " + \
+                   self.login_hours + "."
+        return ""
 
 
     def show_phones(self):
@@ -166,19 +167,10 @@ class User(db.Model):
         return mfa.user_phones(self)
 
 
-    def show_sshkeys(self):
-        """Return every SSH key of the user, described for passhweb"""
-        from app.models_mod import keyage
-        since = keyage.dates_since()
-        keys = [(self.sshkey, self.show_sshkeyhash(), "",
-                 self.sshkey_date)] + \
-               [(k.sshkey, k.sshkeyhash, k.comment, k.created_at)
-                for k in self.extrakeys]
-        return [{"type": sshkey.split(" ")[0], "sshkeyhash": sshkeyhash,
-                 "comment": comment or " ".join(sshkey.split()[2:]),
-                 "created": keyage.show_date(created, since),
-                 "old": keyage.is_old(sshkey, created, since)}
-                for sshkey, sshkeyhash, comment, created in keys]
+    def show_webkeys(self):
+        """Return the security keys used in passhweb"""
+        from app.models_mod import mfa
+        return mfa.user_webkeys(self)
 
 
     def use_security_key(self):
@@ -207,13 +199,6 @@ class User(db.Model):
         return self.comment
 
 
-    def is_manager(self):
-        """Return True if this user is a manager of any usergroup"""
-        if self.adminofug:
-            return True
-        return False
-
-
     def show_logfilesize(self):
         """Return the logfile maximum size fore this user, 0 if unlimited"""
         if not self.logfilesize:
@@ -227,6 +212,8 @@ class User(db.Model):
         """Return the sshkey hash or False it if field is empty"""
         if self.sshkeyhash:
             return self.sshkeyhash
+        if not self.sshkey:
+            return ""
 
         app.logger.warning("WARN: This user sshkey hash is not stored: " + self.name)
         return self.hash(self.sshkey)
@@ -280,25 +267,31 @@ class User(db.Model):
 
 
     def accessible_target_map(self):
-        """Return a map of accessible targets with effective expirations,
-        and the ways to each of them (via)."""
+        """Return a map of accessible targets with effective expirations.
+        through: every path, (usergroup, targetgroup), None if there is none"""
         now = datetime.now()
         access_map = {}
+        if self.has_ended():
+            return access_map
         usergroups = self.all_usergroups()
 
-        def merge_access(target_obj, expires_at, via):
+        def merge_access(target_obj, expires_at, ug=None, tg=None):
+            # Never after the end of the account
+            if self.ends_at and (expires_at is None or
+                                 expires_at > self.ends_at):
+                expires_at = self.ends_at
             # Merge multiple access paths: keep the latest expiration,
             # and treat any "no expiration" as unlimited.
             current = access_map.get(target_obj.id)
+            path = (ug and ug.name, tg and tg.name)
             if current is None:
                 access_map[target_obj.id] = {
                     "target": target_obj,
                     "expires_at": expires_at,
-                    "via": [via]
+                    "through": [path]
                 }
                 return
-            if via not in current["via"]:
-                current["via"].append(via)
+            current["through"].append(path)
             if current["expires_at"] is None:
                 return
             if expires_at is None:
@@ -314,7 +307,7 @@ class User(db.Model):
         for entry, t in direct_query:
             if entry.expires_at and entry.expires_at < now:
                 continue
-            merge_access(t, entry.expires_at, "direct")
+            merge_access(t, entry.expires_at)
 
         # Access via usergroups: usergroup -> target.
         for ug in usergroups:
@@ -324,7 +317,7 @@ class User(db.Model):
             for entry, t in group_query:
                 if entry.expires_at and entry.expires_at < now:
                     continue
-                merge_access(t, entry.expires_at, "usergroup " + ug.name)
+                merge_access(t, entry.expires_at, ug)
 
         # Access via targetgroups directly attached to the user.
         tg_query = db.session.query(TGroup_User, targetgroup.Targetgroup).join(
@@ -335,8 +328,7 @@ class User(db.Model):
             if entry.expires_at and entry.expires_at < now:
                 continue
             for t in tg.accessible_target_list():
-                merge_access(t, entry.expires_at,
-                             "targetgroup " + tg.name)
+                merge_access(t, entry.expires_at, tg=tg)
 
         # Access via usergroups that grant targetgroups.
         for ug in usergroups:
@@ -348,8 +340,7 @@ class User(db.Model):
                 if entry.expires_at and entry.expires_at < now:
                     continue
                 for t in tg.accessible_target_list():
-                    merge_access(t, entry.expires_at, "usergroup " +
-                                 ug.name + " -> targetgroup " + tg.name)
+                    merge_access(t, entry.expires_at, ug, tg)
 
         return access_map
 
@@ -386,16 +377,13 @@ class User(db.Model):
         return ret[:-1] + "]"
 
 
-    def togglesuperadmin(self):
-        """Change the superadmin flag"""
-        self.superadmin = not self.superadmin
-        return "This user is now:" + " NOT"*(1-self.superadmin) + " administrator"
-
-
     # Log management
     def addlogentry(self, logentry):
         """Add a reference on a connexion made on this target"""
-        self.logentries.append(logentry)
+        # Not through self.logentries: all the past ones would be read
+        db.session.add(logentry)
+        db.session.flush()
+        db.session.add(User_Log(user_id=self.id, logentry_id=logentry.id))
         return self
 
     def get_lastlog(self):
@@ -455,4 +443,3 @@ class UserSshkey(db.Model):
     created_at  = db.Column(db.DateTime, default=datetime.now)
 
     user = db.relationship("User", back_populates="extrakeys")
-

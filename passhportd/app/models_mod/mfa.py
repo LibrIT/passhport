@@ -2,7 +2,7 @@
 """MFA state of the users (see docs/dev/mfa-architecture.md).
 
 The TOTP secret lives in its own table, encrypted (Fernet, key file
-[MFA] TOTP_KEY_FILE): User.__repr__ and User.simplejson never see it."""
+[MFA] TOTP_KEY_FILE): the API never sees it."""
 from datetime import datetime
 
 from app import db
@@ -60,10 +60,19 @@ def user_phones(u):
             if t is not None and t.confirmed]
 
 
+def user_webkeys(u):
+    """Return the security keys used in the browser"""
+    return [{"id": k.id, "site": k.site,
+             "created": k.created_at.strftime("%Y-%m-%d")}
+            for k in WebKey.query.filter_by(user_id=u.id).order_by(WebKey.id)]
+
+
 def user_state(u, now):
     """Return (state, locked_until) of a user: state is none (no TOTP to
        enroll), pending, expired (enrollment window) or enrolled"""
     method = u.show_mfa_method()
+    if u.is_web_account() and method == "fido2":
+        return "enrolled" if user_webkeys(u) else "pending", None
     if method not in ("totp", "choice"):
         return "none", None
     t = MfaTotp.query.filter_by(user_id=u.id).first()
@@ -96,13 +105,37 @@ class MfaSession(db.Model):
 
 
 class WebCode(db.Model):
-    """Second factor of passhweb, given by "ssh bastion web-login". One code
+    """Second factor of passhweb, given by "ssh bastion passh-login". One code
        per user, used once; only its hash is stored."""
     __tablename__ = "web_code"
     user_id    = db.Column(db.Integer,
                           db.ForeignKey("user.id", ondelete="CASCADE"),
                           primary_key=True)
     codehash   = db.Column(db.String(64), nullable=False)
+    expires_at = db.Column(db.DateTime, nullable=False)
+
+
+class WebKey(db.Model):
+    """Security key used in the browser (WebAuthn), for this name of the
+       bastion only (site). credential: its public key, nothing secret"""
+    __tablename__ = "web_key"
+    id         = db.Column(db.Integer, primary_key=True)
+    user_id    = db.Column(db.Integer,
+                          db.ForeignKey("user.id", ondelete="CASCADE"),
+                          index=True, nullable=False)
+    site       = db.Column(db.String(255), nullable=False)
+    credential = db.Column(db.String(5000), nullable=False)
+    counter    = db.Column(db.BigInteger, nullable=False, default=0)
+    created_at = db.Column(db.DateTime, nullable=False)
+
+
+class WebChallenge(db.Model):
+    """Question asked to the security key of a user, answered once"""
+    __tablename__ = "web_challenge"
+    user_id    = db.Column(db.Integer,
+                          db.ForeignKey("user.id", ondelete="CASCADE"),
+                          primary_key=True)
+    state      = db.Column(db.String(1000), nullable=False)
     expires_at = db.Column(db.DateTime, nullable=False)
 
 

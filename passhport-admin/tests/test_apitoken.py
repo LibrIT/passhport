@@ -37,22 +37,22 @@ class FakeRun(object):
 def test_env_variable_first(cache, monkeypatch):
     monkeypatch.setenv(apitoken.ENV, "ppt_env_token")
     run = FakeRun()
-    assert apitoken.get_token("ssh b api-token", cache, run) == "ppt_env_token"
+    assert apitoken.get_token("ssh b passh-api-token", cache, run) == "ppt_env_token"
     assert run.calls == []
 
 
 def test_command_then_cache(cache):
     run = FakeRun()
-    assert apitoken.get_token("ssh -p 2222 passhport@b api-token", cache,
+    assert apitoken.get_token("ssh -p 2222 passhport@b passh-api-token", cache,
                               run) == TOKEN
     args, kwargs = run.calls[0]
     # No shell, stderr (prompts, messages) left on the terminal
-    assert args == ["ssh", "-p", "2222", "passhport@b", "api-token"]
+    assert args == ["ssh", "-p", "2222", "passhport@b", "passh-api-token"]
     assert kwargs["stdout"] == subprocess.PIPE
     assert kwargs.get("stderr") is None
     assert "shell" not in kwargs
     # Second call: cached
-    assert apitoken.get_token("ssh b api-token", cache, run) == TOKEN
+    assert apitoken.get_token("ssh b passh-api-token", cache, run) == TOKEN
     assert len(run.calls) == 1
     if os.name == "posix":
         assert stat.S_IMODE(os.stat(cache).st_mode) == 0o600
@@ -60,15 +60,15 @@ def test_command_then_cache(cache):
 
 def test_clear_cache_asks_again(cache):
     run = FakeRun()
-    apitoken.get_token("ssh b api-token", cache, run)
+    apitoken.get_token("ssh b passh-api-token", cache, run)
     apitoken.clear_cache(cache)
-    apitoken.get_token("ssh b api-token", cache, run)
+    apitoken.get_token("ssh b passh-api-token", cache, run)
     assert len(run.calls) == 2
 
 
 def test_token_among_other_lines(cache):
     run = FakeRun(stdout="Welcome\n" + TOKEN + "\n\n")
-    assert apitoken.get_token("ssh b api-token", cache, run) == TOKEN
+    assert apitoken.get_token("ssh b passh-api-token", cache, run) == TOKEN
 
 
 @pytest.mark.parametrize("run", [
@@ -81,7 +81,7 @@ def test_token_among_other_lines(cache):
 ])
 def test_command_failures(cache, run):
     with pytest.raises(RuntimeError):
-        apitoken.get_token("ssh b api-token", cache, run)
+        apitoken.get_token("ssh b passh-api-token", cache, run)
     assert not os.path.exists(cache)
 
 
@@ -90,4 +90,4 @@ def test_invalid_cache_ignored(cache):
     with open(cache, "w") as f:
         f.write("garbage")
     run = FakeRun()
-    assert apitoken.get_token("ssh b api-token", cache, run) == TOKEN
+    assert apitoken.get_token("ssh b passh-api-token", cache, run) == TOKEN

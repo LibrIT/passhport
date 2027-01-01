@@ -25,13 +25,11 @@ def connect(client, key, tmp_path, monkeypatch):
     monkeypatch.setattr(retention, "now", lambda: NOW)
     monkeypatch.setattr(retention, "in_background", lambda f, *args: None)
     for name in ("alice", "bob"):
-        client.post("/user/create", data={"name": name, "sshkey": key(),
-                                          "comment": ""})
+        client.post("/api/v1/users", json={"name": name, "ssh_key": key()})
     for name in ("web", "db"):
-        client.post("/target/create", data={
-            "name": name, "hostname": name + ".lab", "targettype": "ssh",
-            "login": "root", "port": "22", "sshoptions": "", "comment": "",
-            "changepwd": "", "sessiondur": "0"})
+        client.post("/api/v1/targets",
+            json={"name": name, "hostname": name + ".lab", "type": "ssh",
+            "login": "root", "port": 22})
 
     def run(user, target, days, node="node_1", ended=True, files=("",)):
         date = NOW - timedelta(days=days)
@@ -41,7 +39,7 @@ def connect(client, key, tmp_path, monkeypatch):
         name = "-".join((node, text, target, user))
         for suffix in files:
             (path / (name + suffix)).write_text("session")
-        r = client.post("/logentry/create", data={
+        r = client.post("/internal/logentry/create", data={
             "connectiondate": text, "connectioncmd": "ssh root@" + target,
             "pid": "42", "logfilepath": str(path) + "/", "logfilename": name,
             "user": user, "target": target})
@@ -65,12 +63,12 @@ def test_old_ones_are_deleted(connect, tmp_path, caplog):
     unknown = connect("alice", "web", 366).parent / "notes.txt"
     unknown.write_text("not from PaSSHport")
     recent = connect("alice", "web", 364)
-    assert retention.delete_old() == (2, 6)
+    assert retention.delete_old() == (2, 1 + len(retention.SUFFIXES))
     assert left() == [364] and recent.exists()
     assert not old.parent.exists() # empty directory of the day
     assert os.listdir(unknown.parent) == ["notes.txt"]
     assert User_Log.query.count() == Target_Log.query.count() == 1
-    assert "2 connections and 6 session files deleted" in caplog.text
+    assert "2 connections and 10 session files deleted" in caplog.text
     assert retention.delete_old() == (0, 0)
 
 
@@ -83,7 +81,7 @@ def test_last_connections_stay_without_file(connect, client):
     assert set((e.logfilepath, e.logfilename, e.connectioncmd)
                for e in Logentry.query) == {("", "", "")}
     # The pages which list them
-    for url in ("/logentry/list", "/api/dashboard/user/alice"):
+    for url in ("/api/v1/connections", "/internal/dashboard/user/alice"):
         assert client.get(url).status_code == 200
     # Replaced by a new connection
     connect("alice", "web", 1)
@@ -110,8 +108,8 @@ def test_deleted_accounts_disappear(connect, client):
     connect("bob", "web", 500)
     connect("bob", "db", 10)
     connect("alice", "db", 400)
-    client.get("/user/delete/bob")
-    client.get("/target/delete/db")
+    client.delete("/api/v1/users/bob")
+    client.delete("/api/v1/targets/db")
     assert retention.delete_old() == (1, 2)
     # alice still exists: when they last came is known
     assert left() == [10, 400]

@@ -112,8 +112,6 @@ previous_file() {
         as_passhport "git -C '${CODE}' show '${UPDATE_FROM}:$1'" 2>/dev/null
 }
 DONE=()
-# Already right before this update: names only, on one line of the summary
-CHECKED=()
 TODO=()
 ADVICE=()
 RESTART_NEEDED=0
@@ -126,11 +124,6 @@ summary() {
     then
         echo -e "\n\033[0;32mDone:\033[0m"
         for line in "${DONE[@]}"; do echo -e "  - ${line}"; done
-    fi
-    if [ "${#CHECKED[@]}" -gt 0 ]
-    then
-        line="$(printf ', %s' "${CHECKED[@]}")"
-        echo -e "\nChecked, nothing to do: ${line#, }"
     fi
     if [ "${#TODO[@]}" -gt 0 ]
     then
@@ -145,7 +138,7 @@ summary() {
     # Only once: when the previous version (before 4.0) didn't have them
     if ! previous_file tools/updates_scripts/update-latest.sh >/dev/null
     then
-        echo -e "\nNew, optional (see the documentation): ssh-config for the users' ~/.ssh,"
+        echo -e "\nNew, optional (see the documentation): passh-ssh-config for the users' ~/.ssh,"
         echo "scp/sftp/rsync without -O, API tokens for a remote passhport-admin, several"
         echo "SSH keys per user (passhport-admin user addkey), backups (passhport-backup.sh)."
         echo "Changes: ${CODE}/CHANGELOG.md, docs/installation-and-configuration/upgrade.rst"
@@ -162,6 +155,8 @@ trap 'echo "Update failed." >&2; restore_hint' ERR
 restart() {
     if systemctl is-active --quiet apache2 2>/dev/null
     then
+        # Terminals of the browser (passhport-webssh.sh), if they are used
+        systemctl try-restart passhport-webssh 2>/dev/null || true
         systemctl restart apache2
         sleep 2
     else
@@ -240,10 +235,8 @@ fi
 step "Python requirements"
 PACKAGES="$(as_passhport "'${VENV}/bin/pip' freeze" 2>/dev/null || true)"
 as_passhport "'${VENV}/bin/pip' install --quiet -r '${CODE}/requirements.txt'"
-if [ "${PACKAGES}" = "$(as_passhport "'${VENV}/bin/pip' freeze" 2>/dev/null || true)" ]
+if [ "${PACKAGES}" != "$(as_passhport "'${VENV}/bin/pip' freeze" 2>/dev/null || true)" ]
 then
-    CHECKED+=("Python packages")
-else
     DONE+=("Python packages updated")
 fi
 
@@ -260,10 +253,8 @@ as_passhport "cd '${CODE}/passhportd' && '${PYTHON}' -c \
     'from app import app; from flask_migrate import upgrade; \
      app.app_context().push(); upgrade(directory=\"migrations\")'"
 NEW_REVISION="$(db_revision)"
-if [ "${NEW_REVISION}" = "${REVISION}" ]
+if [ "${NEW_REVISION}" != "${REVISION}" ]
 then
-    CHECKED+=("database")
-else
     DONE+=("database migrated: ${REVISION} -> ${NEW_REVISION}")
 fi
 
@@ -273,7 +264,7 @@ SCRIPT_OUTPUT="$(mktemp)"
 for script in "${CODE}"/tools/updates_scripts/update[0-9]*.sh
 do
     echo "$(basename "${script}"):"
-    bash "${script}" 2>&1 | sed 's/^/    /' | tee -a "${SCRIPT_OUTPUT}"
+    bash "${script}" 2>&1 | sed '/^Nothing to do/d; s/^/    /' | tee -a "${SCRIPT_OUTPUT}"
 done
 # Lines of authorized_keys without "restrict" (update202612.sh)
 RESTRICTED="$(sed -n 's/^ *\([0-9][0-9]* line(s) restricted .*\)/\1/p' "${SCRIPT_OUTPUT}")"
@@ -283,15 +274,13 @@ then
 elif grep -q "WARNING" "${SCRIPT_OUTPUT}"
 then
     TODO+=("authorized_keys: $(sed -n 's/^ *WARNING: //p' "${SCRIPT_OUTPUT}" | head -1)")
-else
-    CHECKED+=("authorized_keys")
 fi
 rm -f "${SCRIPT_OUTPUT}"
 
 ###############################################################################
 step "Restart"
 restart
-if as_passhport "'${PYTHON}' '${CODE}/tools/bin/passhportd-call' user/list" >/dev/null
+if as_passhport "'${PYTHON}' '${CODE}/tools/bin/passhportd-call' api/v1/users" >/dev/null
 then
     DONE+=("passhportd restarted and answering")
 else
@@ -312,7 +301,7 @@ then
     WEB_ANON="$(ini_get "${WEB_INI}" ANONYMOUS_ADMIN)"
     if is_true "${WEB_LDAP}"
     then
-        CHECKED+=("passhweb login")
+        : # nothing to say
     elif is_true "${WEB_ANON}"
     then
         ADVICE+=("passhweb: ANONYMOUS_ADMIN = True gives superadmin rights to every visitor: configure LDAP or an htaccess file (docs: installation-on-debian.rst, 'Web interface login')")
@@ -344,10 +333,7 @@ then
                     chmod 600 "${HTACCESS}"
                     helper ini-set "${INI}" MISC HTACCESSFILE "${HTACCESS}"
                     helper ini-set "${WEB_INI}" Modules LDAP True
-                    if ! helper is-superadmin "${WEB_ADMIN}"
-                    then
-                        as_passhport "'${PYTHON}' '${CODE}/tools/bin/passhportd-call' user/togglesuperadmin/${WEB_ADMIN}" >/dev/null
-                    fi
+                    helper superadmin "${WEB_ADMIN}"
                     RESTART_NEEDED=1
                     DONE+=("passhweb: login of ${WEB_ADMIN} in ${HTACCESS} (superadmin). Other logins: ${SUDO}htpasswd -B ${HTACCESS} <name>${AS_ROOT}")
                 else
@@ -373,10 +359,84 @@ if [ -f "${WEB_INI}" ] && is_true "$(ini_get "${WEB_INI}" LDAP)" && \
 then
     echo
     explain "NEW - Second factor for passhweb: after their password, the superadmins type a"
-    explain "code from their phone, or given by 'ssh passhport@bastion web-login' (with their"
+    explain "code from their phone, or given by 'ssh passhport@bastion passh-login' (with their"
     explain "SSH key). A stolen password is no longer enough to manage the bastion."
     new_setting "${WEB_INI}" Modules WEB_MFA superadmins off \
         "passhweb: second factor for the superadmins (WEB_MFA). Locked out? Set WEB_MFA = off in ${WEB_INI} and restart apache2"
+fi
+
+# --- passhweb: SSH in the browser ---------------------------------------------
+WEBSSH="${CODE}/tools/bin/passhport-webssh.sh"
+if [ -f "${WEB_INI}" ] && is_true "$(ini_get "${WEB_INI}" LDAP)" && \
+   is_new "${WEB_INI}" WEB_SSH && [ "${YES}" -ne 1 ]
+then
+    echo
+    explain "NEW - SSH from the browser: a button 'Connect' in passhweb opens a terminal, no SSH"
+    explain "client needed. A second factor is always asked: a stolen password doesn't open a server."
+    if ask "Allow it? [y/N]" n
+    then
+        if bash "${WEBSSH}" on
+        then
+            DONE+=("passhweb: SSH from the browser. To stop it: ${SUDO}${WEBSSH} off${AS_ROOT}")
+        else
+            TODO+=("SSH from the browser is not started: ${SUDO}${WEBSSH} on${AS_ROOT}")
+        fi
+    else
+        helper ini-set "${WEB_INI}" Modules WEB_SSH False
+        ADVICE+=("not enabled: SSH from the browser (${SUDO}${WEBSSH} on${AS_ROOT})")
+    fi
+fi
+
+# --- Files in the browser: only with SSH in the browser -----------------------
+if [ -f "${WEB_INI}" ] && is_true "$(ini_get "${WEB_INI}" WEB_SSH)" && \
+   is_new "${WEB_INI}" WEB_FILES && [ "${YES}" -ne 1 ]
+then
+    echo
+    explain "NEW - Files from the browser: a page to open the folders of a server, download and send"
+    explain "files. Same second factor as the terminal, each copy is written in the sessions."
+    if ask "Allow it? [y/N]" n
+    then
+        if bash "${WEBSSH}" files on
+        then
+            DONE+=("passhweb: page Files. To stop it: ${SUDO}${WEBSSH} files off${AS_ROOT}")
+        else
+            TODO+=("the page Files is not started: ${SUDO}${WEBSSH} files on${AS_ROOT}")
+        fi
+    else
+        helper ini-set "${WEB_INI}" Modules WEB_FILES False
+        ADVICE+=("not enabled: files from the browser (${SUDO}${WEBSSH} files on${AS_ROOT})")
+    fi
+fi
+
+# --- Remote desktop -----------------------------------------------------------
+RDP="${CODE}/tools/bin/passhport-rdp.sh"
+if is_new "${INI}" RDP && [ "${YES}" -ne 1 ]
+then
+    echo
+    explain "NEW - Remote desktop of the Windows servers, through PaSSHport: same accesses, same second"
+    explain "factor, and each session is recorded. A few minutes to install, and the port 3389 to open"
+    explain "to your users."
+    if ask "Do you have Windows servers? [y/N]" n
+    then
+        if bash "${RDP}" on
+        then
+            DONE+=("remote desktop. To stop it: ${SUDO}${RDP} off${AS_ROOT}")
+        else
+            TODO+=("the remote desktop is not started: ${SUDO}${RDP} on${AS_ROOT}")
+        fi
+    else
+        helper ini-set "${INI}" RDP RDP False
+        ADVICE+=("not enabled: remote desktop of the Windows servers (${SUDO}${RDP} on${AS_ROOT})")
+    fi
+elif is_true "$(ini_get "${INI}" RDP)" && [ -d /run/systemd/system ]
+then
+    # Its programs come with this version
+    if bash "${RDP}" on > /dev/null
+    then
+        DONE+=("remote desktop: updated, the open ones were closed")
+    else
+        TODO+=("the remote desktop doesn't start: ${SUDO}${RDP} on${AS_ROOT}")
+    fi
 fi
 
 # --- MFA: settings ------------------------------------------------------------
@@ -423,10 +483,10 @@ then
     if [ "${YES}" -ne 1 ]
     then
         echo
-        explain "NEW - The users change their SSH key themselves: 'ssh -t passhport@bastion add-key', then"
-        explain "'rm-key' for the old one. Their second factor is asked as for a login, and you get a mail."
+        explain "NEW - The users change their SSH key themselves: 'ssh -t passhport@bastion passh-add-key', then"
+        explain "'passh-rm-key' for the old one. Their second factor is asked as for a login, and you get a mail."
         new_setting "${INI}" SSHKEYS SSH_KEY_SELF_SERVICE True False \
-            "SSH keys: the users change their key themselves (add-key, rm-key)"
+            "SSH keys: the users change their key themselves (passh-add-key, passh-rm-key)"
     else
         ADVICE+=("SSH keys: the users can change theirs: SSH_KEY_SELF_SERVICE = True in ${INI}, section [SSHKEYS]")
     fi
@@ -466,10 +526,8 @@ fi
 add_section TARGETKEYS
 KEY_DAYS="$(ini_value TARGET_KEY_DAYS)"
 KEY_DAYS="replaced after ${KEY_DAYS:-30} days (TARGET_KEY_DAYS in ${INI})"
-if [ -s "${HOME_DIR:-/home/passhport}/.ssh/rescue.pub" ]
+if [ ! -s "${HOME_DIR:-/home/passhport}/.ssh/rescue.pub" ]
 then
-    CHECKED+=("rescue key")
-else
     if [ "${YES}" -ne 1 ]
     then
         echo
@@ -494,11 +552,8 @@ then
     if [ -z "${SSHD_EFFECTIVE}" ]
     then
         ADVICE+=("sshd configuration not readable by this script: check that forwarding is disabled for passhport: ${SUDO}sshd -T -C user=passhport,host=localhost,addr=127.0.0.1 | grep -i forwarding${AS_ROOT}")
-    elif echo "${SSHD_EFFECTIVE}" | grep -qi '^disableforwarding yes' || \
-         echo "${SSHD_EFFECTIVE}" | grep -qi '^allowtcpforwarding no'
+    elif ! echo "${SSHD_EFFECTIVE}" | grep -qiE '^(disableforwarding yes|allowtcpforwarding no)'
     then
-        CHECKED+=("sshd forwarding")
-    else
         echo
         explain "sshd allows TCP forwarding to the passhport account. The PaSSHport lines of"
         explain "authorized_keys now refuse it (restrict), but a line added by hand would let"
@@ -529,10 +584,8 @@ fi
 # --- MFA: TOTP key file -------------------------------------------------------
 KEY_FILE="$(ini_value TOTP_KEY_FILE)"
 KEY_FILE="${KEY_FILE:-${CONF_DIR}/mfa.key}"
-if [ -f "${KEY_FILE}" ]
+if [ ! -f "${KEY_FILE}" ]
 then
-    CHECKED+=("TOTP key file")
-else
     if [ "${CREATE_KEY}" -ne 1 ]
     then
         echo
@@ -573,7 +626,7 @@ then
         then
             echo "Users: ${NO_MFA}"
             if ask "Confirm? [y/N]" n && \
-               helper post mfa/batch method=choice "names=${NO_MFA}" author=update-latest.sh >/dev/null
+               helper mfa-choice ${NO_MFA}
             then
                 DONE+=("MFA: method 'choice' for ${NO_MFA_COUNT} user(s)")
             else
@@ -591,23 +644,16 @@ fi
 step "Checks"
 
 # Certificate of passhportd (checked by passhweb and the passhport script)
-if CERT_MSG="$(helper cert-check 2>&1)"
+if ! CERT_MSG="$(helper cert-check 2>&1)"
 then
-    case "${CERT_MSG}" in
-        certificate*) CHECKED+=("certificate of passhportd") ;;
-        *) CHECKED+=("${CERT_MSG}") ;;
-    esac
-else
     TODO+=("${CERT_MSG}. passhweb now checks it: the certificate must name PASSHPORTD_HOSTNAME (docs: renew-certificate.rst)")
 fi
 
 # LDAP: STARTTLS by default
 if is_true "$(ini_get "${WEB_INI}" LDAP)"
 then
-    if LDAP_MSG="$(helper ldap-check 2>&1)"
+    if ! LDAP_MSG="$(helper ldap-check 2>&1)"
     then
-        [ "${LDAP_MSG}" = "disabled" ] || CHECKED+=("LDAP")
-    else
         TODO+=("${LDAP_MSG}. LDAP connections now start with STARTTLS: set LDAP_TLS = ldaps (port 636) or, if the server has no TLS at all, none (passwords in clear) in [LDAP] of ${INI}")
     fi
 fi
@@ -618,13 +664,10 @@ SALT_FILE="$(ini_value SALT_FILE)"
 SALT_FILE="${SALT_FILE:-$(ini_value SQLALCHEMY_DATABASE_DIR)/passhportd.salt}"
 case "${SALT}" in
     thepasshportsafeandsecuresalt|"")
-        if [ -f "${SALT_FILE}" ]
+        if [ ! -f "${SALT_FILE}" ]
         then
-            CHECKED+=("SALT")
-        else
             ADVICE+=("SALT: the stored target passwords are protected by the public default SALT (see upgrade.rst, 'SALT')")
         fi ;;
-    *)  CHECKED+=("SALT") ;;
 esac
 if [ "$(as_passhport "cd '${CODE}/passhportd' && '${PYTHON}' '${HELPER}' other-nodes" 2>/dev/null | tail -1)" = "True" ]
 then
@@ -638,12 +681,20 @@ then
     ADVICE+=("the clock is not synchronized (NTP): TOTP codes need the right time")
 fi
 
-# Crons copied from an older version may still call wget
+# Crons copied from an older version call the former addresses with wget
 for cron in /etc/cron.d/* /var/spool/cron/crontabs/passhport
 do
     if [ -f "${cron}" ] && grep -q "passhport" "${cron}" && grep -q "wget" "${cron}"
     then
-        ADVICE+=("${cron} uses wget: compare it with ${CODE}/tools/crons/ (wget is no longer needed)")
+        # cron ignores the names with a dot
+        cp -p "${cron}" "${cron}.old"
+        sed -i -E "s#wget [^|>]*https?://(localhost|127\.0\.0\.1):[0-9]+/((connection|reporting)/[A-Za-z0-9/]+)#${PYTHON} ${CODE}/tools/bin/passhportd-call \2#" "${cron}"
+        if grep -q "wget" "${cron}"
+        then
+            TODO+=("${cron} calls addresses which don't exist any more: compare it with ${CODE}/tools/crons/")
+        else
+            DONE+=("${cron} updated (previous one: ${cron}.old)")
+        fi
     fi
 done
 
@@ -666,6 +717,11 @@ do
         ADVICE+=("new settings, default values apply (see ${REF_INI}): ${ini}.ini: ${MISSING}")
     fi
 done
+
+# Systems of the targets, and the ones which don't answer any more: several
+# minutes with thousands of targets, nobody waits for it
+as_passhport "setsid --fork '${PYTHON}' '${CODE}/passhportd/check_targets.py' < /dev/null > /dev/null 2>&1" && \
+    DONE+=("check of the targets started in the background: see the home page of passhweb")
 
 summary
 exit 0

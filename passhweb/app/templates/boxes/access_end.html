@@ -1,0 +1,2 @@
+{# a: a line. canend: its end can be changed #}
+{% if canend %}<button type="button" class="link changeend" data-kind="{{ kind }}" data-name="{{ name }}" data-end="{{ a.end }}" title="Change the end">{% endif %}{% if a.out %}{{ a.out | capitalize }}{% if a.expires %} {{ a.expires[:16] | replace("T", " ") }}{% endif %}{% else %}{{ a.expires[:16] | replace("T", " ") if a.expires else "Never" }}{% endif %}{% if canend %}</button>{% endif %}

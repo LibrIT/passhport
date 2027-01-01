@@ -13,3 +13,4 @@ os.environ.setdefault("PASSHWEB_TEST_DIR", tempfile.mkdtemp(prefix="passhweb-"))
 import config  # noqa: E402,F401
 # Values of an updated bastion, whose file doesn't have these settings
 config.WEB_MFA, config.SESSION_HOURS = "off", 0
+config.WEB_SSH = config.WEB_FILES = False

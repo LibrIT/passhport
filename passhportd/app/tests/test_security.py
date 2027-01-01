@@ -10,11 +10,11 @@ from app.views_mod.user import user as user_views
 
 @pytest.fixture
 def web01(client):
-    r = client.post("/target/create", data={
-        "name": "web01", "hostname": "10.0.0.5", "targettype": "ssh",
-        "login": "root", "port": "22", "sshoptions": "-o Opt=1",
-        "comment": "", "changepwd": "False"})
-    assert r.status_code == 200, r.data
+    r = client.post("/api/v1/targets",
+        json={"name": "web01", "hostname": "10.0.0.5", "type": "ssh", "login":
+        "root", "port": 22, "ssh_options": "-o Opt=1", "change_password":
+        False})
+    assert r.status_code == 201, r.data
     return target.Target.query.filter_by(name="web01").first()
 
 
@@ -40,54 +40,18 @@ def calls(monkeypatch):
 # S4: file download (passhweb) -------------------------------------------
 
 def test_download_quotes_file_name(client, web01, calls):
-    r = client.post("/prepdownload", data={"target": "web01",
+    r = client.post("/internal/prepdownload", data={"target": "web01",
                     "filename": "/tmp/x; touch /tmp/pwned"})
     assert r.status_code == 200
     assert calls[0] == ["ssh", "-p22", "-o", "Opt=1", "--", "root@10.0.0.5",
                         "test -f '/tmp/x; touch /tmp/pwned' && echo 1"]
-    r = client.post("/download", data={"target": "web01",
+    r = client.post("/internal/download", data={"target": "web01",
                     "filename": "/etc/$(id)"})
     assert calls[1][-1] == "cat -- '/etc/$(id)'"
 
 
-@pytest.mark.parametrize("player", [
-    "-oProxyCommand=touch /tmp/pwned",
-    "-oProxyCommand=id",
-    "host;id",
-    "a b",
-])
-def test_download_refuses_bad_player(client, web01, calls, player):
-    for url in ("/prepdownload", "/download"):
-        r = client.post(url, data={"target": "web01", "filename": "/f",
-                                   "player": player})
-        assert r.status_code == 417
-    assert calls == []
-
-
-def test_download_refuses_key_path_traversal(client, calls):
-    client.post("/target/create", data={
-        "name": "..@x", "hostname": "h", "targettype": "ssh", "login": "",
-        "port": "", "sshoptions": "", "comment": "", "changepwd": "False"})
-    r = client.post("/download", data={"target": "..@x", "filename": "/f",
-                                       "player": "jcd01"})
-    assert r.status_code == 417
-    assert calls == []
-
-
-def test_download_player(client, calls):
-    client.post("/target/create", data={
-        "name": "alice@x", "hostname": "h", "targettype": "ssh", "login": "",
-        "port": "", "sshoptions": "", "comment": "", "changepwd": "False"})
-    r = client.post("/download", data={"target": "alice@x", "filename": "/f",
-                                       "player": "jcd01@10.1.1.1"})
-    assert r.status_code == 200
-    assert calls[0] == ["ssh", "-oBatchMode=yes", "-i",
-                        "/home/passhport/players_keys/alice/.ssh/alice",
-                        "--", "jcd01@10.1.1.1", "cat -- /f"]
-
-
 def test_download_refuses_newline(client, web01, calls):
-    r = client.post("/download", data={"target": "web01",
+    r = client.post("/internal/download", data={"target": "web01",
                                        "filename": "/f\nid"})
     assert r.status_code == 417
 
@@ -98,7 +62,7 @@ def test_disconnect_refuses_unknown_pid(client, monkeypatch):
     killed = []
     monkeypatch.setattr(views.psutil, "Process",
                         lambda pid: killed.append(pid))
-    r = client.get("/connection/ssh/disconnect/1")
+    r = client.get("/internal/connection/ssh/disconnect/1")
     assert killed == []
     assert b"no open session" in r.data or b"no logentry" in r.data
 
@@ -124,7 +88,7 @@ def test_disconnect_open_session(client, monkeypatch):
             pass
 
     monkeypatch.setattr(views.psutil, "Process", Proc)
-    client.get("/connection/ssh/disconnect/4242")
+    client.get("/internal/connection/ssh/disconnect/4242")
     assert killed == [4242]
 
 
@@ -167,8 +131,8 @@ def test_checkaccess_without_shell(client, web01, monkeypatch):
                         lambda args, **kw: seen.append(args) or 0)
     web01.hostname = "10.0.0.5;touch /tmp/pwned"
     db.session.commit()
-    r = client.get("/target/checkaccess/web01")
-    assert b"OK" in r.data
+    r = client.post("/api/v1/targets/web01/check")
+    assert r.json["ok"]
     assert seen[0][:4] == ["ssh", "-p22", "-o", "Opt=1"]
     assert "root@10.0.0.5;touch /tmp/pwned" in seen[0]
     assert seen[0][-1] == "echo OK"

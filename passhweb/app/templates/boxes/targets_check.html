@@ -1,0 +1,2 @@
+{% if check and check.running %}Check in progress{% if check.total %}: {{ check.done }} out of {{ check.total }}{% endif %}. <a href="">Refresh</a>
+{% else %}{% if check %}Checked on {{ check.date | logdate }}{% if not check.end %} (stopped before the end){% endif %}. {% endif %}<button type="button" class="act small" id="targetscheck">Check {{ "again" if check else "all the targets" }}</button>{% endif %}

@@ -1,5 +1,5 @@
 # -*-coding:Utf-8 -*-
-"""/api/dashboard: figures of the passhweb home page"""
+"""/internal/dashboard: figures of the passhweb home page"""
 import json
 from datetime import datetime, timedelta
 
@@ -21,20 +21,18 @@ def data(client, key, monkeypatch):
     monkeypatch.setattr(dashboard, "now", lambda: NOW)
     monkeypatch.setattr(views, "close_orphan_sessions", lambda: None)
     for name in ("alice", "bob", "eve"):
-        client.post("/user/create", data={"name": name, "sshkey": key(),
-                                          "comment": ""})
+        client.post("/api/v1/users", json={"name": name, "ssh_key": key()})
     for name in ("web", "db", "old"):
-        client.post("/target/create", data={
-            "name": name, "hostname": name + ".lan", "targettype": "ssh",
-            "login": "root", "port": "22", "sshoptions": "", "comment": "",
-            "changepwd": "", "sessiondur": "0"})
+        client.post("/api/v1/targets",
+            json={"name": name, "hostname": name + ".lan", "type": "ssh",
+            "login": "root", "port": 22})
     for name, target, ago, ended in (
             ("alice", "web", {"hours": 1}, False),
             ("alice", "web", {"days": 1}, True),
             ("alice", "db", {"days": 2}, True),
             ("bob", "web", {"days": 40}, True),
             ("bob", "old", {"days": 200}, True)):
-        r = client.post("/logentry/create", data={
+        r = client.post("/internal/logentry/create", data={
             "connectiondate": date(**ago), "connectioncmd": "ssh", "pid": "1",
             "logfilepath": "/", "logfilename": "f", "user": name,
             "target": target})
@@ -47,7 +45,7 @@ def data(client, key, monkeypatch):
 
 
 def admin(client, query=""):
-    return json.loads(client.get("/api/dashboard/admin" + query).data)
+    return json.loads(client.get("/internal/dashboard/admin" + query).data)
 
 
 def test_admin(data):
@@ -65,12 +63,21 @@ def test_admin(data):
     assert d["recent"][0]["end"] == "" and d["recent"][1]["end"]
     assert d["unused_targets"] == ["old"]
     assert d["without_mfa"] == 3 and d["mfa_expired"] == []
+    assert [(u["name"], u["count"]) for u in d["top_users"]] == [("alice", 3)]
+    assert d["connections_before"] == 1 # 40 days ago
+    assert [(s["user"], s["target"]) for s in d["live_sessions"]] == [
+        ("alice", "web")]
+    # NOW is a tuesday, at 10:00
+    week = d["per_hour"]
+    assert sum(map(sum, week)) == 3 and [len(day) for day in week] == [24] * 7
+    assert week[1][9] == week[0][10] == week[6][10] == 1
+    assert (d["own_keys"], d["key_errors"]) == (0, 0)
 
 
 def test_new_users(data, key):
     """Only the very first connection counts, whatever the period shown"""
     def connect(name, target, **ago):
-        assert data.post("/logentry/create", data={
+        assert data.post("/internal/logentry/create", data={
             "connectiondate": date(**ago), "connectioncmd": "ssh",
             "pid": "1", "logfilepath": "/", "logfilename": "f",
             "user": name, "target": target}).status_code == 200
@@ -83,17 +90,15 @@ def test_new_users(data, key):
     connect("eve", "db", days=15)
     assert [u["name"] for u in admin(data)["new_users"]] == ["alice"]
     for i in range(12):
-        data.post("/user/create", data={"name": "u%d" % i, "sshkey": key(),
-                                        "comment": ""})
+        data.post("/api/v1/users", json={"name": "u%d" % i, "ssh_key": key()})
         connect("u%d" % i, "web", minutes=i)
     assert len(admin(data)["new_users"]) == 13 # nobody is hidden
 
 
 def test_inactive_users(data, key):
     def connect(name, **ago):
-        data.post("/user/create", data={"name": name, "sshkey": key(),
-                                        "comment": ""})
-        assert data.post("/logentry/create", data={
+        data.post("/api/v1/users", json={"name": name, "ssh_key": key()})
+        assert data.post("/internal/logentry/create", data={
             "connectiondate": date(**ago), "connectioncmd": "ssh",
             "pid": "1", "logfilepath": "/", "logfilename": "f",
             "user": name, "target": "web"}).status_code == 200
@@ -105,8 +110,7 @@ def test_inactive_users(data, key):
     # Never connected: old account, unknown date, new account
     for name, created in (("eve", NOW - timedelta(days=31)), ("carl", None),
                           ("new", NOW - timedelta(days=30))):
-        data.post("/user/create", data={"name": name, "sshkey": key(),
-                                        "comment": ""})
+        data.post("/api/v1/users", json={"name": name, "ssh_key": key()})
         user.User.query.filter_by(name=name).update({"sshkey_date": created})
     db.session.commit()
     d = admin(data)
@@ -118,8 +122,9 @@ def test_inactive_users(data, key):
 
 def test_superadmins(data, caplog):
     assert admin(data)["superadmins"] == []
-    for name in ("alice", "eve", "bob", "bob"):
-        data.get("/user/togglesuperadmin/" + name)
+    for name, wanted in (("alice", True), ("eve", True), ("bob", True),
+                         ("bob", False)):
+        data.patch("/api/v1/users/" + name, json={"superadmin": wanted})
     assert "SUPERADMIN given to user=eve" in caplog.text
     assert "SUPERADMIN taken from user=bob" in caplog.text
     assert admin(data)["superadmins"] == [
@@ -146,8 +151,7 @@ def test_expiring_accesses(data):
     soon, late = NOW + timedelta(days=2), NOW + timedelta(days=20)
     for name, target, end in (("bob", "web", soon), ("eve", "web", late),
                               ("eve", "db", NOW - timedelta(days=1))):
-        data.post("/target/adduser", data={
-            "username": name, "targetname": target})
+        data.put(f"/api/v1/targets/{target}/users/{name}")
         u = user.User.query.filter_by(name=name).first()
         t = [t for t in u.targets if t.name == target][0]
         dashboard.Target_User.query.filter_by(
@@ -167,16 +171,15 @@ def test_mfa_enrollment_over(data):
 
 
 def test_user_only_sees_their_own(data):
-    data.post("/target/adduser", data={"username": "alice",
-                                       "targetname": "web"})
-    d = json.loads(data.get("/api/dashboard/user/alice").data)
+    data.put("/api/v1/targets/web/users/alice")
+    d = json.loads(data.get("/internal/dashboard/user/alice").data)
     assert d["accesses"] == [{"name": "web", "hostname": "web.lan",
-                              "comment": "", "expires": "",
+                              "type": "ssh", "comment": "", "expires": "",
                               "last": date(hours=1)}]
     assert len(d["recent"]) == 3
     assert set(r["user"] for r in d["recent"]) == {"alice"}
     assert d["mfa_method"] == "none" and d["keys"] == 1
-    assert data.get("/api/dashboard/user/nobody").status_code == 417
+    assert data.get("/internal/dashboard/user/nobody").status_code == 417
 
 
 def test_empty_database(client, monkeypatch):
@@ -186,15 +189,12 @@ def test_empty_database(client, monkeypatch):
 
 
 def test_keys_of_a_user(client, key):
-    """/api/user/show gives what passhweb displays"""
-    client.post("/user/create", data={"name": "bob", "sshkey": key(),
-                                      "comment": ""})
+    """The API gives what passhweb displays"""
+    client.post("/api/v1/users", json={"name": "bob", "ssh_key": key()})
     for i in range(5): # no limit
-        assert client.post("/user/sshkey/add", data={
-            "name": "bob", "sshkey": key(),
-            "comment": "pc%d" % i}).status_code == 200
-    keys = json.loads(client.get("/api/user/show/bob").data
-                      )[0]["sshkeys"]
+        assert client.post("/api/v1/users/bob/keys",
+            json={"ssh_key": key(), "comment": "pc%d" % i}).status_code == 201
+    keys = client.get("/api/v1/users/bob").json["ssh_keys"]
     assert [k["comment"] for k in keys[1:]] == ["pc%d" % i for i in range(5)]
-    assert all(k["type"].startswith(("ssh-", "ecdsa-")) and k["sshkeyhash"]
+    assert all(k["type"].startswith(("ssh-", "ecdsa-")) and k["id"]
                for k in keys) and len(keys) == 6

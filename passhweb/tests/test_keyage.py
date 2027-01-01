@@ -13,7 +13,7 @@ from test_security import api, client, login  # noqa: F401
 def reminder(paths, monkeypatch):
     state, get = {"message": ""}, rf.get
     monkeypatch.setattr(rf, "get", lambda path: json.dumps(state)
-                        if path.startswith("api/user/keyreminder/")
+                        if path.startswith("user/keyreminder/")
                         else get(path))
     return state
 
@@ -25,9 +25,9 @@ def test_box(client, reminder, monkeypatch):
         {"user": "bob%d" % i, "key": "<b>pc</b>", "created": "2020-01-01"}
         for i in range(12)])
     text = page(client, "admin")
-    assert "SSH keys older than 2 years: 12" in text
+    assert "<strong>12</strong>SSH keys older than 2 years" in text
     assert "/edit/user/bob0#sshkeys" in text and "<b>pc</b>" not in text
-    assert "Then:" in text and "bob11" in text
+    assert "and 4 more" in text
 
 
 def test_banner(client, reminder):
@@ -41,6 +41,6 @@ def test_banner(client, reminder):
 def test_older_passhportd(client, paths, monkeypatch):
     get = rf.get
     monkeypatch.setattr(rf, "get", lambda path: None
-                        if path.startswith("api/user/keyreminder/")
+                        if path.startswith("user/keyreminder/")
                         else get(path))
     assert 'id="keyreminder"' not in page(client, "bob")

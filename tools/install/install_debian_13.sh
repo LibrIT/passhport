@@ -15,6 +15,11 @@
 
 # Should we run as interactive mode ? (-s non interactive mode)
 INTERACTIVE=1
+# Database: postgresql (production) or sqlite (-q, quick test). Asked if empty
+DATABASE=
+# Logo of the login page: address or file (-l). Asked if interactive
+LOGO=
+LOGO_WARNING=
 PASSHPORTDO="su - passhport -c"
 POSTGRESDO="su - postgres -c"
 POSTGRESPASS=$(cat /dev/urandom | tr -dc A-Za-z0-9 | head -c 22) # or force it
@@ -58,7 +63,7 @@ install_packages()
   # Install dependances
   echo -e "${BLUE}Installing dependances via APT… ${NC}"
   apt update
-  if [ ${DOCKER_INSTALL} -ne 1 ]
+  if [ "${DATABASE}" = "postgresql" ]
   then
     apt install -y curl build-essential libffi-dev pkg-config python3-pip python3-venv git openssl libpython3-dev postgresql apache2 libapache2-mod-wsgi-py3 libpq-dev
   else
@@ -110,7 +115,6 @@ bootstrap_config()
   #sed -i -e 's#SQLALCHEMY_DATABASE_DIR\s*=.*#SQLALCHEMY_DATABASE_DIR        = /var/lib/passhport/#' /etc/passhport/passhportd.ini
   #sed -i -e 's#LISTENING_IP\s*=.*#LISTENING_IP = 0.0.0.0#' /etc/passhport/passhportd.ini
   #sed -i -e 's#SQLALCHEMY_MIGRATE_REPO\s*=.*#SQLALCHEMY_MIGRATE_REPO        = /var/lib/passhport/db_repository#' /etc/passhport/passhportd.ini
-  #sed -i -e "s#SQLALCHEMY_DATABASE_URI\s*=.*#SQLALCHEMY_DATABASE_URI        = postgresql://passhport:${POSTGRESPASS}@localhost/passhport#" /etc/passhport/passhportd.ini
   #sed -i -e "s#PASSHPORTD_HOSTNAME\s*=.*#PASSHPORTD_HOSTNAME = localhost#" /etc/passhport/passhport-admin.ini
   #sed -i -e "s#PASSHPORTD_HOSTNAME\s*=.*#PASSHPORTD_HOSTNAME = localhost#" /etc/passhport/passhport.ini
   echo
@@ -173,12 +177,19 @@ generate_ssl_certs()
     echo
 }
 
-configure_postgresql()
+configure_database()
 {
-  # Postgresql
-  echo -e "${BLUE}Configure access to postgresql database and initialize it...${NC}"
-  ${POSTGRESDO} "createuser -D -S -R passhport && createdb -O passhport 'passhport'"
-  ${POSTGRESDO} "psql -U postgres -d passhport -c \"alter user passhport with password '${POSTGRESPASS}';\""
+  echo -e "${BLUE}Create the ${DATABASE} database...${NC}"
+  if [ "${DATABASE}" = "postgresql" ]
+  then
+    ${POSTGRESDO} "createuser -D -S -R passhport && createdb -O passhport 'passhport'" && \
+    ${POSTGRESDO} "psql -q -U postgres -d passhport -c \"alter user passhport with password '${POSTGRESPASS}';\"" || \
+    { echo -e "${RED}PostgreSQL doesn't answer, the installation is stopped.${NC}"; exit 1; }
+    # The password is in this file
+    chown root:passhport /etc/passhport/passhportd.ini
+    chmod 640 /etc/passhport/passhportd.ini
+    sed -i -e "s#^SQLALCHEMY_DATABASE_URI\s*=.*#SQLALCHEMY_DATABASE_URI        = postgresql://passhport:${POSTGRESPASS}@localhost/passhport#" /etc/passhport/passhportd.ini
+  fi
   ${PASSHPORTDO} "cd /home/passhport/passhport/passhportd && /home/passhport/passhport-run-env/bin/python /home/passhport/passhport/passhportd/db_create.py"
   echo
 }
@@ -210,6 +221,67 @@ configure_apache_for_passhportd()
   echo
 }
 
+picture_size()
+{
+  # Width and height of a png or jpg, nothing for the others
+  python3 - "$1" << 'EOF' 2>/dev/null || true
+import struct, sys
+d = open(sys.argv[1], "rb").read()
+if d[:4] == b"\x89PNG":
+    print(*struct.unpack(">II", d[16:24]))
+i = 2
+while d[:2] == b"\xff\xd8" and i + 9 < len(d):
+    if d[i] == 0xff and 0xc0 <= d[i + 1] <= 0xcf and d[i + 1] not in (0xc4, 0xc8, 0xcc):
+        print(*reversed(struct.unpack(">HH", d[i + 5:i + 9])))
+        break
+    i += 1 if d[i] != 0xff or d[i + 1] == 0xff else 2 + struct.unpack(">H", d[i + 2:i + 4])[0]
+EOF
+}
+
+install_logo()
+{
+  # Never stops the installation: what is wrong is told at the end
+  [ -n "${LOGO}" ] || return 0
+  local dir type dest width height tool
+  dir=$(mktemp -d)
+  case "${LOGO}" in
+    http://*|https://*) curl -fsSL --max-time 30 --max-filesize 20000000 -o "${dir}/logo" "${LOGO}" || true ;;
+    *) cp -- "${LOGO}" "${dir}/logo" 2>/dev/null || true ;;
+  esac
+  touch "${dir}/logo"
+  case "$(head -c 12 "${dir}/logo" | od -An -tx1 | tr -d ' \n')" in
+    89504e470d0a1a0a*) type=png ;;
+    ffd8ff*) type=jpg ;;
+    52494646????????57454250) type=webp ;;
+    *) head -c 2000 "${dir}/logo" | tr -d '\0' | grep -qi '<svg' && type=svg || type= ;;
+  esac
+  if [ -z "${type}" ]
+  then
+    LOGO_WARNING="no png, jpg, webp or svg picture at ${LOGO}. To add your logo: LOGO in /etc/passhport/passhweb.ini, then systemctl restart apache2"
+    return 0
+  fi
+
+  # The page shows it in 170x46: 3 times more is enough for every screen
+  dest="/etc/passhport/logo.${type}"
+  read -r width height <<< "$(picture_size "${dir}/logo")" || true
+  if [ -n "${height}" ] && { [ "${width}" -gt 1020 ] || [ "${height}" -gt 276 ]; }
+  then
+    tool=$(command -v magick || command -v convert || true)
+    if [ -n "${tool}" ] && "${tool}" "${type}:${dir}/logo" -resize '510x138>' "${type}:${dir}/small" 2>/dev/null && [ -s "${dir}/small" ]
+    then
+      mv "${dir}/small" "${dir}/logo"
+    else
+      LOGO_WARNING="your logo is too big (${width}x${height}). Resize it to about 510x138 and put it in ${dest}"
+    fi
+  elif [ -n "${height}" ] && [ "${width}" -lt 170 ] && [ "${height}" -lt 46 ]
+  then
+    LOGO_WARNING="your logo is too small (${width}x${height}). Put a bigger one, about 510x138, in ${dest}"
+  fi
+  cp "${dir}/logo" "${dest}"
+  chmod 644 "${dest}"
+  sed -i -e "s#^LOGO\s*=.*#LOGO = ${dest}#" /etc/passhport/passhweb.ini
+}
+
 configure_apache_for_passhweb()
 {
   ################################################## PASSHWEB ##################################################
@@ -217,6 +289,13 @@ configure_apache_for_passhweb()
   # but you'll have to install some pip dependancies before
   echo -e "${BLUE}Install PaSSHWeb interface...${NC}"
   sed -e 's/^DEBUG\s*=.*/DEBUG = false/g' '/home/passhport/passhport/passhweb/passhweb.ini' > '/etc/passhport/passhweb.ini'
+  if [ ${DOCKER_INSTALL} -ne 1 ]
+  then
+    # Name at the bottom of the login page
+    [ "${DATABASE}" = "postgresql" ] && ENVIRONMENT=production || ENVIRONMENT=test
+    sed -i -e "s#^ENVIRONMENT\s*=.*#ENVIRONMENT = ${ENVIRONMENT}#" /etc/passhport/passhweb.ini
+    install_logo
+  fi
 
   echo "<VirtualHost *:443>
   servername	passhweb
@@ -273,7 +352,7 @@ install()
   echo '- install PaSSHport Python dependancies'
   echo '- install a venv (virtualenv for PaSSHport dependancies execution)'
   echo '- add a "passhport" system user'
-  echo '- add a local postgresql installation and link passhport to it'
+  echo '- create a database: PostgreSQL, or SQLite for a quick test'
   echo '- add a local apache with wsgi to run passhport service'
   echo '- create various directories to store conf, log and databases'
   echo
@@ -296,6 +375,23 @@ install()
     echo -e "${BLUE}Please type excatly "${GREEN}yes${BLUE}" or exit by pressing '${RED}CTRL+C${BLUE}'.${NC}"
     read ANSWER
   done
+
+  if [ -z "${DATABASE}" ] && [ ${INTERACTIVE} -eq 1 ]
+  then
+    echo
+    echo "Which installation?"
+    echo "  1) production, with PostgreSQL"
+    echo "  2) quick test, with SQLite"
+    read -r -p "Your choice [1]: " ANSWER
+    [ "${ANSWER}" = "2" ] && DATABASE=sqlite
+  fi
+  DATABASE=${DATABASE:-postgresql}
+
+  if [ -z "${LOGO}" ] && [ ${INTERACTIVE} -eq 1 ]
+  then
+    echo
+    read -r -p "Your logo on the login page, address or file (Enter: none): " LOGO
+  fi
 
   # First we install packages
   install_packages
@@ -330,7 +426,7 @@ install()
     generate_ssh_keys
     install_bash_completion
     generate_ssl_certs
-    configure_postgresql
+    configure_database
   fi
 
   # Configure apache
@@ -347,14 +443,20 @@ install()
 
 ##### MAIN #####
 DOCKER_INSTALL=0
-while getopts "sdb:p" OPTION
+while getopts "sqdb:l:p" OPTION
 do
   case ${OPTION} in
     s)
       INTERACTIVE=0
       ;;
+    q)
+      DATABASE=sqlite
+      ;;
     b)
       GITBRANCH=${OPTARG}
+      ;;
+    l)
+      LOGO=${OPTARG}
       ;;
     p)
       purge
@@ -362,6 +464,7 @@ do
       ;;
     d)
       DOCKER_INSTALL=1
+      DATABASE=sqlite
       ;;
     *)
       echo "Unknown option, exiting..."
@@ -382,3 +485,5 @@ then
 else
   echo "Then: ${TOOLS}/passhport-first-admin.sh and ${TOOLS}/passhport-rescue-key.sh"
 fi
+
+[ -z "${LOGO_WARNING}" ] || echo -e "${RED}Logo of the login page: ${LOGO_WARNING}${NC}"

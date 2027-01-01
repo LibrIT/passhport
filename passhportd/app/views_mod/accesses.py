@@ -13,6 +13,13 @@ from .dashboard import LOG_DATE, answer, log_date
 LIMIT = 200
 
 
+def via(path):
+    """(usergroup, targetgroup) of an access, in words"""
+    return " -> ".join(kind + " " + name for kind, name in
+                       zip(("usergroup", "targetgroup"), path) if name) \
+        or "direct"
+
+
 def last_connections():
     """{(user id, target id): date of the last connection}"""
     rows = db.session.query(User_Log.user_id, Target_Log.target_id,
@@ -23,7 +30,7 @@ def last_connections():
     return {(r[0], r[1]): r[2] for r in rows}
 
 
-@app.route("/api/access/list")
+@app.route("/internal/access/list")
 def api_access_list():
     """Accesses usable now: ?user= and ?target= (part of the name),
        ?unused_days= (not used for this number of days, or never)"""
@@ -45,7 +52,7 @@ def api_access_list():
                 continue
             rows.append({
                 "user": u.name, "target": t.name, "hostname": t.hostname,
-                "via": entry["via"], "last": used,
+                "via": sorted({via(p) for p in entry["through"]}), "last": used,
                 "expires": expires_at.strftime(LOG_DATE) if expires_at
                            else ""})
     rows.sort(key=lambda r: (r["user"], r["target"]))
