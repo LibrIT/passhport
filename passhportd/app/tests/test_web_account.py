@@ -172,7 +172,7 @@ def test_ssh_opened(client, key, authorized_keys, mfakey):
 
 
 def test_ssh_opened_before_the_first_login(client, key, mfakey):
-    """The code of the admin must not become a web-login code"""
+    """The code of the admin must not become a passh-login code"""
     account(client)
     value = invite(client)
     key_action(client, "add", sshkey=key())

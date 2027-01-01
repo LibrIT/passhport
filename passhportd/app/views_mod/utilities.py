@@ -123,10 +123,9 @@ def miss_mandatory(mandatory, form):
     return False
 
 
-# Commands of the bastion (ssh passhport@bastion web-login): no target can have
-# these names, "ssh passhport@bastion <name>" would be ambiguous
-COMMANDS = ("ssh-config", "api-token", "web-login", "rdp-login",
-            "enroll-key", "add-phone", "add-key", "rm-key")
+# The commands of the bastion start with it (ssh passhport@bastion passh-login):
+# no target can, "ssh passhport@bastion <name>" would be ambiguous
+COMMANDS = "passh-"
 
 # Characters that would break the authorized_keys line (command="... name")
 # or the API URLs (/user/show/<name>)
@@ -247,7 +246,7 @@ def authorized_keys_prefix(name):
 GRACE_KEY = "grace-key"
 
 
-# Key added by the user (add-key), never used yet: "new-key <hash>". The first
+# Key added by the user (passh-add-key), never used yet: "new-key <hash>". The first
 # login with it gives it a usual line, see views_mod/user/selfkey.py
 NEW_KEY = "new-key"
 

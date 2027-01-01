@@ -81,7 +81,7 @@ ssh passhport@bastion            # the menu with her servers
 ssh -t passhport@bastion web01   # then, straight to web01
 ```
 
-Tired of typing the name of the bastion? `ssh passhport@bastion ssh-config` gives the configuration
+Tired of typing the name of the bastion? `ssh passhport@bastion passh-ssh-config` gives the configuration
 which makes `ssh web01` enough.
 
 Next: [getting started](https://docs.passhport.org/en/latest/getting-started.html), with groups and a real example.

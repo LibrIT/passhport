@@ -1,7 +1,7 @@
 # -*-coding:Utf-8 -*-
 """Remote desktop (Windows servers).
 
-"ssh bastion rdp-login" gives a ticket, once sshd and the MFA of the user
+"ssh bastion passh-rdp" gives a ticket, once sshd and the MFA of the user
 accepted the connection. The relay (rdp/ on the bastion) changes it for a
 session, shows the servers, and opens one: it is the only one which gets the
 password of the Windows account, and only for a server this user can reach."""
@@ -25,7 +25,7 @@ from .logentry import logentry
 from .mfa import mfa, passhweb_login
 from .user import user as users
 
-TICKET_MINUTES = 2 # as the code of web-login
+TICKET_MINUTES = 2 # as the code of passh-login
 SESSION_MINUTES = 10 # to choose a server
 
 
@@ -140,7 +140,7 @@ def welcome(u, target="", ip=""):
 @app.route("/internal/rdp/ticket", methods=["POST"])
 @relay_only
 def rdp_ticket():
-    """Called by the passhport script (rdp-login), once the SSH connection and
+    """Called by the passhport script (passh-rdp), once the SSH connection and
        the MFA of the user are accepted"""
     u, error = mfa.post_user()
     if error:

@@ -1,5 +1,5 @@
 # -*-coding:Utf-8 -*-
-"""ssh client configuration given by "ssh bastion ssh-config" """
+"""ssh client configuration given by "ssh bastion passh-ssh-config" """
 import os
 import sys
 
@@ -23,10 +23,10 @@ def hosts(text):
 
 
 def test_is_request():
-    assert sshconfig.is_request("ssh-config")
-    assert sshconfig.is_request(" ssh-config\n")
-    assert not sshconfig.is_request("ssh-config extra")
-    assert not sshconfig.is_request("web01 ssh-config")
+    assert sshconfig.is_request("passh-ssh-config")
+    assert sshconfig.is_request(" passh-ssh-config\n")
+    assert not sshconfig.is_request("passh-ssh-config extra")
+    assert not sshconfig.is_request("web01 passh-ssh-config")
     assert not sshconfig.is_request(None)
     assert not sshconfig.is_request("")
 
@@ -49,7 +49,7 @@ def test_one_host_per_target():
                       "SetEnv": "PASSHPORT_TARGET=root@db01"},
     }
     assert "targets of alice on bastion.example.com" in text
-    assert "ssh passhport@bastion.example.com ssh-config > " + \
+    assert "ssh passhport@bastion.example.com passh-ssh-config > " + \
            "~/.ssh/passhport_config" in text
     assert "Include ~/.ssh/passhport_config" in text
 
@@ -58,7 +58,7 @@ def test_other_port():
     text = sshconfig.build(["web01"], "alice", "bastion", "2222",
                            "passhport", DATE)
     assert hosts(text)["web01"]["Port"] == "2222"
-    assert "ssh -p 2222 passhport@bastion ssh-config" in text
+    assert "ssh -p 2222 passhport@bastion passh-ssh-config" in text
 
 
 def test_unsafe_target_names_skipped():

@@ -18,6 +18,7 @@ from connections_utils import scp
 from connections_utils import relay
 from ui_utils import completer
 from ui_utils import sshconfig
+from ui_utils import help as passh_help
 from ui_utils import menu
 from ui_utils import apitoken
 from ui_utils import mfa
@@ -46,7 +47,7 @@ SCP_THROUGH_TARGET = conf.getboolean("MISC", "SCP_THROUGH_TARGET")
 UNIQ_TARGETS_ID    = conf.getboolean("MISC", "UNIQ_TARGETS_ID")
 NODE_NAME          = conf.get("MISC", "NODE_NAME")
 SSH_SCRIPT         = conf.get("Environment", "SSH_SCRIPT")
-# Bastion name and port written by "ssh bastion ssh-config" (the name the
+# Bastion name and port written by "ssh bastion passh-ssh-config" (the name the
 # users reach, e.g. the virtual IP name in HA)
 SSH_CONFIG_HOSTNAME = conf.get("MISC", "SSH_CONFIG_HOSTNAME",
                                fallback="").strip() or socket.getfqdn()
@@ -464,8 +465,31 @@ def api_call(method, path, data=None):
     return r.status_code, r.text
 
 
+def show_help(username, originalcmd):
+    """ssh bastion passh-help, or a command which doesn't exist"""
+    status, text = api_call("GET", "dashboard/user/" +
+                            quote(username, safe=""))
+    web = configparser.ConfigParser(interpolation=None)
+    try:
+        account = json.loads(text) if status == 200 else {}
+        web.read("/etc/passhport/passhweb.ini", encoding="utf-8")
+        mode = web.get("Modules", "WEB_MFA", fallback="off").strip().lower()
+    except (configparser.Error, OSError, ValueError):
+        account, mode = {}, "off"
+    known = originalcmd.strip() == passh_help.COMMAND
+    if not known:
+        print("PaSSHport: no command " + ascii(originalcmd.split()[0]) + "\n",
+              file=sys.stderr)
+    print(passh_help.text(
+        SSH_CONFIG_HOSTNAME, SSH_CONFIG_PORT, account,
+        mode == "all" or mode == "superadmins" and
+        bool(account.get("superadmin"))),
+        file=sys.stdout if known else sys.stderr)
+    sys.exit(0 if known else 1)
+
+
 def api_token(username, action, argument):
-    """api-token command: the token alone on stdout (for scripts and
+    """passh-api-token command: the token alone on stdout (for scripts and
        passhport-admin), everything else on stderr"""
     global exit_status
     if action == "error":
@@ -559,7 +583,7 @@ def mfa_check(username, interactive, enroll=False, web=False,
 
 
 def rdp_login(username, mode, target):
-    """ssh bastion rdp-login: ticket of the remote desktop. stdout may be read
+    """ssh bastion passh-rdp: ticket of the remote desktop. stdout may be read
        by another command: the questions go to stderr"""
     def tell(text):
         print(text, file=sys.stderr, flush=True)
@@ -721,6 +745,9 @@ if __name__ == '__main__':
     if FIRST_USE:
         new_key_used(username)
 
+    if passh_help.is_request(originalcmd):
+        show_help(username, originalcmd)
+
     if rdp.parse(originalcmd):
         rdp_login(username, *rdp.parse(originalcmd))
 
@@ -735,7 +762,7 @@ if __name__ == '__main__':
 
     # MFA (totp, choice): only the interactive menu asks for a code, the
     # other connections need a recent code from the same address
-    # (enroll-key: a choice user registers a security key)
+    # (passh-enroll-key: a choice user registers a security key)
     mfa_check(username, not originalcmd and not passhport_target,
               mfa.is_enroll_request(originalcmd),
               mfa.is_web_login(originalcmd),
@@ -770,11 +797,11 @@ if __name__ == '__main__':
 
     # Check if it's interactive ssh or another type of connection:
     if sshconfig.is_request(originalcmd):
-        # ssh bastion ssh-config > ~/.ssh/passhport_config
+        # ssh bastion passh-ssh-config > ~/.ssh/passhport_config
         ssh_config(username, target_list)
 
     elif apitoken.parse(originalcmd):
-        # ssh bastion api-token: token for passhport-admin elsewhere
+        # ssh bastion passh-api-token: token for passhport-admin elsewhere
         api_token(username, *apitoken.parse(originalcmd))
         sys.exit(status_code(exit_status))
 

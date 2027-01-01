@@ -3,7 +3,7 @@ rem PaSSHport: remote desktop, with your SSH key. Only commands of Windows.
 rem Keep this file where you want, and double click on it.
 title PaSSHport
 set TICKET=
-for /f "tokens=1-3" %%a in ('{{ ssh }} rdp-login --ticket{{ " " ~ target if target }}') do (
+for /f "tokens=1-3" %%a in ('{{ ssh }} passh-rdp --ticket{{ " " ~ target if target }}') do (
     set PLACE=%%a
     set PORT=%%b
     set TICKET=%%c

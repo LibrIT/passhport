@@ -23,13 +23,13 @@ ATTEMPTS = 3
 # reach a key plugged there. One line, the same in PowerShell, bash and zsh:
 # no "&&" nor "<" (PowerShell 5.1), no "-f ~/..." (PowerShell gives ~ as is to
 # ssh-keygen). The default file is right everywhere and ssh tries it without -i.
-ENROLL_COMMAND = "enroll-key"
-# Code for the login of passhweb: ssh bastion web-login
-WEB_COMMAND = "web-login"
-# Ticket for the remote desktop: ssh bastion rdp-login
-RDP_COMMAND = "rdp-login"
-# Second phone of a totp user: ssh -t bastion add-phone
-PHONE_COMMAND = "add-phone"
+ENROLL_COMMAND = "passh-enroll-key"
+# Code for the login of passhweb: ssh bastion passh-login
+WEB_COMMAND = "passh-login"
+# Ticket for the remote desktop: ssh bastion passh-rdp
+RDP_COMMAND = "passh-rdp"
+# Second phone of a totp user: ssh -t bastion passh-add-phone
+PHONE_COMMAND = "passh-add-phone"
 FIDO2_KEYGEN = "ssh-keygen -t ed25519-sk -O verify-required"
 FIDO2_LINE = FIDO2_KEYGEN + "; cat ~/.ssh/id_ed25519_sk.pub | ssh "
 
@@ -38,24 +38,24 @@ FIDO2_LINE = FIDO2_KEYGEN + "; cat ~/.ssh/id_ed25519_sk.pub | ssh "
 GRACE_KEY = "grace-key"
 KEEPCONNECT = "keepconnect"
 
-# Lines of stdin read by enroll-key, and their size
+# Lines of stdin read by passh-enroll-key, and their size
 MAX_LINES = 20
 MAX_LENGTH = 4096
 
 
 def is_enroll_request(originalcmd):
-    """True for "ssh bastion enroll-key". No target can have this name, the
+    """True for "ssh bastion passh-enroll-key". No target can have this name, the
        same for all the commands"""
     return bool(originalcmd) and originalcmd.strip() == ENROLL_COMMAND
 
 
 def is_web_login(originalcmd):
-    """True for: ssh bastion web-login"""
+    """True for: ssh bastion passh-login"""
     return bool(originalcmd) and originalcmd.strip() == WEB_COMMAND
 
 
 def is_add_phone(originalcmd):
-    """True for: ssh -t bastion add-phone"""
+    """True for: ssh -t bastion passh-add-phone"""
     return bool(originalcmd) and originalcmd.strip() == PHONE_COMMAND
 
 
@@ -246,7 +246,7 @@ class Mfa(object):
                  self.address + " " + PHONE_COMMAND + "\n")
 
     def add_phone(self, isatty):
-        """ssh -t bastion add-phone: second phone of a totp user, proved by a
+        """ssh -t bastion passh-add-phone: second phone of a totp user, proved by a
            code of the first one"""
         if not isatty:
             return refused("a terminal is needed: ssh -t " + self.address +
@@ -341,7 +341,7 @@ class Mfa(object):
         return (False, "", 0)
 
     def web_login(self, isatty):
-        """ssh -t bastion web-login: code for the login of passhweb, once the
+        """ssh -t bastion passh-login: code for the login of passhweb, once the
            MFA of the user is accepted (grace time of the security key
            included). A new user enrolls first."""
         status = self.status()
@@ -371,7 +371,7 @@ class Mfa(object):
         return ACCEPTED
 
     def rdp_login(self, isatty):
-        """ssh bastion rdp-login: the MFA of a login, but nothing is asked
+        """ssh bastion passh-rdp: the MFA of a login, but nothing is asked
            during the grace time, as for scp. A new user enrolls first."""
         status = self.status()
         if status is None:
@@ -391,7 +391,7 @@ class Mfa(object):
         return self.check(True)
 
     def enroll_key(self, stream):
-        """ssh bastion enroll-key: public key of the security key on stdin.
+        """ssh bastion passh-enroll-key: public key of the security key on stdin.
            Same rules as the menu, checked by passhportd (choice users only,
            within the enrollment window)."""
         sshkey = read_key(stream)

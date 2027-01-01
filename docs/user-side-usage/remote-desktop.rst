@@ -16,13 +16,13 @@ On Windows, in PowerShell:
 
 .. code-block:: none
 
-    ssh passhport@bastion "rdp-login --windows" | cmd
+    ssh passhport@bastion "passh-rdp --windows" | cmd
 
 On Linux, with FreeRDP (package ``freerdp3-x11`` on Debian and Ubuntu):
 
 .. code-block:: none
 
-    sh -c "$(ssh passhport@bastion 'rdp-login --linux')"
+    sh -c "$(ssh passhport@bastion 'passh-rdp --linux')"
 
 Your SSH key and your second factor are asked as usual. Then choose the server: type a part of its name, and
 press Enter. To go straight to it, add its name after ``--windows`` or ``--linux``.
@@ -33,7 +33,7 @@ On macOS, or with another program, this command shows what to type. It works onc
 
 .. code-block:: none
 
-    ssh -t passhport@bastion rdp-login
+    ssh -t passhport@bastion passh-rdp
 
 Without SSH key, open the bastion with your remote desktop, and log in with your password of passhweb and the
 code of your phone.

@@ -213,7 +213,7 @@ def test_settings(tmp_path, monkeypatch):
     ours, look, relay = service.settings()
     assert ours["url"].startswith("https://") and "Port = 3389" in relay
     assert "Passthrough = cliprdr,Microsoft" in relay
-    assert look["web_login"].endswith(" web-login")
+    assert look["web_login"].endswith(" passh-login")
     assert look["website"].startswith("https://") and not service.in_browser()
     (tmp_path / "passhweb.ini").write_text("[Modules]\nWEB_SSH = True\n")
     assert service.in_browser()

@@ -16,7 +16,7 @@ sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)),
 import screen  # noqa: E402
 
 LOOK = {"notice": "Recorded.", "contact": "it@example.org", "logo": "",
-        "where": "test · bastion", "web_login": "ssh -t x web-login",
+        "where": "test · bastion", "web_login": "ssh -t x passh-login",
         "website": "https://bastion"}
 SERVERS = [("win01", "ERP", "20261231T091200"), ("win02", "", "")] + [
     ("web%02d" % i, "Intranet", "") for i in range(60)]

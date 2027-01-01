@@ -1,10 +1,10 @@
 # -*-coding:Utf-8 -*-
 """API token of a superadmin, given through its ssh key:
 
-    ssh passhport@bastion api-token [hours]      new token on stdout
-    ssh passhport@bastion api-token read [hours] token which only reads
-    ssh passhport@bastion api-token list         unexpired tokens
-    ssh passhport@bastion api-token revoke <id>  revoke one (or "all")
+    ssh passhport@bastion passh-api-token [hours]      new token on stdout
+    ssh passhport@bastion passh-api-token read [hours] token which only reads
+    ssh passhport@bastion passh-api-token list         unexpired tokens
+    ssh passhport@bastion passh-api-token revoke <id>  revoke one (or "all")
 
 The token is used by passhport-admin (or any API client) from another
 machine when passhportd has [API] AUTH = token.
@@ -13,7 +13,7 @@ from __future__ import unicode_literals
 
 import re
 
-COMMAND = "api-token"
+COMMAND = "passh-api-token"
 TOKEN_ID = re.compile(r"^[0-9a-f]{1,16}$")
 
 USAGE = "usage: " + COMMAND + " [read] [hours] | " + COMMAND + " list | " + \
@@ -21,7 +21,7 @@ USAGE = "usage: " + COMMAND + " [read] [hours] | " + COMMAND + " list | " + \
 
 
 def parse(originalcmd):
-    """Return None if originalcmd is not an api-token request, else
+    """Return None if originalcmd is not an passh-api-token request, else
        (action, argument):
        ("create", hours or ""), ("read", hours or ""), ("list", ""), ("revoke", id) or
        ("error", message)"""

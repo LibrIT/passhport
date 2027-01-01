@@ -177,12 +177,12 @@ msgstr ""
 #: ../../installation-and-configuration/api-remote-access.rst:109
 msgid ""
 "``TOKEN_COMMAND`` is any command printing a token, e.g. with another port "
-"or key: ``ssh -p 2222 -i ~/.ssh/admin_key passhport@bastion api-token 48``"
+"or key: ``ssh -p 2222 -i ~/.ssh/admin_key passhport@bastion passh-api-token 48``"
 " (48 hours)."
 msgstr ""
 "``TOKEN_COMMAND`` est n'importe quelle commande qui affiche un jeton, par "
 "exemple avec un autre port ou une autre clé : ``ssh -p 2222 -i "
-"~/.ssh/admin_key passhport@bastion api-token 48`` (48 heures)."
+"~/.ssh/admin_key passhport@bastion passh-api-token 48`` (48 heures)."
 
 #: ../../installation-and-configuration/api-remote-access.rst:112
 msgid ""
@@ -197,12 +197,12 @@ msgstr ""
 
 #: ../../installation-and-configuration/api-remote-access.rst:116
 msgid ""
-"If the superadmin has a ``totp`` MFA method, ``api-token`` is a non-"
+"If the superadmin has a ``totp`` MFA method, ``passh-api-token`` is a non-"
 "interactive connection: it works within ``GRACE_MINUTES`` after a code "
 "typed in the interactive menu, from the same address (see :doc:`mfa`). A "
 "``fido2`` superadmin touches the key, as for any connection."
 msgstr ""
-"Si le superadmin a la méthode MFA ``totp``, ``api-token`` est une "
+"Si le superadmin a la méthode MFA ``totp``, ``passh-api-token`` est une "
 "connexion non interactive : elle fonctionne pendant ``GRACE_MINUTES`` "
 "après un code saisi dans le menu interactif, depuis la même adresse (voir "
 ":doc:`mfa`). Un superadmin ``fido2`` touche sa clé, comme pour toute "
@@ -219,11 +219,11 @@ msgstr ""
 
 #: ../../installation-and-configuration/api-remote-access.rst:133
 msgid ""
-"Expired tokens are refused, and deleted at the next ``api-token`` or "
-"``api-token list``."
+"Expired tokens are refused, and deleted at the next ``passh-api-token`` or "
+"``passh-api-token list``."
 msgstr ""
-"Les jetons expirés sont refusés, et supprimés au prochain ``api-token`` ou"
-" ``api-token list``."
+"Les jetons expirés sont refusés, et supprimés au prochain ``passh-api-token`` ou"
+" ``passh-api-token list``."
 
 #: ../../installation-and-configuration/api-remote-access.rst:136
 msgid "What it does not protect"
@@ -240,12 +240,12 @@ msgstr ""
 #: ../../installation-and-configuration/api-remote-access.rst:139
 msgid ""
 "A stolen token can be used until it expires or is revoked: keep the "
-"lifetimes short, and revoke the tokens of a lost laptop (``api-token "
+"lifetimes short, and revoke the tokens of a lost laptop (``passh-api-token "
 "revoke all``)."
 msgstr ""
 "Un jeton volé est utilisable jusqu'à son expiration ou sa révocation : "
 "gardez des durées de vie courtes, et révoquez les jetons d'un ordinateur "
-"portable perdu (``api-token revoke all``)."
+"portable perdu (``passh-api-token revoke all``)."
 
 #: ../../installation-and-configuration/api-remote-access.rst:141
 msgid ""

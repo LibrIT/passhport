@@ -40,7 +40,7 @@ use them:
 .. code-block:: bash
 
     BASTION=bastion.example.org
-    TOKEN=$(ssh passhport@$BASTION api-token)
+    TOKEN=$(ssh passhport@$BASTION passh-api-token)
 
     api() {
         curl -sS -X "$1" "https://$BASTION:5000/api/v1$2" \
@@ -51,7 +51,7 @@ use them:
 .. warning::
 
    This token has **all the rights of a superadmin** for 12 hours. To read only, ask for
-   ``api-token read``: it can't change anything, but it reads everything (commands included), except the passwords.
+   ``passh-api-token read``: it can't change anything, but it reads everything (commands included), except the passwords.
 
 The former addresses (``/user/list``, ``/target/create``...) don't exist any more since the version 4.5.
 ``/internal`` is only for PaSSHport itself: it can change at any time.

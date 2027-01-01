@@ -129,7 +129,7 @@ def delete_phones(user_id):
 
 
 def forget_code(user_id):
-    """Forget the passhweb code (web-login or first login). The caller
+    """Forget the passhweb code (passh-login or first login). The caller
        commits."""
     WebCode.query.filter_by(user_id=user_id).delete()
 
@@ -419,7 +419,7 @@ def confirm_phone(u, code, ip, node, confirmed):
 
 
 ###############################################################################
-# Second phone (spare) of a totp user: ssh -t bastion add-phone
+# Second phone (spare) of a totp user: ssh -t bastion passh-add-phone
 ###############################################################################
 def open_mfa_session(u, fields):
     """True if a code was typed in this very SSH connection"""

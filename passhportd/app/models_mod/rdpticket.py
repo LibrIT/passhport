@@ -1,11 +1,11 @@
 # -*-coding:Utf-8 -*-
-"""Remote desktop: what "ssh bastion rdp-login" gives, and what the relay
+"""Remote desktop: what "ssh bastion passh-rdp" gives, and what the relay
 keeps while the user chooses a server"""
 from app import db
 
 
 class RdpTicket(db.Model):
-    """kind: ticket (rdp-login, one connection) or session (the relay, one
+    """kind: ticket (passh-rdp, one connection) or session (the relay, one
     server to open). Only their hash is here. target: "" for the list"""
     __tablename__ = "rdp_ticket"
     id         = db.Column(db.Integer, primary_key=True)

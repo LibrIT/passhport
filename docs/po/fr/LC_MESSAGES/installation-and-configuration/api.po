@@ -130,11 +130,11 @@ msgstr ""
 #: ../../../../../../../../Documents/PaSSHport/docs/installation-and-configuration/api.rst:53
 msgid ""
 "This token has **all the rights of a superadmin** for 12 hours. To read "
-"only, ask for ``api-token read``: it can't change anything, but it reads "
+"only, ask for ``passh-api-token read``: it can't change anything, but it reads "
 "everything (commands included), except the passwords."
 msgstr ""
 "Ce jeton a **tous les droits d'un superadmin** pendant 12 heures. Pour "
-"lire seulement, demandez ``api-token read`` : il ne peut rien changer, "
+"lire seulement, demandez ``passh-api-token read`` : il ne peut rien changer, "
 "mais il lit tout (commandes comprises), sauf les mots de passe."
 
 #: ../../../../../../../../Documents/PaSSHport/docs/installation-and-configuration/api.rst:56

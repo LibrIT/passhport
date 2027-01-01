@@ -190,7 +190,7 @@ def test_without_ssh_key(client, api):
 
 
 def test_ssh_does_not_give_the_password(client, api, key):
-    """web-login would replace the code of the admin"""
+    """passh-login would replace the code of the admin"""
     value = new(api, key, mfa_method="none")
     r = post(client, "/mfa/web/code", "alice", pid="1", node="n",
              ssh_connection="192.0.2.1 1 192.0.2.2 22")

@@ -1,12 +1,12 @@
 # -*-coding:Utf-8 -*-
 """Remote desktop:
 
-    ssh -t bastion rdp-login [target]        the line to paste
-    ssh bastion rdp-login --windows [target] | cmd
+    ssh -t bastion passh-rdp [target]        the line to paste
+    ssh bastion passh-rdp --windows [target] | cmd
                                              opens the remote desktop
-    sh -c "$(ssh bastion rdp-login --linux [target])"
+    sh -c "$(ssh bastion passh-rdp --linux [target])"
                                              the same on Linux
-    ssh bastion rdp-login --ticket [target]  the ticket alone, for the launcher
+    ssh bastion passh-rdp --ticket [target]  the ticket alone, for the launcher
 
 The ticket works once, for two minutes. Without target: the list."""
 import json
@@ -19,7 +19,7 @@ HOST = re.compile(r"[A-Za-z0-9._-]+$|[0-9a-fA-F:.]+$")
 
 
 def parse(originalcmd):
-    """None if it is not a rdp-login request, else (mode, target). mode: "",
+    """None if it is not a passh-rdp request, else (mode, target). mode: "",
        windows, linux, ticket or error"""
     words = (originalcmd or "").split()
     if not words or words[0] != mfa.RDP_COMMAND:

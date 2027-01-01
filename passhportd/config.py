@@ -121,7 +121,7 @@ RDP_HOSTNAME = conf.get("RDP", "HOSTNAME", fallback="").strip()
 SSH_KEY_MAX_DAYS = conf.getint("SSHKEYS", "SSH_KEY_MAX_DAYS", fallback=730)
 SSH_KEY_REMINDER = conf.getboolean("SSHKEYS", "SSH_KEY_REMINDER",
                                    fallback=False)
-# The users add and remove their own keys: ssh -t bastion add-key, rm-key
+# The users add and remove their own keys: ssh -t bastion passh-add-key, passh-rm-key
 SSH_KEY_SELF_SERVICE = conf.getboolean("SSHKEYS", "SSH_KEY_SELF_SERVICE",
                                        fallback=False)
 
@@ -141,7 +141,7 @@ TARGET_KEY_DIR = conf.get("TARGETKEYS", "TARGET_KEY_DIR",
 """ API access """
 # none: no authentication (default, the API must stay on localhost)
 # token: requests from outside TRUSTED_NETWORKS need an API token given by
-#        "ssh passhport@bastion api-token" (superadmins only)
+#        "ssh passhport@bastion passh-api-token" (superadmins only)
 API_AUTH              = conf.get("API", "AUTH", fallback='none').strip().lower()
 # Clients allowed without token (the passhport script, passhweb on the bastion)
 API_TRUSTED_NETWORKS  = [n.strip() for n in conf.get("API", "TRUSTED_NETWORKS",

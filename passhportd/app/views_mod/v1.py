@@ -161,8 +161,9 @@ def new_name(model, name, current=None):
     # The guides give commands to paste, with this name
     if model is Target and not utils.name_good_format(name):
         raise Problem(422, utils.NAME_FORMAT_ERROR[len("ERROR: "):])
-    if model is Target and name.lower() in utils.COMMANDS:
-        raise Problem(422, 'name: "' + name + '" is a command of PaSSHport')
+    if model is Target and name.lower().startswith(utils.COMMANDS):
+        raise Problem(422, 'name: "' + utils.COMMANDS + '" is kept for the '
+                      "commands of PaSSHport")
     if model.query.filter_by(name=name).first():
         raise Problem(409, 'the ' + model.__tablename__ + ' "' + name +
                       '" already exists')

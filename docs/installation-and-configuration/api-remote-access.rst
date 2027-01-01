@@ -10,7 +10,7 @@ superadmin gets a token through its own ssh key, exactly like a connection to a 
 
 .. code-block:: none
 
-    $ ssh passhport@bastion.example.org api-token
+    $ ssh passhport@bastion.example.org passh-api-token
     ppt_0a1b2c3d4e5f_...
     PaSSHport: API token 0a1b2c3d4e5f valid until 2026-12-21 10:00. Revoke it with: ...
 
@@ -101,20 +101,20 @@ In ``/etc/passhport/passhport-admin.ini`` (or the ``passhport-admin.ini`` next t
     PASSHPORTD_PORT = 5000
 
     [API]
-    TOKEN_COMMAND = ssh passhport@bastion.example.org api-token
+    TOKEN_COMMAND = ssh passhport@bastion.example.org passh-api-token
 
 At the first command, passhport-admin runs ``TOKEN_COMMAND`` (your ssh key, its passphrase if
 any), caches the token in ``~/.cache/passhport-admin/token`` (mode 0600) and uses it. When the
 token expires or is revoked, it gets a new one automatically. Remove the file to forget it.
 
 ``TOKEN_COMMAND`` is any command printing a token, e.g. with another port or key:
-``ssh -p 2222 -i ~/.ssh/admin_key passhport@bastion api-token 48`` (48 hours).
+``ssh -p 2222 -i ~/.ssh/admin_key passhport@bastion passh-api-token 48`` (48 hours).
 
 ``[API] TOKEN_CACHE`` changes the cache file. In cron jobs, use a key without passphrase
 and ``ssh -o BatchMode=yes ...`` in ``TOKEN_COMMAND``, or give a token in the
 ``PASSHPORT_ADMIN_TOKEN`` environment variable.
 
-If the superadmin has a ``totp`` MFA method, ``api-token`` is a non-interactive connection: it
+If the superadmin has a ``totp`` MFA method, ``passh-api-token`` is a non-interactive connection: it
 works within ``GRACE_MINUTES`` after a code typed in the interactive menu, from the same address
 (see :doc:`mfa`). A ``fido2`` superadmin touches the key, as for any connection.
 
@@ -125,20 +125,20 @@ From any machine with the superadmin's ssh key:
 
 .. code-block:: none
 
-    ssh passhport@bastion api-token          # new token (TOKEN_HOURS)
-    ssh passhport@bastion api-token 48       # new token valid 48 hours
-    ssh passhport@bastion api-token read     # new token which only reads
-    ssh passhport@bastion api-token list     # unexpired tokens (never the secrets)
-    ssh passhport@bastion api-token revoke 0a1b2c3d4e5f
-    ssh passhport@bastion api-token revoke all
+    ssh passhport@bastion passh-api-token          # new token (TOKEN_HOURS)
+    ssh passhport@bastion passh-api-token 48       # new token valid 48 hours
+    ssh passhport@bastion passh-api-token read     # new token which only reads
+    ssh passhport@bastion passh-api-token list     # unexpired tokens (never the secrets)
+    ssh passhport@bastion passh-api-token revoke 0a1b2c3d4e5f
+    ssh passhport@bastion passh-api-token revoke all
 
-Expired tokens are refused, and deleted at the next ``api-token`` or ``api-token list``.
+Expired tokens are refused, and deleted at the next ``passh-api-token`` or ``passh-api-token list``.
 
 What it does not protect
 ------------------------
 
 - Local access to the bastion: processes on the bastion are trusted, as before.
 - A stolen token can be used until it expires or is revoked: keep the lifetimes short, and
-  revoke the tokens of a lost laptop (``api-token revoke all``).
+  revoke the tokens of a lost laptop (``passh-api-token revoke all``).
 - A stolen ssh key of a superadmin gives tokens, as it already gives access to the targets.
 - passhweb keeps its own authentication (LDAP / htaccess).

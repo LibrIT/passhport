@@ -307,4 +307,5 @@ def api_dashboard_user(name):
                    "mfa_method": u.show_mfa_method(),
                    "mfa_state": u.show_mfa_state(),
                    "self_service_keys": config.SSH_KEY_SELF_SERVICE,
+                   "superadmin": bool(u.superadmin),
                    "keys": len(u.all_sshkeys())})

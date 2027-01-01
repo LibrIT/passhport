@@ -1,19 +1,16 @@
 # -*-coding:Utf-8 -*-
-"""A target can't take the name of a command of the bastion
-(ssh passhport@bastion web-login)"""
+"""The commands of the bastion (ssh passhport@bastion passh-login) start with
+passh-, and no target does"""
 import glob
 import os
 import re
 
-from app import db
-from app.models_mod.target import Target
 from app.views_mod.utilities import COMMANDS
 
 from .test_v1 import api  # noqa: F401 (fixture)
 
 
-def test_every_command_is_protected():
-    """A new command of the script passhport must be added to COMMANDS"""
+def test_every_command_has_the_prefix():
     top = os.path.join(os.path.dirname(__file__), "..", "..", "..",
                        "passhport", "ui_utils", "*.py")
     found = set()
@@ -21,26 +18,27 @@ def test_every_command_is_protected():
         with open(path, encoding="utf-8") as f:
             found.update(re.findall(r'^(?:[A-Z]+_)?COMMAND = "([a-z-]+)"',
                                     f.read(), re.M))
-    assert "web-login" in found and "add-key" in found
-    assert found <= set(COMMANDS)
+    assert "passh-login" in found and "passh-add-key" in found
+    assert all(name.startswith(COMMANDS) for name in found)
 
 
 def test_refused(api):  # noqa: F811
-    for name in COMMANDS + ("Web-Login",):
+    for name in "passh-login", "Passh-later":
         status, answer = api("POST", "targets", {"name": name,
                                                  "hostname": "h"})
-        assert status == 422 and "is a command of PaSSHport" in str(answer)
+        assert status == 422 and "commands of PaSSHport" in str(answer)
     # The other names, and the groups: ssh never reads their name
-    assert api("POST", "targets", {"name": "web-login01",
+    for name in "web-login", "passhport":
+        assert api("POST", "targets", {"name": name, "hostname": "h"}
+                   )[0] == 201
+    assert api("POST", "targetgroups", {"name": "passh-x"})[0] == 201
+    assert api("PATCH", "targets/web-login", {"name": "passh-x"})[0] == 422
+
+
+def test_characters_for_a_shell(api):  # noqa: F811
+    """The guides show commands to paste, with the name of the target"""
+    for name in 'a"b', "a$b", "a&b", "a`b", "a;b", "a(b)":
+        assert api("POST", "targets", {"name": name, "hostname": "h"}
+                   )[0] == 422
+    assert api("POST", "targets", {"name": "root@web-01.example:22",
                                    "hostname": "h"})[0] == 201
-    assert api("POST", "targetgroups", {"name": "web-login"})[0] == 201
-    assert api("PATCH", "targets/web-login01", {"name": "rdp-login"})[0] == 422
-
-
-def test_a_target_from_before_can_be_changed(api):  # noqa: F811
-    api("POST", "targets", {"name": "old", "hostname": "h"})
-    Target.query.filter_by(name="old").one().name = "web-login"
-    db.session.commit()
-    assert api("PATCH", "targets/web-login",
-               {"name": "web-login", "comment": "to rename"})[0] == 200
-    assert api("PATCH", "targets/web-login", {"name": "web09"})[0] == 200

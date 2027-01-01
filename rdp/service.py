@@ -120,7 +120,7 @@ def settings():
         "where": (environment + " · " if environment else "") + host,
         "web_login": "ssh -t " + ("" if port in ("", "22") else
                                   "-p " + port + " ") +
-                     "passhport@" + host + " web-login"}
+                     "passhport@" + host + " passh-login"}
     relay = RELAY.format(
         listen=daemon.get("RDP", "LISTENING_IP", fallback="0.0.0.0"),
         port=daemon.getint("RDP", "LISTENING_PORT", fallback=daemon.getint(

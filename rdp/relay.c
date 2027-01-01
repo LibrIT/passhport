@@ -305,7 +305,7 @@ static BOOL ready(proxyPlugin* p, proxyData* pdata, void* arg)
 		save_info = pdata->ps->update->SaveSessionInfo; /* the same for every client */
 		pdata->ps->update->SaveSessionInfo = session_info;
 	}
-	/* Ticket of rdp-login: the password, or the user name (macOS). Another
+	/* Ticket of passh-rdp: the password, or the user name (macOS). Another
 	 * password is for nobody: it is not kept */
 	if (password && !strncmp(password, "t-", 2))
 		user = password;

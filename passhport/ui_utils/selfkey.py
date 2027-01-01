@@ -1,14 +1,14 @@
 # -*-coding:Utf-8 -*-
 """The users change their SSH key themselves ([SSHKEYS] SSH_KEY_SELF_SERVICE
-in passhportd.ini): ssh -t bastion add-key, then ssh -t bastion rm-key"""
+in passhportd.ini): ssh -t bastion passh-add-key, then ssh -t bastion passh-rm-key"""
 from __future__ import unicode_literals
 
 import json
 
 from . import mfa
 
-ADD_COMMAND = "add-key"
-REMOVE_COMMAND = "rm-key"
+ADD_COMMAND = "passh-add-key"
+REMOVE_COMMAND = "passh-rm-key"
 
 # Second argument of the script for a key which was never used, given by
 # authorized_keys. The third one is the hash of the key.
@@ -22,7 +22,7 @@ KEY_FILE = '"$HOME/.ssh/id_passhport"'
 
 
 def request(originalcmd):
-    """Return the command of "ssh bastion add-key" or rm-key, else None"""
+    """Return the command of "ssh bastion passh-add-key" or passh-rm-key, else None"""
     command = (originalcmd or "").strip()
     if command in (ADD_COMMAND, REMOVE_COMMAND):
         return command

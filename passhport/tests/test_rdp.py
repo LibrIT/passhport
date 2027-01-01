@@ -1,5 +1,5 @@
 # -*-coding:Utf-8 -*-
-"""ssh bastion rdp-login"""
+"""ssh bastion passh-rdp"""
 import json
 
 import pytest
@@ -11,12 +11,12 @@ GIVEN = {"ticket": "t-abc", "minutes": 2, "host": "", "port": 3389}
 
 
 @pytest.mark.parametrize("cmd,expected", [
-    ("rdp-login", ("", "")), (" rdp-login win01 ", ("", "win01")),
-    ("rdp-login --windows", ("windows", "")),
-    ("rdp-login --ticket win01", ("ticket", "win01")),
-    ("rdp-login --other", ("error", rdp.USAGE)),
-    ("rdp-login a b", ("error", rdp.USAGE)),
-    ("web01 rdp-login", None), ("rdp", None), ("", None), (None, None)])
+    ("passh-rdp", ("", "")), (" passh-rdp win01 ", ("", "win01")),
+    ("passh-rdp --windows", ("windows", "")),
+    ("passh-rdp --ticket win01", ("ticket", "win01")),
+    ("passh-rdp --other", ("error", rdp.USAGE)),
+    ("passh-rdp a b", ("error", rdp.USAGE)),
+    ("web01 passh-rdp", None), ("rdp", None), ("", None), (None, None)])
 def test_parse(cmd, expected):
     assert rdp.parse(cmd) == expected
 

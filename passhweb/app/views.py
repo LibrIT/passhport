@@ -371,7 +371,7 @@ def login_key():
 @app.route('/login/key/add', methods=['GET', 'POST'])
 def login_add_key():
     """Add a security key: at the first login of a user without SSH key (or
-       their phone, as they want), or just after a web-login code"""
+       their phone, as they want), or just after a passh-login code"""
     pending = session.get("pending") or {}
     if pending.get("code"):
         name = pending_name() # None if the password is not chosen
@@ -455,7 +455,7 @@ def login_code():
            status.get("state") == "enrolled"
     question = key_question("mfa/web/key/start", name) \
         if status.get("webkeys") and request.method == "GET" else None
-    # No SSH key: no web-login, the code of the admin the first time
+    # No SSH key: no passh-login, the code of the admin the first time
     web = bool(status.get("web")) and not totp
     form = f.CodeForm()
     if web and form.validate_on_submit():
@@ -477,7 +477,7 @@ def login_code():
                            web = web,
                            question = question,
                            next = request.args.get("next"),
-                           command = ssh_command("-t") + " web-login")
+                           command = ssh_command("-t") + " passh-login")
 
 
 def password_accepted(name):
@@ -1018,7 +1018,7 @@ def guides():
                             desktop = asked if asked in desktops else "",
                             rdp = config.RDP,
                             place = rdp_place() if desktops else "",
-                            # Host of "ssh bastion ssh-config"
+                            # Host of "ssh bastion passh-ssh-config"
                             alias = re.sub(r"[^A-Za-z0-9._-]", "_", target),
                             sshport = ssh_port(),
                             webssh = config.WEB_SSH,
@@ -1431,7 +1431,7 @@ def linux_launcher():
        open if something goes wrong (FreeRDP: 100 and more are errors)"""
     script = """command -v xfreerdp3 || command -v xfreerdp || \
 { echo "Install FreeRDP first: sudo apt install freerdp3-x11"; read x; exit; }
-c=$(SSH rdp-login --linux) && { sh -c "$c"; [ $? -lt 100 ]; } || \
+c=$(SSH passh-rdp --linux) && { sh -c "$c"; [ $? -lt 100 ]; } || \
 { echo "Press Enter to close"; read x; }"""
     script = script.replace("SSH", ssh_command()).replace("\n", "; ")
     # Quotes of the "Exec" line, then those of the file

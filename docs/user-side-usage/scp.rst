@@ -31,7 +31,7 @@ you can access (see :doc:`connect_to_passhport`):
 
 .. code-block:: none
 
-   $ ssh passhport@my-passhport-server ssh-config > ~/.ssh/passhport_config
+   $ ssh passhport@my-passhport-server passh-ssh-config > ~/.ssh/passhport_config
 
 Add once ``Include ~/.ssh/passhport_config`` at the top of ``~/.ssh/config``, then use the target
 names as if they were servers (characters other than letters, digits and ``._-`` become ``_``,

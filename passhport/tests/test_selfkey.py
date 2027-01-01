@@ -1,5 +1,5 @@
 # -*-coding:Utf-8 -*-
-"""add-key and rm-key in the passhport script, with a fake passhportd"""
+"""passh-add-key and passh-rm-key in the passhport script, with a fake passhportd"""
 import io
 import json
 
@@ -37,25 +37,25 @@ def run(command, method="none", stdin="", inputs=(), isatty=True, keys=KEYS,
 
 
 def test_request():
-    assert selfkey.request("add-key") == "add-key"
-    assert selfkey.request(" rm-key ") == "rm-key"
-    assert selfkey.request("web add-key") is None
+    assert selfkey.request("passh-add-key") == "passh-add-key"
+    assert selfkey.request(" passh-rm-key ") == "passh-rm-key"
+    assert selfkey.request("web passh-add-key") is None
     assert selfkey.request(None) is None
 
 
 @pytest.mark.parametrize("isatty", [True, False])
 def test_add(isatty):
-    result, text, api, _ = run("add-key", stdin="\ufeff" + KEY + "\r\n",
+    result, text, api, _ = run("passh-add-key", stdin="\ufeff" + KEY + "\r\n",
                                isatty=isatty)
     assert result == mfa.ACCEPTED
     assert api.calls[-1][2]["sshkey"] == KEY
     assert api.calls[-1][2]["author"] == "alice"
     assert "Please paste your new PUBLIC key" in text
-    assert "ssh -t -p 2222 passhport@gate rm-key" in text
+    assert "ssh -t -p 2222 passhport@gate passh-rm-key" in text
 
 
 def test_add_wrong_then_right():
-    result, text, api, _ = run("add-key", stdin="hello\n" + KEY + "\n",
+    result, text, api, _ = run("passh-add-key", stdin="hello\n" + KEY + "\n",
         answers={"user/selfkey/add": [(417, "ERROR: bad format"),
                                       (200, "OK")]})
     assert result == mfa.ACCEPTED and "Not added: bad format" in text
@@ -64,27 +64,27 @@ def test_add_wrong_then_right():
 def test_private_key_is_not_sent():
     private = "-----BEGIN OPENSSH PRIVATE KEY-----\nabc\ndef\n" + \
               "-----END OPENSSH PRIVATE KEY-----\n"
-    result, text, api, stream = run("add-key", stdin=private, isatty=False)
+    result, text, api, stream = run("passh-add-key", stdin=private, isatty=False)
     assert result[0] is False and "PRIVATE" in text
     assert "user/selfkey/add" not in api.paths()
     assert stream.read() == b"" # nothing left for the shell of the user
 
 
 def test_no_key():
-    result, _, api, _ = run("add-key")
+    result, _, api, _ = run("passh-add-key")
     assert result[0] is False and "user/selfkey/add" not in api.paths()
 
 
 @pytest.mark.parametrize("answers", [
     None, {"user/selfkey/list/alice": (404, "not found")}])
 def test_not_enabled_or_older_passhportd(answers):
-    result, _, api, _ = run("add-key", stdin=KEY, enabled=False,
+    result, _, api, _ = run("passh-add-key", stdin=KEY, enabled=False,
                             answers=answers)
     assert result[0] is False and "not enabled" in result[1]
     assert api.paths() == ["user/selfkey/list/alice"]
 
 
-@pytest.mark.parametrize("command", ["add-key", "rm-key"])
+@pytest.mark.parametrize("command", ["passh-add-key", "passh-rm-key"])
 def test_second_factor(command):
     def refused(**kwargs):
         result, _, api, _ = run(command, stdin=KEY + "\n", **kwargs)
@@ -105,37 +105,37 @@ def test_second_factor(command):
 
 def test_second_factor_accepted():
     ok = {"mfa/totp/verify": (200, "OK")}
-    assert run("add-key", "totp", KEY, ["123456"], answers=ok)[0][0]
-    assert run("rm-key", "totp", "", ["123456", "1"], answers=ok)[0][0]
-    result, text, _, _ = run("add-key", "fido2", KEY)
+    assert run("passh-add-key", "totp", KEY, ["123456"], answers=ok)[0][0]
+    assert run("passh-rm-key", "totp", "", ["123456", "1"], answers=ok)[0][0]
+    result, text, _, _ = run("passh-add-key", "fido2", KEY)
     assert result[0] and "ed25519-sk -O verify-required" in text
     # The grace time is enough, as for a login
     grace = {"mfa/grace/check": (200, "OK")}
-    for command in ("add-key", "rm-key"):
+    for command in ("passh-add-key", "passh-rm-key"):
         assert run(command, "fido2", KEY, ["1"], origin=mfa.GRACE_KEY,
                    answers=grace)[0][0]
 
 
 def test_classic_key_of_a_security_key_user():
     """It only works during the grace time: say it"""
-    result, text, _, _ = run("add-key", "fido2", KEY, fido2_grace_minutes=60,
+    result, text, _, _ = run("passh-add-key", "fido2", KEY, fido2_grace_minutes=60,
         answers={"user/selfkey/add": (200, "OK: added\nThis user logs in")})
     assert result[0] and "during the 60 minutes after a login" in text
     assert "Log in with it once" not in text
-    result, text, _, _ = run("add-key", "fido2", KEY, fido2_grace_minutes=60)
+    result, text, _, _ = run("passh-add-key", "fido2", KEY, fido2_grace_minutes=60)
     assert result[0] and "Log in with it once" in text
 
 
 @pytest.mark.parametrize("method", ["none", "totp"])
 def test_no_grace_message_for_the_other_users(method):
-    result, text, _, _ = run("add-key", method, KEY, ["123456"],
+    result, text, _, _ = run("passh-add-key", method, KEY, ["123456"],
         fido2_grace_minutes=60, answers={"mfa/totp/verify": (200, "OK")})
     assert result[0] and "Log in with it once" in text
     assert "security key" not in text
 
 
 def test_remove():
-    result, text, api, _ = run("rm-key", inputs=["1"])
+    result, text, api, _ = run("passh-rm-key", inputs=["1"])
     assert result == mfa.ACCEPTED
     assert api.calls[-1][2]["sshkeyhash"] == "H1="
     assert "1) ssh-rsa  old  2020-01-01\n" in text
@@ -144,13 +144,13 @@ def test_remove():
 
 @pytest.mark.parametrize("inputs", [[""], ["0"], ["3"], ["x"], ["-1"], []])
 def test_remove_nothing(inputs):
-    assert "user/selfkey/remove" not in run("rm-key",
+    assert "user/selfkey/remove" not in run("passh-rm-key",
                                             inputs=inputs)[2].paths()
 
 
 def test_remove_refused():
-    result = run("rm-key", keys=KEYS[:1])[0]
-    assert result[0] is False and "add-key" in result[1]
-    result = run("rm-key", inputs=["1"], answers={
+    result = run("passh-rm-key", keys=KEYS[:1])[0]
+    assert result[0] is False and "passh-add-key" in result[1]
+    result = run("passh-rm-key", inputs=["1"], answers={
         "user/selfkey/remove": (409, "ERROR: log in once")})[0]
     assert result == (False, "PaSSHport: log in once", 1)

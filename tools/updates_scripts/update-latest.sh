@@ -138,7 +138,7 @@ summary() {
     # Only once: when the previous version (before 4.0) didn't have them
     if ! previous_file tools/updates_scripts/update-latest.sh >/dev/null
     then
-        echo -e "\nNew, optional (see the documentation): ssh-config for the users' ~/.ssh,"
+        echo -e "\nNew, optional (see the documentation): passh-ssh-config for the users' ~/.ssh,"
         echo "scp/sftp/rsync without -O, API tokens for a remote passhport-admin, several"
         echo "SSH keys per user (passhport-admin user addkey), backups (passhport-backup.sh)."
         echo "Changes: ${CODE}/CHANGELOG.md, docs/installation-and-configuration/upgrade.rst"
@@ -359,7 +359,7 @@ if [ -f "${WEB_INI}" ] && is_true "$(ini_get "${WEB_INI}" LDAP)" && \
 then
     echo
     explain "NEW - Second factor for passhweb: after their password, the superadmins type a"
-    explain "code from their phone, or given by 'ssh passhport@bastion web-login' (with their"
+    explain "code from their phone, or given by 'ssh passhport@bastion passh-login' (with their"
     explain "SSH key). A stolen password is no longer enough to manage the bastion."
     new_setting "${WEB_INI}" Modules WEB_MFA superadmins off \
         "passhweb: second factor for the superadmins (WEB_MFA). Locked out? Set WEB_MFA = off in ${WEB_INI} and restart apache2"
@@ -483,10 +483,10 @@ then
     if [ "${YES}" -ne 1 ]
     then
         echo
-        explain "NEW - The users change their SSH key themselves: 'ssh -t passhport@bastion add-key', then"
-        explain "'rm-key' for the old one. Their second factor is asked as for a login, and you get a mail."
+        explain "NEW - The users change their SSH key themselves: 'ssh -t passhport@bastion passh-add-key', then"
+        explain "'passh-rm-key' for the old one. Their second factor is asked as for a login, and you get a mail."
         new_setting "${INI}" SSHKEYS SSH_KEY_SELF_SERVICE True False \
-            "SSH keys: the users change their key themselves (add-key, rm-key)"
+            "SSH keys: the users change their key themselves (passh-add-key, passh-rm-key)"
     else
         ADVICE+=("SSH keys: the users can change theirs: SSH_KEY_SELF_SERVICE = True in ${INI}, section [SSHKEYS]")
     fi

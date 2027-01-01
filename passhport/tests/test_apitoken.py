@@ -1,5 +1,5 @@
 # -*-coding:Utf-8 -*-
-"""api-token command of the passhport script"""
+"""passh-api-token command of the passhport script"""
 import os
 import sys
 
@@ -11,32 +11,32 @@ from ui_utils import apitoken  # noqa: E402
 
 
 @pytest.mark.parametrize("cmd, expected", [
-    ("api-token", ("create", "")),
-    (" api-token ", ("create", "")),
-    ("api-token 48", ("create", "48")),
-    ("api-token read", ("read", "")),
-    ("api-token read 48", ("read", "48")),
-    ("api-token list", ("list", "")),
-    ("api-token revoke 0a1b2c3d4e5f", ("revoke", "0a1b2c3d4e5f")),
-    ("api-token revoke all", ("revoke", "all")),
+    ("passh-api-token", ("create", "")),
+    (" passh-api-token ", ("create", "")),
+    ("passh-api-token 48", ("create", "48")),
+    ("passh-api-token read", ("read", "")),
+    ("passh-api-token read 48", ("read", "48")),
+    ("passh-api-token list", ("list", "")),
+    ("passh-api-token revoke 0a1b2c3d4e5f", ("revoke", "0a1b2c3d4e5f")),
+    ("passh-api-token revoke all", ("revoke", "all")),
 ])
 def test_parse(cmd, expected):
     assert apitoken.parse(cmd) == expected
 
 
 @pytest.mark.parametrize("cmd", [
-    "api-token -1", "api-token 1h", "api-token list all",
-    "api-token revoke", "api-token revoke ../x", "api-token revoke a b",
-    "api-token revoke ZZ", "api-token read x", "api-token read 1 2", "api-token create",
+    "passh-api-token -1", "passh-api-token 1h", "passh-api-token list all",
+    "passh-api-token revoke", "passh-api-token revoke ../x", "passh-api-token revoke a b",
+    "passh-api-token revoke ZZ", "passh-api-token read x", "passh-api-token read 1 2", "passh-api-token create",
 ])
 def test_parse_errors(cmd):
     action, message = apitoken.parse(cmd)
     assert action == "error"
-    assert message.startswith("usage: api-token")
+    assert message.startswith("usage: passh-api-token")
 
 
-@pytest.mark.parametrize("cmd", [None, "", "web01 api-token", "api-tokens",
-                                 "ssh-config", "/usr/lib/openssh/sftp-server"])
+@pytest.mark.parametrize("cmd", [None, "", "web01 passh-api-token", "api-tokens",
+                                 "passh-ssh-config", "/usr/lib/openssh/sftp-server"])
 def test_not_a_request(cmd):
     assert apitoken.parse(cmd) is None
 
