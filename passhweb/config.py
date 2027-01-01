@@ -112,6 +112,8 @@ DBP            = conf.getboolean("Modules", "DBP",
 MCP_KEY_HASH = conf.get("MCP", "KEY_HASH", fallback="").strip().lower()
 # The AI is in the company: it can read the sessions too
 MCP_SESSIONS = conf.getboolean("MCP", "SESSIONS", fallback=False)
+# Every user can ask about their own accesses and sessions
+MCP_USERS = conf.getboolean("MCP", "USERS", fallback=False)
 MCP_ALLOWED_IPS = [ipaddress.ip_network(n.strip(), strict=False) for n in
                    conf.get("MCP", "ALLOWED_IPS", fallback="").split(",")
                    if n.strip()]

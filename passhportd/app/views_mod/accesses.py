@@ -33,13 +33,19 @@ def last_connections():
 
 @app.route("/internal/access/targets")
 def access_targets():
-    """Targets with ?text= in their name, address, comment or targetgroups"""
+    """Targets with ?text= in their name, address, comment or targetgroups.
+       ?owner=: only the ones this user can open, without the groups"""
     text = request.args.get("text", "").strip().lower()
-    rows = []
-    for t in Target.query.order_by(Target.name):
+    rows, targets = [], Target.query.order_by(Target.name)
+    if "owner" in request.args:
+        u = User.query.filter_by(name=request.args["owner"]).first()
+        targets = sorted((a["target"] for a in u.accessible_target_map()
+                          .values()), key=lambda t: t.name) if u else []
+    for t in targets:
         row = {"target": t.name, "hostname": t.hostname,
                "comment": t.comment or "", "type": t.targettype,
-               "targetgroups": sorted(g.name for g in t.memberoftg)}
+               "targetgroups": [] if "owner" in request.args else
+               sorted(g.name for g in t.memberoftg)}
         if any(text in word.lower() for word in (
                 t.name, t.hostname, t.comment or "", *row["targetgroups"])):
             rows.append(row)
@@ -48,7 +54,8 @@ def access_targets():
 
 @app.route("/internal/access/list")
 def api_access_list():
-    """Accesses usable now: ?user= and ?target= (part of the name),
+    """Accesses usable now: ?user= and ?target= (part of the name), ?owner=
+       (whole name of a user),
        ?unused_days= (not used for this number of days, or never)"""
     username = request.args.get("user", "").strip()
     targetname = request.args.get("target", "").strip().lower()
@@ -58,6 +65,8 @@ def api_access_list():
     users = User.query.order_by(User.name)
     if username:
         users = users.filter(User.name.icontains(username, autoescape=True))
+    if "owner" in request.args:
+        users = users.filter(User.name == request.args["owner"])
     last = last_connections()
     rows = []
     for u in users:

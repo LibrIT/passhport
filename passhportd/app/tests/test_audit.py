@@ -138,3 +138,36 @@ def test_targets(client, connect):  # noqa: F811
         return [t["target"] for t in data["targets"]]
     assert names("PROX") == ["dbx1", "web"] and names("db_") == ["db_1"]
     assert len(names("")) == 3
+
+
+def test_owner(client, connect, record):  # noqa: F811
+    """A user who is not a superadmin: only their own data"""
+    a = record([b"$ vi nginx\r\n"])
+    b = record([b"$ vi nginx PASSWORD=Hunter2222\r\n"], "bob", "db_1")
+
+    def sessions(what, owner, **data):
+        return [f["session"] for f in
+                ask(client, what, owner=owner, **data)[0]]
+    assert sessions("search", "alice", text="nginx") == [a]
+    assert sessions("search", "alice", text="nginx", user="bob") == []
+    assert sessions("check", "alice") == [] and sessions("check", "bob") == [b]
+    for owner in "", "ali", "nobody", "%":
+        assert sessions("search", owner, text="nginx") == []
+        r = client.get("/internal/session/list", query_string={"owner": owner})
+        assert json.loads(r.data)["sessions"] == []
+        for path in "targets", "list":
+            r = client.get("/internal/access/" + path,
+                           query_string={"owner": owner})
+            assert json.loads(r.data)["total"] == 0
+    path = "/internal/audit/read/%d?owner=alice"
+    assert client.get(path % a).status_code == 200
+    assert client.get(path % b).status_code == 417
+    assert client.get("/internal/audit/read/%d?owner=" % b).status_code == 417
+    client.post("/api/v1/targetgroups", json={"name": "proxies"})
+    client.put("/api/v1/targetgroups/proxies/targets/web")
+    client.put("/api/v1/targets/web/users/alice")
+    r = json.loads(client.get("/internal/access/targets?owner=alice").data)
+    assert [(t["target"], t["targetgroups"]) for t in r["targets"]] == [
+        ("web", [])]
+    r = json.loads(client.get("/internal/access/list?owner=alice").data)
+    assert {x["user"] for x in r["accesses"]} == {"alice"}

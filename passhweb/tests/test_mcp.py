@@ -238,6 +238,64 @@ def test_an_ai_of_the_company(client, asked, monkeypatch, caplog):
     assert "video" in data["text"] and data["replay"].endswith("/sessions/7")
 
 
+def as_bob(client, name, **arguments):
+    return tool(client, name, headers=dict(
+        HEADERS, **{"X-PaSSHport-User": "bob"}), **arguments)
+
+
+def test_users_only_about_themselves(client, asked, monkeypatch, caplog):
+    assert config.MCP_USERS is False
+    posts, other = [], dict(SESSION, user="alice")
+    found = [{"session": 7, "start": "20261201T080000", "user": "bob",
+              "target": "web01", "where": "screen", "line": "x", "place": 4}]
+    monkeypatch.setattr(config, "MCP_SESSIONS", True)
+    monkeypatch.setattr(config, "MCP_USERS", True)
+    monkeypatch.setattr(rf, "post", lambda path, data, **k: posts.append(data)
+                        or json.dumps({"found": found, "next": None}))
+    failed, data = as_bob(client, "list_sessions", user="alice")
+    assert not failed and "owner=bob" in asked[-1]
+    assert "replay" not in data["sessions"][0]
+    assert not as_bob(client, "list_accesses")[0] and "owner=bob" in asked[-1]
+    for name in "search_sessions", "check_sessions":
+        failed, data = as_bob(client, name)
+        assert not failed and posts[-1]["owner"] == "bob"
+        assert "replay" not in data["found"][0]
+    before = len(asked)
+    assert as_bob(client, "overview")[0]
+    assert not [p for p in asked[before:] if p.startswith(ANSWERS)]
+    # The superadmins are not limited
+    tool(client, "check_sessions")
+    assert "owner" not in posts[-1]
+    tool(client, "list_sessions")
+    assert "owner" not in asked[-1]
+    # A passhportd which doesn't know this filter
+    found[0]["user"] = "alice"
+    get = rf.get
+    monkeypatch.setattr(rf, "get", lambda path: json.dumps(
+        {"start": "20261201T080000", "user": "alice", "text": "t",
+         "sessions": [other], "accesses": [other], "page": 1, "more": False,
+         "total": 1}) if path.startswith(("audit", "session", "access"))
+        else get(path))
+    for name, arguments in (("list_sessions", {}), ("list_accesses", {}),
+                            ("search_sessions", {}), ("check_sessions", {}),
+                            ("read_session", {"id": 7})):
+        assert as_bob(client, name, **arguments)[1]["error"] == \
+            "not available", name
+    assert "somebody else" in caplog.text
+
+
+@pytest.mark.parametrize("name", ["nobody", "", "{{USER_EMAIL}}", "..",
+                                  "x/../admin", "admin?x"])
+def test_unknown_people_with_users(client, asked, monkeypatch, name):
+    monkeypatch.setattr(config, "MCP_SESSIONS", True)
+    monkeypatch.setattr(config, "MCP_USERS", True)
+    monkeypatch.setattr(rf, "v1", lambda *a, **k: (404, {"error": "unknown"}))
+    for question in mcp.tools():
+        assert tool(client, question, headers=dict(
+            HEADERS, **{"X-PaSSHport-User": name}))[0]
+    assert not [path for path in asked if path.startswith(ANSWERS)]
+
+
 @pytest.mark.skipif(os.name == "nt" or not shutil.which("bash"),
                     reason="needs bash")
 @pytest.mark.parametrize("before", [

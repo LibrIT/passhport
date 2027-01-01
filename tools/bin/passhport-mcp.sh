@@ -7,13 +7,15 @@
 #
 # The answers contain the names of your users and servers: they are sent to
 # the AI of the chatbot. If it is hosted in your company, it can also read the
-# sessions. Only the superadmins of PaSSHport get an answer.
+# sessions. The superadmins of PaSSHport get every answer; the other users
+# nothing, or only what is about themselves.
 # Run as root.
 set -Eeuo pipefail
 umask 077
 
 INI="${PASSHWEB_INI:-/etc/passhport/passhweb.ini}"
 
+red() { echo -e "\033[1;31m$*\033[0m"; }
 die() { echo -e "\033[0;31mERROR: $*\033[0m" >&2; exit 1; }
 
 # Write a setting in the [MCP] section, added if needed. The owner and the
@@ -45,7 +47,7 @@ PY
 [ $# -eq 1 ] || set -- help
 case "$1" in
     on|off) ;;
-    *) sed -n '2,12p' "$0" | sed 's/^# \{0,1\}//'; exit 1 ;;
+    *) sed -n '2,13p' "$0" | sed 's/^# \{0,1\}//'; exit 1 ;;
 esac
 [ "$(id -u)" -eq 0 ] || die "run as root"
 [ -f "${INI}" ] || die "${INI} not found"
@@ -54,6 +56,7 @@ if [ "$1" = "off" ]
 then
     set_mcp KEY_HASH ""
     set_mcp SESSIONS False
+    set_mcp USERS False
     systemctl reload apache2
     echo "The chatbot can't ask anything any more."
     exit 0
@@ -69,8 +72,42 @@ TEXT
 read -r -p "1 or 2 [1]: " ANSWER || ANSWER=""
 SESSIONS=False
 [ "${ANSWER}" != "2" ] || SESSIONS=True
+cat <<TEXT
+
+Who can ask questions?
+  1) Only the superadmins of PaSSHport
+  2) Every user too, but only about their own accesses and sessions
+TEXT
+read -r -p "1 or 2 [1]: " ANSWER || ANSWER=""
+USERS=False
+[ "${ANSWER}" != "2" ] || USERS=True
+
+echo
+red "WARNING"
+if [ "${SESSIONS}" = "True" ]
+then
+    red "- The AI will read the sessions, WITH THE PASSWORDS which are in them."
+    red "  Never connect an AI outside of your company: everything would be sent"
+    red "  to it."
+    red "- The administrators of the chatbot get access to ALL the sessions of"
+    red "  PaSSHport, even if they are not superadmins: they can read the key, or"
+    red "  take the name of a superadmin."
+    red "- The chatbot keeps the conversations, with what was read in the sessions."
+else
+    red "- The names of your users and servers, and the connections, are sent to"
+    red "  the AI."
+    red "- The administrators of the chatbot can ask everything a superadmin can:"
+    red "  they can read the key, or take the name of a superadmin."
+fi
+red "- PaSSHport believes the chatbot about who asks. Nobody must be able to"
+red "  create an account there with the e-mail of somebody else, or to change"
+red "  their own e-mail."
+echo
+read -r -p "Type yes to activate: " ANSWER || ANSWER=""
+[ "${ANSWER}" = "yes" ] || die "nothing was changed"
 KEY="$(python3 -c 'import secrets; print(secrets.token_urlsafe(32))')"
 set_mcp SESSIONS "${SESSIONS}"
+set_mcp USERS "${USERS}"
 set_mcp KEY_HASH "$(printf %s "${KEY}" | sha256sum | cut -d' ' -f1)"
 systemctl reload apache2
 cat <<TEXT
@@ -82,14 +119,11 @@ In Open WebUI (Settings > Integrations > Tools > + > MCP):
   URL       https://$(hostname -f 2>/dev/null || hostname)/mcp
   Auth      None
   Headers   {"X-PaSSHport-Key": "${KEY}", "X-PaSSHport-User": "{{USER_EMAIL}}"}
-  Access    only the group of your administrators
+  Access    $([ "${USERS}" = "True" ] &&
+  echo "the users of PaSSHport" || echo "only the group of your administrators")
 
-- The e-mail of the person must be the name of a superadmin in PaSSHport.
+- The e-mail of the person must be their name in PaSSHport.
 - Give this tool to a model which has no other tool (no web search).
-- The names of your users and servers are sent to the AI.
-$([ "${SESSIONS}" = "True" ] &&
-  echo "- It can read the sessions: never connect an AI outside of your company." ||
-  echo "- It can't read the sessions.")
 
 To stop: $0 off
 TEXT

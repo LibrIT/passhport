@@ -176,8 +176,9 @@ def audit_check():
 
 @app.route("/internal/audit/read/<int:number>")
 def audit_read(number):
-    """Text of a session: its end, or around ?place="""
-    row = sessions().filter(Logentry.id == number).first()
+    """Text of a session: its end, or around ?place=. ?owner=: only if it is
+       a session of this user"""
+    row = filtered(sessions()).filter(Logentry.id == number).first()
     if not row:
         return utils.response("ERROR: no session " + str(number), 417)
     data = line_of(row, "", row[0].connectioncmd or "")

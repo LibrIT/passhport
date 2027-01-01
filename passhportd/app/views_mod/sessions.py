@@ -138,7 +138,7 @@ def filtered(query):
     if request.values.get("address"):
         query = query.filter(Logentry.address.startswith(
             request.values["address"].strip(), autoescape=True))
-    if request.values.get("owner"):
+    if "owner" in request.values:
         query = query.filter(User.name == request.values["owner"])
     if request.values.get("on"):
         query = query.filter(Target.name == request.values["on"])
