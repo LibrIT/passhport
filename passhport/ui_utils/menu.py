@@ -12,6 +12,7 @@ import signal
 import sys
 import termios
 import textwrap
+import time
 import tty
 import unicodedata
 from datetime import datetime
@@ -34,10 +35,17 @@ THEMES = {
         "#181825 #cdd6f4 #a6adc8 #cba6f7 #313244 #45475a #fab387"),
     "diamond": ("Diamond", 4,
         "#0a1020 #e6f4fb #9db7cc #7de3f4 #1c2b4a #28395c #ffc46b")}
+# Not in the list before it is found
+HIDDEN = {"phosphor": ("Phosphor", 0,
+        "#020a04 #3dff7c #25b856 #b6ffcd #0a2b15 #0f4a22 #ffd23d")}
+SECRET = ["up", "up", "down", "down", "left", "right", "left", "right",
+          "b", "a"]
+ALL = dict(THEMES, **HIDDEN)
 RECENT = 5      # servers in "Last used"
 ENDS_SOON = 15  # days
 KEYS = {"[A": "up", "OA": "up", "[B": "down", "OB": "down", "[5~": "pageup",
         "[6~": "pagedown", "[H": "home", "OH": "home", "[1~": "home",
+        "[C": "right", "OC": "right", "[D": "left", "OD": "left",
         "[F": "end", "OF": "end", "[4~": "end", "[Z": "up"}
 
 
@@ -157,10 +165,10 @@ class Paint(object):
 
     def __init__(self, theme, environ):
         self.codes = self.PLAIN
-        if theme not in THEMES or environ.get("NO_COLOR"):
+        if theme not in ALL or environ.get("NO_COLOR"):
             return
         full = environ.get("COLORTERM") in ("truecolor", "24bit")
-        page, ink, soft, main, tint, line, warn = THEMES[theme][2].split()
+        page, ink, soft, main, tint, line, warn = ALL[theme][2].split()
         self.codes = {}
         for mark, behind in (("", page), ("+", tint)):
             for kind, c in (("ink", ink), ("soft", soft), ("main", main),
@@ -373,7 +381,8 @@ class Menu(object):
 
     def open_themes(self):
         self.before = self.theme
-        self.themes = [(n, THEMES[n][0] if n else "Colours of the terminal",
+        self.last = []                  # keys
+        self.themes = [(n, ALL[n][0] if n else "Colours of the terminal",
                         "") for n in self.unlocked] + \
             [(n, THEMES[n][0], rank) for n, rank in self.locked.items()]
         self.themes.reverse()           # from the bottom, as the servers
@@ -392,6 +401,11 @@ class Menu(object):
     def key(self, key):
         """True: it is over, see self.result"""
         self.message = ""
+        if self.themes is not None:
+            self.last = (self.last + [key.lower()])[-len(SECRET):]
+            if self.last == SECRET:
+                self.secret()
+                return False
         moves = {"up": 1, "down": -1, "pageup": self.room,
                  "pagedown": -self.room, "home": 10 ** 6, "end": -10 ** 6}
         if key == "\x03":
@@ -428,6 +442,26 @@ class Menu(object):
                 (self.query + key)[:80]
             self.refresh()
         return False
+
+    def secret(self):
+        if "phosphor" not in self.unlocked:
+            self.unlocked.append("phosphor")
+        self.theme, self.themes, self.query = "phosphor", None, ""
+        self.message = "30 lives"
+        if self.save:
+            self.save(self.theme)
+        self.refresh()
+        # The screen is drawn again, line after line, by a band of light
+        width, height = (max(v, least) for v, least in
+                         zip(shutil.get_terminal_size(), (20, 8)))
+        lines = self.frame(width, height)[0]
+        light = self.paint("main", "█" * width)
+        self.write("\033[?25l\033[0m\033[2J")
+        for i, line in enumerate(lines):
+            self.write("\033[%d;1H%s" % (i + 1, line) + (
+                "\033[%d;1H%s" % (i + 2, light) if i + 1 < len(lines)
+                else ""))
+            time.sleep(min(.03, .9 / height))
 
     def keys(self):
         """The next keys. [] when only the size of the window changed"""

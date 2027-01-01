@@ -129,6 +129,21 @@ def test_theme():
     assert "48;2;46;52;64" in "".join(m.frame(80, 24)[0])
 
 
+def test_secret(monkeypatch):
+    saved, drawn = [], []
+    monkeypatch.setattr(menu.time, "sleep", lambda seconds: None)
+    m = a_menu(unlocked=["light"], save=saved.append)
+    m.write = drawn.append
+    press(m, *menu.SECRET)
+    assert m.query == "ba" and not saved # only in the list of the themes
+    press(m, "\x15", *"/theme\r")
+    assert "Phosphor" not in "".join(rows(m))
+    press(m, *menu.SECRET)
+    assert saved == ["phosphor"] and drawn and m.themes is None
+    press(m, *"/theme\r")
+    assert "Phosphor" in "".join(rows(m))
+
+
 def test_ranks():
     assert menu.themes_of(0)[0] == ["light", "dark"]
     assert menu.themes_of(4) == (list(menu.THEMES), {})
@@ -194,9 +209,9 @@ def contrast(one, other):
     return (high + .05) / (low + .05)
 
 
-@pytest.mark.parametrize("theme", menu.THEMES)
+@pytest.mark.parametrize("theme", menu.ALL)
 def test_a_theme_can_be_read(theme):
-    page, ink, soft, main, tint, _, warn = menu.THEMES[theme][2].split()
+    page, ink, soft, main, tint, _, warn = menu.ALL[theme][2].split()
     for behind in (page, tint):
         for text in (ink, soft, main, warn):
             assert contrast(text, behind) >= 4.5, (text, behind)

@@ -425,6 +425,8 @@ def choose(username, notes):
     def save(theme):
         """The same theme in passhweb. "": the colours of the terminal"""
         news = "user/news/" + quote(username, safe="")
+        if theme in menu.HIDDEN and "konami" not in data["done"]:
+            api_call("POST", news, {"action": "done", "key": "konami"})
         if theme:
             api_call("POST", news, {"action": "theme", "key": theme})
         api_call("POST", news, {"action": "menu",
@@ -437,6 +439,8 @@ def choose(username, notes):
         except EOFError:
             return None
     unlocked, locked = menu.themes_of(data["rank"] if web_ranks() else None)
+    if "konami" in data["done"]:
+        unlocked += list(menu.HIDDEN)
     return menu.Menu(username, servers, data["theme"], unlocked, save, locked,
                      notes=notes, groups=data["groups"]).run()
 
