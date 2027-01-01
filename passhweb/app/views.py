@@ -1,6 +1,6 @@
 from flask import abort, render_template, flash, redirect, session, url_for
 from flask_login import login_user, logout_user, current_user, login_required
-from app import app, forms as f, requests_functions as rf, login_manager
+from app import app, forms as f, requests_functions as rf, login_manager, news
 from .models import User
 from urllib.parse import quote, unquote, urlencode
 from flask import g, request, send_file, stream_with_context, Response
@@ -839,6 +839,115 @@ def lone_superadmin_processor():
             return "key"
         return "phone" if data.get("phones") == 1 else ""
     return {"lone_superadmin": lone_superadmin}
+
+
+def user_news():
+    """What's new for this user, and their theme: news.py. {} without user or
+       with an older passhportd. Read once for each page"""
+    if "news" in g:
+        return g.news
+    g.news = {}
+    if not config.LDAP or not current_user.is_authenticated:
+        return g.news
+    try:
+        seen = json.loads(rf.get("user/news/" +
+                                 quote(current_user.id, safe="")))
+        seen["types"]
+    except (KeyError, TypeError, ValueError):
+        return g.news
+    user, superadmin = rf.user(current_user.id) or {}, is_superadmin()
+    groups = user.get("manager_of", [])
+    facts = {word for word, true in (
+        ("superadmin", superadmin), ("manager", groups and not superadmin),
+        ("ssh", "ssh" in seen["types"]),
+        ("rdp", "rdp" in seen["types"] and config.RDP),
+        ("sshkey", user.get("ssh_keys")), ("webssh", config.WEB_SSH),
+        ("webfiles", config.WEB_SSH and config.WEB_FILES),
+        ("mfa", user.get("mfa_method", "none") != "none"),
+        ("fido2", user.get("mfa_method") == "fido2")) if true}
+    items = news.items_for(facts, {
+        "me": quote(current_user.id, safe=""),
+        "group": quote(groups[0], safe="") if groups else ""})
+    done, hidden = seen.get("done", {}), seen.get("hidden", [])
+    rank = news.rank_of(items, done, seen.get("rank", 0))
+    theme = seen.get("theme", "light")
+    g.news = {
+        "items": items, "done": done, "rank": rank,
+        "left": [i["key"] for i in items if i["key"] not in done],
+        "new": any(i["key"] not in done and i["key"] not in hidden
+                   for i in items),
+        # The first one opens by itself, once, for somebody who just arrived
+        "start": not (seen.get("started") or done or hidden or
+                      seen.get("connected")),
+        "theme": theme if theme in news.themes_for(rank) else "light",
+        "menu": bool(seen.get("menu"))}
+    return g.news
+
+
+@app.context_processor
+def news_processor():
+    """Functions for the templates: the news and the theme of the user"""
+    return {"user_news": user_news, "RANKS": news.RANKS,
+            "THEMES": news.THEMES}
+
+
+def tell_news(**data):
+    """Keep what the user did of the news. Return an error or None"""
+    return None if rf.post("user/news/" + quote(current_user.id, safe=""),
+                           data) is not None else "Not saved"
+
+
+@app.route('/ajax/news')
+@login_required
+def anews():
+    """The news of this user, for news.js"""
+    mine = user_news()
+    return Response(json.dumps({"items": mine.get("items", []),
+                                "done": list(mine.get("done", {}))}),
+                    content_type="application/json",
+                    headers={"Cache-Control": "no-store"})
+
+
+@app.route('/ajax/news/seen')
+@login_required
+def anews_seen():
+    """Has the user done what the bubble waits for?"""
+    return Response(rf.get("user/news/" + quote(current_user.id, safe="") +
+                           "/seen") or '{"seen": false}',
+                    content_type="application/json",
+                    headers={"Cache-Control": "no-store"})
+
+
+@app.route('/ajax/news/<any(wait, done, hide, start, theme, menu):action>',
+           methods=["POST"])
+@login_required
+def anews_change(action):
+    mine, key = user_news(), request.form.get("key", "")
+    answer, data = {}, {"action": action, "key": key}
+    rank = mine.get("rank", 0)
+    if action == "hide":
+        data["key"] = ",".join(mine.get("left", []))
+    elif action == "start":
+        data["key"] = ""
+    elif action == "done" and key in [i["key"] for i in
+                                      mine.get("items", [])]:
+        data["rank"] = news.rank_of(mine["items"],
+                                    set(mine["done"]) | {key}, rank)
+        if data["rank"] > rank:
+            answer = {"rank": news.RANKS[data["rank"]], "themes": [
+                text for _, text, needed, _ in news.THEMES
+                if rank < needed <= data["rank"]]}
+    elif not (action == "wait" and key in news.WAITS or
+              action == "theme" and key in news.themes_for(rank) or
+              action == "menu" and key in ("on", "off")):
+        return "Not allowed", 403, \
+               {"content-type": "text/plain; charset=utf-8"}
+    if not mine:
+        return "Not available", 503, \
+               {"content-type": "text/plain; charset=utf-8"}
+    error = tell_news(**data)
+    return (error, 502) if error else Response(
+        json.dumps(answer), content_type="application/json")
 
 
 @app.route('/guides/admin')

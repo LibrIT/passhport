@@ -1,9 +1,9 @@
 /* Guides, and the commands to copy of the login pages */
 .guides { --ink: #212529; --soft: #5f6b76; --line: #dee2e6; --main: #2a759f; --tint: #eef4f8; color: var(--ink) }
-.guides .cmd { display: flex; align-items: stretch; margin: 0 0 16px; border: 1px solid #c9d3db; border-radius: 3px; background: #f4f6f8; overflow: hidden }
+.guides .cmd { display: flex; align-items: stretch; margin: 0 0 16px; border: 1px solid var(--edge, #c9d3db); border-radius: 3px; background: var(--page, #f4f6f8); overflow: hidden }
 .guides .cmd pre { flex: 1; min-width: 0; margin: 0; padding: 9px 13px; background: none; color: var(--ink); font-size: 14px; line-height: 1.5; white-space: pre-wrap; overflow-wrap: anywhere }
-.guides .cmd .copy { flex: none; min-width: 76px; padding: 0 14px; border: 0; border-left: 1px solid #c9d3db; border-radius: 0; background: #fff; color: var(--main); font-size: 14px }
-.guides .cmd .copy:hover { background: var(--main); color: #fff }
+.guides .cmd .copy { flex: none; min-width: 76px; padding: 0 14px; border: 0; border-left: 1px solid var(--edge, #c9d3db); border-radius: 0; background: var(--card, #fff); color: var(--main); font-size: 14px }
+.guides .cmd .copy:hover { background: var(--main); color: var(--onmain, #fff) }
 .guides.windows .os-unix, .guides.unix .os-windows { display: none }
 
 /* The menu, and one guide at a time */
@@ -15,27 +15,27 @@
 .guides .menu h2 { margin: 16px 0 3px 12px; color: var(--soft); font-size: 14px; font-weight: 400 }
 .guides .menu a { display: block; padding: 4px 10px; border-left: 3px solid transparent; color: var(--ink) }
 .guides .menu a:hover { color: var(--main); text-decoration: none }
-.guides .menu [aria-current] { border-color: var(--main); background: #fff; font-weight: 600 }
+.guides .menu [aria-current] { border-color: var(--main); background: var(--card, #fff); font-weight: 600 }
 .guides .tools { display: flex; flex-wrap: wrap; align-items: center; gap: 10px 24px; min-height: 36px; margin-bottom: 14px }
 .guides .tools form { display: flex; align-items: center; gap: 9px; min-width: 0 }
 .guides .tools label { margin: 0; color: var(--soft); font-weight: 400 }
 .guides .tools select { width: auto; min-width: 0; max-width: 260px; height: auto; padding: 5px 30px 5px 10px; border-radius: 3px; font-size: 15px }
-.guides .choice { display: inline-flex; border: 1px solid #c3ccd3; border-radius: 3px; overflow: hidden }
-.guides .choice button { padding: 5px 14px; border: 0; background: #fff; color: var(--ink) }
-.guides .choice button + button { border-left: 1px solid #c3ccd3 }
-.guides .choice [aria-pressed="true"] { background: var(--main); color: #fff }
-.guides article { margin-bottom: 16px; padding: 22px 26px 12px; border: 1px solid var(--line); background: #fff }
+.guides .choice { display: inline-flex; border: 1px solid var(--edge, #c3ccd3); border-radius: 3px; overflow: hidden }
+.guides .choice button { padding: 5px 14px; border: 0; background: var(--card, #fff); color: var(--ink) }
+.guides .choice button + button { border-left: 1px solid var(--edge, #c3ccd3) }
+.guides .choice [aria-pressed="true"] { background: var(--main); color: var(--onmain, #fff) }
+.guides article { margin-bottom: 16px; padding: 22px 26px 12px; border: 1px solid var(--line); background: var(--card, #fff) }
 .guides.one article:not(.shown) { display: none }
 .guides article h2 { margin: 0 0 14px; font-size: 20px; font-weight: 600 }
 .guides article h3 { margin: 24px 0 8px; font-size: 16px; font-weight: 600 }
 .guides article p { max-width: 720px; margin-bottom: 10px }
-.guides article > pre { padding: 9px 13px; border-radius: 3px; background: #f4f6f8; font-size: 14px }
-.guides article code { color: #14506f; font-size: 14px }
+.guides article > pre { padding: 9px 13px; border-radius: 3px; background: var(--page, #f4f6f8); font-size: 14px }
+.guides article code { color: var(--code, #14506f); font-size: 14px }
 .guides .step { position: relative; margin-top: 18px; padding-left: 36px }
-.guides .step b { position: absolute; top: -1px; left: 0; width: 25px; height: 25px; border-radius: 50%; background: var(--main); color: #fff; font-size: 14px; line-height: 25px; text-align: center }
+.guides .step b { position: absolute; top: -1px; left: 0; width: 25px; height: 25px; border-radius: 50%; background: var(--main); color: var(--onmain, #fff); font-size: 14px; line-height: 25px; text-align: center }
 .guides table { width: 100%; margin-bottom: 16px }
 .guides th { padding: 0 16px 6px 0; border-bottom: 1px solid var(--line); color: var(--soft); font-size: 14px; font-weight: 400 }
-.guides td { padding: 10px 16px 10px 0; border-bottom: 1px solid #edf0f2; vertical-align: top; overflow-wrap: anywhere }
+.guides td { padding: 10px 16px 10px 0; border-bottom: 1px solid var(--thin, #edf0f2); vertical-align: top; overflow-wrap: anywhere }
 .guides td:first-child { width: 36% }
 .guides a:focus-visible, .guides button:focus-visible { outline: 2px solid var(--main); outline-offset: -2px }
 
@@ -47,5 +47,5 @@
     .guides .menu a { padding: 5px 8px }
     .guides article { padding: 16px 14px 6px }
 }
-.guides .get a { display: inline-block; margin-right: 10px; padding: 8px 16px; border-radius: 3px; background: var(--main, #2874a0); color: #fff }
-.guides .get a:hover { background: #215d7f; text-decoration: none }
+.guides .get a { display: inline-block; margin-right: 10px; padding: 8px 16px; border-radius: 3px; background: var(--main, #2874a0); color: var(--onmain, #fff) }
+.guides .get a:hover { background: var(--hover, #215d7f); text-decoration: none }

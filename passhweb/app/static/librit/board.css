@@ -15,10 +15,10 @@
 .board h1 { margin: 0; font-size: 25px; font-weight: 600 }
 .board .period { display: flex; gap: 4px }
 .board .period a { padding: 5px 13px; border-radius: 3px; color: var(--soft) }
-.board .period a:hover { background: #fff }
-.board .period [aria-current] { background: var(--night); color: #fff }
+.board .period a:hover { background: var(--card, #fff) }
+.board .period [aria-current] { background: var(--night); color: var(--nightink, #fff) }
 .board .period .me { margin-left: 10px; color: var(--main) }
-.board .box { padding: 16px 20px 18px; border-radius: 4px; background: #fff; box-shadow: 0 1px 3px rgba(29, 40, 48, .12) }
+.board .box { padding: 16px 20px 18px; border-radius: 4px; background: var(--card, #fff); box-shadow: 0 1px 3px rgba(29, 40, 48, .12) }
 .board h2 { display: flex; align-items: baseline; justify-content: space-between; gap: 12px; margin: 0 0 12px; font-size: 16px; font-weight: 600 }
 .board h2 a, .board h2 span { font-size: 14px; font-weight: 400 }
 .board h2 span { color: var(--soft) }
@@ -26,28 +26,28 @@
 
 /* What needs somebody. The most serious first */
 .board .flags { display: grid; grid-template-columns: repeat(auto-fit, minmax(160px, 1fr)); gap: 10px }
-.board .flags a { display: block; padding: 10px 14px 11px; border-left: 4px solid #aeb9c2; border-radius: 4px; background: #fff; box-shadow: 0 1px 3px rgba(29, 40, 48, .12); color: var(--soft); font-size: 14px; line-height: 1.3; transition: transform .12s }
+.board .flags a { display: block; padding: 10px 14px 11px; border-left: 4px solid var(--faint, #aeb9c2); border-radius: 4px; background: var(--card, #fff); box-shadow: 0 1px 3px rgba(29, 40, 48, .12); color: var(--soft); font-size: 14px; line-height: 1.3; transition: transform .12s }
 .board .flags a:hover { transform: translateY(-2px); color: var(--ink); text-decoration: none }
 .board .flags strong { display: block; color: var(--ink); font-size: 24px; font-weight: 600; line-height: 1.25 }
-.board .flags .no { border-color: #c62828 }
-.board .flags .wait { border-color: #e08a00 }
-.board .fine { padding: 12px 18px; border-left: 4px solid #1c7549; border-radius: 4px; background: #fff }
+.board .flags .no { border-color: var(--bad, #c62828) }
+.board .flags .wait { border-color: var(--warn, #e08a00) }
+.board .fine { padding: 12px 18px; border-left: 4px solid var(--good, #1c7549); border-radius: 4px; background: var(--card, #fff) }
 
 /* Activity */
-.board .night { display: flex; flex-direction: column; background: var(--night); color: #fff }
-.board .night h2 span, .board .night .plot, .board .night summary { color: #a9bac7 }
+.board .night { display: flex; flex-direction: column; background: var(--night); color: var(--nightink, #fff) }
+.board .night h2 span, .board .night .plot, .board .night summary { color: var(--nightsoft, #a9bac7) }
 .board .numbers { display: flex; flex-wrap: wrap; gap: 6px 44px; margin-bottom: 20px }
 .board .numbers strong { display: block; font-size: 34px; font-weight: 600; line-height: 1.15 }
-.board .numbers div { color: #a9bac7; font-size: 14px }
-.board .numbers strong { color: #fff }
-.board .numbers small { color: #a9bac7; font-size: 17px; font-weight: 400 }
+.board .numbers div { color: var(--nightsoft, #a9bac7); font-size: 14px }
+.board .numbers strong { color: var(--nightink, #fff) }
+.board .numbers small { color: var(--nightsoft, #a9bac7); font-size: 17px; font-weight: 400 }
 .board .plot { display: grid; flex: 1; grid-template: minmax(150px, 1fr) auto / auto 1fr; column-gap: 10px; font-size: 13px }
 .board .scale { display: flex; flex-direction: column; justify-content: space-between; margin: -9px 0; text-align: right }
-.board .columns { display: flex; border-top: 1px solid #3b4b59; border-bottom: 1px solid #566877 }
+.board .columns { display: flex; border-top: 1px solid var(--nightline, #3b4b59); border-bottom: 1px solid var(--nightline, #566877) }
 .board .slot { display: flex; flex: 1; align-items: flex-end; justify-content: center; min-width: 0; padding: 0 1px }
-.board .slot span { width: 100%; max-width: 24px; border-radius: 4px 4px 0 0; background: #62b0dc }
-.board .slot:last-child span { background: #fff }
-.board .slot:hover { background: #2d3e4c }
+.board .slot span { width: 100%; max-width: 24px; border-radius: 4px 4px 0 0; background: var(--chart, #62b0dc) }
+.board .slot:last-child span { background: var(--nightink, #fff) }
+.board .slot:hover { background: var(--nighthover, #2d3e4c) }
 .board .days { display: flex; grid-column: 2; justify-content: space-between; margin-top: 5px }
 .board details { margin-top: 12px }
 .board summary { cursor: pointer; font-size: 14px }
@@ -58,57 +58,57 @@
 .board .live { display: flex; flex-direction: column }
 .board .live .big { display: flex; align-items: center; gap: 12px; margin-bottom: 8px; font-size: 44px; font-weight: 600; line-height: 1.1 }
 .board .live .then { margin: 16px 0 6px }
-.board .pulse { width: 13px; height: 13px; border-radius: 50%; background: #1c9a5b; animation: pulse 2s infinite }
-.board .pulse.off { background: #c3ccd3; animation: none }
+.board .pulse { width: 13px; height: 13px; border-radius: 50%; background: var(--good, #1c9a5b); animation: pulse 2s infinite }
+.board .pulse.off { background: var(--edge, #c3ccd3); animation: none }
 @keyframes pulse { 0% { box-shadow: 0 0 0 0 rgba(28, 154, 91, .5) } 70%, 100% { box-shadow: 0 0 0 11px rgba(28, 154, 91, 0) } }
 @media (prefers-reduced-motion: reduce) { .board .pulse { animation: none } .board .flags a { transition: none } }
 
 /* Short lists */
 .board ul { margin: 0; padding: 0; list-style: none }
-.board li { display: flex; align-items: baseline; justify-content: space-between; gap: 14px; padding: 6px 0; border-top: 1px solid #edf0f2 }
+.board li { display: flex; align-items: baseline; justify-content: space-between; gap: 14px; padding: 6px 0; border-top: 1px solid var(--thin, #edf0f2) }
 .board li:first-child { border-top: 0 }
 .board li > :first-child { min-width: 0; overflow-wrap: anywhere }
 .board li > :last-child:not(:first-child) { flex: none; color: var(--soft); font-size: 14px; white-space: nowrap }
-.board .ok { color: #17663f }
-.board .dot { display: inline-block; width: 8px; height: 8px; margin-right: 7px; border-radius: 50%; background: #1c9a5b }
+.board .ok { color: var(--good, #17663f) }
+.board .dot { display: inline-block; width: 8px; height: 8px; margin-right: 7px; border-radius: 50%; background: var(--good, #1c9a5b) }
 
 /* Shares */
 .board .rings { display: grid; grid-template-columns: 1fr 1fr; gap: 16px 12px }
 .board .rings a { display: block; color: var(--soft); font-size: 14px; line-height: 1.3; text-align: center }
 .board .rings a:hover { color: var(--main); text-decoration: none }
 .board .rings svg { display: block; width: 92px; height: 92px; margin: 0 auto 6px }
-.board .rings circle { fill: none; stroke: #e3ebf1; stroke-width: 8 }
+.board .rings circle { fill: none; stroke: var(--track, #e3ebf1); stroke-width: 8 }
 .board .rings .part { stroke: var(--main); stroke-linecap: round; transform: rotate(-90deg); transform-origin: 50% 50% }
 .board .rings text { fill: var(--ink); font-size: 19px; font-weight: 600; text-anchor: middle }
 .board .bars li { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 1px 10px; padding: 5px 0; border: 0 }
-.board .bars i { grid-column: 1 / 3; height: 7px; border-radius: 4px; background: #e3ebf1 }
+.board .bars i { grid-column: 1 / 3; height: 7px; border-radius: 4px; background: var(--track, #e3ebf1) }
 .board .bars i::before { content: ""; display: block; width: var(--share); min-width: 3px; height: 100%; border-radius: 4px; background: var(--main) }
 .board .bars li > b { color: var(--ink); font-weight: 600 }
 
 /* Hours of the week */
 .board .week { display: grid; align-content: start; grid-template-columns: 38px repeat(24, minmax(0, 1fr)); gap: 3px; color: var(--soft); font-size: 13px }
 .board .week span { line-height: 24px; white-space: nowrap }
-.board .week i { height: 24px; border-radius: 3px; background: #eef2f5 }
+.board .week i { height: 24px; border-radius: 3px; background: var(--track, #eef2f5) }
 .board .week i:hover { outline: 2px solid var(--ink) }
-.board .week .h1 { background: #c5dff0 }
-.board .week .h2 { background: #8dc1e0 }
-.board .week .h3 { background: #4b96c3 }
-.board .week .h4 { background: #1f5f86 }
+.board .week .h1 { background: var(--h1, #c5dff0) }
+.board .week .h2 { background: var(--h2, #8dc1e0) }
+.board .week .h3 { background: var(--h3, #4b96c3) }
+.board .week .h4 { background: var(--h4, #1f5f86) }
 .board .week .hours { width: 0 }
 
 /* Small tables */
 .board .rows { width: 100% }
 .board .rows th { padding: 0 14px 5px 0; border-bottom: 1px solid var(--line); color: var(--soft); font-size: 14px; font-weight: 400 }
-.board .rows td { padding: 6px 14px 6px 0; border-bottom: 1px solid #edf0f2; overflow-wrap: anywhere }
+.board .rows td { padding: 6px 14px 6px 0; border-bottom: 1px solid var(--thin, #edf0f2); overflow-wrap: anywhere }
 .board .rows tr:last-child td { border-bottom: 0 }
 .board .rows .n { overflow-wrap: normal; white-space: nowrap }
-.board .night .rows th, .board .night .rows td { border-color: #3b4b59; color: #dce5ec }
+.board .night .rows th, .board .night .rows td { border-color: var(--nightline, #3b4b59); color: var(--nightsoft, #dce5ec) }
 
 .board .tip { position: absolute; z-index: 20; padding: 4px 9px; border-radius: 4px; background: #10181e; color: #fff; font-size: 13px; white-space: nowrap; pointer-events: none; transform: translate(-50%, -100%) }
 
 /* A user: the servers, and the button */
 .board .servers { display: grid; grid-template-columns: repeat(auto-fill, minmax(200px, 1fr)); gap: 14px }
-.board .server { display: flex; flex-direction: column; padding: 15px 18px 16px; border-top: 3px solid var(--main); border-radius: 4px; background: #fff; box-shadow: 0 1px 3px rgba(29, 40, 48, .12) }
+.board .server { display: flex; flex-direction: column; padding: 15px 18px 16px; border-top: 3px solid var(--main); border-radius: 4px; background: var(--card, #fff); box-shadow: 0 1px 3px rgba(29, 40, 48, .12) }
 .board .server strong { font-size: 18px; font-weight: 600; overflow-wrap: anywhere }
 .board .server .soft { overflow-wrap: anywhere }
 .board .server .acts { margin-top: auto; padding-top: 14px }

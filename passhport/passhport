@@ -18,6 +18,7 @@ from connections_utils import scp
 from connections_utils import relay
 from ui_utils import completer
 from ui_utils import sshconfig
+from ui_utils import theme
 from ui_utils import apitoken
 from ui_utils import mfa
 from ui_utils import selfkey
@@ -305,7 +306,8 @@ def build_targets_list(target_list):
     return indexed_target_list
 
 
-def build_commented_targets_list(target_list, tabulations=0):
+def build_commented_targets_list(target_list, tabulations=0,
+                                 paint=lambda kind, text: text):
     """ Build a targets list in a readable and numbered list format"""
     indexed_target_list = []
     table = []
@@ -326,6 +328,7 @@ def build_commented_targets_list(target_list, tabulations=0):
                 line.append(each_target.split(" ")[1]) # target name
                 line.append(" ".join(each_target.split(" ")[2:3])) # hostname
                 line.append(" ".join(each_target.split(" ")[3:])) # comment
+            line[:2] = paint("number", line[0]), paint("name", line[1])
             table.append(line)
 
     if tabulations:
@@ -389,6 +392,19 @@ def ssh_config(username, target_list):
                           SSH_CONFIG_HOSTNAME, SSH_CONFIG_PORT,
                           getpass.getuser(),
                           datetime.now().strftime("%Y-%m-%d %H:%M")))
+    # passhweb may wait for it, see views_mod/news.py
+    sys.stdout.flush()
+    api_call("POST", "user/news/" + quote(username, safe=""),
+             {"action": "asked"})
+
+
+def menu_painter(username):
+    """Colors of the menu, none by default"""
+    if not mfa.has_color(os.environ.get("TERM"), sys.stdout.isatty()):
+        return theme.painter("", {})
+    status, name = api_call("GET", "user/news/" + quote(username, safe="") +
+                            "/menu")
+    return theme.painter(name.strip() if status == 200 else "", os.environ)
 
 
 def api_call(method, path, data=None):
@@ -746,17 +762,19 @@ if __name__ == '__main__':
 
     else:
         # We handle the interactive ssh connection
-        print("Welcome {}.".format(username))
+        paint = menu_painter(username)
+        print(paint("title", "Welcome {}.".format(username)))
         ugroups = get(url_passhport + "internal/user/attachedto/usergroup/" + \
                   username)
         if ugroups != "":
             print("You are currently attached to this usergroups:\n" + ugroups)
 
-        print("Here is the list of servers you can access:")
+        print(paint("title", "Here is the list of servers you can access:"))
 
         # Print servers the user can access, 
         # with a blank line between each entry
-        print(build_commented_targets_list(target_list, tabulations=1))
+        print(build_commented_targets_list(target_list, tabulations=1,
+                                           paint=paint))
 
 
         # Prepare completion system with a simplified targetname list

@@ -42,6 +42,8 @@ class User(db.Model):
     # End of the account, and when the user can connect: models_mod/hours.py
     ends_at     = db.Column(db.DateTime, nullable=True)
     login_hours = db.Column(db.String(500), nullable=True)
+    # News seen in passhweb, and theme (JSON): views_mod/news.py
+    progress    = db.Column(db.Text, nullable=True)
 
 
     # Relations (in targetgroups)

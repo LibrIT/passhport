@@ -1,9 +1,12 @@
 <!DOCTYPE html>
-<html>
+{% set news = user_news() if userid else {} %}
+<html{% if news.theme and news.theme != "light" %} data-theme="{{ news.theme }}"{% endif %}>
     <head>
         {% include 'html_elements/minimal_header.html' %}
         {% block head %}
         {% endblock %}
+        {% if news %}<link rel="stylesheet" href="/static/librit/news.css">{% endif %}
+        {% if news.theme and news.theme != "light" %}<link rel="stylesheet" href="/static/librit/theme.css">{% endif %}
     </head>
 
     <body class="layout-fixed sidebar-dark-primary hold-transition sidebar-mini">
@@ -52,6 +55,7 @@
         </div>
         {% include 'scripts/with_sidebar.html' %}
         {% if userid %}<script src="/static/librit/scripts/timeleft.js"></script>{% endif %}
+        {% if news %}<script src="/static/librit/scripts/news.js"></script>{% endif %}
         {% block script %}
         {% endblock %}
     </body>
