@@ -165,7 +165,7 @@ $(function () {
         if (!running) return
         stop()
         send('done', 'konami').done(function () {
-            send('theme', 'phosphor').done(function () { won('30 lives', {}) })
+            send('theme', 'phosphor').done(function () { won('30 lives', {}, 'gamepad') })
         })
     })
 

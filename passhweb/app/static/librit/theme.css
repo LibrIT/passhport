@@ -91,5 +91,10 @@
 [data-theme="phosphor"] :is(.btn-primary, .main, #newspill, .next, [aria-pressed="true"]) { text-shadow: none }
 [data-theme="phosphor"] h1::after { content: "_"; animation: cursor 1.1s steps(1) infinite }
 [data-theme="phosphor"] body::after { content: ""; position: fixed; z-index: 3000; inset: 0; background: repeating-linear-gradient(rgba(0, 0, 0, .22) 0 1px, transparent 1px 3px), radial-gradient(transparent 60%, rgba(0, 0, 0, .4)); pointer-events: none }
+/* Now and then, the screen is drawn again: a band of light goes down */
+[data-theme="phosphor"]::before { content: ""; position: fixed; z-index: 3001; top: 0; left: 0; right: 0; height: 24vh; background: linear-gradient(transparent, rgba(61, 255, 124, .05) 55%, rgba(61, 255, 124, .2) 97%, rgba(182, 255, 205, .6)); transform: translateY(-101%); pointer-events: none; animation: refresh 11s 2s linear infinite }
+[data-theme="phosphor"] body::after { animation: lines 11s 2s linear infinite }
 @keyframes cursor { 50% { opacity: 0 } }
-@media (prefers-reduced-motion: reduce) { [data-theme="phosphor"] h1::after { animation: none } }
+@keyframes refresh { 0%, 82% { transform: translateY(-101%) } 100% { transform: translateY(101vh) } }
+@keyframes lines { 0%, 82%, 100% { transform: none } 84% { transform: translateY(1px) } 86% { transform: translateY(-1px) } 88% { transform: none } }
+@media (prefers-reduced-motion: reduce) { [data-theme="phosphor"]::before { display: none } [data-theme="phosphor"] :is(body, h1)::after { animation: none } }
