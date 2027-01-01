@@ -9,11 +9,12 @@ Usages :
   passhport-admin target search [<pattern>]
   passhport-admin target checkaccess [<pattern>]
   passhport-admin target show [<name>]
-  passhport-admin target create [((<name> <hostname>) [--login=<login>] [--type=<ssh>] [--comment=<comment>] [--sshoptions=<sshoptions>] [--port=<port>])]
+  passhport-admin target create [((<name> <hostname>) [--login=<login>] [--type=<ssh>] [--comment=<comment>] [--sshoptions=<sshoptions>] [--port=<port>] [--password])]
   passhport-admin target edit [(<name> [--newname=<name>] [--newhostname=<hostname>] [--newlogin=<login>] [--newcomment=<comment>] [--newsshoptions=<sshoptions>] [--newport=<port>])]
   passhport-admin target (adduser | rmuser) [(<username> <targetname>) [--expires-at=<expiresat>]]
   passhport-admin target (addusergroup | rmusergroup) [(<usergroupname> <targetname>) [--expires-at=<expiresat>]]
   passhport-admin target delete [([-f | --force] <name>)]
+  passhport-admin target forgetcertificate [<name>]
 
 list
 -----

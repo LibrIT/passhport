@@ -408,6 +408,37 @@ then
     fi
 fi
 
+# --- Remote desktop -----------------------------------------------------------
+RDP="${CODE}/tools/bin/passhport-rdp.sh"
+if is_new "${INI}" RDP && [ "${YES}" -ne 1 ]
+then
+    echo
+    explain "NEW - Remote desktop of the Windows servers, through PaSSHport: same accesses, same second"
+    explain "factor, and each session is recorded. A few minutes to install, and the port 3389 to open"
+    explain "to your users."
+    if ask "Do you have Windows servers? [y/N]" n
+    then
+        if bash "${RDP}" on
+        then
+            DONE+=("remote desktop. To stop it: ${SUDO}${RDP} off${AS_ROOT}")
+        else
+            TODO+=("the remote desktop is not started: ${SUDO}${RDP} on${AS_ROOT}")
+        fi
+    else
+        helper ini-set "${INI}" RDP RDP False
+        ADVICE+=("not enabled: remote desktop of the Windows servers (${SUDO}${RDP} on${AS_ROOT})")
+    fi
+elif is_true "$(ini_get "${INI}" RDP)" && [ -d /run/systemd/system ]
+then
+    # Its programs come with this version
+    if bash "${RDP}" on > /dev/null
+    then
+        DONE+=("remote desktop: updated, the open ones were closed")
+    else
+        TODO+=("the remote desktop doesn't start: ${SUDO}${RDP} on${AS_ROOT}")
+    fi
+fi
+
 # --- MFA: settings ------------------------------------------------------------
 if is_new "${INI}" FIDO2_GRACE_MINUTES && [ "${YES}" -ne 1 ]
 then

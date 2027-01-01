@@ -1,0 +1,100 @@
+/* Themes chosen by the users, see news.py. Only loaded with one of them: the
+   other style sheets have the normal colours, after each name.
+   The colours of catppuccin, nord and gruvbox are those of these projects */
+[data-theme] { --t-ink: #e3e9ee; --t-soft: #a3b2be; --t-line: #37444f; --t-main: #62b0dc; --t-tint: #2a3946; --t-night: #10161b;
+    --page: #161c22; --card: #212a33; --thin: #2d3842; --edge: #4a5a67; --track: #33414d; --onmain: #0e161c; --hover: #8dc8ea;
+    --nightink: #fff; --nightsoft: #a9bac7; --nightline: #33414d; --nighthover: #26323c; --chart: #62b0dc; --faint: #72828f; --code: #9fd3f2;
+    --good: #4cc38a; --goodtint: #1c3b2c; --warn: #f0a830; --bad: #ff8a80; --badtint: #47242a;
+    --h1: #27455a; --h2: #33668a; --h3: #4990bb; --h4: #8dd0f7 }
+[data-theme="nord"] { --t-ink: #eceff4; --t-soft: #b9c3d4; --t-line: #4c566a; --t-main: #88c0d0; --t-tint: #434c5e; --t-night: #242933;
+    --page: #2e3440; --card: #3b4252; --thin: #464f61; --edge: #66728a; --track: #4c566a; --onmain: #2e3440; --hover: #8fbcbb;
+    --nightsoft: #d8dee9; --nightline: #434c5e; --nighthover: #3b4252; --chart: #88c0d0; --faint: #8290a8; --code: #8fbcbb;
+    --good: #a3be8c; --goodtint: #374534; --warn: #ebcb8b; --bad: #f0a3aa; --badtint: #5c3f49;
+    --h1: #4c5f77; --h2: #5e81ac; --h3: #81a1c1; --h4: #a9dbe8 }
+[data-theme="gruvbox"] { --t-ink: #ebdbb2; --t-soft: #bdae93; --t-line: #504945; --t-main: #fabd2f; --t-tint: #45403d; --t-night: #1d2021;
+    --page: #282828; --card: #32302f; --thin: #403b38; --edge: #7c6f64; --track: #504945; --onmain: #282828; --hover: #fe8019;
+    --nightink: #fbf1c7; --nightsoft: #d5c4a1; --nightline: #504945; --nighthover: #32302f; --chart: #8ec07c; --faint: #928374; --code: #8ec07c;
+    --good: #b8bb26; --goodtint: #3f4022; --warn: #fe8019; --bad: #ff8170; --badtint: #522a25;
+    --h1: #5a4a2a; --h2: #8f6a22; --h3: #d79921; --h4: #fbd35f }
+[data-theme="catppuccin-latte"] { --t-ink: #4c4f69; --t-soft: #5c5f77; --t-line: #ccd0da; --t-main: #8839ef; --t-tint: #e6e0f5; --t-night: #363a4f;
+    --page: #e9ecf2; --card: #eff1f5; --thin: #dce0e8; --edge: #acb0be; --track: #ccd0da; --onmain: #eff1f5; --hover: #6c22cc;
+    --nightink: #eff1f5; --nightsoft: #bcc0cc; --nightline: #5c5f77; --nighthover: #494d64; --chart: #b794f6; --faint: #9ca0b0; --code: #1a5ad8;
+    --good: #276a19; --goodtint: #d9ecd6; --warn: #df8e1d; --bad: #c00f37; --badtint: #f8dbe1;
+    --h1: #dccdf8; --h2: #bd9af5; --h3: #9c5cf1; --h4: #6420bd }
+[data-theme="catppuccin"] { --t-ink: #cdd6f4; --t-soft: #a6adc8; --t-line: #45475a; --t-main: #cba6f7; --t-tint: #313244; --t-night: #11111b;
+    --page: #181825; --card: #1e1e2e; --thin: #313244; --edge: #585b70; --track: #45475a; --onmain: #11111b; --hover: #b4befe;
+    --nightink: #cdd6f4; --nightsoft: #a6adc8; --nightline: #313244; --nighthover: #1e1e2e; --chart: #89b4fa; --faint: #7f849c; --code: #94e2d5;
+    --good: #a6e3a1; --goodtint: #2b3d37; --warn: #fab387; --bad: #f38ba8; --badtint: #452b3b;
+    --h1: #3d3a5c; --h2: #6a5a94; --h3: #9d7fd0; --h4: #f5c2e7 }
+[data-theme="diamond"] { --t-ink: #e6f4fb; --t-soft: #9db7cc; --t-line: #28395c; --t-main: #7de3f4; --t-tint: #1c2b4a; --t-night: #070b17;
+    --page: #0a1020; --card: #121b31; --thin: #1e2b48; --edge: #44598a; --track: #26365a; --onmain: #07101f; --hover: #c3f5ff;
+    --nightsoft: #a8c5da; --nightline: #1f2e4f; --nighthover: #14203a; --chart: #7de3f4; --faint: #6a82a8; --code: #b9a8ff;
+    --good: #5fe0b0; --goodtint: #113a38; --warn: #ffc46b; --bad: #ff92a5; --badtint: #43203a;
+    --h1: #1f3c62; --h2: #2d6591; --h3: #46a5c8; --h4: #c3f5ff }
+[data-theme="phosphor"] { --t-ink: #3dff7c; --t-soft: #25b856; --t-line: #0f4a22; --t-main: #3dff7c; --t-tint: #0a2b15; --t-night: #010602;
+    --page: #020a04; --card: #04140a; --thin: #0b3318; --edge: #1a7a39; --track: #0b3318; --onmain: #010602; --hover: #b6ffcd;
+    --nightink: #b6ffcd; --nightsoft: #25b856; --nightline: #0f4a22; --nighthover: #0a2b15; --chart: #3dff7c; --faint: #1f8f45; --code: #b6ffcd;
+    --good: #3dff7c; --goodtint: #0a2b15; --warn: #ffd23d; --bad: #ff7a5c; --badtint: #33110b;
+    --h1: #0d4a20; --h2: #17803a; --h3: #27c258; --h4: #b6ffcd }
+
+[data-theme], [data-theme] .board, [data-theme] .object, [data-theme] .guides, [data-theme] .news-list, [data-theme] .news-bubble {
+    --ink: var(--t-ink); --soft: var(--t-soft); --line: var(--t-line); --main: var(--t-main); --tint: var(--t-tint); --night: var(--t-night) }
+[data-theme] { color-scheme: dark }
+[data-theme="catppuccin-latte"] { color-scheme: light }
+
+/* Bootstrap and AdminLTE */
+[data-theme] body, [data-theme] .content-wrapper { background: var(--page); color: var(--ink) }
+[data-theme] :where(a:not(.btn, .act, .nav-link)) { color: var(--main) }
+[data-theme] .brand-link, [data-theme] .brand-link:hover { color: var(--nightink) !important }
+[data-theme] .main-sidebar .nav-link, [data-theme] .main-header .nav-link, [data-theme] .main-header .dropdown-toggle { color: var(--nightsoft) !important }
+[data-theme] .main-sidebar .nav-link:hover, [data-theme] .main-sidebar .active > .nav-link { color: var(--nightink) !important }
+[data-theme] .nav-header { color: var(--nightsoft) !important }
+[data-theme] .form-control, [data-theme] .custom-select, [data-theme] .input-group-text { background-color: var(--card); border-color: var(--edge); color: var(--ink) }
+[data-theme] .form-control::placeholder { color: var(--faint); opacity: 1 }
+[data-theme] .form-control:disabled, [data-theme] .form-control[readonly] { background-color: var(--page) }
+[data-theme] .card, [data-theme] .modal-content, [data-theme] .dropdown-menu, [data-theme] .list-group-item { background: var(--card); border-color: var(--line); color: var(--ink) }
+[data-theme] .modal-header, [data-theme] .modal-footer, [data-theme] .card-header { border-color: var(--line) }
+[data-theme] .dropdown-item { color: var(--ink) }
+[data-theme] .dropdown-item:hover, [data-theme] .dropdown-item:focus, [data-theme] .list-group-item:hover { background: var(--tint); color: var(--ink) }
+[data-theme] .user-footer { background: var(--card) !important }
+[data-theme] .close { color: var(--ink); text-shadow: none }
+[data-theme] .table, [data-theme] .table td, [data-theme] .table th { border-color: var(--line); color: var(--ink) }
+[data-theme] .text-dark { color: var(--ink) !important }
+[data-theme] .text-muted { color: var(--soft) !important }
+[data-theme] code, [data-theme] pre { color: var(--code) }
+[data-theme] .guides pre, [data-theme] .object pre, [data-theme] .object .list code { color: var(--ink) }
+[data-theme] .btn-primary, [data-theme] .btn-primary:hover, [data-theme] #newspill, [data-theme] .news-won .next { background: var(--main); border-color: var(--main); color: var(--onmain) }
+[data-theme] .btn-default, [data-theme] .navbar-nav > .user-menu .user-footer .btn-default.btn, [data-theme] .btn-secondary { background: var(--tint); border-color: var(--edge); color: var(--ink) }
+[data-theme] .alert-danger { background: var(--badtint); border-color: var(--bad); color: var(--bad) }
+[data-theme] .alert-warning { background: var(--tint); border-color: var(--warn); color: var(--ink) }
+[data-theme] .alert-success { background: var(--goodtint); border-color: var(--good); color: var(--good) }
+[data-theme] .alert-info { background: var(--tint); border-color: var(--main); color: var(--ink) }
+[data-theme] .object .act.main:hover { color: var(--onmain) }
+[data-theme] .news-won { background: var(--night); color: var(--nightink) }
+[data-theme] .news-won p { color: var(--nightsoft) }
+[data-theme] .news-won .hexagon path { fill: var(--main); stroke: var(--hover) }
+[data-theme] .news-won .hexagon i { color: var(--onmain) }
+[data-theme] .news-hole { outline-color: var(--main) }
+/* Page of the files */
+[data-theme] .files { --text: var(--t-ink); --hover: var(--t-tint); background: var(--t-night) }
+[data-theme] .files header { color: var(--nightink) }
+[data-theme] .files main, [data-theme] .files.over main { background: var(--card) }
+[data-theme] .files :is(.pill, .tell), [data-theme] .files .get:hover, [data-theme] .files tbody tr.over { background: var(--t-tint); color: var(--t-ink) }
+[data-theme] .files :is(.pill.main, #drop > span) { background: var(--main); color: var(--onmain) }
+[data-theme] .files .tell .pill { background: var(--card) }
+[data-theme] .files footer button { color: var(--main) }
+[data-theme="diamond"] .main-header { border-image: linear-gradient(90deg, #7de3f4, #b9a8ff, #ff9ecf, #7de3f4) 1 }
+
+/* An old terminal: one colour, one font, and its lines */
+[data-theme="phosphor"] body, [data-theme="phosphor"] :is(h1, h2, h3, button, input, select, textarea, .board, .object, .news-bubble, .news-list, .news-won) { font-family: Consolas, Menlo, "DejaVu Sans Mono", monospace }
+[data-theme="phosphor"] body { text-shadow: 0 0 6px rgba(61, 255, 124, .45) }
+[data-theme="phosphor"] :is(.btn-primary, .main, #newspill, .next, [aria-pressed="true"]) { text-shadow: none }
+[data-theme="phosphor"] h1::after { content: "_"; animation: cursor 1.1s steps(1) infinite }
+[data-theme="phosphor"] body::after { content: ""; position: fixed; z-index: 3000; inset: 0; background: repeating-linear-gradient(rgba(0, 0, 0, .22) 0 1px, transparent 1px 3px), radial-gradient(transparent 60%, rgba(0, 0, 0, .4)); pointer-events: none }
+/* Now and then, the screen is drawn again: a band of light goes down */
+[data-theme="phosphor"]::before { content: ""; position: fixed; z-index: 3001; top: 0; left: 0; right: 0; height: 24vh; background: linear-gradient(transparent, rgba(61, 255, 124, .05) 55%, rgba(61, 255, 124, .2) 97%, rgba(182, 255, 205, .6)); transform: translateY(-101%); pointer-events: none; animation: refresh 11s 2s linear infinite }
+[data-theme="phosphor"] body::after { animation: lines 11s 2s linear infinite }
+@keyframes cursor { 50% { opacity: 0 } }
+@keyframes refresh { 0%, 82% { transform: translateY(-101%) } 100% { transform: translateY(101vh) } }
+@keyframes lines { 0%, 82%, 100% { transform: none } 84% { transform: translateY(1px) } 86% { transform: translateY(-1px) } 88% { transform: none } }
+@media (prefers-reduced-motion: reduce) { [data-theme="phosphor"]::before { display: none } [data-theme="phosphor"] :is(body, h1)::after { animation: none } }

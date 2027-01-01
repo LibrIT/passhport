@@ -21,12 +21,10 @@ MAX_LINES = 200
 KEY_FILE = '"$HOME/.ssh/id_passhport"'
 
 
-def request(originalcmd, targetnames):
-    """Return the command of "ssh bastion add-key" or rm-key, else None (a
-       target with the same name keeps the priority)"""
+def request(originalcmd):
+    """Return the command of "ssh bastion add-key" or rm-key, else None"""
     command = (originalcmd or "").strip()
-    if command in (ADD_COMMAND, REMOVE_COMMAND) and \
-       command not in targetnames:
+    if command in (ADD_COMMAND, REMOVE_COMMAND):
         return command
     return None
 

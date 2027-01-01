@@ -2,7 +2,7 @@
 from app import db
 from .models_mod import (user, target, usergroup, targetgroup, logentry,
                         exttargetaccess, passentry, apitoken, mfa,
-                        targetkey)
+                        targetkey, rdpticket)
 
 ###############################################################################
 # Relations tables

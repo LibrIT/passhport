@@ -252,11 +252,10 @@ def test_enroll_key_refused_by_passhportd():
 
 
 def test_enroll_request():
-    assert mfa.is_enroll_request("enroll-key", [])
-    assert mfa.is_enroll_request(" enroll-key ", ["web"])
-    assert not mfa.is_enroll_request("enroll-key", ["enroll-key"])
-    assert not mfa.is_enroll_request("enroll-key x", [])
-    assert not mfa.is_enroll_request(None, [])
+    assert mfa.is_enroll_request("enroll-key")
+    assert mfa.is_enroll_request(" enroll-key ")
+    assert not mfa.is_enroll_request("enroll-key x")
+    assert not mfa.is_enroll_request(None)
 
 
 # fido2 grace time ###########################################################
@@ -373,10 +372,9 @@ def test_web_login_refused(answer):
 
 
 def test_is_web_login():
-    assert mfa.is_web_login("web-login", ["web"])
-    assert not mfa.is_web_login("web-login", ["web-login"])
-    assert not mfa.is_web_login(None, []) and \
-           not mfa.is_web_login("web-login x", [])
+    assert mfa.is_web_login("web-login")
+    assert not mfa.is_web_login(None) and \
+           not mfa.is_web_login("web-login x")
 
 
 # ssh -t bastion add-phone ###################################################

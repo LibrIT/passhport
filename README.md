@@ -93,7 +93,8 @@ Next: [getting started](https://docs.passhport.org/en/latest/getting-started.htm
 | **Access control** | Users and servers in groups, end date of an access, allowed hours |
 | **Audit** | Recording, replay and search of the sessions, history by user and by server, alerts by mail, retention time (GDPR) |
 | **Strong authentication** | Code from a phone (TOTP) or security key (FIDO2, Windows Hello), chosen for each user |
-| **In the browser** | Administration, SSH terminal and file transfer, for people without an SSH client |
+| **Windows servers** | Remote desktop (RDP) with the same accesses and second factor, recorded in video; the users never know the password |
+| **In the browser** | Administration, SSH terminal, Windows desktops and file transfer, for people without an SSH client |
 | **SSH keys** | One key per server, replaced automatically; age of the keys of the users |
 | **Automation** | Command line (`passhport-admin`), [REST API](docs/installation-and-configuration/api.rst), tokens which only read |
 | **Accounts** | LDAP or local accounts, for the contractors who are not in your directory |
@@ -105,7 +106,7 @@ It relies on the OpenSSH of your system, not on a rewritten SSH server.
 **Yes** if you manage Linux servers, switches, routers, firewalls or appliances with SSH, and want
 to host your bastion yourself.
 
-**Not yet** if you need to record Windows desktops (RDP), Kubernetes or database queries: PaSSHport only does SSH.
+**Not yet** if you need to record Kubernetes or database queries: PaSSHport does SSH and the remote desktop of Windows (RDP).
 
 ## Requirements
 

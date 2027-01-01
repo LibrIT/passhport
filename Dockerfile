@@ -9,17 +9,32 @@ COPY requirements.txt /tmp/
 RUN python3 -m venv /home/passhport/passhport-run-env && \
     /home/passhport/passhport-run-env/bin/pip install --no-cache-dir -r /tmp/requirements.txt
 
+# Relay of the remote desktops (Windows servers), only if RDP=1: it adds about
+# 400 MB, see compose.rdp.yaml
+FROM python AS rdp
+ARG RDP=0
+COPY rdp /home/passhport/passhport/rdp
+COPY tools/bin/passhport-rdp.sh /tmp/
+RUN mkdir -p /opt/passhport-rdp && if [ "${RDP}" = 1 ]; then \
+        useradd --shell /bin/bash passhport && \
+        chown -R passhport /home/passhport/passhport-run-env && \
+        bash /tmp/passhport-rdp.sh build && touch /opt/passhport-rdp/image; fi
+
 FROM debian:13-slim
+ARG RDP=0
 # The keys of the SSH server belong to each installation, not to the image
 RUN apt-get update && \
     apt-get install -y --no-install-recommends apache2 bash-completion \
         ca-certificates libapache2-mod-wsgi-py3 nano openssh-client \
         openssh-server openssl postgresql-client procps python3 tini tzdata && \
+    if [ "${RDP}" = 1 ]; then apt-get install -y --no-install-recommends \
+        ffmpeg libcjson1 libicu76 libjpeg62-turbo libxkbcommon0 xkb-data; fi && \
     rm -rf /var/lib/apt/lists/* /etc/ssh/ssh_host_* && \
     useradd --create-home --shell /bin/bash passhport && \
     chmod 755 /home/passhport
 
-COPY --from=python /home/passhport/passhport-run-env /home/passhport/passhport-run-env
+COPY --from=rdp /home/passhport/passhport-run-env /home/passhport/passhport-run-env
+COPY --from=rdp /opt/passhport-rdp /opt/passhport-rdp
 COPY . /home/passhport/passhport
 
 # Empty directories with the right owner: the volumes start with them
@@ -47,6 +62,6 @@ RUN cd /home/passhport/passhport/tools && \
 
 LABEL passhport=1
 ENV LANG=C.UTF-8
-EXPOSE 22 443
+EXPOSE 22 443 3389
 HEALTHCHECK --start-period=60s CMD ["/home/passhport/passhport-run-env/bin/python3", "/home/passhport/passhport/tools/bin/passhportd-call", "api/v1/users?names=true"]
 ENTRYPOINT ["tini", "--", "/home/passhport/passhport/tools/docker/start.sh"]

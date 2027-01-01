@@ -173,6 +173,14 @@ def checkaccess(obj, param):
     return 0
 
 
+def forgetcertificate(obj, param):
+    """The certificate of a Windows server was changed on purpose"""
+    name = param["<name>"]
+    return done(call("DELETE", "targets", name, "certificate"),
+                '"' + name + '": the next connection remembers its ' +
+                'certificate')
+
+
 def toggleadmin(obj, param):
     """Add/remove admin rights on a user"""
     name = param["<name>"]

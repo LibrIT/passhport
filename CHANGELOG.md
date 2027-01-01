@@ -8,13 +8,19 @@ this repository (published on [docs.passhport.org](https://docs.passhport.org)).
 
 ### Added
 
+- **Remote desktop of the Windows servers**, through PaSSHport: the same accesses and second factor as SSH, the Windows password is never given to the users, and each session is recorded, with a video in the page Sessions. In the browser, or with the remote desktop of the computer: one command, `ssh passhport@bastion "rdp-login --windows" | cmd`, or a launcher (Windows, Linux). Off by default: `tools/bin/passhport-rdp.sh on`, and targets of the type `rdp`. See [Remote desktop](docs/installation-and-configuration/remote-desktop.rst).
 - **Login page:** your logo, a message, a contact for the people who can't log in, and the name of the bastion (production, test...): `[Login]` in `passhweb.ini`. The installation asks for the logo.
+- **What's new, in the website:** this button shows the main features on the real pages, in a few bubbles, and waits for your command when there is one to type. Never mandatory: "Not now" puts it away. Each one gives an achievement, that only you see in your page, and ranks which open themes (the dark one is for everybody), also for the menu of SSH if you want.
 
 ### Changed
 
 - **Login page:** redone, with one question per screen: the password, then the phone, the security key or the command `web-login`. The last digit of the phone sends the code, a link to a server says where it goes, and a refusal says why.
 - **No access to Internet needed:** the browsers don't load the font of passhweb from Google any more.
 - **New installation:** it asks if it is for production (PostgreSQL) or a quick test (SQLite, `-q`). Before, PostgreSQL was installed but the database was always SQLite. The bastions already installed don't change.
+
+### Fixed
+
+- **Names of targets:** a target can't be named like a command of the bastion any more (`web-login`, `add-key`, `enroll-key`, `ssh-config`, `api-token`...). It took the place of the command, and people could not log in. If you already have one, the command now wins: reach the target from the menu, and rename it.
 
 ## [4.6.0] - 2026-12-31
 

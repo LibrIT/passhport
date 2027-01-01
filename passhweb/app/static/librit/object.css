@@ -12,36 +12,36 @@
 /* Who, and can they connect? */
 .object .who { display: flex; flex-wrap: wrap; align-items: flex-start; justify-content: space-between; gap: 10px 24px; margin-bottom: 16px }
 .object .state { margin-top: 10px }
-.object .state::before { content: ""; display: inline-block; width: 9px; height: 9px; margin-right: 8px; border-radius: 50%; background: #1c7549 }
-.object .state.wait::before { background: #e08a00 }
-.object .state.no::before { background: #c62828 }
+.object .state::before { content: ""; display: inline-block; width: 9px; height: 9px; margin-right: 8px; border-radius: 50%; background: var(--good, #1c7549) }
+.object .state.wait::before { background: var(--warn, #e08a00) }
+.object .state.no::before { background: var(--bad, #c62828) }
 
 /* Buttons and fields */
-.object .act { display: inline-block; padding: 6px 13px; border: 1px solid #c3ccd3; border-radius: 3px; background: #fff; color: var(--ink); font-size: 15px; font-weight: 400; line-height: 1.4; white-space: nowrap; cursor: pointer }
+.object .act { display: inline-block; padding: 6px 13px; border: 1px solid var(--edge, #c3ccd3); border-radius: 3px; background: var(--card, #fff); color: var(--ink); font-size: 15px; font-weight: 400; line-height: 1.4; white-space: nowrap; cursor: pointer }
 .object .act:hover { background: var(--tint); border-color: var(--main) }
-.object .act.main { background: var(--main); border-color: var(--main); color: #fff }
-.object .act.main:hover { background: #215d7f }
+.object .act.main { background: var(--main); border-color: var(--main); color: var(--onmain, #fff) }
+.object .act.main:hover { background: var(--hover, #215d7f) }
 .object .act.small { padding: 2px 10px; font-size: 14px }
-.object .act.danger { color: #a5211a }
-.object .act.danger:hover { background: #fde9e7; border-color: #a5211a }
+.object .act.danger { color: var(--bad, #a5211a) }
+.object .act.danger:hover { background: var(--badtint, #fde9e7); border-color: var(--bad, #a5211a) }
 .object .acts { display: flex; flex-wrap: wrap; align-items: center; gap: 8px }
 .object .act:focus-visible, .object .tabs a:focus-visible, .object summary:focus-visible { outline: 2px solid var(--main); outline-offset: 2px }
-.object .form-control { height: auto; padding: 6px 10px; border: 1px solid #c3ccd3; border-radius: 3px; font-size: 15px; color: var(--ink) }
+.object .form-control { height: auto; padding: 6px 10px; border: 1px solid var(--edge, #c3ccd3); border-radius: 3px; font-size: 15px; color: var(--ink) }
 .object .form-control:focus { border-color: var(--main); box-shadow: 0 0 0 3px var(--tint) }
 .object select.form-control { padding-right: 32px }
 
-.object .more { margin-left: 7px; padding: 0 7px; border: 1px solid #c3ccd3; border-radius: 3px; background: #fff; color: var(--soft); font-size: 13px; white-space: nowrap; cursor: pointer }
+.object .more { margin-left: 7px; padding: 0 7px; border: 1px solid var(--edge, #c3ccd3); border-radius: 3px; background: var(--card, #fff); color: var(--soft); font-size: 13px; white-space: nowrap; cursor: pointer }
 .object .more:hover { border-color: var(--main); color: var(--main) }
 
 .object .showgroup { margin: 0; color: var(--main); font-size: 14px }
 
 /* Tabs */
-.object .tabs { display: flex; flex-wrap: wrap; gap: 0 26px; border-bottom: 1px solid #c9d1d8 }
+.object .tabs { display: flex; flex-wrap: wrap; gap: 0 26px; border-bottom: 1px solid var(--edge, #c9d1d8) }
 .object .tabs a { margin-bottom: -1px; padding: 7px 1px 8px; border-bottom: 3px solid transparent; color: var(--soft) }
 .object .tabs a:hover { color: var(--ink) }
 .object .tabs a[aria-selected="true"] { border-bottom-color: var(--main); color: var(--ink); font-weight: 600 }
 .object .tabs span { margin-left: 3px; color: var(--soft); font-weight: 400 }
-.object .panel { padding: 0 20px 6px; border: 1px solid var(--line); border-top: 0; background: #fff }
+.object .panel { padding: 0 20px 6px; border: 1px solid var(--line); border-top: 0; background: var(--card, #fff) }
 .object.new .panel { border-top: 1px solid var(--line) }
 
 /* One subject: what it is on the left, what to do on the right */
@@ -50,37 +50,37 @@
 .object .row2 > :first-child > label, .object .row2 h2 { margin: 0 0 2px; font-size: 15px; font-weight: 600 }
 .object .row2 .short { max-width: 440px }
 .object .items { margin: 0 0 10px; padding: 0; list-style: none }
-.object .items li { display: flex; align-items: center; gap: 12px; padding: 7px 0; border-bottom: 1px solid #edf0f2 }
+.object .items li { display: flex; align-items: center; gap: 12px; padding: 7px 0; border-bottom: 1px solid var(--thin, #edf0f2) }
 .object .items li:first-child { padding-top: 0 }
 .object .items i { flex: none; width: 22px; color: var(--soft); font-size: 15px; text-align: center }
 .object .items div { flex: 1; min-width: 0; overflow-wrap: anywhere }
-.object .items .old { color: #a5211a; font-weight: 600 }
+.object .items .old { color: var(--bad, #a5211a); font-weight: 600 }
 .object details > summary { display: inline-block; list-style: none }
 .object details > summary::-webkit-details-marker { display: none }
 .object details[open] > summary { margin-bottom: 14px }
 .object details .form-control { margin-bottom: 10px }
 .object .switch { display: flex; gap: 12px; margin: 0; font-weight: 400 !important; cursor: pointer }
-.object .switch input { flex: none; appearance: none; position: relative; width: 40px; height: 23px; margin: 1px 0 0; border-radius: 12px; background: #aeb9c2; cursor: pointer; transition: background .15s }
-.object .switch input::after { content: ""; position: absolute; top: 3px; left: 3px; width: 17px; height: 17px; border-radius: 50%; background: #fff; transition: left .15s }
+.object .switch input { flex: none; appearance: none; position: relative; width: 40px; height: 23px; margin: 1px 0 0; border-radius: 12px; background: var(--faint, #aeb9c2); cursor: pointer; transition: background .15s }
+.object .switch input::after { content: ""; position: absolute; top: 3px; left: 3px; width: 17px; height: 17px; border-radius: 50%; background: var(--card, #fff); transition: left .15s }
 .object .switch input:checked { background: var(--main) }
 .object .switch input:checked::after { left: 20px }
 .object .switch input:focus-visible { outline: 2px solid var(--main); outline-offset: 2px }
-.object .choice { display: inline-flex; border: 1px solid #c3ccd3; border-radius: 3px; overflow: hidden }
+.object .choice { display: inline-flex; border: 1px solid var(--edge, #c3ccd3); border-radius: 3px; overflow: hidden }
 .object .choice label { margin: 0; font-weight: 400 !important; cursor: pointer }
 .object .choice input { position: absolute; opacity: 0 }
-.object .choice span { display: block; padding: 5px 14px; background: #fff }
-.object .choice label + label span { border-left: 1px solid #c3ccd3 }
-.object .choice input:checked + span { background: var(--main); color: #fff }
+.object .choice span { display: block; padding: 5px 14px; background: var(--card, #fff) }
+.object .choice label + label span { border-left: 1px solid var(--edge, #c3ccd3) }
+.object .choice input:checked + span { background: var(--main); color: var(--onmain, #fff) }
 .object .choice input:focus-visible + span { outline: 2px solid var(--ink); outline-offset: -3px }
 
 /* Overview */
 .object .path { margin-bottom: 8px }
 .object .overview { display: grid; grid-template-columns: minmax(0, 5fr) minmax(0, 7fr); gap: 20px 44px; padding: 16px 0 }
 .object .overview dl { margin: 0 }
-.object .overview dl div { display: flex; gap: 12px; padding: 6px 0; border-bottom: 1px solid #edf0f2 }
+.object .overview dl div { display: flex; gap: 12px; padding: 6px 0; border-bottom: 1px solid var(--thin, #edf0f2) }
 .object .overview dt { flex: 0 0 90px; font-weight: 400 }
 .object .overview dd { position: relative; margin: 0; padding-left: 17px; overflow-wrap: anywhere }
-.object .overview .wrong::before { content: ""; position: absolute; top: 7px; left: 0; width: 9px; height: 9px; border-radius: 50%; background: #e08a00 }
+.object .overview .wrong::before { content: ""; position: absolute; top: 7px; left: 0; width: 9px; height: 9px; border-radius: 50%; background: var(--warn, #e08a00) }
 .object .overview .title { display: flex; justify-content: space-between; align-items: baseline }
 .object .overview h2 { margin: 0 0 4px; font-size: 15px; font-weight: 600 }
 .object #lastsessions th:last-child, .object #lastsessions td:last-child { padding-right: 4px; text-align: right }
@@ -89,17 +89,17 @@
 .object .above { display: flex; flex-wrap: wrap; gap: 8px; padding: 14px 0 10px }
 .object .above .form-control { width: 250px }
 .object table.list { width: 100% !important; margin: 0 !important; border-collapse: collapse }
-.object .list th { padding: 6px 24px 6px 0; border-bottom: 1px solid #c9d1d8; color: var(--soft); font-size: 14px; font-weight: 400 }
+.object .list th { padding: 6px 24px 6px 0; border-bottom: 1px solid var(--edge, #c9d1d8); color: var(--soft); font-size: 14px; font-weight: 400 }
 .object .list th::before, .object .list th::after { bottom: 6px !important }
-.object .list td { padding: 5px 16px 5px 0; border-bottom: 1px solid #edf0f2; overflow-wrap: anywhere }
+.object .list td { padding: 5px 16px 5px 0; border-bottom: 1px solid var(--thin, #edf0f2); overflow-wrap: anywhere }
 .object .list tbody tr:hover { background: var(--tint) }
 .object .list td:first-child a { font-weight: 600 }
 .object .dataTables_info { float: left; padding: 12px 0; color: var(--soft); font-size: 14px }
 .object .dataTables_paginate { padding: 8px 0 }
 .object .dataTables_paginate ul { margin: 0; justify-content: flex-end }
-.object .page-link { padding: 4px 10px; background: #fff; border-color: var(--line); color: var(--main); font-size: 14px }
-.object .page-item.active .page-link { background: var(--main); border-color: var(--main); color: #fff }
-.object .page-item.disabled .page-link { color: #9aa5ae }
+.object .page-link { padding: 4px 10px; background: var(--card, #fff); border-color: var(--line); color: var(--main); font-size: 14px }
+.object .page-item.active .page-link { background: var(--main); border-color: var(--main); color: var(--onmain, #fff) }
+.object .page-item.disabled .page-link { color: var(--faint, #9aa5ae) }
 .object .above .input-group { width: 250px }
 .object .above .input-group .form-control { width: 100% }
 .object .above select.short { width: auto }
@@ -109,7 +109,7 @@
 .object .above .showadd.next { margin-left: 0 }
 .object .state.inline { margin: 0 0 0 10px; color: var(--soft); font-size: 14px; white-space: nowrap }
 .object pre { margin: 10px 0 0; white-space: pre-wrap }
-.object .link { padding: 0; border: 0; border-bottom: 1px dotted #8a97a2; background: none; color: inherit; text-align: left; cursor: pointer }
+.object .link { padding: 0; border: 0; border-bottom: 1px dotted var(--faint, #8a97a2); background: none; color: inherit; text-align: left; cursor: pointer }
 .object .link:hover { border-color: var(--main); color: var(--main) }
 .object .above.add { margin-bottom: 10px; padding: 10px; background: var(--tint) }
 .object .dataTables_wrapper::after { content: ""; display: block; clear: both }
@@ -118,7 +118,7 @@
 /* Lists of the targets, of the users: figures, which are filters, then the lines */
 .object.full { max-width: 1500px }
 .object .panel.alone { border-top: 1px solid var(--line) }
-.object .figures { display: grid; grid-template-columns: repeat(auto-fit, minmax(130px, 1fr)); margin-bottom: 14px; border: 1px solid var(--line); background: #fff }
+.object .figures { display: grid; grid-template-columns: repeat(auto-fit, minmax(130px, 1fr)); margin-bottom: 14px; border: 1px solid var(--line); background: var(--card, #fff) }
 .object .figures button { padding: 10px 16px 9px; border: 0; border-bottom: 3px solid transparent; box-shadow: -1px 0 var(--line); background: none; color: var(--soft); font-size: 14px; line-height: 1.35; text-align: left; cursor: pointer }
 .object .figures button:hover { background: var(--tint) }
 .object .figures button:focus-visible { outline: 2px solid var(--main); outline-offset: -2px }
@@ -126,15 +126,15 @@
 .object .figures [aria-expanded="true"] { background: var(--tint); color: var(--ink) }
 .object .figures strong { display: block; color: var(--ink); font-size: 24px; font-weight: 600; line-height: 1.2 }
 .object .figures small { color: var(--soft); font-size: 15px }
-.object .figures strong.ok::after, .object .figures strong.wait::after, .object .figures strong.no::after, .object .dot { content: ""; display: inline-block; width: 9px; height: 9px; border-radius: 50%; background: #1c7549 }
+.object .figures strong.ok::after, .object .figures strong.wait::after, .object .figures strong.no::after, .object .dot { content: ""; display: inline-block; width: 9px; height: 9px; border-radius: 50%; background: var(--good, #1c7549) }
 .object .figures strong::after { margin-left: 8px; vertical-align: 4px }
-.object .figures strong.wait::after { background: #e08a00 }
-.object .figures strong.no::after, .object .dot.no { background: #c62828 }
+.object .figures strong.wait::after { background: var(--warn, #e08a00) }
+.object .figures strong.no::after, .object .dot.no { background: var(--bad, #c62828) }
 .object .dot { margin-right: 9px }
-.object .dot.wait { background: #e08a00 }
+.object .dot.wait { background: var(--warn, #e08a00) }
 .object .role { margin-left: 6px; padding: 0 6px; border: 1px solid var(--line); color: var(--soft); font-size: 13px }
-.object .dot.none { background: #c3ccd3 }
-.object .keys { margin-bottom: 14px; padding: 4px 16px 14px; border: 1px solid var(--line); background: #fff }
+.object .dot.none { background: var(--edge, #c3ccd3) }
+.object .keys { margin-bottom: 14px; padding: 4px 16px 14px; border: 1px solid var(--line); background: var(--card, #fff) }
 .object .keys > * { margin: 10px 0 0 }
 .object .keys pre { padding: 8px 12px; background: var(--tint); font-size: 14px }
 .object #done { margin: 0 0 12px }
@@ -174,22 +174,22 @@
 #hoursgrid { margin: 4px 0 14px; user-select: none; touch-action: none }
 #hoursgrid .line { display: flex }
 #hoursgrid .day { flex: 0 0 42px; font-size: 14px; line-height: 23px }
-#hoursgrid .hour { flex: 1 1 0; width: 0; color: #5b6874; font-size: 13px; white-space: nowrap }
-#hoursgrid .cell { flex: 1 1 0; height: 23px; border: 1px solid #fff; background: #e6ebef; cursor: pointer }
-#hoursgrid .cell:hover { background: #cfdbe3 }
-#hoursgrid .on, #hoursgrid .on:hover { background: #2a759f }
-#hoursgrid .part { background: linear-gradient(135deg, #2a759f 50%, #e6ebef 50%) }
+#hoursgrid .hour { flex: 1 1 0; width: 0; color: var(--soft, #5b6874); font-size: 13px; white-space: nowrap }
+#hoursgrid .cell { flex: 1 1 0; height: 23px; border: 1px solid var(--card, #fff); background: var(--track, #e6ebef); cursor: pointer }
+#hoursgrid .cell:hover { background: var(--line, #cfdbe3) }
+#hoursgrid .on, #hoursgrid .on:hover { background: var(--main, #2a759f) }
+#hoursgrid .part { background: linear-gradient(135deg, var(--main, #2a759f) 50%, var(--track, #e6ebef) 50%) }
 #hoursgrid.locked .cell { cursor: default }
 
 /* Code of a new user */
-.object .code { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 24px; margin-bottom: 20px; padding: 14px 18px; border: 1px solid #a9c8d9; border-left: 4px solid var(--main); background: var(--tint) }
+.object .code { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 24px; margin-bottom: 20px; padding: 14px 18px; border: 1px solid var(--edge, #a9c8d9); border-left: 4px solid var(--main); background: var(--tint) }
 .object .code > div { flex: 1 1 320px }
 .object .code h2 { margin: 0; font-size: 15px; font-weight: 600 }
 .object .code code { padding: 0; color: var(--ink); font-size: 26px; font-weight: 600; white-space: nowrap }
 .object .code .acts { margin-top: 6px }
 
 /* Always at hand once something changed */
-.object .savebar { position: sticky; bottom: 0; z-index: 5; display: flex; align-items: center; justify-content: flex-end; gap: 12px; padding: 14px 0 16px; background: linear-gradient(transparent, #f4f6f9 35%) }
+.object .savebar { position: sticky; bottom: 0; z-index: 5; display: flex; align-items: center; justify-content: flex-end; gap: 12px; padding: 14px 0 16px; background: linear-gradient(transparent, var(--page, #f4f6f9) 35%) }
 /* Replay */
 .object .toolbar { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 16px; margin-bottom: 16px }
 .object .toolbar label { margin: 0 8px 0 0; font-weight: 400 }
@@ -214,7 +214,7 @@
 /* Messages, above the page */
 .content > div:has(> #flashmessage) { max-width: 1080px; margin: 0 auto; padding: 18px 20px 0 !important; font-weight: 400 !important }
 #flashmessage { margin: 0; border: 0; border-radius: 3px; padding-top: 9px; padding-bottom: 9px }
-#flashmessage.alert-success { background: #e2f3ea; color: #17663f }
-#flashmessage.alert-danger { background: #fde9e7; color: #a5211a }
+#flashmessage.alert-success { background: var(--goodtint, #e2f3ea); color: var(--good, #17663f) }
+#flashmessage.alert-danger { background: var(--badtint, #fde9e7); color: var(--bad, #a5211a) }
 #flashmessage .close { padding: 6px 12px; color: inherit; opacity: .7 }
 @media (max-width: 767px) { .content > div:has(> #flashmessage) { padding: 12px 10px 0 !important } }

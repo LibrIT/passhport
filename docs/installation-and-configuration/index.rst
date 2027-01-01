@@ -17,5 +17,6 @@ This chapter describes the installation on different distro, and the main config
    api
    api-remote-access
    mfa
+   remote-desktop
    target-keys
    toggle-group-administrator
