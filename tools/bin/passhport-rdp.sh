@@ -152,6 +152,7 @@ then
     build_ours
 fi
 
+LOGS="$(sed -n 's/^SCRIPT_LOGS_PATH[[:space:]]*=[[:space:]]*//p' /etc/passhport/passhport.ini | tail -1 | sed 's/[[:space:]]*$//')"
 cat > "${UNIT}" <<TEXT
 # Written by ${CODE}/tools/bin/passhport-rdp.sh
 [Unit]
@@ -167,7 +168,24 @@ RuntimeDirectory=${NAME}
 RuntimeDirectoryMode=0700
 NoNewPrivileges=yes
 PrivateTmp=yes
-ProtectSystem=full
+# The relay reads what strangers send, with the account of the SSH keys: only
+# what it needs, see also rdp/sandbox.py
+ProtectSystem=strict
+ProtectHome=read-only
+ReadWritePaths=-${LOGS:-/var/log/passhport}
+InaccessiblePaths=-${HOME_DIR}/.ssh -${HOME_DIR}/var -/etc/passhport/mfa.key -/run/postgresql -/run/mysqld
+PrivateUsers=yes
+PrivateDevices=yes
+ProtectKernelTunables=yes
+ProtectKernelModules=yes
+ProtectControlGroups=yes
+RestrictAddressFamilies=AF_UNIX AF_INET AF_INET6 AF_NETLINK
+RestrictNamespaces=yes
+RestrictSUIDSGID=yes
+RestrictRealtime=yes
+LockPersonality=yes
+SystemCallArchitectures=native
+CapabilityBoundingSet=
 LimitNOFILE=16384
 # Never the memory of these programs in a file: it has passwords
 LimitCORE=0

@@ -96,8 +96,8 @@ msgid "They are in the page *Sessions* with the others. An admin can close one, 
 msgstr "Elles sont dans la page *Sessions*, avec les autres. Un admin peut en couper une, ou regarder sa vidéo une fois qu'elle est terminée. La vidéo est faite à la fin de la session, puis l'enregistrement brut, beaucoup plus gros, est effacé. Les moments sans changement sont réduits à 2 secondes."
 
 #: ../../installation-and-configuration/remote-desktop.rst
-msgid "The screen is recorded, not the keys nor the clipboard: a password typed or pasted in a field which hides it is not in the video. ``LOG_RETENTION_DAYS`` deletes these recordings like the others. During a long session, the raw recording can take several GB if the screen moves a lot: watch the space left in ``/var/log/passhport``."
-msgstr "L'écran est enregistré, pas le clavier ni le presse-papiers : un mot de passe tapé ou collé dans un champ qui le cache n'est pas dans la vidéo. ``LOG_RETENTION_DAYS`` efface ces enregistrements comme les autres. Pendant une longue session, l'enregistrement brut peut prendre plusieurs Go si l'écran bouge beaucoup : surveillez la place libre dans ``/var/log/passhport``."
+msgid "The screen is recorded, not the keys nor the clipboard: a password typed or pasted in a field which hides it is not in the video. ``LOG_RETENTION_DAYS`` deletes these recordings like the others. During a long session, the raw recording can take several GB if the screen moves a lot. With less than 500 MB left in ``/var/log/passhport``, the remote desktops are closed and refused: SSH goes on."
+msgstr "L'écran est enregistré, pas le clavier ni le presse-papiers : un mot de passe tapé ou collé dans un champ qui le cache n'est pas dans la vidéo. ``LOG_RETENTION_DAYS`` efface ces enregistrements comme les autres. Pendant une longue session, l'enregistrement brut peut prendre plusieurs Go si l'écran bouge beaucoup. Avec moins de 500 Mo libres dans ``/var/log/passhport``, les bureaux à distance sont fermés et refusés : SSH continue."
 
 #: ../../installation-and-configuration/remote-desktop.rst
 msgid "A session is closed at the end of the access or of the account, and outside of the allowed hours. An access removed during a session closes it within five minutes."
@@ -124,8 +124,8 @@ msgid "``HOSTNAME``: name that the users type. Empty: the one they use for SSH."
 msgstr "``HOSTNAME`` : nom que les utilisateurs tapent. Vide : celui qu'ils utilisent pour SSH."
 
 #: ../../installation-and-configuration/remote-desktop.rst
-msgid "``CLIPBOARD``: ``False`` forbids the copies between the computer and the servers. What is copied is not written in the log."
-msgstr "``CLIPBOARD`` : ``False`` interdit les copies entre le poste et les serveurs. Ce qui est copié n'est pas écrit dans le journal."
+msgid "``CLIPBOARD``: ``False`` forbids the copies between the computer and the servers. What is copied, text or files, is not written in the log."
+msgstr "``CLIPBOARD`` : ``False`` interdit les copies entre le poste et les serveurs. Ce qui est copié, texte ou fichiers, n'est pas écrit dans le journal."
 
 #: ../../installation-and-configuration/remote-desktop.rst
 msgid "``CERTIFICATE`` and ``KEY``: certificate shown to the computers of the users, with this name. The user ``passhport`` must be able to read them. Empty: the certificate of ``[SSL]``."

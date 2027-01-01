@@ -50,6 +50,8 @@ SSH_SCRIPT         = conf.get("Environment", "SSH_SCRIPT")
 SSH_CONFIG_HOSTNAME = conf.get("MISC", "SSH_CONFIG_HOSTNAME",
                                fallback="").strip() or socket.getfqdn()
 SSH_CONFIG_PORT     = conf.get("MISC", "SSH_CONFIG_PORT", fallback="22")
+# Written by rdp/service.py, see relay_only in passhportd
+RDP_SECRET_FILE     = "/run/passhport-rdp/secret"
 
 # Exit status of the last non interactive connection (direct command, scp,
 # sftp, rsync), given back to the client
@@ -391,9 +393,16 @@ def ssh_config(username, target_list):
 
 def api_call(method, path, data=None):
     """Return (status code, text) of a passhportd call, (None, error)"""
+    headers = {}
+    try:
+        if path.startswith("rdp/"): # only our account can read it
+            with open(RDP_SECRET_FILE, encoding="ascii") as f:
+                headers["X-Relay"] = f.read().strip()
+    except (OSError, ValueError):
+        pass # refused, with the reason
     try:
         r = requests.request(method, url_passhport + "internal/" + path,
-                             data=data,
+                             data=data, headers=headers,
                              verify=SSL_CERTIFICAT if SSL else None,
                              timeout=30)
     except requests.RequestException as e:

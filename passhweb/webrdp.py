@@ -1,22 +1,22 @@
 # -*-coding:Utf-8 -*-
 """Remote desktop in the browser, in the service of the terminals (webssh.py):
 link between the page (desktop.js) and a client of the relay on this machine
-(rdp/browser.c). The relay does the rest: rights, log, recording."""
+(rdp/browser.c), started by rdp/service.py. The relay does the rest: rights, log, recording."""
 import logging
 import os
 import re
+import socket
 
 import requests
 from tornado.ioloop import IOLoop
-from tornado.iostream import StreamBufferFullError, StreamClosedError
-from tornado.process import Subprocess
+from tornado.iostream import (IOStream, StreamBufferFullError,
+                              StreamClosedError)
 from tornado.websocket import WebSocketClosedError, WebSocketHandler
 
 import config
 import tickets
 
-PROGRAM = os.environ.get("PASSHPORT_RDP_BIN", "/opt/passhport-rdp/bin") + \
-    "/browser"
+RUN = os.environ.get("PASSHPORT_RDP_RUN", "/run/passhport-rdp")
 MAX_MESSAGE = 5000000 # from the page: the longest is a text to paste
 # Orders of the page, see browser.c. The clipboard is checked apart
 ORDERS = re.compile(r"(?:(?:k|s) \d{1,5} \d{1,5}|u \d{1,5}|"
@@ -26,14 +26,18 @@ ORDERS = re.compile(r"(?:(?:k|s) \d{1,5} \d{1,5}|u \d{1,5}|"
 def new_ticket(username, target, address):
     """(ticket, port of the relay), or None if passhportd refuses"""
     try:
+        # Only our account can ask a ticket
+        with open(os.path.join(RUN, "secret"), encoding="ascii") as f:
+            secret = f.read().strip()
         r = requests.post(config.url_passhportd + "internal/rdp/webticket",
+                          headers={"X-Relay": secret},
                           data={"name": username, "target": target,
                                 "client_ip": address},
                           verify=config.certificate_path, timeout=20)
         if r.status_code == 200:
             return r.json()["ticket"], int(r.json()["port"])
         logging.warning("webrdp: %s", r.text.strip()[:200])
-    except (requests.RequestException, ValueError, KeyError) as e:
+    except (requests.RequestException, OSError, ValueError, KeyError) as e:
         logging.warning("webrdp: %s", type(e).__name__)
     return None
 
@@ -42,7 +46,7 @@ class Desktop(WebSocketHandler):
     """The origin of the page is checked by tornado (same host)"""
 
     def initialize(self):
-        self.username = self.process = None
+        self.username = self.program = None
 
     async def open(self, ticket, width, height):
         self.set_nodelay(True)
@@ -60,23 +64,24 @@ class Desktop(WebSocketHandler):
             return
         if not given:
             return self.close(4403, "refused")
+        program = IOStream(socket.socket(socket.AF_UNIX),
+                           max_write_buffer_size=2 * MAX_MESSAGE)
         try:
-            self.process = Subprocess(
-                [PROGRAM, str(given[1]), width, height],
-                stdin=Subprocess.STREAM, stdout=Subprocess.STREAM,
-                env=dict(os.environ, WLOG_LEVEL="FATAL"))
-        except OSError as e:
+            await program.connect(os.path.join(RUN, "browser"))
+            program.write(("%d %s %s %s\n" % (
+                given[1], width, height, given[0])).encode())
+        except StreamClosedError as e:
             logging.warning("webrdp: %s", e)
             return self.close(4503, "no relay here")
-        # Not an argument: the others would see it
-        self.process.stdin.max_write_buffer_size = 2 * MAX_MESSAGE
-        self.process.stdin.write(given[0].encode() + b"\n")
+        if self.username is None:
+            return program.close()
+        self.program = program
         IOLoop.current().add_callback(self.pictures)
 
     async def pictures(self):
         """From the program to the page, one message at a time: it waits when
            the page is slow"""
-        out = self.process.stdout
+        out = self.program
         try:
             while True:
                 size = int.from_bytes(await out.read_bytes(4), "little")
@@ -87,7 +92,7 @@ class Desktop(WebSocketHandler):
         self.close(1000, "over")
 
     def on_message(self, message):
-        if self.process is None or not isinstance(message, str):
+        if self.program is None or not isinstance(message, str):
             return
         if message[:2] == "c ": # text copied on the computer
             text = message[2:].encode()
@@ -97,7 +102,7 @@ class Desktop(WebSocketHandler):
         else:
             return
         try:
-            self.process.stdin.write(order)
+            self.program.write(order)
         except (StreamClosedError, StreamBufferFullError):
             self.close(1000, "over")
 
@@ -105,7 +110,5 @@ class Desktop(WebSocketHandler):
         if self.username:
             tickets.leave(self.username)
             self.username = None
-        if self.process:
-            self.process.stdin.close() # the program stops
-            self.process.stdout.close()
-            self.process.set_exit_callback(lambda status: None)
+        if self.program:
+            self.program.close() # then the program stops

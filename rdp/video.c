@@ -21,6 +21,7 @@
 #include <freerdp/gdi/gfx.h>
 #include <freerdp/transport_io.h>
 #include <freerdp/streamdump.h>
+#include "limits.h"
 #define QUIET 2000
 
 static FILE *out, *idx;
@@ -89,8 +90,8 @@ static BOOL nothing(rdpContext* c)
 
 static BOOL resize(rdpContext* c)
 {
-	return gdi_resize(c->gdi, freerdp_settings_get_uint32(c->settings, FreeRDP_DesktopWidth),
-	                  freerdp_settings_get_uint32(c->settings, FreeRDP_DesktopHeight));
+	return possible(c->settings) && gdi_resize(c->gdi, freerdp_settings_get_uint32(c->settings, FreeRDP_DesktopWidth),
+	                                           freerdp_settings_get_uint32(c->settings, FreeRDP_DesktopHeight));
 }
 
 static UINT not_drawn(RdpgfxClientContext* g, const RDPGFX_SURFACE_COMMAND* command)
@@ -158,7 +159,7 @@ static BOOL pre(freerdp* i)
 
 static BOOL post(freerdp* i)
 {
-	if (!gdi_init(i, PIXEL_FORMAT_BGRX32))
+	if (!possible(i->context->settings) || !gdi_init(i, PIXEL_FORMAT_BGRX32))
 		return FALSE;
 	i->context->update->BeginPaint = nothing;
 	i->context->update->EndPaint = nothing;
@@ -200,7 +201,7 @@ static BOOL cut(void)
 
 int main(int argc, char** argv)
 {
-	if (argc < 3)
+	if (argc < 3 || !limit_memory())
 		return 1;
 	path = argv[2];
 	playing = !strcmp(argv[1], "play") && argc > 5;

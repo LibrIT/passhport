@@ -1708,7 +1708,7 @@ def aaccessible_database_list():
 def aaskaccess(targetname):
     """Ask passhportd to open a connection for this IP"""
     if not config.DBP or not any(
-            a["target"] == targetname and a["type"] != "ssh"
+            a["target"] == targetname and a["type"] not in ("ssh", "rdp")
             for a in rf.items("users", current_user.id, "access")):
         return "Not allowed", 403, \
                {"content-type": "text/plain; charset=utf-8"}

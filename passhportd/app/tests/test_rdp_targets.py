@@ -78,6 +78,23 @@ def test_type_changed(api, win):  # noqa: F811
     assert answer["type"] == "ssh" and answer["password_set"] is False
 
 
+def test_type_changed_with_the_usual_port(api, win):  # noqa: F811
+    assert api("PATCH", "targets/win01", {"type": "ssh"})[1]["port"] == 22
+    api("PATCH", "targets/win01", {"port": 2222})
+    answer = api("PATCH", "targets/win01", {"type": "rdp", "password": "p"})
+    assert answer[1]["port"] == 2222
+
+
+def test_never_opened_as_a_database(api, client, win, key,  # noqa: F811
+                                    monkeypatch):
+    from app.views_mod.target import target as view
+    monkeypatch.setattr(view, "Popen", None)
+    api("POST", "users", {"name": "bob", "ssh_key": key()})
+    api("PUT", "targets/win01/users/bob")
+    assert client.get("/internal/exttargetaccess/open/192.0.2.1/win01/bob"
+                      ).status_code == 403
+
+
 def test_certificate(api, win):  # noqa: F811
     target().hostkey = "SHA256:abc"
     db.session.commit()

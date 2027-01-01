@@ -419,7 +419,7 @@ def get_accessible_database_datatable(user):
                        htmlaskbutton(data["target"], useraccess),
                        htmldbcloseaccess(data["target"], useraccess)]
                       for data in escape(items("users", user, "access"))
-                      if data["type"] != "ssh"])
+                      if data["type"] not in ("ssh", "rdp")])
 
 
 def get_password_datatable(targetname):

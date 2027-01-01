@@ -75,8 +75,8 @@ any change are cut to 2 seconds.
 
 The screen is recorded, not the keys nor the clipboard: a password typed or pasted in a field which hides it
 is not in the video. ``LOG_RETENTION_DAYS`` deletes these recordings like the others. During a long
-session, the raw recording can take several GB if the screen moves a lot: watch the space left in
-``/var/log/passhport``.
+session, the raw recording can take several GB if the screen moves a lot. With less than 500 MB left in
+``/var/log/passhport``, the remote desktops are closed and refused: SSH goes on.
 
 A session is closed at the end of the access or of the account, and outside of the allowed hours. An access
 removed during a session closes it within five minutes.
@@ -108,8 +108,8 @@ desktops):
     KEY         = /etc/passhport/rdp-key.pem
 
 * ``HOSTNAME``: name that the users type. Empty: the one they use for SSH.
-* ``CLIPBOARD``: ``False`` forbids the copies between the computer and the servers. What is copied is not
-  written in the log.
+* ``CLIPBOARD``: ``False`` forbids the copies between the computer and the servers. What is copied, text
+  or files, is not written in the log.
 * ``CERTIFICATE`` and ``KEY``: certificate shown to the computers of the users, with this name. The user
   ``passhport`` must be able to read them. Empty: the certificate of ``[SSL]``.
 

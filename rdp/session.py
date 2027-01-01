@@ -4,6 +4,7 @@
 This process has the number written in the log of PaSSHport: an admin closes
 the session by stopping it, as for a terminal. It lives as long as its socket
 with relay.c, and never writes the password of the server anywhere."""
+import ipaddress
 import os
 import secrets
 import select
@@ -20,6 +21,8 @@ IDLE = 300 # seconds without anything on the screens
 IDLE_LOGIN = 90 # the same before the login
 LOGIN = 300 # seconds in all to log in
 CHECK = 300 # seconds between two readings of the access, during a session
+SPACE = 500000000 # bytes to keep on the disk: SSH writes its recordings there
+SPACE_CHECK = 15 # seconds
 # Errors of FreeRDP, for the admins
 WRONG = dict.fromkeys((
     "ERRCONNECT_AUTHENTICATION_FAILED", "ERRCONNECT_LOGON_FAILURE",
@@ -148,6 +151,9 @@ class Session(Desk):
             self.state(name, "no answer on port " + str(target["port"]))
             return None, name + " doesn't answer. Try again later, or tell " \
                 "your admin."
+        if self.no_space():
+            log("no space left in", self.settings["logs"])
+            return None, "The recording can't be written. Tell your admin."
         now = datetime.now()
         user = self.home["name"]
         directory = os.path.join(self.settings["logs"],
@@ -185,6 +191,13 @@ class Session(Desk):
         self.waiting.listen(1)
         self.waiting.settimeout(20)
         return number, ""
+
+    def no_space(self):
+        try:
+            disk = os.statvfs(self.settings["logs"])
+        except OSError:
+            return False # said when the file is created
+        return disk.f_bavail * disk.f_frsize < SPACE
 
     def state(self, target, error):
         """For the admins: what is wrong with this server, "" if it works"""
@@ -224,7 +237,11 @@ class Session(Desk):
             if not self.still_allowed():
                 log(self.user, "on", self.target + ": end of the access")
                 return
-            wait = CHECK
+            if self.no_space():
+                log(self.user, "on", self.target + ": closed, no space left in",
+                    self.settings["logs"])
+                return
+            wait = SPACE_CHECK
             if self.end:
                 wait = min(wait, (datetime.strptime(
                     self.end, "%Y-%m-%dT%H:%M:%S") -
@@ -293,8 +310,12 @@ def serve(sock, settings, look, tell=lambda text: None):
     first = next(received, b"").split()
     if len(first) != 7 or first[0] != b"hello":
         return
-    session = Session(settings, hexa(first[6]))
-    tell(session.ip)
+    try:
+        ip = str(ipaddress.ip_address(hexa(first[6])))
+    except ValueError:
+        return log("wrong address")
+    session = Session(settings, ip)
+    tell(ip)
     signal.alarm(LOGIN) # stopped, even if somebody types slowly
     try:
         screen = Screen(session, sock.sendall, look,

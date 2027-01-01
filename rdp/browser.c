@@ -1,10 +1,9 @@
 /* PaSSHport: remote desktop in the browser (passhweb/webssh.py).
  *
- * browser PORT WIDTH HEIGHT
- *
  * A client of our own relay: the rights, the recording and the log are the
- * same as for any other client. The ticket is the first line of the standard
- * input, then one order per line:
+ * same as for any other client. Its standard input and output are the socket
+ * given by service.py. First line: PORT WIDTH HEIGHT TICKET, then one order
+ * per line:
  *   k FLAGS CODE   key         u CODE     letter (UTF-16)
  *   m FLAGS X Y    mouse       s W H      new size of the page
  *   c SIZE         clipboard, then SIZE bytes of text (UTF-8)
@@ -18,13 +17,11 @@
  *   P x y w h + data      pointer, RGBA. N: no pointer. D: the usual one
  *   C + text              clipboard of the server */
 #include <errno.h>
-#include <fcntl.h>
 #include <poll.h>
-#include <signal.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
-#include <sys/prctl.h>
+#include <sys/socket.h>
 #include <unistd.h>
 #include <zlib.h>
 #include <freerdp/freerdp.h>
@@ -45,8 +42,11 @@
 #undef WITH_SIMD
 #define XMD_H /* jpeglib.h: INT32 is already known */
 #include <jpeglib.h>
+#include "limits.h"
 
 #define TILE 64
+#define MAX_ASKED_W 7680u
+#define MAX_ASKED_H 4320u
 #define INTERVAL 25 /* milliseconds between two pictures */
 #define WAITING 2   /* pictures sent, not on the screen yet */
 #define MAX_TEXT (4 * 1024 * 1024)
@@ -250,7 +250,8 @@ static BOOL send_picture(Browser* b)
 
 static BOOL desktop_resize(rdpContext* c)
 {
-	return gdi_resize(c->gdi, freerdp_settings_get_uint32(c->settings, FreeRDP_DesktopWidth),
+	return possible(c->settings) &&
+	       gdi_resize(c->gdi, freerdp_settings_get_uint32(c->settings, FreeRDP_DesktopWidth),
 	                  freerdp_settings_get_uint32(c->settings, FreeRDP_DesktopHeight)) &&
 	       prepare((Browser*)c);
 }
@@ -435,8 +436,8 @@ static BOOL order(Browser* b, char* line, const char* text, size_t text_size)
 		case 's':
 			if (n == 2)
 			{
-				b->want_w = MAX(200, MIN(x, 8192)) & ~1u;
-				b->want_h = MAX(200, MIN(y, 8192));
+				b->want_w = MAX(200, MIN(x, MAX_ASKED_W)) & ~1u;
+				b->want_h = MAX(200, MIN(y, MAX_ASKED_H));
 				b->want_at = GetTickCount64() + 300; /* once the user stops */
 			}
 			return TRUE;
@@ -463,7 +464,8 @@ static BOOL read_orders(Browser* b)
 	static size_t size, room;
 	if (room - size < 65536 && !(text = realloc(text, room = size + 131072)))
 		return FALSE;
-	ssize_t n = read(0, text + size, room - size - 1);
+	/* not O_NONBLOCK: this socket is the standard output too */
+	ssize_t n = recv(0, text + size, room - size - 1, MSG_DONTWAIT);
 	if (n < 0)
 		return errno == EAGAIN || errno == EINTR;
 	if (n == 0)
@@ -522,7 +524,7 @@ static BOOL post_connect(freerdp* i)
 {
 	rdpContext* c = i->context;
 	rdpPointer p = { 0 };
-	if (!gdi_init(i, PIXEL_FORMAT_BGRX32))
+	if (!possible(c->settings) || !gdi_init(i, PIXEL_FORMAT_BGRX32))
 		return FALSE;
 	c->update->BeginPaint = begin_paint;
 	c->update->EndPaint = end_paint;
@@ -554,14 +556,15 @@ static BOOL client_new(freerdp* i, rdpContext* c)
 
 int main(int argc, char** argv)
 {
-	char ticket[200];
-	if (argc != 4)
+	char line[200], ticket[100];
+	unsigned int port, width, height;
+	(void)argc, (void)argv;
+	if (!limit_memory())
 		return 1;
-	(void)prctl(PR_SET_PDEATHSIG, SIGTERM);
+	/* Nothing in the arguments: the others would see it */
 	setvbuf(stdin, NULL, _IONBF, 0);
-	if (!fgets(ticket, sizeof(ticket), stdin))
+	if (!fgets(line, sizeof(line), stdin) || sscanf(line, "%u %u %u %99s", &port, &width, &height, ticket) != 4)
 		return 1;
-	ticket[strcspn(ticket, "\r\n")] = 0;
 	RDP_CLIENT_ENTRY_POINTS e = { 0 };
 	e.Version = RDP_CLIENT_INTERFACE_VERSION;
 	e.Size = sizeof(RDP_CLIENT_ENTRY_POINTS_V1);
@@ -576,9 +579,9 @@ int main(int argc, char** argv)
 	if (!b->out)
 		return 1;
 	rdpSettings* s = c->settings;
-	int w = MAX(200, MIN(atoi(argv[2]), 8192)) & ~1, h = MAX(200, MIN(atoi(argv[3]), 8192));
+	UINT32 w = MAX(200, MIN(width, MAX_ASKED_W)) & ~1u, h = MAX(200, MIN(height, MAX_ASKED_H));
 	if (!freerdp_settings_set_string(s, FreeRDP_ServerHostname, "127.0.0.1") ||
-	    !freerdp_settings_set_uint32(s, FreeRDP_ServerPort, atoi(argv[1])) ||
+	    !freerdp_settings_set_uint32(s, FreeRDP_ServerPort, port) ||
 	    !freerdp_settings_set_string(s, FreeRDP_Username, "PaSSHport") ||
 	    !freerdp_settings_set_string(s, FreeRDP_Password, ticket) ||
 	    !freerdp_settings_set_uint32(s, FreeRDP_DesktopWidth, w) ||
@@ -606,9 +609,9 @@ int main(int argc, char** argv)
 	    !freerdp_settings_set_bool(s, FreeRDP_AutoReconnectionEnabled, FALSE))
 		return 1;
 	memset(ticket, 0, sizeof(ticket));
+	memset(line, 0, sizeof(line));
 	if (!freerdp_connect(c->instance))
 		return 2;
-	(void)fcntl(0, F_SETFL, fcntl(0, F_GETFL) | O_NONBLOCK);
 	BOOL ok = TRUE;
 	while (ok && !freerdp_shall_disconnect_context(c))
 	{

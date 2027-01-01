@@ -183,6 +183,7 @@ $(document).ready(function () {
     })
 
     // Type of a target: SSH, remote desktop or database
+    var PORTS = {ssh: 22, rdp: 3389, mysql: 3306, postgresql: 5432, oracle: 1521}, before
     $('#targettype').change(function () {
         var ssh = this.value === 'ssh', rdp = this.value === 'rdp'
         $('[data-ssh], [data-rdp]').each(function () {
@@ -191,7 +192,9 @@ $(document).ready(function () {
         $('[data-db]').prop('hidden', ssh || rdp)
         $('label[for=login]').text(rdp ? 'Windows account' : 'Login')
         $('#login').attr('placeholder', rdp ? 'DOMAIN\\account' : 'root').prop('required', rdp)
-        $('#port').attr('placeholder', {ssh: 22, rdp: 3389, mysql: 3306, postgresql: 5432, oracle: 1521}[this.value])
+        var port = $('#port').attr('placeholder', PORTS[this.value])
+        if (before && port.val() === String(PORTS[before])) { port.val(PORTS[this.value]) }
+        before = this.value
     }).change()
 
     $('#forgetcertificate').click(function () {

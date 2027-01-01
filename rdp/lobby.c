@@ -34,7 +34,10 @@
 #define MAX_H 2400
 #define NUMBER 32 /* characters of the number of a session */
 
+#define SECRET 64 /* characters of the secret of service.py */
+
 static const char *run_dir, *cert_file, *key_file;
+static char secret[SECRET + 1];
 
 typedef struct
 {
@@ -132,6 +135,13 @@ static BOOL activate(freerdp_peer* c)
 	char user[201], address[201];
 	if (l->fd >= 0) /* once is enough */
 		return TRUE;
+	/* Another program of this machine would choose the address of its client */
+	const char* given = freerdp_settings_get_string(s, FreeRDP_Password);
+	if (!given || strcmp(given, secret) != 0)
+	{
+		LOG("refused: it is not the relay");
+		return FALSE;
+	}
 	/* Several big screens: only the first one. Nobody is logged in yet, and
 	 * these pictures take a lot of memory */
 	l->w = MIN(freerdp_settings_get_uint32(s, FreeRDP_DesktopWidth), MAX_W);
@@ -296,9 +306,17 @@ int main(int argc, char** argv)
 	run_dir = argv[1];
 	cert_file = argv[2];
 	key_file = argv[3];
+	char name[200];
+	(void)snprintf(name, sizeof(name), "%s/secret", run_dir);
+	FILE* f = fopen(name, "r");
+	if (!f || fread(secret, 1, SECRET, f) != SECRET)
+		return 1;
+	fclose(f);
 	winpr_InitializeSSL(WINPR_SSL_INIT_DEFAULT);
 	WTSRegisterWtsApiFunctionTable(FreeRDP_InitWtsApi());
 	freerdp_listener* l = freerdp_listener_new();
+	if (!l)
+		return 2;
 	l->PeerAccepted = accepted;
 	if (!l->Open(l, "127.0.0.1", PORT))
 		return 2;

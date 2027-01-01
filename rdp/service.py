@@ -4,20 +4,26 @@ relay (freerdp-proxy with relay.c) and the program of the screens (lobby.c),
 starts them again if they stop, and gives a process to each client."""
 import configparser
 import ctypes
+import glob
 import os
 import secrets
+import select
 import signal
 import socket
+import ssl
 import subprocess
 import sys
 import time
+from urllib.parse import urlsplit
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, HERE)
+import sandbox # noqa: E402
 import session # noqa: E402
 
 BIN = os.environ.get("PASSHPORT_RDP_BIN", "/opt/passhport-rdp/bin")
 CONF = "/etc/passhport/"
+DATABASES = (3306, 5432) # never a remote desktop
 MAX_CLIENTS = 200 # screens and sessions
 # Screens where nobody is logged in yet: in all, and from one address
 MAX_LOGINS, MAX_LOGINS_IP = 40, 8
@@ -57,8 +63,8 @@ RemoteApp = false
 Modules = passhport
 Required = passhport
 [Certificates]
-CertificateFile = {certificate}
-PrivateKeyFile = {key}
+CertificateFile = {run}/cert.pem
+PrivateKeyFile = {run}/key.pem
 """
 
 
@@ -88,7 +94,10 @@ def settings():
         "certificate": passhport.get("SSL", "SSL_CERTIFICAT") if ssl else False,
         "logs": passhport.get("Environment", "SCRIPT_LOGS_PATH"),
         "node": passhport.get("MISC", "NODE_NAME"),
-        "run": os.environ["PASSHPORT_RDP_RUN"]}
+        "run": os.environ["PASSHPORT_RDP_RUN"],
+        "pem": [daemon.get("RDP", mine, fallback="").strip() or
+                daemon.get("SSL", usual) for mine, usual in (
+                    ("CERTIFICATE", "SSL_CERTIFICAT"), ("KEY", "SSL_KEY"))]}
     environment = web.get("Login", "ENVIRONMENT", fallback="").strip()
     look = {
         "notice": web.get("Login", "NOTICE", fallback="").strip(),
@@ -103,23 +112,47 @@ def settings():
         port=daemon.getint("RDP", "LISTENING_PORT", fallback=daemon.getint(
             "RDP", "PORT", fallback=3389)),
         channels="cliprdr," if clipboard else "", clipboard=clipboard,
-        certificate=daemon.get("RDP", "CERTIFICATE", fallback="").strip() or
-                    daemon.get("SSL", "SSL_CERTIFICAT"),
-        key=daemon.get("RDP", "KEY", fallback="").strip() or
-            daemon.get("SSL", "SSL_KEY"))
+        run=ours["run"])
     return ours, look, relay
 
 
-def die_with_parent():
-    """For a program started here: never left alone"""
-    ctypes.CDLL(None).prctl(1, signal.SIGTERM) # PR_SET_PDEATHSIG
+def prepare(ports, oom=0):
+    """For a program started here: never left alone, and only the network it
+       needs"""
+    def prepared():
+        ctypes.CDLL(None).prctl(1, signal.SIGTERM) # PR_SET_PDEATHSIG
+        sandbox.only_ports(ports)
+        if oom:
+            first_to_stop(oom)
+    return prepared
+
+
+def first_to_stop(oom=500):
+    """No memory left: this process before the desktops of everybody"""
+    with open("/proc/self/oom_score_adj", "w") as f:
+        f.write(str(oom))
+
+
+def protect(ours, look):
+    """From now on, neither the SSH keys nor the database: see sandbox.py"""
+    home = os.path.dirname(HERE)
+    ok = sandbox.only_files(
+        ["/usr", "/bin", "/sbin", "/lib", "/lib64", "/etc", "/sys", "/run",
+         os.path.dirname(BIN), HERE, os.path.join(home, "passhweb", "app"),
+         sys.prefix, sys.base_prefix] +
+        [p for p in (look["logo"], ours["certificate"] and
+                     os.path.dirname(ours["certificate"])) if p],
+        ["/dev", "/proc", ours["run"], ours["logs"]])
+    if not ok:
+        session.log("this Linux is too old for Landlock")
 
 
 class Program(object):
     """A program which must always run"""
 
-    def __init__(self, *command):
-        self.command, self.process, self.started = command, None, 0
+    def __init__(self, ports, *command):
+        self.ports, self.command = ports, command
+        self.process, self.started = None, 0
 
     def watch(self):
         if self.process and self.process.poll() is None:
@@ -131,7 +164,19 @@ class Program(object):
                 time.sleep(2)
         self.started = time.monotonic()
         self.process = subprocess.Popen(self.command,
-                                        preexec_fn=die_with_parent)
+                                        preexec_fn=prepare(self.ports))
+
+
+def opened(path):
+    """Is it still written by the relay? Read here: the programs started by the
+       service can't look into each other"""
+    for fd in glob.iglob("/proc/[0-9]*/fd/*"):
+        try:
+            if os.readlink(fd) == path:
+                return True
+        except OSError:
+            pass
+    return False
 
 
 class Videos(object):
@@ -139,7 +184,8 @@ class Videos(object):
        one at a time, see video.sh"""
 
     def __init__(self, logs):
-        self.process, self.waiting = None, []
+        self.process, self.waiting, self.logs = None, [], logs
+        self.now, self.again = None, [] # (when, recording)
         # What a restart has interrupted
         for directory, _, names in os.walk(logs):
             for name in sorted(names):
@@ -152,15 +198,32 @@ class Videos(object):
         if os.path.isfile(path) and os.path.getsize(path):
             self.waiting.append(path)
 
+    def asked(self, path):
+        """Somebody waits for this one, see sessions.py: the next one"""
+        path = os.path.normpath(path)
+        if path.startswith(os.path.join(self.logs, "")) and \
+           os.path.isfile(path + ".channels") and path != self.now:
+            if path in self.waiting:
+                self.waiting.remove(path)
+            self.waiting.insert(0, path)
+
     def watch(self):
-        if self.process and self.process.poll() is None:
-            return
-        self.process = None
+        if self.process:
+            if self.process.poll() is None:
+                return
+            self.process = self.now = None
+        while self.again and self.again[0][0] < time.monotonic():
+            self.add(self.again.pop(0)[1])
         if self.waiting:
+            path = self.waiting.pop(0)
+            if opened(path):
+                self.again.append((time.monotonic() + 10, path))
+                return
+            self.now = path
             self.process = subprocess.Popen(
-                ["/bin/bash", os.path.join(HERE, "video.sh"),
-                 self.waiting.pop(0)], stdin=subprocess.DEVNULL,
-                stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+                ["/bin/bash", os.path.join(HERE, "video.sh"), self.now],
+                stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL,
+                stderr=subprocess.DEVNULL, preexec_fn=prepare((), 300))
 
 
 class Clients(object):
@@ -178,8 +241,22 @@ class Clients(object):
         os.write(self.told, ("%d %s\n" % (os.getpid(), text[:1000])).encode())
 
     def full(self):
-        return len(self.address) >= MAX_CLIENTS or MAX_LOGINS <= sum(
-            a is not None for a in self.address.values())
+        """No place for one more. Strangers never keep the last ones: the oldest
+           login of the address which has the most leaves"""
+        logins = [a for a in self.address.values() if a is not None]
+        if len(self.address) >= MAX_CLIENTS:
+            return True
+        if len(logins) < MAX_LOGINS:
+            return False
+        others = [a for a in logins if a not in ("", "127.0.0.1", "::1")]
+        if not others:
+            return True
+        most = max(others, key=others.count) # dict: in the order of arrival
+        pid = next(p for p, a in self.address.items() if a == most)
+        session.log("too many logins,", most, "leaves")
+        os.kill(pid, signal.SIGKILL)
+        self.address[pid] = None # until it is over
+        return False
 
     def update(self):
         """Processes which are over, and what the others said"""
@@ -189,11 +266,14 @@ class Clients(object):
                 if pid in self.files:
                     self.videos.add(self.files.pop(pid))
         try:
-            lines = os.read(self.pipe, 65536).decode().splitlines()
+            lines = os.read(self.pipe, 65536).decode(
+                "utf-8", "replace").splitlines()
         except BlockingIOError:
             return
         for line in lines:
-            pid, text = line.split(" ", 1)
+            pid, _, text = line.partition(" ")
+            if not pid.isdecimal() or not text:
+                continue
             pid = int(pid)
             if text[0] == ">":
                 if pid in self.address:
@@ -211,12 +291,87 @@ class Clients(object):
                 os.kill(pid, signal.SIGKILL)
 
 
+class Certificate(object):
+    """The one shown to the clients. The relay and the screens use the same
+       copy: a renewal never leaves them with two different ones"""
+
+    def __init__(self, files, run):
+        self.files, self.run = files, run
+        self.changed = None
+        for path, name in zip(files, ("cert.pem", "key.pem")):
+            with open(path, "rb") as f, open(os.open(
+                    os.path.join(run, name),
+                    os.O_WRONLY | os.O_CREAT | os.O_EXCL, 0o600), "wb") as to:
+                to.write(f.read())
+        ssl.SSLContext(ssl.PROTOCOL_TLS_SERVER).load_cert_chain(
+            *(os.path.join(run, n) for n in ("cert.pem", "key.pem")))
+        self.dates = self.read_dates()
+
+    def read_dates(self):
+        try:
+            return [os.stat(f).st_mtime for f in self.files]
+        except OSError:
+            return None # being replaced
+
+    def renewed(self):
+        """True one minute after both files are there"""
+        dates = self.read_dates()
+        if dates is None or dates == self.dates:
+            self.changed = None
+        elif self.changed is None or self.changed[0] != dates:
+            self.changed = dates, time.monotonic()
+        return bool(self.changed) and time.monotonic() - self.changed[1] > 60
+
+
+def listen(run, name, kind=socket.SOCK_STREAM):
+    s = socket.socket(socket.AF_UNIX, kind)
+    s.bind(os.path.join(run, name))
+    if kind == socket.SOCK_STREAM:
+        s.listen(64)
+    return s
+
+
+def accept(listener):
+    """None if the client has left, or without any file left"""
+    try:
+        return listener.accept()[0]
+    except OSError as e:
+        session.log(e)
+        time.sleep(1)
+    return None
+
+
+def desk(client, clients, inherited, ours, look):
+    """In its own process: the screens and the desktop of a client"""
+    try:
+        pid = os.fork()
+    except OSError as e:
+        session.log(e)
+        return
+    if pid:
+        clients.address[pid] = ""
+        return
+    status = 1
+    try:
+        signal.signal(signal.SIGTERM, signal.SIG_DFL)
+        first_to_stop()
+        for s in inherited:
+            s.close()
+        session.serve(client, ours, look, clients.tell)
+        status = 0
+    except Exception as e:
+        session.log(type(e).__name__, e)
+    finally:
+        os._exit(status) # nothing of the parent
+
+
 def main():
     ours, look, relay = settings()
     run = ours["run"]
     os.umask(0o027)
     for name in os.listdir(run):
         os.unlink(os.path.join(run, name))
+    certificate = Certificate(ours["pem"], run)
     # passhportd gives a password only to who can read it: us
     ours["secret"] = secrets.token_hex(32)
     with open(os.open(os.path.join(run, "secret"),
@@ -224,62 +379,56 @@ def main():
         f.write(ours["secret"])
     with open(os.path.join(run, "relay.ini"), "w") as f:
         f.write(relay)
-    section = configparser.ConfigParser(interpolation=None)
-    section.read_string(relay)
-    files = section["Certificates"]
-    screens = socket.socket(socket.AF_UNIX, socket.SOCK_STREAM)
-    screens.bind(os.path.join(run, "screen"))
-    screens.listen(64)
-    screens.settimeout(1)
+    protect(ours, look)
+    screens = listen(run, "screen") # from lobby.c
+    browsers = listen(run, "browser") # from passhweb/webrdp.py
+    asked = listen(run, "video", socket.SOCK_DGRAM) # from passhportd
+    listeners = [screens, browsers, asked]
     signal.signal(signal.SIGTERM, lambda *a: sys.exit(0))
-    programs = [Program(os.path.join(BIN, "lobby"), run,
-                        files["CertificateFile"], files["PrivateKeyFile"]),
-                Program(os.path.join(BIN, "freerdp-proxy"),
+    conf = configparser.ConfigParser(interpolation=None)
+    conf.read_string(relay)
+    port = conf.getint("Server", "Port")
+    closed = DATABASES + (urlsplit(ours["url"]).port,)
+    programs = [Program((), os.path.join(BIN, "lobby"), run,
+                        os.path.join(run, "cert.pem"),
+                        os.path.join(run, "key.pem")),
+                Program([p for p in range(1, 65536) if p not in closed],
+                        os.path.join(BIN, "freerdp-proxy"),
                         os.path.join(run, "relay.ini"))]
     # Read once here: shared by all the processes
     import screen
     screen.stamp("PaSSHport", 17, 400)
     videos = Videos(ours["logs"])
     clients = Clients(videos)
+    desktops = [] # programs of the browsers
     while True:
         for program in programs:
             program.watch()
         clients.update()
         videos.watch()
-        try:
-            client, _ = screens.accept()
-        except OSError as e: # timeout, or no more files
-            if not isinstance(e, socket.timeout):
-                session.log(e)
-                time.sleep(1)
-            continue
-        if clients.full():
-            session.log("too many clients")
-            client.close()
-            continue
-        try:
-            pid = os.fork()
-        except OSError as e:
-            session.log(e)
-            client.close()
-            continue
-        if pid:
-            clients.address[pid] = ""
-            client.close()
-            continue
-        status = 1
-        try:
-            signal.signal(signal.SIGTERM, signal.SIG_DFL)
-            # No memory left: this one before the desktops of everybody
-            with open("/proc/self/oom_score_adj", "w") as f:
-                f.write("500")
-            screens.close()
-            session.serve(client, ours, look, clients.tell)
-            status = 0
-        except Exception as e:
-            session.log(type(e).__name__, e)
-        finally:
-            os._exit(status) # nothing of the parent
+        desktops = [d for d in desktops if d.poll() is None]
+        if certificate.renewed() and not clients.address:
+            session.log("new certificate: starting again")
+            sys.exit(3)
+        ready = select.select(listeners, [], [], 1)[0]
+        if asked in ready:
+            videos.asked(os.fsdecode(asked.recv(4096)))
+        if browsers in ready:
+            client = accept(browsers)
+            if client and len(desktops) < MAX_CLIENTS:
+                desktops.append(subprocess.Popen(
+                    [os.path.join(BIN, "browser")], stdin=client,
+                    stdout=client, preexec_fn=prepare((port,), 500)))
+            if client:
+                client.close()
+        if screens in ready:
+            client = accept(screens)
+            if client and clients.full():
+                session.log("too many clients")
+            elif client:
+                desk(client, clients, listeners, ours, look)
+            if client:
+                client.close()
 
 
 if __name__ == "__main__":

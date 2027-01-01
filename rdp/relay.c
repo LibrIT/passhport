@@ -16,6 +16,7 @@
 #include <sys/un.h>
 #include <unistd.h>
 #include <freerdp/freerdp.h>
+#include <freerdp/session.h>
 #include <freerdp/transport_io.h>
 #include <freerdp/crypto/certificate.h>
 #include <freerdp/server/proxy/proxy_context.h>
@@ -24,11 +25,14 @@
 #include <winpr/synch.h>
 #include <winpr/sysinfo.h>
 #include <winpr/thread.h>
+#include "limits.h"
 #define LOG(...) do { fprintf(stderr, "[relay] " __VA_ARGS__); fputc('\n', stderr); fflush(stderr); } while (0)
 
 #define MAX_SESSIONS 1000
 #define LOBBY_PORT 3391
 #define NUMBER 32 /* characters of the number of a session */
+#define SECRET 64 /* characters of the secret of service.py */
+#define MAX_PIXELS_LOGIN 256000000ull /* all the clients who are not logged in yet */
 
 typedef struct
 {
@@ -39,6 +43,7 @@ typedef struct
 	FILE* rec;
 	BOOL wait; /* the authentication is not recorded, nor over */
 	int clip_index, clip;
+	UINT64 pixels;
 } Session;
 
 static Session sessions[MAX_SESSIONS];
@@ -46,6 +51,8 @@ static CRITICAL_SECTION lock;
 static rdpTransportIo original;
 static proxyPluginsManager* manager;
 static const char* run_dir;
+static char secret[SECRET + 1]; /* our screens only listen to us */
+static pSaveSessionInfo save_info;
 
 static Session* find(const proxyData* pdata, const rdpContext* c)
 {
@@ -119,7 +126,9 @@ static int read_pdu(rdpTransport* t, wStream* s)
 		if (len < 10 || d[0] != 3 || d[7] != 0x7f || d[8] != 0x66)
 			return rc;
 		x->clip = clipboard(d, len, x->clip_index);
-		if (x->clip == -2)
+		/* always numbered like this, and freerdp-proxy counts on it. Another
+		 * number would hide something else from the recording */
+		if (x->clip == -2 || (x->clip >= 0 && x->clip != 1004 + x->clip_index))
 		{
 			LOG("%s: channels not understood, stopped", x->pdata->session_id);
 			return -1;
@@ -241,38 +250,57 @@ static int certificate(freerdp* i, const BYTE* data, size_t length, const char* 
 	return ok;
 }
 
+/* Windows gives a cookie to come back without password: not for the user */
+static BOOL session_info(rdpContext* c, UINT32 type, const void* data)
+{
+	return type == INFO_TYPE_LOGON_EXTENDED_INF || save_info(c, type, data);
+}
+
 static BOOL ready(proxyPlugin* p, proxyData* pdata, void* arg)
 {
 	Session* x = NULL;
+	UINT64 size = pixels(pdata->ps->settings), all = size;
 	rdpSettings* s = pdata->pc->settings;
 	const rdpSettings* front = pdata->ps->settings;
 	const char* user = freerdp_settings_get_string(front, FreeRDP_Username);
 	const char* password = freerdp_settings_get_string(front, FreeRDP_Password);
 	(void)p, (void)arg;
 	EnterCriticalSection(&lock);
-	for (int i = 0; i < MAX_SESSIONS && !x; i++)
+	for (int i = 0; i < MAX_SESSIONS; i++)
+	{
 		if (!sessions[i].pdata)
-			x = &sessions[i];
+			x = x ? x : &sessions[i];
+		else if (sessions[i].fd < 0)
+			all += sessions[i].pixels;
+	}
+	if (size > MAX_PIXELS || all > MAX_PIXELS_LOGIN)
+		x = NULL;
 	if (x)
 	{
 		memset(x, 0, sizeof(*x));
 		x->fd = -1;
 		x->client = pdata->pc;
 		x->pdata = pdata;
+		x->pixels = size;
 	}
 	LeaveCriticalSection(&lock);
 	if (!x)
 	{
-		LOG("too many sessions");
+		LOG("%s: screen too large, or too many clients", pdata->ps->peer->hostname);
 		return FALSE;
 	}
 	x->client->instance->VerifyX509Certificate = certificate;
+	if (pdata->ps->update->SaveSessionInfo != session_info)
+	{
+		save_info = pdata->ps->update->SaveSessionInfo; /* the same for every client */
+		pdata->ps->update->SaveSessionInfo = session_info;
+	}
 	/* Ticket of rdp-login: the password, or the user name (macOS). Another
 	 * password is for nobody: it is not kept */
 	if (password && !strncmp(password, "t-", 2))
 		user = password;
 	BOOL ok = freerdp_settings_set_string(s, FreeRDP_Username, user && *user ? user : "-") &&
-	       freerdp_settings_set_string(s, FreeRDP_Password, "-") &&
+	       freerdp_settings_set_string(s, FreeRDP_Password, secret) &&
 	       /* who is there, for the screens */
 	       freerdp_settings_set_string(s, FreeRDP_Domain, pdata->ps->peer->hostname) &&
 	       /* every certificate goes through certificate() */
@@ -286,6 +314,17 @@ static BOOL ready(proxyPlugin* p, proxyData* pdata, void* arg)
 		LeaveCriticalSection(&lock);
 	}
 	return ok;
+}
+
+/* The other side has said its size, nothing is allocated yet. A server too can
+ * give any number */
+static BOOL connected(proxyPlugin* p, proxyData* pdata, void* arg)
+{
+	(void)p, (void)arg;
+	if (possible(pdata->pc->settings))
+		return TRUE;
+	LOG("%s: screen too large", pdata->session_id);
+	return FALSE;
 }
 
 static BOOL redirect(proxyPlugin* p, proxyData* pdata, void* arg)
@@ -415,12 +454,23 @@ static BOOL end(proxyPlugin* p, proxyData* pdata, void* arg)
 	return TRUE;
 }
 
+static BOOL read_secret(void)
+{
+	char name[200];
+	(void)snprintf(name, sizeof(name), "%s/secret", run_dir);
+	FILE* f = fopen(name, "r");
+	BOOL ok = f && fread(secret, 1, SECRET, f) == SECRET;
+	if (f)
+		fclose(f);
+	return ok;
+}
+
 FREERDP_API BOOL proxy_module_entry_point(proxyPluginsManager* m, void* unused)
 {
 	proxyPlugin p = { 0 };
 	(void)unused;
 	run_dir = getenv("PASSHPORT_RDP_RUN");
-	if (!run_dir)
+	if (!run_dir || !read_secret())
 		return FALSE;
 	InitializeCriticalSection(&lock);
 	crc_start();
@@ -429,6 +479,7 @@ FREERDP_API BOOL proxy_module_entry_point(proxyPluginsManager* m, void* unused)
 	p.description = "PaSSHport";
 	p.ServerFetchTargetAddr = fetch;
 	p.ServerPostConnect = ready;
+	p.ClientPostConnect = connected;
 	p.ClientRedirect = redirect;
 	p.ClientLoadChannels = channels;
 	p.ClientUninitConnect = over;

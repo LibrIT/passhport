@@ -35,7 +35,8 @@ def refused(message, status=403):
 
 def relay_only(view):
     """The other programs of this machine can ask passhportd too: they never
-       get a password, nor write in the name of the relay"""
+       get a ticket nor a password, nor write in the name of the relay. Only
+       the account of PaSSHport can read this secret"""
     @wraps(view)
     def checked():
         try:
@@ -47,7 +48,8 @@ def relay_only(view):
                 request.headers.get("X-Relay", "").encode(), secret.encode()):
             app.logger.warning("RDP: " + request.path + " refused to " +
                                str(request.remote_addr))
-            return refused("only for the relay")
+            return refused("only for the relay" if secret else
+                           "the remote desktop is not started on this bastion")
         return view()
     return checked
 
@@ -136,6 +138,7 @@ def welcome(u, target="", ip=""):
 
 
 @app.route("/internal/rdp/ticket", methods=["POST"])
+@relay_only
 def rdp_ticket():
     """Called by the passhport script (rdp-login), once the SSH connection and
        the MFA of the user are accepted"""
@@ -179,6 +182,7 @@ def rdp_place():
 
 
 @app.route("/internal/rdp/webticket", methods=["POST"])
+@relay_only
 def rdp_webticket():
     """Called by passhweb, once it has checked the second factor"""
     u, error = mfa.post_user()

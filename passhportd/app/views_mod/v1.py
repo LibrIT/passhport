@@ -562,6 +562,9 @@ def write_target(t, data):
     if "name" in data:
         new_name(Target, data["name"], t.name)
     kind = data.get("type", t.targettype or "ssh")
+    if "port" not in data and kind != t.targettype and \
+       t.port and t.port == PORTS.get(t.targettype) and kind in PORTS:
+        data = dict(data, port=PORTS[kind]) # still the usual one
     for name in ("hostname", "login"):
         value = data.get(name)
         if value is None or name == "login" and not value and kind == "rdp":

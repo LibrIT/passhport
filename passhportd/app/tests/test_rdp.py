@@ -74,7 +74,8 @@ def test_from_the_ticket_to_the_server(post):
 def test_only_for_the_relay(post, monkeypatch):
     """Another program of the bastion never gets a password"""
     session = post("enter", ticket=ticket(post))[1]["session"]
-    for path in ("enter", "login", "open", "state", "certificate"):
+    for path in ("ticket", "webticket", "enter", "login", "open", "state",
+                 "certificate"):
         for wrong in ("", "other", "\u00e9"):
             assert post(path, relay=wrong, session=session, **LOG) == (
                 403, "ERROR: only for the relay")

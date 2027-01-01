@@ -4,7 +4,8 @@ passhweb (superadmins). The recordings are the files of "script", on the node
 where the session took place."""
 import json
 import os
-import subprocess
+import re
+import socket
 import time
 from datetime import datetime
 
@@ -26,9 +27,9 @@ SEARCH_LINES = 50
 PARTS = {"output": "", "timing": ".timing", "channels": ".channels",
          "video": ".mp4", "failed": ".mp4.failed"}
 TEXT = ("output", "timing") # of a terminal
+VIDEO_PART = 4000000 # bytes
 WATCHED = {} # (reader, session): when its video was written in the log
-VIDEO = os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "..",
-                     "..", "rdp", "video.sh")
+VIDEO = os.path.join(os.path.dirname(config.RDP_SECRET_FILE), "video")
 
 
 def recording(entry, part):
@@ -220,11 +221,14 @@ def api_session_video(number):
     if not path and failed and time.time() - os.path.getmtime(failed) < 3600:
         return utils.response("ERROR: this recording can't be read", 417)
     if not path:
-        # Its own process: it goes on after this answer. Only one at a time
-        # for a recording, see video.sh
-        subprocess.Popen(["/bin/bash", VIDEO, recording(row[0], "output")],
-                         stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL,
-                         stderr=subprocess.DEVNULL, start_new_session=True)
+        # Made by rdp/service.py: what a server has sent is never read here
+        try:
+            with socket.socket(socket.AF_UNIX, socket.SOCK_DGRAM) as s:
+                s.settimeout(2)
+                s.sendto(os.fsencode(recording(row[0], "output")), VIDEO)
+        except OSError:
+            return utils.response("ERROR: the remote desktop is not started: " +
+                                  "no video yet", 417)
         return utils.response("not ready", 202)
     # Then the player asks other parts of the file: written once
     who, now = (reader(), number), time.monotonic()
@@ -236,6 +240,13 @@ def api_session_video(number):
         app.logger.warning(
             "SESSION READ " + str(number) + " (" + str(row[1]) + " on " +
             str(row[2]) + ", " + row[0].connectiondate + ") by " + reader())
+    # "From here to the end": a part, then the player asks the next one. The
+    # few threads of passhportd are never kept by somebody who watches
+    start = re.fullmatch(r"bytes=(\d{1,18})-", request.headers.get("Range", ""))
+    if start:
+        first = int(start.group(1))
+        request.environ["HTTP_RANGE"] = "bytes=%d-%d" % (
+            first, first + VIDEO_PART - 1)
     return send_file(path, mimetype="video/mp4", max_age=0, conditional=True)
 
 

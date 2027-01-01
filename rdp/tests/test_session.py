@@ -147,6 +147,17 @@ def test_refusal_leaves_no_file(desk):
                 for f in files]
 
 
+def test_no_space_left(desk, monkeypatch):
+    number = opened(desk)
+    assert number and not desk.no_space()
+    monkeypatch.setattr(session, "SPACE", 1 << 80)
+    # Closed by the session: the relay has nothing to do
+    assert relay(desk, number, lambda c: c.recv(1))[1] == b""
+    desk.enter("t-x")
+    number, why = desk.open("win01")
+    assert number is None and "recording" in why
+
+
 def test_address_of_the_browser(desk):
     desk.ip = "127.0.0.1"
     desk.enter("t-x")
@@ -165,7 +176,8 @@ def test_password(desk, answer, expected):
 
 def test_wrong_start():
     """What doesn't come from lobby.c is ignored"""
-    for data in (b"", b"hello\n", b"x 1 2 3 4 - -\n", b"\xff" * 5000):
+    for data in (b"", b"hello\n", b"x 1 2 3 4 - -\n", b"\xff" * 5000,
+                 b"H 800 600 1 1 1 " + b"a b".hex().encode() + b" -\n"):
         ours, other = socket.socketpair()
         other.sendall(data)
         other.close()
