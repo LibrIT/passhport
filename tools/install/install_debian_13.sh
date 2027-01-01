@@ -112,6 +112,9 @@ bootstrap_config()
   cp /home/passhport/passhport/passhport/passhport.ini /etc/passhport/.
   cp /home/passhport/passhport/passhport-admin/passhport-admin.ini /etc/passhport/.
   cp /home/passhport/passhport/passhportd/passhportd.ini /etc/passhport/.
+  # It can hold passwords (database, LDAP)
+  chown root:passhport /etc/passhport/passhportd.ini
+  chmod 640 /etc/passhport/passhportd.ini
   #sed -i -e 's#SQLALCHEMY_DATABASE_DIR\s*=.*#SQLALCHEMY_DATABASE_DIR        = /var/lib/passhport/#' /etc/passhport/passhportd.ini
   #sed -i -e 's#LISTENING_IP\s*=.*#LISTENING_IP = 0.0.0.0#' /etc/passhport/passhportd.ini
   #sed -i -e 's#SQLALCHEMY_MIGRATE_REPO\s*=.*#SQLALCHEMY_MIGRATE_REPO        = /var/lib/passhport/db_repository#' /etc/passhport/passhportd.ini
@@ -162,19 +165,8 @@ generate_ssl_certs()
 {
   # SSL Certificates time!
   echo -e "${BLUE}Creating some http certificates for the passhportd service${NC}"
-  ${PASSHPORTDO} "mkdir -p /home/passhport/certs"
-  ${PASSHPORTDO} "chmod 700 /home/passhport/certs"
-  ${PASSHPORTDO} "openssl genrsa -out "/home/passhport/certs/key.pem" 4096"
-  sed -i -e "s#^\(DNS.*\s*=\s*\)TO_CHANGE#\1`hostname -f`#g" /home/passhport/passhport/tools/confs/openssl-for-passhportd.cnf
-  openssl req -new -key "/home/passhport/certs/key.pem" \
-    -config "/home/passhport/passhport/tools/confs/openssl-for-passhportd.cnf" \
-    -out "/home/passhport/certs/cert.pem" \
-    -subj "/C=FR/ST=Ile De France/L=Ivry sur Seine/O=LibrIT/OU=DSI/CN=passhport.librit.fr" \
-    -x509 \
-    -days 365 \
-    -sha256 \
-    -extensions v3_req
-    echo
+  bash /home/passhport/passhport/tools/bin/passhport-certificate.sh new
+  echo
 }
 
 configure_database()
@@ -185,9 +177,6 @@ configure_database()
     ${POSTGRESDO} "createuser -D -S -R passhport && createdb -O passhport 'passhport'" && \
     ${POSTGRESDO} "psql -q -U postgres -d passhport -c \"alter user passhport with password '${POSTGRESPASS}';\"" || \
     { echo -e "${RED}PostgreSQL doesn't answer, the installation is stopped.${NC}"; exit 1; }
-    # The password is in this file
-    chown root:passhport /etc/passhport/passhportd.ini
-    chmod 640 /etc/passhport/passhportd.ini
     sed -i -e "s#^SQLALCHEMY_DATABASE_URI\s*=.*#SQLALCHEMY_DATABASE_URI        = postgresql://passhport:${POSTGRESPASS}@localhost/passhport#" /etc/passhport/passhportd.ini
   fi
   ${PASSHPORTDO} "cd /home/passhport/passhport/passhportd && /home/passhport/passhport-run-env/bin/python /home/passhport/passhport/passhportd/db_create.py"

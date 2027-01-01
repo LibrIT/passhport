@@ -68,9 +68,9 @@ def run(target, filelog, login, port, sshoptions, mode, remote=None):
        "rsync" (remote rsync --server command). Return the exit status."""
     args = ["ssh", "-q", "-p", str(port)] + shlex.split(sshoptions)
     if mode == "sftp":
-        args = args + ["-s", login + "@" + target, "sftp"]
+        args = args + ["-s", "--", login + "@" + target, "sftp"]
     else:
-        args = args + [login + "@" + target, remote]
+        args = args + ["--", login + "@" + target, remote]
 
     log = open(filelog + "-" + mode + ".log", "a")
     log.write(mode.upper() + " --- " + " ".join(args) + "\n")

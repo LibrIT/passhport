@@ -50,17 +50,24 @@ def without_typos(raw):
     if b"\x08" not in raw:
         return raw
     text = bytearray(raw)
+    # {end: start} of what is erased, to jump over it at once: somebody could
+    # write a recording which takes hours
+    zones = {}
     for erases in ERASES.finditer(raw):
-        start = erases.start()
+        start, end = erases.span()
+        text[start:end] = b"\x07" * (end - start)
         for _ in ERASE.findall(erases[0]):
             while start and text[start - 1] == 7: # already erased
-                start -= 1
+                start = zones.pop(start, start - 1)
+            last = start
             while start and 0x80 <= text[start - 1] < 0xc0: # end of "é"
                 start -= 1
             if not start or text[start - 1] < 32:
+                text[start:last] = b"\x07" * (last - start)
                 break
             start -= 1
-        text[start:erases.end()] = b"\x07" * (erases.end() - start)
+            text[start:last] = b"\x07" * (last - start)
+        zones[end] = start
     return bytes(text)
 
 

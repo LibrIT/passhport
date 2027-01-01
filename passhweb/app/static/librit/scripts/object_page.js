@@ -179,7 +179,11 @@ $(document).ready(function () {
                 list.find('tbody').append($('<tr>').append($('<td>').html(row[0]), $('<td>').append($('<code>').html(row[1]))))
             })
             button.replaceWith(answer.data.length ? list : $('<p class="soft">').text('None yet.'))
-        }).fail(failed)
+        }).fail(function (answer) {
+            // Second factor, then back here
+            if (answer.status === 401) window.location = '/login/again?next=' + encodeURIComponent(window.location.pathname + window.location.hash)
+            else failed(answer)
+        })
     })
 
     // Type of a target: SSH or database

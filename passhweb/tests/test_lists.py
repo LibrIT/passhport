@@ -27,12 +27,25 @@ def test_other_functions_are_not_lists(answers, element):
 @pytest.mark.parametrize("element", ["users", "targets", "usergroups",
                                      "targetgroups"])
 def test_lists_of_the_pages(answers, element):
+    """A simple user only has the one of their targets"""
+    seen = element == "targets"
     r = answers.get("/ajax/list/" + element)
-    assert r.status_code == 200 and json.loads(r.data) == {"data": []}
+    assert r.status_code == (200 if seen else 403)
+    assert not seen or json.loads(r.data) == {"data": []}
+    assert answers.get("/list/" + element[:-1]).status_code == \
+        (200 if seen else 302)
+    answers.get("/logout")
+    for name in "mgr", "admin":
+        login(answers, name)
+        # 503: the fake passhportd has no figures
+        assert answers.get("/ajax/list/" + element).status_code in (200, 503)
+        answers.get("/logout")
 
 
-def test_passwords(answers):
-    """Only of the targets of this user"""
+def test_passwords(answers, monkeypatch):
+    """Only of the targets of this user, and with their second factor"""
+    assert answers.get("/ajax/target/password/web01").status_code == 401
+    monkeypatch.setattr("app.views.fresh_code", lambda: True)
     r = answers.get("/ajax/target/password/web01")
     assert json.loads(r.data)["data"] == [["2026-01-02 at 03:04:05", "secret"]]
     assert answers.get("/ajax/target/password/other").status_code == 403

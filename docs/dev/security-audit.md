@@ -299,8 +299,8 @@ table. Migration `c4e8a1d6b9f2` removes the links already left behind. Tests: `t
   copied again from `tools/crons/`.)
 - **Target SSH options** are passed to ssh as is: a superadmin can set `ProxyCommand` (runs on
   the bastion). Acceptable for superadmins once S2 is fixed; a deny list could be added.
-- **ControlPath** shared by all PaSSHport users (`/tmp/socket-%u-...`, `%u` is always
-  `passhport`): a multiplexed connection can be reused within 60 s by another user who has access
+- **ControlPath** shared by all PaSSHport users (`~passhport/.ssh/mux`, not in `/tmp` any
+  more: another local user could create the socket first): a multiplexed connection can be reused within 60 s by another user who has access
   to the same login@target. Low impact (access is checked before).
 - `LOGINNOPWD` (login without password for one user) should be removed or documented as
   test only.
