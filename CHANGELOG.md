@@ -16,6 +16,13 @@ this repository (published on [docs.passhport.org](https://docs.passhport.org)).
 - **No access to Internet needed:** the browsers don't load the font of passhweb from Google any more.
 - **New installation:** it asks if it is for production (PostgreSQL) or a quick test (SQLite, `-q`). Before, PostgreSQL was installed but the database was always SQLite. The bastions already installed don't change.
 
+### Security
+
+- **Direct commands** (`ssh passhport@bastion target command`): stricter. Update as soon as you can.
+- **Passwords of a target, in the website:** the second factor is asked, as for a terminal.
+- **Lists of the users and groups, in the website:** only for the superadmins and the managers.
+- Shared connections of ssh are not in `/tmp` any more, and a new installation with SQLite protects `passhportd.ini`. On a bastion already installed: `chown root:passhport /etc/passhport/passhportd.ini; chmod 640 /etc/passhport/passhportd.ini`.
+
 ## [4.6.0] - 2026-12-31
 
 passhweb is redone: the dashboard, the lists and the pages of the users, targets and groups.
