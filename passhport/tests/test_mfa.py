@@ -197,7 +197,7 @@ def test_choice_fido2_prints_the_line():
     assert "mfa/choice/fido2" not in api.paths()
     line = [l for l in "\n".join(printed).split("\n")
             if l.startswith("ssh-keygen")]
-    assert line == [mfa.FIDO2_LINE + "<bastion> enroll-key"]
+    assert line == [mfa.FIDO2_LINE + "<bastion> passh-enroll-key"]
     # Windows PowerShell 5.1: ~ is not expanded for ssh-keygen, no && nor <
     assert "~" not in mfa.FIDO2_KEYGEN
     assert "&&" not in mfa.FIDO2_LINE and "<" not in mfa.FIDO2_LINE
@@ -217,7 +217,7 @@ def test_color():
     m.enroll_fido2()
     # the line stays alone and whole: easy to select
     assert "\n\033[1;33m" + mfa.FIDO2_LINE + \
-           "passhport@bastion enroll-key\033[0m\n" in printed[0]
+           "passhport@bastion passh-enroll-key\033[0m\n" in printed[0]
 
 
 @pytest.mark.parametrize("data", [
@@ -252,11 +252,10 @@ def test_enroll_key_refused_by_passhportd():
 
 
 def test_enroll_request():
-    assert mfa.is_enroll_request("enroll-key", [])
-    assert mfa.is_enroll_request(" enroll-key ", ["web"])
-    assert not mfa.is_enroll_request("enroll-key", ["enroll-key"])
-    assert not mfa.is_enroll_request("enroll-key x", [])
-    assert not mfa.is_enroll_request(None, [])
+    assert mfa.is_enroll_request("passh-enroll-key")
+    assert mfa.is_enroll_request(" passh-enroll-key ")
+    assert not mfa.is_enroll_request("passh-enroll-key x")
+    assert not mfa.is_enroll_request(None)
 
 
 # fido2 grace time ###########################################################
@@ -303,7 +302,7 @@ def test_menu_says_what_happens_to_the_old_keys():
         assert text in "\n".join(run(api, inputs=["2"])[1])
 
 
-# ssh bastion web-login ######################################################
+# ssh bastion passh-login ######################################################
 
 CODE = {"mfa/web/code": (200, '{"code": "K7QM-2XRD", "minutes": 2}')}
 
@@ -373,13 +372,12 @@ def test_web_login_refused(answer):
 
 
 def test_is_web_login():
-    assert mfa.is_web_login("web-login", ["web"])
-    assert not mfa.is_web_login("web-login", ["web-login"])
-    assert not mfa.is_web_login(None, []) and \
-           not mfa.is_web_login("web-login x", [])
+    assert mfa.is_web_login("passh-login")
+    assert not mfa.is_web_login(None) and \
+           not mfa.is_web_login("passh-login x")
 
 
-# ssh -t bastion add-phone ###################################################
+# ssh -t bastion passh-add-phone ###################################################
 
 ENROLL = json.dumps({"qr": "QR2", "secret": "S2", "uri": "u"})
 
@@ -430,7 +428,7 @@ def test_first_enrollment_tells_about_the_second_phone():
         "mfa/totp/enroll/start": (200, ENROLL),
         "mfa/totp/enroll/confirm": (200, "OK")})
     result, printed = run(api, inputs=["123456"])
-    assert result == mfa.ACCEPTED and "add-phone" in "\n".join(printed)
+    assert result == mfa.ACCEPTED and "passh-add-phone" in "\n".join(printed)
 
 
 # Terminal of passhweb ########################################################

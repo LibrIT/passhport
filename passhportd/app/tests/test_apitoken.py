@@ -156,7 +156,7 @@ def test_remote_without_token(client, users, token_auth):
     r = client.get("/api/v1/users", environ_base=REMOTE)
     assert r.status_code == 401
     assert "Bearer" in r.headers["WWW-Authenticate"]
-    assert b"api-token" in r.data
+    assert b"passh-api-token" in r.data
 
 
 def test_remote_with_token(client, users, token_auth):

@@ -368,28 +368,27 @@ Let's say that I'm John, I connect to PaSSHport, using the id_rsa key that I sen
 .. code-block:: none
 
   john@my-desktop:~$ ssh passhport@passhport-server
-  Welcome john@myfirm.com.
-  Here is the list of servers you can access:
-  1  www-server  10.0.1.24
-  2  vpn-srv1    10.0.23.51
-  3  nas-srv1    10.0.12.87
-  Type the number, name or hostname of the server you want to connect to : 
-  
-As John, I can see that I can access to 3 servers : www-server, vpn-srv1 and nas-srv1. I can now access to each server, using :
+
+   john@myfirm.com                                    3 servers
+  ────────────────────────────────────────────────────────────
+     ALL
+     3  nas-srv1    10.0.12.87
+     2  vpn-srv1    10.0.23.51
+   ❯ 1  www-server  10.0.1.24
+  ────────────────────────────────────────────────────────────
+   >
+   Enter connect   ↑↓ choose   Tab complete   Esc leave
+
+As John, I can see that I can access to 3 servers: www-server, vpn-srv1 and nas-srv1. I type the beginning of a name, and Enter: the list shrinks while I type, and Enter opens the chosen line. I can also type:
 
 * the number in the first column;
-* the name of the server (www-serve…);
-* the IP address.
-  
+* a part of the name, of the address or of the comment, or the name of a group.
+
+The servers I used last are just above what I type: Enter alone goes back to the last one.
+
 .. code-block:: none
 
-  john@my-desktop:~$ ssh passhport@passhport-server
-  Welcome john@myfirm.com.
-  Here is the list of servers you can access:
-  1  www-server  10.0.1.24
-  2  vpn-srv1    10.0.23.51
-  3  nas-srv1    10.0.12.87
-  Type the number, name or hostname of the server you want to connect to : 1
+  Connecting to: www-server...
   Linux www-server 4.9.0-3-amd64 #1 SMP Debian 4.9.30-2+deb9u3 (2017-08-06) x86_64
   root@www-server:~#
 
@@ -433,11 +432,14 @@ Last relevant example, Yann, who access nas-srv1 and san1. He uses a linux lapto
 .. code-block:: none
   
   yann@my-laptop:~$ ssh passhport@passhport-server
-  Welcome yann@otherfirm.com.
-  Here is the list of servers you can access:
-  1  nas-srv1    10.0.12.87
-  2  admin@san1  10.192.1.10  SAN bay, login as admin user, not root.
-  Type the number, name or hostname of the server you want to connect to :
+
+   yann@otherfirm.com                                                         2 servers
+  ─────────────────────────────────────────────────────────────────────────────────────
+     ALL
+     1  nas-srv1    10.0.12.87
+   ❯ 2  admin@san1  10.192.1.10  SAN bay, login as admin user, not root.
+  ─────────────────────────────────────────────────────────────────────────────────────
+   >
 
 He can now connect to any of those two servers.
 

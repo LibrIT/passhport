@@ -19,7 +19,7 @@ access:
 
 .. code-block:: none
 
-  ssh passhport@mybastion ssh-config > ~/.ssh/passhport_config
+  ssh passhport@mybastion passh-ssh-config > ~/.ssh/passhport_config
   # once, at the top of ~/.ssh/config:
   Include ~/.ssh/passhport_config
 

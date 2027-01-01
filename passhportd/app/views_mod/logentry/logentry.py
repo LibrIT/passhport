@@ -38,7 +38,8 @@ def logentry_create():
         connectioncmd  = request.form["connectioncmd"],
         pid           = request.form["pid"],
         logfilepath   = request.form["logfilepath"],
-        logfilename   = request.form["logfilename"])
+        logfilename   = request.form["logfilename"],
+        address       = utils.address(request.form.get("ip")))
     db.session.add(l)
     
     #Link this logentry with the user and the target

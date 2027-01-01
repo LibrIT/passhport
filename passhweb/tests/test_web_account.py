@@ -64,7 +64,7 @@ def test_first_login(client, server):
     r = password(client, query="?next=/list/target")
     assert "/login/code" in r.location and not is_in(client)
     page = client.get(r.location).data.decode()
-    assert "Code from your admin" in page and "web-login" not in page
+    assert "Code from your admin" in page and "passh-login" not in page
 
     wrong = client.post(r.location, data={"code": "AAAA-AAAA"})
     assert "Invalid or expired code" in wrong.data.decode()
@@ -208,7 +208,7 @@ def test_login_with_a_key(client, keys):
     r = password(client, "bob", "?next=/list/target")
     page = client.get(r.location).data.decode()
     assert 'data-auto="1"' in page and "Another way" in page
-    assert "web-login" in page
+    assert "passh-login" in page
     keys.answer = "ERROR: security key refused, try again"
     r = client.post("/login/key?next=/list/target", data={"credential": "{}"})
     assert "/login/code" in r.location and not is_in(client)

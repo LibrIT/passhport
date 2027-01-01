@@ -1,6 +1,7 @@
 # -*-coding:Utf-8 -*-
 
 """Configuration file reader"""
+import ipaddress
 import os
 import sys
 import secrets
@@ -88,7 +89,7 @@ LDAP           = conf.getboolean("Modules", "LDAP", fallback=False)
 # every visitor is superadmin: only allowed if explicitly set to True
 ANONYMOUS_ADMIN = conf.getboolean("Modules", "ANONYMOUS_ADMIN", fallback=False)
 # Second factor after the password: off, superadmins or all. TOTP code of the
-# user, or code given by "ssh passhport@bastion web-login"
+# user, or code given by "ssh passhport@bastion passh-login"
 WEB_MFA = conf.get("Modules", "WEB_MFA", fallback="off").strip().lower()
 if WEB_MFA not in ("off", "superadmins", "all"):
     raise ValueError("passhweb.ini: WEB_MFA must be off, superadmins or all")
@@ -97,9 +98,23 @@ if WEB_MFA not in ("off", "superadmins", "all"):
 WEB_SSH = LDAP and conf.getboolean("Modules", "WEB_SSH", fallback=False)
 # Page Files (tools/bin/passhport-webssh.sh files on)
 WEB_FILES = WEB_SSH and conf.getboolean("Modules", "WEB_FILES", fallback=False)
+# Remote desktop of the Windows servers (tools/bin/passhport-rdp.sh)
+RDP = conf.getboolean("Modules", "RDP", fallback=False)
 # Longest session, in hours. 0 = until the browser is closed
 SESSION_HOURS = conf.getint("Modules", "SESSION_HOURS",
                             fallback=0 if WEB_MFA == "off" else 8)
 # Databases protection module is reserved for enterprise version
 DBP            = conf.getboolean("Modules", "DBP",
                             fallback=os.path.exists("/home/passhport/passhdb"))
+
+""" Questions of an AI chatbot (app/mcp.py) """
+# SHA-256 of its key, written by tools/bin/passhport-mcp.sh. Empty: off
+MCP_KEY_HASH = conf.get("MCP", "KEY_HASH", fallback="").strip().lower()
+# The AI is in the company: it can read the sessions too
+MCP_SESSIONS = conf.getboolean("MCP", "SESSIONS", fallback=False)
+# Every user can ask about their own accesses and sessions
+MCP_USERS = conf.getboolean("MCP", "USERS", fallback=False)
+MCP_ALLOWED_IPS = [ipaddress.ip_network(n.strip(), strict=False) for n in
+                   conf.get("MCP", "ALLOWED_IPS", fallback="").split(",")
+                   if n.strip()]
+

@@ -27,11 +27,12 @@
 <div class="read">
 <div class="tools">
     <div class="choice" role="group" aria-label="Your computer"><button type="button" data-os="windows">Windows</button><button type="button" data-os="unix">Linux, macOS</button></div>
-    {% if targets %}
+    {% if targets or desktops %}
     <form method="get">
         <label for="target">Server</label>
         <select id="target" name="target" class="form-control">
-            {% for t in targets %}<option{% if t == target %} selected{% endif %}>{{ t }}</option>{% endfor %}
+            {% for t in desktops %}<option{% if t == desktop %} selected{% endif %}>{{ t }}</option>{% endfor %}
+            {% for t in targets %}<option{% if t == target and not desktop %} selected{% endif %}>{{ t }}</option>{% endfor %}
         </select>
         <noscript><button>Show</button></noscript>
     </form>
@@ -50,12 +51,42 @@
     {{ cmd("ssh " ~ p ~ bastion ~ " " ~ target ~ " uptime") }}
 </article>
 
+{% if desktops %}
+{% set one = desktop or desktops[0] %}
+<article id="desktop">
+    <h2>Open a Windows server</h2>
+    {% if webssh %}<p>In the browser: <a href="/index?view=me">your servers</a>, button <em>Connect</em>. Or with the remote desktop of your computer.</p>{% endif %}
+    {% if data["keys"] %}
+    <p class="os-windows get"><a href="/guides/launcher">Get the launcher</a> Keep this small file on your desktop. A double click, and you choose your server.</p>
+    <div class="os-unix">
+        <p class="get"><a href="/guides/launcher?os=linux">Get the launcher for Linux</a> Then paste this line once: PaSSHport is in your applications.</p>
+        {{ cmd('install -D "$(xdg-user-dir DOWNLOAD)"/PaSSHport.desktop* ~/.local/share/applications/PaSSHport.desktop') }}
+    </div>
+    <p>Or without any file, one line does the same:</p>
+    {{ cmd("ssh " ~ p ~ bastion ~ ' "passh-rdp --windows" | cmd', "windows") }}
+    {{ cmd('sh -c "$(ssh ' ~ p ~ bastion ~ " 'passh-rdp --linux')\"", "unix") }}
+    <p>Or go straight to {{ one }}<span class="os-windows"> (<a href="/guides/launcher?target={{ one | urlencode }}">its launcher</a>)</span>:</p>
+    {{ cmd("ssh " ~ p ~ bastion ~ ' "passh-rdp --windows ' ~ one ~ '" | cmd', "windows") }}
+    {{ cmd('sh -c "$(ssh ' ~ p ~ bastion ~ " 'passh-rdp --linux " ~ one ~ "')\"", "unix") }}
+    <p class="os-windows soft">The first time, Windows asks if you trust this bastion: tick the box, and accept.</p>
+    <p class="os-unix soft">Linux: install FreeRDP first (<code>sudo apt install freerdp3-x11</code>). The first time, answer Y to trust this bastion. macOS: the command below, then follow what it says.</p>
+    <h3>With another program</h3>
+    <p>This shows what to type in any remote desktop. It works once, for two minutes:</p>
+    {{ cmd("ssh -t " ~ p ~ bastion ~ " passh-rdp") }}
+    {% endif %}
+    {% if data["keys"] %}<h3>Without your SSH key</h3>{% endif %}
+    <p>Open the remote desktop of your computer on <code>{{ place }}</code>, and log in there as on this website.</p>
+    {{ cmd("mstsc /v:" ~ place, "windows") }}
+    <p class="soft">What happens on the server is recorded.</p>
+</article>
+{% endif %}
+
 <article id="configure">
     <h2>Configure your SSH once for all</h2>
     <p>PaSSHport writes the configuration for you, with one entry per server. Then <code>ssh</code>, <code>scp</code> and <code>sftp</code> use the names of the servers directly.</p>
     <p class="step"><b>1</b> Get the file:</p>
-    {{ cmd("ssh " ~ p ~ bastion ~ " ssh-config | Out-File -Encoding ascii ~/.ssh/passhport_config", "windows") }}
-    {{ cmd("ssh " ~ p ~ bastion ~ " ssh-config > ~/.ssh/passhport_config", "unix") }}
+    {{ cmd("ssh " ~ p ~ bastion ~ " passh-ssh-config | Out-File -Encoding ascii ~/.ssh/passhport_config", "windows") }}
+    {{ cmd("ssh " ~ p ~ bastion ~ " passh-ssh-config > ~/.ssh/passhport_config", "unix") }}
     <p class="step"><b>2</b> Tell SSH to use this file (only once):</p>
     {{ cmd('Add-Content ~/.ssh/config "", "Host *", "    Include passhport_config"', "windows") }}
     {{ cmd("printf '\\nHost *\\n    Include passhport_config\\n' >> ~/.ssh/config", "unix") }}
@@ -113,7 +144,7 @@
     {{ cmd("cat ~/.ssh/id_passhport.pub") }}
     {% if data.self_service_keys %}
     <p class="step"><b>3</b> Copy this line, and paste it when PaSSHport asks for it. <strong>Never</strong> paste the file without <code>.pub</code>.</p>
-    {{ cmd("ssh -t " ~ p ~ bastion ~ " add-key") }}
+    {{ cmd("ssh -t " ~ p ~ bastion ~ " passh-add-key") }}
     {% else %}
     <p class="step"><b>3</b> Send this line to your PaSSHport admin. <strong>Never</strong> send the file without <code>.pub</code>.</p>
     {% endif %}
@@ -121,7 +152,7 @@
     {{ cmd('ssh -o IdentitiesOnly=yes -i "$HOME/.ssh/id_passhport" ' ~ p ~ bastion) }}
     {% if data.self_service_keys %}
     <p class="step"><b>5</b> It works? Remove the old one:</p>
-    {{ cmd("ssh -t " ~ p ~ bastion ~ " rm-key") }}
+    {{ cmd("ssh -t " ~ p ~ bastion ~ " passh-rm-key") }}
     {% else %}
     <p>Ask your admin to <em>add</em> the key first, then to remove the old one when the new one works: you are never locked out.</p>
     {% endif %}
@@ -145,7 +176,7 @@
     {% if data.self_service_keys %}
     <p class="step"><b>2</b> Show its public part, copy it, and paste it when PaSSHport asks for it, <strong>from a computer which already connects</strong>:</p>
     {{ cmd("cat ~/.ssh/id_second.pub") }}
-    {{ cmd("ssh -t " ~ p ~ bastion ~ " add-key") }}
+    {{ cmd("ssh -t " ~ p ~ bastion ~ " passh-add-key") }}
     {% else %}
     <p class="step"><b>2</b> Show its public part, and ask your admin to <em>add</em> this line to your account:</p>
     {{ cmd("cat ~/.ssh/id_second.pub") }}
@@ -163,7 +194,7 @@
     {% if data.mfa_method == "totp" %}
     <p>Your account already uses it{% if data.mfa_state and not data.mfa_state.startswith("enrolled") %} ({{ data.mfa_state }}): connect once and scan the QR code{% endif %}.</p>
     <p><strong>Add a second phone</strong> (recommended): if you lose the first one, you can still connect. Type a code of the first phone, then scan the QR code with the second one.</p>
-    {{ cmd("ssh -t " ~ p ~ bastion ~ " add-phone") }}
+    {{ cmd("ssh -t " ~ p ~ bastion ~ " passh-add-phone") }}
     <p><strong>New phone?</strong> Add it the same way, then ask your admin to remove the old one from your account.</p>
     <p><strong>Lost phone?</strong> Ask your admin to remove it. If it was the only one, they click <em>Reset MFA</em>, and PaSSHport shows a new QR code at your next connection.</p>
     {% else %}
@@ -176,7 +207,7 @@
     {{ cmd("ssh " ~ p ~ bastion) }}
     <p class="step"><b>2</b> Answer <code>1</code>, scan the QR code with the application, and type the code it shows.</p>
     <p class="step"><b>3</b> Add a second phone, in case you lose the first one:</p>
-    {{ cmd("ssh -t " ~ p ~ bastion ~ " add-phone") }}
+    {{ cmd("ssh -t " ~ p ~ bastion ~ " passh-add-phone") }}
     {% endif %}
 </article>
 
@@ -197,8 +228,33 @@
     <p>After your password, the website asks for a code.</p>
     {% if data.mfa_method == "totp" %}<p>Type the code of your phone, the same as for SSH.</p>
     {% else %}<p>This command gives it, once your SSH key is accepted:</p>
-    {{ cmd("ssh -t " ~ p ~ bastion ~ " web-login") }}
+    {{ cmd("ssh -t " ~ p ~ bastion ~ " passh-login") }}
     <p class="soft">The code works for 2 minutes, only once.</p>{% endif %}
+</article>
+{% endif %}
+
+{% if chatbot %}
+<article id="ai">
+    <h2>Ask an AI</h2>
+    <p>In the chatbot of your company, turn on the tool <em>PaSSHport</em>, and ask with your words. For example:</p>
+    {% if chatbot.sessions %}
+    {{ cmd("Write a short report of what I did on the servers this week, for my boss.") }}
+    {{ cmd("What was my command to change the configuration of nginx?") }}
+    {{ cmd("Did I leave a password in a command this week?") }}
+    {% else %}
+    {{ cmd("Which servers did I use this week?") }}
+    {{ cmd("Which servers can I open, and until when?") }}
+    {% endif %}
+    {% if superadmin %}
+    <h3>As a superadmin</h3>
+    {% if chatbot.sessions %}{{ cmd("Did somebody change the configuration of the reverse proxies in the last 5 days?") }}{% endif %}
+    {{ cmd("Who went on " ~ target ~ " this week, and from where?") }}
+    {{ cmd("Which accesses are not used any more?") }}
+    {% else %}
+    <p>You only get answers about yourself: your accesses, and your sessions.</p>
+    {% endif %}
+    <p><strong>The AI can be wrong:</strong> read its answer again before you send it{% if superadmin %}, and check with the link of the replay{% endif %}.</p>
+    <p class="soft">The tool is not there, or doesn't know you? Your e-mail in the chatbot must be <code>{{ userid }}</code>, and your admin must share the tool and its model with you.</p>
 </article>
 {% endif %}
 

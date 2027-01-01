@@ -1,6 +1,6 @@
 # -*-coding:Utf-8 -*-
 """The users add and remove their own SSH keys ([SSHKEYS]
-SSH_KEY_SELF_SERVICE): ssh -t bastion add-key, ssh -t bastion rm-key.
+SSH_KEY_SELF_SERVICE): ssh -t bastion passh-add-key, ssh -t bastion passh-rm-key.
 
 A key added this way is "new" until the first login with it (utils.NEW_KEY):
 a user can't remove their last key known to work."""
@@ -37,7 +37,7 @@ def self_user():
 
 @app.route("/internal/user/selfkey/list/<name>")
 def user_selfkey_list(name):
-    """Keys of a user, as they are shown by rm-key"""
+    """Keys of a user, as they are shown by passh-rm-key"""
     u = utils.get_user(name)
     if not u:
         return utils.response('ERROR: No user with the name "' + name +

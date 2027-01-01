@@ -68,7 +68,7 @@ def test_superadmin_needs_the_code(client, server, monkeypatch):
     assert "/login/code" in r.location
     assert not is_in(client) # the password alone opens nothing
     page = html.unescape(client.get(r.location).data.decode())
-    assert "ssh -t passhport@localhost web-login" in page
+    assert "ssh -t passhport@localhost passh-login" in page
 
     server.code = "ERROR: invalid or expired code"
     r2 = client.post(r.location, data={"code": "AAAA-AAAA"})
@@ -115,7 +115,7 @@ def test_totp_user_types_the_code_of_the_phone(client, server, monkeypatch):
     server.totp = True
     password(client, "bob")
     page = client.get("/login/code").data.decode()
-    assert "Code from your phone" in page and "web-login" not in page
+    assert "Code from your phone" in page and "passh-login" not in page
 
 
 def test_code_page_without_password(client, server, monkeypatch):

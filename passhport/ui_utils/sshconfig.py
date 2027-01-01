@@ -1,7 +1,7 @@
 # -*-coding:Utf-8 -*-
 """ssh client configuration of a user: one Host block per accessible target
 
-    ssh passhport@bastion ssh-config > ~/.ssh/passhport_config
+    ssh passhport@bastion passh-ssh-config > ~/.ssh/passhport_config
 
 and once, at the top of ~/.ssh/config:
 
@@ -15,7 +15,7 @@ from __future__ import unicode_literals
 
 import re
 
-COMMAND = "ssh-config"
+COMMAND = "passh-ssh-config"
 
 # Target names written in the configuration (value of SetEnv)
 SAFE_TARGET = re.compile(r"^[A-Za-z0-9._@:+=,%-]+$")
@@ -29,12 +29,9 @@ def alias(targetname):
     return UNSAFE_ALIAS_CHARS.sub("_", targetname)
 
 
-def is_request(originalcmd, targetnames):
-    """True if the client asks for its ssh configuration (a target with
-       the same name keeps the priority: ssh bastion ssh-config connects
-       to it, as before)"""
-    return bool(originalcmd) and originalcmd.strip() == COMMAND and \
-           COMMAND not in targetnames
+def is_request(originalcmd):
+    """True if the client asks for its ssh configuration"""
+    return bool(originalcmd) and originalcmd.strip() == COMMAND
 
 
 def build(targetnames, username, hostname, port, login, date):
