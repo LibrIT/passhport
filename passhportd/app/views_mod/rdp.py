@@ -6,7 +6,6 @@ accepted the connection. The relay (rdp/ on the bastion) changes it for a
 session, shows the servers, and opens one: it is the only one which gets the
 password of the Windows account, and only for a server this user can reach."""
 import hashlib
-import json
 import secrets
 from datetime import timedelta
 from functools import wraps

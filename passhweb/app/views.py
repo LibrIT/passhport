@@ -9,6 +9,7 @@ import io
 import json
 import os
 import re
+import secrets
 import time
 import config
 import tickets
@@ -20,7 +21,15 @@ from app import sso
 def is_safe_url(target):
     """Only a page of this site: "/list/user". Browsers read "//host" and
        "/\\host" as another site."""
-    return re.match(r"/(?![/\\])[^\x00-\x1f\\]*$", target) is not None
+    return re.match(r"/(?![/\\])[^\x00-\x1f\\]*\Z", target) is not None
+
+
+def wrong_numbers(form):
+    """Names of the fields where a number was expected"""
+    names = {"sessiondur": "session duration", "logfilesize": "log size"}
+    return [names.get(name, name) for name, field in form._fields.items()
+            if isinstance(field, f.IntegerField) and field.data is None and
+            any(str(v).strip() for v in field.raw_data or [])]
 
 
 def edit_form(element, form, name=None):
@@ -230,6 +239,11 @@ def answer(error, message):
 
 
 ### Routes ###
+# {number of a session: when it can be forgotten}: a copy of the cookie is
+# useless once the user has logged out
+closed_sessions = {}
+
+
 @login_manager.user_loader
 def load_user(user_id):
     # No authentication configured: the sessions opened before are refused
@@ -244,8 +258,14 @@ def load_user(user_id):
         return None
     user = rf.user(user_id) if config.LDAP else None
     if user and (user.get("closed") or
-                 user.get("password_set") != session.get("password_set")):
-        # End of the account, hours, or new password
+                 user.get("password_set") != session.get("password_set") or
+                 # Not in the sessions opened before the update
+                 user.get("created") != session.get(
+                     "created", user.get("created"))):
+        # End of the account, hours, new password, or another person who got
+        # the same name
+        return None
+    if session.get("number") in closed_sessions:
         return None
     return User.get(user_id)
 
@@ -277,6 +297,12 @@ def pageNotFound(error):
 @app.route('/logout')
 def logout():
     """Logout page (not a real page, it redirect immediatly)"""
+    now = time.time()
+    for number in [n for n, end in list(closed_sessions.items()) if end < now]:
+        closed_sessions.pop(number, None)
+    if current_user.is_authenticated and session.get("number"):
+        closed_sessions[session["number"]] = \
+            now + (config.SESSION_HOURS or 7 * 24) * 3600
     for key in ("strong", "strong_by", "may_add_key", "pending"):
         session.pop(key, None)
     logout_user()
@@ -292,7 +318,9 @@ def open_session(name, strong=False):
     session.pop("strong_by", None)
     session["login_at"] = int(time.time())
     g.pop("users", None) # the password may have just been chosen
-    session["password_set"] = (rf.user(name) or {}).get("password_set")
+    session["number"] = secrets.token_urlsafe(12)
+    for key in ("password_set", "created"):
+        session[key] = (rf.user(name) or {}).get(key)
     if strong:
         strong_now(name)
     login_user(User(name))
@@ -412,7 +440,8 @@ def enrollment(name, code):
         flash_error(r)
         return None
     session["pending"] = {"name": name, "code": code, "factor": factor,
-                          "at": int(time.time())}
+                          "at": int(time.time()),
+                          "sso": (session.get("pending") or {}).get("sso")}
     return redirect(url_for("login_add_key" if key else "login_phone",
                             next=asked_page()))
 
@@ -1254,7 +1283,10 @@ def edit_element(element, name):
                    {"content-type": "text/plain; charset=utf-8"}
         # If we are on a specific name, it's an edition
         data = edit_form(element, form, name)
-        if not name:
+        wrong = wrong_numbers(form)
+        if wrong:
+            error = ", ".join(wrong) + ": a number is expected"
+        elif not name:
             error = rf.change("POST", element + "s", data=data)
             if (data.get("web_only") or data.get("local")) and not error:
                 message, given = give_code(data["name"])
@@ -1282,6 +1314,12 @@ def edit_element(element, name):
             flash(new + " " + element +  " is saved", "success")
             for warning in g.warnings:
                 flash(warning, "danger")
+            if name != new and element == "user" and \
+               name == current_user.id:
+                # This session is the one of the former name
+                logout_user()
+                flash("Log in again, with your new name.", "warning")
+                return redirect(login_address())
             if name != new:
                 return redirect("/edit/" + element + "/" + new)
 
@@ -1633,6 +1671,8 @@ def asearch_sessions():
        text is never in the log of Apache nor in the browser history"""
     text = {"content-type": "text/plain; charset=utf-8",
             "Cache-Control": "no-store"}
+    if not current_user.is_authenticated:
+        return "Log in again", 401, text
     everybody = is_superadmin()
     if not everybody and not config.OWN_SESSIONS:
         return "Not allowed", 403, text
@@ -1699,7 +1739,8 @@ def session_file(number, part):
         return refusal
     r = rf.stream("session/file/" + str(number) + "/" + part + "?" +
                   urlencode({"by": current_user.id,
-                             "part": request.args.get("part", "")}))
+                             # Never several GB at once
+                             "part": request.args.get("part") or "0"}))
     if r is None:
         return "No recording", 404, \
                {"content-type": "text/plain; charset=utf-8"}
@@ -2017,6 +2058,13 @@ def ausergroupmfa(name):
            {"content-type": "text/plain; charset=utf-8"}
 
 
+def said(answer):
+    """What passhportd answers to rf.get(), None if it is refused"""
+    return answer if answer is not None else (
+        "PaSSHport doesn't answer", 503,
+        {"content-type": "text/plain; charset=utf-8"})
+
+
 @app.route('/ajax/connection/ssh/disconnect/<pid>', methods=["POST"])
 @login_required
 def asshdiconnection(pid):
@@ -2024,7 +2072,7 @@ def asshdiconnection(pid):
     if not is_superadmin():
         return "Not allowed", 403, \
                {"content-type": "text/plain; charset=utf-8"}
-    return rf.get("connection/ssh/disconnect/" + pid)
+    return said(rf.get("connection/ssh/disconnect/" + pid, errors=True))
 
 
 @app.route('/ajax/user/database/list')
@@ -2043,20 +2091,16 @@ def aaskaccess(targetname):
             for a in rf.items("users", current_user.id, "access")):
         return "Not allowed", 403, \
                {"content-type": "text/plain; charset=utf-8"}
-    # IP can be hidden by proxy... except if it propagate it
-    if request.headers.getlist("X-Forwarded-For"):
-        ip = request.headers.getlist("X-Forwarded-For")[0]
-    else:
-        ip = request.remote_addr
-    
+    # Behind a proxy: mod_remoteip of Apache. The user can write any address
+    # in X-Forwarded-For
     try:
-        ip = str(ipaddress.ip_address(ip.strip()))
+        ip = str(ipaddress.ip_address(request.remote_addr))
     except ValueError:
         return "Not allowed", 403, \
                {"content-type": "text/plain; charset=utf-8"}
-    return rf.get("exttargetaccess/open/" + ip + \
-                  "/" + quote(targetname, safe="") + \
-                  "/" + quote(current_user.id, safe=""))
+    return said(rf.get("exttargetaccess/open/" + ip + \
+                       "/" + quote(targetname, safe="") + \
+                       "/" + quote(current_user.id, safe="")))
 
 
 @app.route('/ajax/user/database/access/close/<targetname>',
@@ -2068,8 +2112,9 @@ def acloseaccess(targetname, username = None):
     """Ask passhportd to close a connection (between user/target)"""
     if username is None or not is_superadmin():
         username = current_user.id
-    return rf.get("exttargetaccess/closebyname/" + quote(targetname, safe="") +
-                  "/" + quote(username, safe=""))
+    return said(rf.get("exttargetaccess/closebyname/" +
+                       quote(targetname, safe="") + "/" +
+                       quote(username, safe="")))
 
 
 @app.route('/ajax/target/password/<targetname>')

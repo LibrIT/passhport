@@ -25,6 +25,8 @@ class User(db.Model):
                            index=True, unique=True, nullable=True)
     # NULL: before the dates were stored, see models_mod/keyage.py
     sshkey_date = db.Column(db.DateTime, nullable=True, default=datetime.now)
+    # None: before this column was added
+    created_at  = db.Column(db.DateTime, nullable=True, default=datetime.now)
     comment     = db.Column(db.String(5000), index=False)
     superadmin  = db.Column(db.Boolean, unique=False, default=False)
     logfilesize = db.Column(db.String(30), unique=False, index=False)
@@ -414,21 +416,6 @@ class User(db.Model):
 
         return output[:-2] + "\n}"
 
-
-    def dayssinceconnection(self):
-        """Return the number of days since this account hasn't been used"""
-        # Look for a log entry with this user
-        lastuse = ""
-        if self.logentries:
-            lastuse = self.logentries[-1].connectiondate
-            
-        if lastuse != "":
-            date = datetime.strptime(lastuse, '%Y%m%dT%H%M%S')
-            today = date.today()
-            numberofdays = today - date
-            return numberofdays.days
-        else:
-            return (-1)
 
     @staticmethod
     def hash(sshkey):

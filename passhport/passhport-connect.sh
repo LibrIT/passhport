@@ -22,7 +22,8 @@ CONTROLPATH="${MUXDIR}/%C"
 # SSH in the browser: its service stops its connections with it, never the ones
 # of the other sessions
 [ "${ORIGIN}" = "web" ] && CONTROLPATH="${MUXDIR}/web-%C"
-OPTIONS="-C -o ControlMaster=auto -o ControlPersist=60s -o ControlPath=${CONTROLPATH}"
+# No "~C": it would open a port on this machine
+OPTIONS="-C -o EscapeChar=none -o ControlMaster=auto -o ControlPersist=60s -o ControlPath=${CONTROLPATH}"
 KEEPCONNECT="$(grep '^KEEPCONNECT[[:space:]]=[[:space:]]True$' /etc/passhport/passhport.ini | wc -l)"
 PASSHHOMEDIR="/home/passhport"
 PYTHONBIN="${PASSHHOMEDIR}/passhport-run-env/bin/python3"

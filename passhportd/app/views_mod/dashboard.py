@@ -11,13 +11,13 @@ import config
 from app import app, db
 from app.models import (User_Log, Target_Log, Target_User, Target_Group,
                         TGroup_User, Tgroup_Group)
-from app.models_mod.logentry import Logentry
+from app.models_mod.logentry import Logentry, connection_dates
 from app.models_mod.target import Target
 from app.models_mod.targetgroup import Targetgroup
 from app.models_mod.targetkey import Targetkey
 from app.models_mod.user import User
 from app.models_mod.usergroup import Usergroup
-from . import utilities as utils
+from . import certificate, utilities as utils
 from .keyage import keyage, old_keys
 from .target.system import summary
 from .user import directory
@@ -63,13 +63,13 @@ def most_active(model, link, link_id, since):
 def new_users():
     """[{name, date, target}] of the users who connected for the first time
        during the last NEW_USERS_DAYS, the most recent first"""
-    first = func.min(Logentry.connectiondate)
-    rows = db.session.query(User.id, User.name, first) \
-        .join(User_Log, User_Log.user_id == User.id) \
-        .join(Logentry, Logentry.id == User_Log.logentry_id) \
-        .group_by(User.id, User.name) \
-        .having(first >= log_date(NEW_USERS_DAYS)) \
-        .order_by(first.desc(), User.name).all()
+    since = log_date(NEW_USERS_DAYS)
+    names = dict(db.session.query(User.id, User.name).all())
+    rows = [(number, names[number], date) for number, date in
+            connection_dates(User_Log, User_Log.user_id, first=True).items()
+            if date >= since and number in names]
+    rows.sort(key=lambda r: r[1])
+    rows.sort(key=lambda r: r[2], reverse=True)
     result = [{"name": r[1], "date": r[2], "target": ""} for r in rows]
     for line, row in zip(result[:TOP], rows): # the page shows the others by name
         target = db.session.query(Target.name) \
@@ -87,13 +87,11 @@ def inactive_users():
     """[{name, days}] of the users not connected for more than INACTIVE_DAYS,
        the longest first, then the ones who never connected (days: None),
        unless their account is recent"""
-    rows = db.session.query(User.name, User.sshkey_date,
-                            func.max(Logentry.connectiondate)) \
-        .outerjoin(User_Log, User_Log.user_id == User.id) \
-        .outerjoin(Logentry, Logentry.id == User_Log.logentry_id) \
-        .group_by(User.id, User.name, User.sshkey_date).all()
+    dates = connection_dates(User_Log, User_Log.user_id)
     result = []
-    for name, key_date, last in rows:
+    for number, name, key_date in db.session.query(
+            User.id, User.name, User.sshkey_date):
+        last = dates.get(number)
         since = datetime.strptime(last, LOG_DATE) if last else key_date
         days = (now().date() - since.date()).days if since else None
         if days is None or days > INACTIVE_DAYS:
@@ -104,11 +102,10 @@ def inactive_users():
 
 def unused(model, link, link_id):
     """Names of the targets without connection for UNUSED_DAYS"""
-    used = db.session.query(link_id) \
-        .join(Logentry, Logentry.id == link.logentry_id) \
-        .filter(Logentry.connectiondate >= log_date(UNUSED_DAYS)).distinct()
-    return [r[0] for r in db.session.query(model.name)
-                .filter(model.id.notin_(used)).order_by(model.name)]
+    last, since = connection_dates(link, link_id), log_date(UNUSED_DAYS)
+    return [name for number, name in db.session.query(
+                model.id, model.name).order_by(model.name)
+            if last.get(number, "") < since]
 
 
 def activity(days):
@@ -220,11 +217,8 @@ def api_dashboard_admin():
     admins = User.query.filter_by(superadmin=True).order_by(User.name).all()
     old, unknown = old_keys()
     every_day, every_hour = activity(days)
-    last = dict(db.session.query(User_Log.user_id,
-                                 func.max(Logentry.connectiondate))
-                .join(Logentry, Logentry.id == User_Log.logentry_id)
-                .filter(User_Log.user_id.in_([u.id for u in admins]))
-                .group_by(User_Log.user_id).all())
+    left = certificate.days_left()
+    last = connection_dates(User_Log, User_Log.user_id)
     return answer({
         "days": days,
         "superadmins": [{"name": u.name, "mfa_method": u.show_mfa_method(),
@@ -274,6 +268,8 @@ def api_dashboard_admin():
             func.coalesce(User.mfa_method, "none") == "none")
             .order_by(User.name)],
         "directory": directory.figures(),
+        "certificate_days": left if left is not None and
+                            left <= certificate.WARN else None,
         # The end of the enrollment is cleared when the user enrolls
         "mfa_expired": [r[0] for r in db.session.query(User.name).filter(
                             User.mfa_enroll_before < now())

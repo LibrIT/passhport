@@ -34,8 +34,8 @@ def api_opened_access(name):
                 output = output + '"' + elt.show_targetname() + '" : {\n'
                 output = output + '"proxy_ip" : "' + elt.proxy_ip  + '",\n'
                 output = output + '"proxy_port" : "' + str(elt.proxy_port) + '",\n'
-                enddate = format(datetime.strptime(
-                         elt.stopdate, "%Y-%m-%d %H:%M:%S.%f"), '%H:%M')
+                enddate = datetime.fromisoformat(
+                         elt.stopdate).strftime('%H:%M')
                 output = output + '"enddate" : "' + enddate + '"},\n'
         output = output[:-2] + '\n}\n'
 

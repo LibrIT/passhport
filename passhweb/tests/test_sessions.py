@@ -85,7 +85,7 @@ def test_replay(client, calls):
     assert client.get("/sessions/8").headers["Location"] == "/sessions"
     r = client.get("/sessions/7/output")
     assert r.data == b"content" and r.headers["Cache-Control"] == "no-store"
-    assert calls[-1] == "session/file/7/output?by=admin&part="
+    assert calls[-1] == "session/file/7/output?by=admin&part=0"
     assert client.get("/sessions/8/timing").status_code == 404
     assert client.get("/sessions/7/other").status_code == 404
 
@@ -217,7 +217,7 @@ def test_own_sessions(client, own):
     assert own == ["session/show/7?place=5&owner=bob"]
     assert 'data-session="7"' in text and "/list/usergroup" not in text
     assert client.get("/sessions/7/output").data == b"content"
-    assert own[-1] == "session/file/7/output?by=bob&part="
+    assert own[-1] == "session/file/7/output?by=bob&part=0"
     text = client.get("/edit/user/bob").data.decode()
     assert 'href="/sessions/7"' in text and 'href="/sessions"' in text
     assert 'href="/sessions/' not in client.get(

@@ -17,7 +17,7 @@ $(document).ready(function () {
             },
             error: function(XMLHttpRequest) {
                 $('#sshkeyadd').prop('disabled', false);
-                bootbox.alert({message: text(XMLHttpRequest.responseText),
+                bootbox.alert({message: text(XMLHttpRequest.responseText || "PaSSHport doesn\'t answer"),
                                className: "modal modal-danger fade in"});
             }
         });

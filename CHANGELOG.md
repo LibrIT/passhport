@@ -15,6 +15,7 @@ this repository (published on [docs.passhport.org](https://docs.passhport.org)).
 - **Login page:** your logo, a message, a contact for the people who can't log in, and the name of the bastion (production, test...): `[Login]` in `passhweb.ini`. The installation asks for the logo.
 - **What's new, in the website:** this button shows the main features on the real pages, in a few bubbles, and waits for your command when there is one to type. Never mandatory: "Not now" puts it away. Each one gives an achievement, that only you see in your page, and ranks which open themes (the dark one is for everybody), also for the menu of SSH if you want.
 - **My sessions:** the users can read their own sessions in the website: list, replay, search. On for a new installation, the update asks.
+- **Direct commands** (`ssh passhport@bastion target command`): what they show is recorded too (the first 5 MB), to replay and search as the other sessions. What the user sends to the command is not.
 - **Address of the user** of each connection, in the page Sessions and in the API (`address`), with "new" the first time a user comes from there. The connections from before the update have none.
 
 ### Changed
@@ -41,6 +42,10 @@ this repository (published on [docs.passhport.org](https://docs.passhport.org)).
 - **Direct commands** (`ssh passhport@bastion target command`): stricter. Update as soon as you can.
 - **Passwords of a target, in the website:** the second factor is asked, as for a terminal.
 - **Lists of the users and groups, in the website:** only for the superadmins and the managers.
+- **`passh-add-key` and `passh-rm-key`**: who has a security key must use it, the grace time is not enough any more.
+- **Website:** it can't be shown inside the page of another site, the browser keeps nothing of the pages, and a session ends for good with "Log out".
+- **Deleted users:** their open sessions are closed.
+- **New installation:** the key of the bastion for `root@localhost` only works from the bastion itself.
 - Shared connections of ssh are not in `/tmp` any more, and `passhportd.ini` is only readable by root and passhport.
 
 ### Fixed
@@ -50,6 +55,15 @@ this repository (published on [docs.passhport.org](https://docs.passhport.org)).
 - **Restore on a new machine with PostgreSQL:** the password of the database is set from the backup.
 - **Downloads and search in the recordings:** they can't slow down the connections any more. Two direct downloads at the same time at most.
 - **Update of a very big log with PostgreSQL:** much faster.
+- **Mails to the admins** with an accent in a name were lost.
+- **Website with a big log or many users:** the dashboard, the lists and the page Sessions are much faster.
+- **A page left open for hours** doesn't say any more that a change is done when it was refused. A wrong number in a form is told.
+- **Reports by mail:** the weekly one works again, and the daily one on a day without connection.
+- **`passhport-admin`** returns an exit status, for the scripts.
+- **Several nodes:** the end of a session could close the one of another node. `passhport-sync-secrets.sh` copies the secret of the SSO too.
+- **Update:** the Python packages are fetched before anything is changed. It works on a bastion without any user yet.
+- **Installation:** it stops at the first error.
+- **Access to the databases behind a reverse proxy:** the address comes from `mod_remoteip` of Apache, never from what the browser sends.
 - **`passhport-backup.sh -o`** doesn't change the mode of a directory which already exists.
 
 ## [4.6.0] - 2026-12-31

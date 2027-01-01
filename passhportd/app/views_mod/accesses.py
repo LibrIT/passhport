@@ -10,15 +10,15 @@ from app.models_mod.logentry import Logentry
 from app.models_mod.target import Target
 from app.models_mod.user import User
 from .dashboard import LOG_DATE, answer, log_date
+from .overview import Links, user_targets
 
 LIMIT = 200
 
 
 def via(path):
-    """(usergroup, targetgroup) of an access, in words"""
-    return " -> ".join(kind + " " + name for kind, name in
-                       zip(("usergroup", "targetgroup"), path) if name) \
-        or "direct"
+    """Groups of an access, in words"""
+    return " -> ".join(kind + " " + name for kind, name in path.items()
+                       if name) or "direct"
 
 
 def last_connections():
@@ -57,28 +57,24 @@ def api_access_list():
     """Accesses usable now: ?user= and ?target= (part of the name), ?owner=
        (whole name of a user),
        ?unused_days= (not used for this number of days, or never)"""
-    username = request.args.get("user", "").strip()
+    username = request.args.get("user", "").strip().lower()
     targetname = request.args.get("target", "").strip().lower()
     days = request.args.get("unused_days", "")
     since = log_date(min(max(int(days), 1), 3650)) if days.isascii() and \
             days.isdigit() and len(days) < 9 else None
-    users = User.query.order_by(User.name)
-    if username:
-        users = users.filter(User.name.icontains(username, autoescape=True))
-    if "owner" in request.args:
-        users = users.filter(User.name == request.args["owner"])
-    last = last_connections()
-    rows = []
-    for u in users:
-        for entry in u.accessible_target_map().values():
-            t, expires_at = entry["target"], entry["expires_at"]
-            used = last.get((u.id, t.id), "")
+    links, last, rows = Links(), last_connections(), []
+    for number, u in links.users.items():
+        if username not in u.name.lower() or \
+           u.name != request.args.get("owner", u.name):
+            continue
+        for target, line in user_targets(links, number).items():
+            t, used = links.targets[target], last.get((number, target), "")
             if targetname not in t.name.lower() or (since and used >= since):
                 continue
             rows.append({
                 "user": u.name, "target": t.name, "hostname": t.hostname,
-                "via": sorted({via(p) for p in entry["through"]}), "last": used,
-                "expires": expires_at.strftime(LOG_DATE) if expires_at
-                           else ""})
+                "via": sorted({via(p) for p in line["through"]}),
+                "last": used, "expires": line["expires"].strftime(LOG_DATE)
+                                         if line["expires"] else ""})
     rows.sort(key=lambda r: (r["user"], r["target"]))
     return answer({"total": len(rows), "accesses": rows[:LIMIT]})

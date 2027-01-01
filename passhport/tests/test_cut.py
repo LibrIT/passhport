@@ -37,11 +37,11 @@ def test_ended(seconds, capfd):
 def test_command_ended(tmp_path):
     """The process of a direct command is stopped, and its end is logged"""
     code = """
-import os, sys
+import os, subprocess, sys
 sys.path.insert(0, %r)
 from connections_utils import cut, ssh
-real = os.execv
-os.execv = lambda path, args: real("/bin/sleep", ["sleep", "20"])
+real = subprocess.Popen
+subprocess.Popen = lambda args, **kw: real(["sleep", "20"], **kw)
 ssh.requests.get = lambda url, **kw: open(%r, "w").write(url)
 sys.exit(cut.until(lambda: %r, ssh.connect, "h", %r, "root", 22, "", 1, "http://d/",
          "/dev/null", "", "bob", "t", "uptime", "", ""))

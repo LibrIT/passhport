@@ -36,5 +36,5 @@ def weekly():
            "connect, SSH included.\n\nNew one, as root on the bastion: " + \
            "/home/passhport/passhport/tools/bin/passhport-certificate.sh new"
     app.logger.warning("CERTIFICATE " + text.replace("\n", " "))
-    in_background(utils.notif, text.encode("ascii", "replace").decode(),
+    in_background(utils.notif, text,
                   "[PaSSHport] The certificate ends in " + str(left) + " days")

@@ -13,6 +13,7 @@ from app import db
 from .views_mod import user
 from .views_mod import target
 from .views_mod.target import keys as target_keys
+from .views_mod.target import target as target_views
 from .views_mod import logentry
 from .views_mod import apitoken
 from .views_mod import mfa
@@ -33,6 +34,7 @@ from .models_mod import logentry
 from .models_mod import user
 from .models_mod import target
 from .models_mod import exttargetaccess
+from .models import User_Log, Target_Log
 from flask import request
 from flask import  Response
 from tabulate import tabulate
@@ -44,6 +46,8 @@ def reduce_daily_list(dailylist):
     with a single one with 'Multiple sessions' written instead of the command.
     """
     
+    if not dailylist:
+        return []
     # Initialize the first entry with a count of 1
     reducedlist = [dailylist[0] + [1]]
     for i in range(0, len(dailylist) -1):
@@ -113,40 +117,38 @@ def dailyreport():
 
 
 @app.route("/internal/reporting/weekly/<weeksnb>")
-def weeklyreport(weeksnb=4):
-    """Return text contening unused servers and unused accounts"""
-    output = "This users haven't used their account in weeks:\n"
-    output = output + "Username\tWeeks since last connection\n"
-    
-    #1. Select all users and try them on last week logs
-    users = user.User.query.all()
+def weeklyreport(weeksnb="4"):
+    """Return text containing unused servers and unused accounts"""
+    weeks = int(weeksnb) if weeksnb.isascii() and weeksnb.isdigit() else 4
 
-    neverused = [u for u in users if u.dayssinceconnection() == -1]
-    notusedlastweek = [u for u in users if u.dayssinceconnection() > 7]
+    def unused(model, link, column):
+        """[(name, days since the last connection, None: never)]"""
+        last, now = logentry.connection_dates(link, column), datetime.now()
+        return [(name, (now - datetime.strptime(
+                    last[number], "%Y%m%dT%H%M%S")).days
+                 if last.get(number) else None)
+                for number, name in db.session.query(
+                    model.id, model.name).order_by(model.name)]
 
-    for u in notusedlastweek:
-        output = output + u.show_name() + " -> " + \
-                 str(int(u.dayssinceconnection()/7) ) + "\n"
+    def lines(found, days):
+        return "".join(name + " -> " + str(since // 7) + "\n"
+                       for name, since in found
+                       if since is not None and since >= days)
 
-    output = output + "\nThis accounts have never been used:\n" + \
-             ", ".join([u.show_name() for u in neverused]) + "\n"
+    def never(found):
+        return ", ".join(n for n, since in found if since is None) + "\n"
 
-    #2. Same for servers
-    output = output + "No one connected this targets in weeks:\n"
-    output = output + "Target   \tWeeks since last connection\n"
-    daysnotused = int(weeksnb * 7)
-    targets = target.Target.query.all()
-
-    neverused = [t for t in targets if t.dayssinceconnection() == -1]
-    notused = [t for t in targets if t.dayssinceconnection() >= daysnotused]
-    for t in notused:
-        output = output + t.show_name() + "\t" + \
-                 str(int(t.dayssincelastconnection()/7) ) + "\n"
-
-    output = output + "\nThis targets has never been used through passhport:\n"
-    output = output + ", ".join([t.show_name() for t in neverused])
-
-    return output
+    users = unused(user.User, User_Log, User_Log.user_id)
+    targets = unused(target.Target, Target_Log, Target_Log.target_id)
+    return "These users haven't used their account for weeks:\n" + \
+           "Username\tWeeks since the last connection\n" + \
+           lines(users, 8) + \
+           "\nThese accounts have never been used:\n" + never(users) + \
+           "\nNobody has connected to these targets for weeks:\n" + \
+           "Target\tWeeks since the last connection\n" + \
+           lines(targets, weeks * 7) + \
+           "\nThese targets have never been used through PaSSHport:\n" + \
+           never(targets)
 
 
 def hours_minutes(td):
@@ -210,7 +212,7 @@ def currentdbconnections():
     output = "[ "
 
     for entry in access:
-        duration = now - datetime.strptime(entry.startdate,'%Y-%m-%d %H:%M:%S.%f')
+        duration = now - datetime.fromisoformat(entry.startdate)
         output = output + \
                 '{"Email" : "' + \
                  entry.show_username() + '",' + \
@@ -248,7 +250,12 @@ def currecntsshconnectionskillbiglog():
                     maxsize = int(specsize)*1024*1024 # we set the maxsize for this user
                 # Now we check this size against the actual file
                 try:
-                    logsize = os.path.getsize(entry.logfilepath + entry.logfilename)
+                    path = entry.logfilepath + entry.logfilename
+                    logsize = os.path.getsize(path)
+                    # Direct command: only its beginning is recorded
+                    with open(path, "rb") as f:
+                        if b'[DIRECT COMMAND="' in f.read(100):
+                            continue
                 except:
                     logsize = -1
                     print("Warning: File not found:" + entry.logfilename)
@@ -334,10 +341,20 @@ def close_ended_accounts():
                  logentry.Logentry.endsessiondate == None,
                  logentry.Logentry.logfilename.like(
                                    config.NODE_NAME + '-%'))).all():
-        if entry.pid is not None and entry.user and entry.user[0].closed():
-            app.logger.warning("Session of " + entry.user[0].name +
-                               " closed: " + entry.user[0].closed())
+        name, why = (entry.user[0].name, entry.user[0].closed()) \
+            if entry.user else (entry.deleted_user, "deleted")
+        if entry.pid is not None and name and why:
+            app.logger.warning("Session of " + name + " closed: " + why)
             sshdisconnect(entry.pid)
+    # Databases
+    for access in exttargetaccess.Exttargetaccess.query.filter(db.and_(
+                  exttargetaccess.Exttargetaccess.stopdate >=
+                      str(datetime.now()),
+                  exttargetaccess.Exttargetaccess.proxy_pid != 0)).all():
+        if not access.user or access.user[0].closed():
+            app.logger.warning("Access of " + access.show_username() +
+                               " to " + access.show_targetname() + " closed")
+            target_views.extcloseaccess(access.proxy_pid, access)
 
 
 @app.route("/internal/connection/ssh/checkandterminate")
@@ -368,6 +385,9 @@ def endsshsession(pid):
     lentry = logentry.Logentry.query.filter(db.and_(
              logentry.Logentry.pid == int(pid),
              logentry.Logentry.endsessiondate == None)).order_by(
+             # Another node can have a process with the same number
+             db.case((logentry.Logentry.logfilename.like(
+                      config.NODE_NAME + '-%'), 0), else_=1),
              logentry.Logentry.id.desc()).first()
 
     if not lentry:

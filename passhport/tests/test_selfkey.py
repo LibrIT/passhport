@@ -109,11 +109,12 @@ def test_second_factor_accepted():
     assert run("passh-rm-key", "totp", "", ["123456", "1"], answers=ok)[0][0]
     result, text, _, _ = run("passh-add-key", "fido2", KEY)
     assert result[0] and "ed25519-sk -O verify-required" in text
-    # The grace time is enough, as for a login
+    # The grace time is for the connections only
     grace = {"mfa/grace/check": (200, "OK")}
     for command in ("passh-add-key", "passh-rm-key"):
-        assert run(command, "fido2", KEY, ["1"], origin=mfa.GRACE_KEY,
-                   answers=grace)[0][0]
+        result = run(command, "fido2", KEY, ["1"], origin=mfa.GRACE_KEY,
+                     answers=grace)[0]
+        assert not result[0] and "with your security key" in result[1]
 
 
 def test_classic_key_of_a_security_key_user():

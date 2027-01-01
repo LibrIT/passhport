@@ -6,7 +6,10 @@ $(document).ready(function () {
             callback: function (yes) {
                 if (!yes) return
                 button.prop('disabled', true)
-                $.post(button.data('url')).always(function () { window.location.reload() })
+                $.post(button.data('url')).done(function () { window.location.reload() }).fail(function (r) {
+                    button.prop('disabled', false)
+                    bootbox.alert($('<div>').text(r.responseText || 'PaSSHport doesn\'t answer').html())
+                })
             }
         })
     })

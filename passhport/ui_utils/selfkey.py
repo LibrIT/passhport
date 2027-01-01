@@ -72,6 +72,11 @@ class SelfKey(object):
         self.method = status["method"]
         if self.method == "none":
             return mfa.ACCEPTED
+        if self.method == "fido2" and self.mfa.origin == mfa.GRACE_KEY:
+            # The grace time is for the connections: this key alone would be
+            # enough to stay in the account for ever
+            return mfa.refused("log in with your security key to change " +
+                               "your keys.")
         if self.method == "choice" or (self.method == "totp" and
                                        status.get("state") != "enrolled"):
             return mfa.refused("choose your second factor first: ssh " +

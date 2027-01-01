@@ -133,6 +133,7 @@ case "$(manifest db_kind)" in
         # Empty the database first: tables of a newer version reference the
         # restored ones, "pg_restore --clean" can't drop them
         pg psql -q -v ON_ERROR_STOP=1 <<'SQL'
+SET client_min_messages TO warning;
 DO $$ DECLARE r record; BEGIN
   FOR r IN SELECT tablename FROM pg_tables WHERE schemaname = 'public' LOOP
     EXECUTE 'DROP TABLE IF EXISTS public.' || quote_ident(r.tablename) || ' CASCADE';
@@ -161,11 +162,15 @@ then
 fi
 
 # The other services: same code as the website, and absent of a new machine
-systemctl try-restart passhport-webssh 2>/dev/null || true
-if grep -qiE "^[[:space:]]*WEB_SSH[[:space:]]*=[[:space:]]*(true|yes|1|on)" "${CONF_DIR}/passhweb.ini" 2>/dev/null && \
-   [ ! -f /etc/systemd/system/passhport-webssh.service ]
-then
-    echo "SSH in the browser was on, switch it on again: ${HERE}/passhport-webssh.sh on"
-fi
+systemctl try-restart passhport-webssh passhport-rdp 2>/dev/null || true
+missing() { # option, service, name
+    if grep -qiE "^[[:space:]]*$1[[:space:]]*=[[:space:]]*(true|yes|1|on)" "${CONF_DIR}/passhweb.ini" 2>/dev/null && \
+       [ ! -f "/etc/systemd/system/$2.service" ]
+    then
+        echo "$3 was on, switch it on again: ${HERE}/$2.sh on"
+    fi
+}
+missing WEB_SSH passhport-webssh "SSH in the browser"
+missing RDP passhport-rdp "The remote desktop"
 
 echo "Restore done."

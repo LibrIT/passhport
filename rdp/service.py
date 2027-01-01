@@ -33,6 +33,7 @@ MAX_USER = 20 # screens and sessions of one person, as in the browser
 RELAY = """[Server]
 Host = {listen}
 Port = {port}
+HandshakeTimeout = 30000
 [Target]
 FixedTarget = false
 CertificatePolicy = DENY

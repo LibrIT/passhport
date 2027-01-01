@@ -51,9 +51,14 @@ def admin(client, monkeypatch, capsys):
             monkeypatch.setattr(sys.modules["manager." + name], "input",
                                 lambda *_: next(answers))
         monkeypatch.setattr(sys, "argv", ["passhport-admin"] + argv)
-        runpy.run_path(str(ADMIN / "passhport-admin"), run_name="__main__")
+        with pytest.raises(SystemExit) as end:
+            runpy.run_path(str(ADMIN / "passhport-admin"),
+                           run_name="__main__")
         assert list(answers) == [], "questions not asked"
-        return capsys.readouterr().out
+        out = capsys.readouterr().out
+        if "ERROR: " in out or "OK: " in out: # for the scripts
+            assert end.value.code == int("ERROR: " in out), out
+        return out
     run.used = used
     yield run
     for name in [m for m in sys.modules if m.split(".")[0] == "manager"]:

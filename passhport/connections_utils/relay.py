@@ -5,6 +5,8 @@
 
 import os, re, shlex, subprocess, sys
 
+from .ssh import ERRORS, NO_ESCAPE
+
 # Subsystem commands sshd puts in SSH_ORIGINAL_COMMAND for "sftp"
 SFTP_SERVERS = ("internal-sftp", "sftp-server")
 # Characters accepted in paths given by the client
@@ -66,7 +68,8 @@ def parse_rsync(originalcmd, target=None):
 def run(target, filelog, login, port, sshoptions, mode, remote=None):
     """Connect the client to the target: mode is "sftp" (subsystem) or
        "rsync" (remote rsync --server command). Return the exit status."""
-    args = ["ssh", "-q", "-p", str(port)] + shlex.split(sshoptions)
+    args = ["ssh"] + ERRORS + NO_ESCAPE + ["-p", str(port)] + \
+           shlex.split(sshoptions)
     if mode == "sftp":
         args = args + ["-s", "--", login + "@" + target, "sftp"]
     else:

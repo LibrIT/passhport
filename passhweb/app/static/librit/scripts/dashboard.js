@@ -15,6 +15,8 @@ $(document).on('click', '#heldconfirm', function () {
     var number = $(this).attr('data-number')
     bootbox.confirm('Deactivate these ' + number + ' users? All their accesses are closed, their open sessions too.', function (yes) {
         if (!yes) return
-        $.post('/ajax/directory/confirm').always(function () { window.location.reload() })
+        $.post('/ajax/directory/confirm').done(function () { window.location.reload() }).fail(function (r) {
+            bootbox.alert($('<div>').text(r.responseText || 'PaSSHport doesn\'t answer').html())
+        })
     })
 })

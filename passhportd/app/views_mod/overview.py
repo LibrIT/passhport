@@ -10,7 +10,7 @@ from sqlalchemy.orm import selectinload
 from app import app, db
 from app.models import (Group_User, Target_Group, Target_Log, Target_User,
                         TGroup_Target, Tgroup_Group, TGroup_User, User_Log)
-from app.models_mod.logentry import Logentry
+from app.models_mod.logentry import Logentry, connection_dates
 from app.models_mod.target import Target
 from app.models_mod.targetgroup import Targetgroup, tgroup_of_tgroup
 from app.models_mod.user import User
@@ -132,10 +132,7 @@ def api_targets_overview():
 def api_users_overview():
     """The users as in the API v1, with these figures"""
     live = open_sessions(User_Log, User_Log.user_id)
-    last = dict(db.session.query(User_Log.user_id,
-                                 func.max(Logentry.connectiondate))
-                .join(Logentry, Logentry.id == User_Log.logentry_id)
-                .group_by(User_Log.user_id).all())
+    last = connection_dates(User_Log, User_Log.user_id)
     access, giving = accesses()
     reached = defaultdict(int)
     for users, _, _ in access.values():
@@ -188,12 +185,14 @@ class Links:
             "usergroup": together(ug.subgroup_id, ug.container_id),
             "targetgroup": together(tg.subtargetgroup_id, tg.container_id)}
         self.members = together(Group_User.group_id, Group_User.user_id)
+        self.user_groups = together(Group_User.user_id, Group_User.group_id)
         self.contents = together(TGroup_Target.tgroup_id,
                                  TGroup_Target.target_id)
         # SQLite could leave links to deleted groups
         for links in self.inside, self.above:
             for kind in links:
                 self.forget(links[kind], self.groups[kind])
+        self.forget(self.user_groups, self.groups["usergroup"])
         self.managers = defaultdict(set)
         for g in Usergroup.query.options(selectinload(Usergroup.ugadmins)):
             self.managers[g.id] = {u.id for u in g.ugadmins}
@@ -205,6 +204,11 @@ class Links:
                                 TGroup_User.user_id)
         self.enters_groups = self.ends(Tgroup_Group.targetgroup_id,
                                        Tgroup_Group.group_id)
+        self.user_opens = self.ends(Target_User.user_id,
+                                    Target_User.target_id)
+        self.user_enters = self.ends(TGroup_User.user_id,
+                                     TGroup_User.targetgroup_id)
+        self.forget(self.user_enters, self.groups["targetgroup"])
         self.forget(self.opens_groups, self.groups["targetgroup"])
         self.forget(self.enters_groups, self.groups["usergroup"])
 
@@ -335,6 +339,35 @@ def usergroup_page(links, group):
                              links.groups["targetgroup"][tg].name, end)
     return users, dict.fromkeys(links.members[group]), targets, \
         links.opens[group]
+
+
+def user_targets(links, user):
+    """{id of a target: the line of add_path()} this user can reach now"""
+    found, account = {}, links.users[user]
+    if account.left_at or account.ends_at and account.ends_at <= links.now:
+        return found
+    for target, end in links.active(links.user_opens[user]):
+        add_path(found, target, None, None, end)
+
+    def add_group(tg, usergroup, end):
+        for inner in closure([tg], links.inside["targetgroup"]):
+            for target in links.contents[inner]:
+                add_path(found, target, usergroup,
+                         links.groups["targetgroup"][tg].name, end)
+    for tg, end in links.active(links.user_enters[user]):
+        add_group(tg, None, end)
+    for g in closure(links.user_groups[user], links.above["usergroup"]):
+        name = links.groups["usergroup"][g].name
+        for target, end in links.active(links.opens[g]):
+            add_path(found, target, name, None, end)
+        for tg, end in links.active(links.opens_groups[g]):
+            add_group(tg, name, end)
+    for line in found.values(): # never after the end of the account
+        if account.ends_at and (line["expires"] is None or
+                                line["expires"] > account.ends_at):
+            line["expires"] = account.ends_at
+    return {target: line for target, line in found.items()
+            if target in links.targets}
 
 
 def targetgroup_page(links, group):

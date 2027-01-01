@@ -73,7 +73,9 @@ OTHER_FILES=( "$(ini_value HTACCESSFILE)" "$(ini_value LDAP_CA_FILE)"
               "${WEB_SECRET}" "$(ini_get "${WEB_INI}" SSL_CERTIFICAT)"
               "$(ini_get "${WEB_INI}" PRIVSSH)" "$(ini_get "${WEB_INI}" SSLCERT)"
               "$(ini_get "${WEB_INI}" SSLKEY)"
-              "$(ini_get "${CONF_DIR}/passhport.ini" SSL_CERTIFICAT)" )
+              "$(ini_get "${CONF_DIR}/passhport.ini" SSL_CERTIFICAT)"
+              "$(ini_value CERTIFICATE)" "$(ini_value KEY)" # [RDP]
+              "$(ini_get "${WEB_INI}" LOGO)" "$(ini_get "${WEB_INI}" CA_FILE)" )
 
 STAMP="$(date +%Y%m%d-%H%M%S)"
 DB_FILE=""

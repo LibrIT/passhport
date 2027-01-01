@@ -197,8 +197,7 @@ def checkandconnect(indexed_target_list, choice, username, originalcmd,
         login  = re.split("@", username)[0] 
     pathlog    = SCRIPT_LOGS_PATH + "/" + date + "/"
     # Create a log directory for this target
-    if not os.path.isdir(pathlog):
-        os.makedirs(pathlog)
+    os.makedirs(pathlog, exist_ok=True)
     isodate    = datetime.now().isoformat().replace(":",""). \
                  replace("-","").split('.')[0]
     pid        = os.getpid()
@@ -365,7 +364,7 @@ def ssh_direct_command(username, url_passhport, target_list, originalcmd):
     else:
         # else we remove the target name
         checkandconnect(build_targets_list(target_list), server, username,
-                        re.sub("^" + server + " ", "", originalcmd))
+                        originalcmd[len(server) + 1:])
         # Give the target's exit status back to the client
         sys.exit(status_code(exit_status))
 
@@ -780,14 +779,16 @@ if __name__ == '__main__':
     # Notify the user if the previous session ended by expiration.
     expired_notice = os.path.join(os.path.expanduser("~"), "var",
                      "passhport-expired-" + username.replace("/", "_"))
-    if os.path.isfile(expired_notice):
+    try:
         with open(expired_notice, "r") as f:
             message = f.read().strip()
-            if message:
-                # stdout belongs to scp/sftp/rsync in non interactive mode
-                print(message, file=sys.stderr if originalcmd else sys.stdout)
-                notes.append(message)
         os.remove(expired_notice)
+    except OSError: # none, or read by another connection at the same time
+        message = ""
+    if message:
+        # stdout belongs to scp/sftp/rsync in non interactive mode
+        print(message, file=sys.stderr if originalcmd else sys.stdout)
+        notes.append(message)
 
     # Old SSH key: tell the user, never the scripts, nor after each session.
     # "ssh bastion target" opens a shell without a terminal on this side

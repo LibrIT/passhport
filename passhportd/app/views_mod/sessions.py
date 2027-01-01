@@ -176,10 +176,14 @@ def api_session_list():
     page = request.args.get("page", "1")
     page = min(max(int(page), 1), 100000) if page.isascii() and \
            page.isdigit() and len(page) < 9 else 1
-    rows = query.order_by(db.case((OPEN, 0), else_=1),
-                          Logentry.connectiondate.desc(),
-                          Logentry.id.desc()) \
-        .limit(PAGE + 1).offset((page - 1) * PAGE).all()
+    # Two queries: a big log is not sorted again for each page
+    order = Logentry.connectiondate.desc(), Logentry.id.desc()
+    opened = query.filter(OPEN).order_by(*order).all()
+    start = (page - 1) * PAGE
+    rows = opened[start:start + PAGE + 1]
+    rows += query.filter(~OPEN).order_by(*order) \
+        .limit(PAGE + 1 - len(rows)) \
+        .offset(max(0, start - len(opened))).all()
     found = [summary(*row) for row in rows[:PAGE]]
     copies = filecopy.of_sessions([s["id"] for s in found])
     for s in found:
@@ -285,15 +289,26 @@ def api_session_search():
     target, text = form.get("target", "").strip(), form.get("text", "")[:200]
     if not target:
         return utils.response("ERROR: choose a target", 417)
-    rows = [(entry, user, name or entry.deleted_target) for entry, user, name
-            in filtered(sessions()).order_by(Logentry.id.desc())]
-    names = sorted({row[2] for row in rows})
-    if target not in names and len(names) > 1:
-        return utils.response("ERROR: choose one target: " + ", ".join(
-            names[:10]) + (", ..." if len(names) > 10 else ""), 417)
-    target = target if target in names else "".join(names)
-    rows = [row for row in rows if row[2] == target and
-            can_be_replayed(row[0])]
+
+    def on(name):
+        """Sessions on this target. Two queries: the first one is fast"""
+        return [row for condition in (
+                    Target.name == name,
+                    db.and_(Target.name == None,
+                            Logentry.deleted_target == name))
+                for row in filtered(sessions()).filter(condition)]
+    rows = on(target)
+    if not rows: # a part of the name
+        whole = db.func.coalesce(Target.name, Logentry.deleted_target)
+        names = sorted(name or "" for name, in filtered(
+            sessions()).with_entities(whole).distinct())
+        if len(names) > 1:
+            return utils.response("ERROR: choose one target: " + ", ".join(
+                names[:10]) + (", ..." if len(names) > 10 else ""), 417)
+        target = "".join(names)
+        rows = on(target)
+    rows = sorted((row for row in rows if can_be_replayed(row[0])),
+                  key=lambda row: -row[0].id)
     if "\\d" in text:
         return utils.response("ERROR: \\d doesn't exist here, use [0-9]", 417)
     if not text.strip():

@@ -64,3 +64,13 @@ def test_login_when_the_jobs_after_it_fail(client, data,  # noqa: F811
                          (logentry.certificate, "weekly")):
         monkeypatch.setattr(module, name, fails)
     assert login(client).status_code == 200
+
+
+def test_on_the_dashboard(client, end):
+    def shown():
+        return client.get("/internal/dashboard/admin").get_json(
+            force=True)["certificate_days"]
+    end(400)
+    assert shown() is None
+    end(20)
+    assert shown() == 19

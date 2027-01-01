@@ -93,6 +93,17 @@ class Logentry(db.Model):
         return self.endsessiondate
 
 
+def connection_dates(link, column, first=False):
+    """{id of the user or of the target: date of the last connection, or of
+       the first one}. Only the numbers of the sessions are compared: reading
+       all the dates of a big log takes a minute"""
+    edge = (db.func.min if first else db.func.max)(link.logentry_id)
+    found = db.session.query(column.label("who"), edge.label("entry")) \
+        .group_by(column).subquery()
+    return dict(db.session.query(found.c.who, Logentry.connectiondate)
+                .join(Logentry, Logentry.id == found.c.entry).all())
+
+
 class FileCopy(db.Model):
     """File copied during a session, with passhweb"""
     __tablename__ = "file_copy"

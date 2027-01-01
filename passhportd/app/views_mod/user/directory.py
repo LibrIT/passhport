@@ -9,7 +9,7 @@ either when the LDAP doesn't answer, or when too many people, or everybody,
 disappear at once: somebody has to confirm."""
 import json
 import time
-from datetime import datetime, timedelta
+from datetime import datetime
 
 from flask import request
 from ldap3 import NONE, Connection, Server

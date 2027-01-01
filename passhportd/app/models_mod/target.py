@@ -331,21 +331,6 @@ class Target(db.Model):
         return self.memberoftg
 
 
-    def dayssinceconnection(self):
-        """Return the number of days since this target hasn't been used"""
-        # Look for a log entry with this target
-        lastuse = ""
-        if self.logentries:
-            lastuse = self.logentries[-1].connectiondate
-            
-        if lastuse != "":
-            date = datetime.strptime(lastuse, '%Y%m%dT%H%M%S')
-            today = date.today()
-            numberofdays = today - date
-            return int(numberofdays.days)
-        return int(-1)
-
-
     def generatepass(self):
         """ Generate a random password
             interactivepython.org

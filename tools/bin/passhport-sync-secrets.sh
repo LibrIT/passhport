@@ -18,6 +18,8 @@
 #   - htaccess file ([MISC] HTACCESSFILE): same passhweb logins on every node
 #   - passhweb session key ([Misc] SECRET_FILE in passhweb.ini): sessions
 #     valid on every node behind a load balancer
+#   - secret and authority of the SSO (passhport-sso.sh). The settings of [SSO]
+#     in passhweb.ini are compared, never copied
 #
 # A file that is different on a node is not overwritten without -f: only one
 # of the two decrypts the stored passwords and TOTP secrets of a shared
@@ -58,7 +60,7 @@ ini_get() {
 
 # Paths of the secrets in a copy of /etc/passhport: "label|path" lines
 secret_paths() {
-    local dir="$1" salt_file key_file htaccess secret db_dir
+    local dir="$1" salt_file key_file htaccess secret db_dir sso_ca
     db_dir="$(ini_get "${dir}/passhportd.ini" SQLALCHEMY_DATABASE_DIR)"
     salt_file="$(ini_get "${dir}/passhportd.ini" SALT_FILE)"
     key_file="$(ini_get "${dir}/passhportd.ini" TOTP_KEY_FILE)"
@@ -70,7 +72,16 @@ secret_paths() {
     if [ -f "${dir}/passhweb.ini" ]
     then
         echo "passhweb session key|${secret:-/home/passhport/var/passhweb.secret}"
+        echo "SSO secret|${CONF_DIR}/passhweb-sso.secret"
+        sso_ca="$(ini_get "${dir}/passhweb.ini" CA_FILE)"
+        [ -z "${sso_ca}" ] || echo "SSO authority|${sso_ca}"
     fi
+}
+
+# Settings of a section, without the comments
+section() {
+    [ -f "$1" ] || return 0
+    tr -d '\r' < "$1" | sed -n "/^\[$2\]/,/^\[/p" | sed '/^[[:space:]]*[#;[]/d; s/[[:space:]]//g; /^$/d' | sort
 }
 
 hash_of() { printf '%s' "$1" | sha256sum | cut -c1-16; }
@@ -123,6 +134,12 @@ do
         echo "  WARNING: same NODE_NAME (${LOCAL_NODE}) in passhport.ini: give each node its own name"
     fi
 
+    if [ -f "${REMOTE}/passhweb.ini" ] && \
+       [ "$(section "${REMOTE}/passhweb.ini" SSO)" != "$(section "${LOCAL}/passhweb.ini" SSO)" ]
+    then
+        echo "  WARNING: [SSO] of passhweb.ini differs: copy it by hand, then restart Apache there"
+    fi
+
     # Files
     mapfile -t REMOTE_SECRETS < <(secret_paths "${REMOTE}")
     COPIED=0
@@ -168,13 +185,15 @@ do
             continue
         fi
         mode="$(stat -c %a "${src}")"
+        # The website can't change what root gives it
+        case "${label}" in SSO*) owner=root:passhport ;; *) owner=passhport:passhport ;; esac
         # shellcheck disable=SC2029
         ssh -o BatchMode=yes "${node}" "set -e
             mkdir -p \"\$(dirname ${qdst})\"
             if [ -f ${qdst} ]; then cp -p ${qdst} ${qdst}.\$(date +%Y%m%d%H%M%S).bak; fi
             umask 077
             cat > ${qdst}.new
-            chown passhport:passhport ${qdst}.new
+            chown ${owner} ${qdst}.new
             chmod ${mode} ${qdst}.new
             mv ${qdst}.new ${qdst}" < "${src}"
         echo "  ${label}: copied to ${node}:${dst}"

@@ -19,7 +19,7 @@ $(document).ready(function () {
             },
             error: function(XMLHttpRequest) {
                 bootbox.alert({message: $('<div>').text(
-                                   XMLHttpRequest.responseText).html(),
+                                   XMLHttpRequest.responseText || "PaSSHport doesn\'t answer").html(),
                                className: "modal modal-danger fade in"});
             }
         });
@@ -78,7 +78,7 @@ $(document).ready(function () {
         bootbox.confirm('Unlink it? Their next login links the account of the SSO which has this name then. Do it if their account was created again there.', function (answer) {
             if (answer) $.post('/ajax/user/sso/' + window.location.pathname.split('/').pop())
                 .done(function () { window.location.reload(); })
-                .fail(function (r) { bootbox.alert($('<div>').text(r.responseText).html()); });
+                .fail(function (r) { bootbox.alert($('<div>').text(r.responseText || "PaSSHport doesn\'t answer").html()); });
         });
     });
 
@@ -89,7 +89,7 @@ $(document).ready(function () {
             if (!answer) return;
             $.post('/ajax/user/deactivated/' + button.attr('data-gone') + '/' + window.location.pathname.split('/').pop())
                 .done(function () { window.location.reload(); })
-                .fail(function (r) { bootbox.alert($('<div>').text(r.responseText).html()); });
+                .fail(function (r) { bootbox.alert($('<div>').text(r.responseText || "PaSSHport doesn\'t answer").html()); });
         }});
     });
 

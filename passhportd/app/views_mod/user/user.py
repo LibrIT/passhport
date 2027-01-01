@@ -161,7 +161,7 @@ def user_login():
     ip = passhweb_login.web_ip()
     if passhweb_login.too_many_failures(login, ip):
         app.logger.warning("Authentication refused for {}: too many wrong " \
-                           "attempts from {}".format(login, ip))
+                           "attempts from {}".format(ascii(login), ip))
         return utils.response(passhweb_login.too_many_response(), 200)
 
     # Check data validity uppon LDAP/local/whatever...
@@ -170,19 +170,19 @@ def user_login():
         u = utils.get_user(login)
         if u and u.closed():
             app.logger.warning("Authentication refused for {}: {}".format(
-                               login, u.closed()))
+                               ascii(login), u.closed()))
             return utils.response("Closed: " + u.closed(), 200)
     if result == "first login":
         return utils.response("First login", 200)
     if result == "success":
-        app.logger.info("Authentication ok for {}".format(login))
+        app.logger.info("Authentication ok for {}".format(ascii(login)))
         # If the LDAP connection is ok, user can connect
         passhweb_login.clear_failures(passhweb_login.password_key(login), ip)
         utils.db_commit()
         return utils.response("Authorized", 200)
     if ip:
         passhweb_login.add_failure(passhweb_login.password_key(login), ip)
-    app.logger.warning("Authentication error for {} => ".format(login) + str(result))
+    app.logger.warning("Authentication error for {} => ".format(ascii(login)) + str(result))
     return utils.response("Refused: " + str(result), 200)
 
 

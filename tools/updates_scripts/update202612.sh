@@ -28,8 +28,8 @@ KEYFILE="${KEYFILE:-/home/passhport/.ssh/authorized_keys}"
 
 if [ ! -f "${KEYFILE}" ]
 then
-    echo "ERROR: ${KEYFILE} not found" >&2
-    exit 1
+    echo "${KEYFILE} not found: no user with an SSH key yet, nothing to change"
+    exit 0
 fi
 if [ -z "${PYTHON_PATH}" ] || [ -z "${PASSHPORT_PATH}" ]
 then

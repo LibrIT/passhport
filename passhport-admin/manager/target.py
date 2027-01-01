@@ -86,7 +86,9 @@ def prompt_edit(req):
     name = input("Name of the target you want to modify: ")
     if not name:
         return False
-    
+    if req.show("target", {"<name>": name}) != 0:
+        return False
+
     new_login      = ""
     new_port       = ""
     new_sshoptions = ""
@@ -94,31 +96,30 @@ def prompt_edit(req):
     new_sessiondur = ""
     new_password   = False
 
-    if req.show("target", {"<name>": name}) == 0:
-        new_name = input("New name: ")
-        new_hostname = input("New hostname: ")
-        new_targettype = input("New type (ssh, rdp, mysql, oracle, " +
-                               "postgresql): ")
-        new_port = ask_port("New port: ")
-        if new_targettype == "ssh":
-            new_login = input("New Login: ")
-            new_changepwd = input("Change the password after each connection (type 'yes' if you really want it): ")
-            new_sshoptions = input("New SSH options: ")
-        elif new_targettype == "rdp":
-            new_login = input("New Windows account: ")
-            new_password = input("Change its password? [y/N] ") == "y"
-        elif new_targettype in ["mysql", "oracle", "postgresql"]:
-            new_sessiondur = input("New session duration in hours: ")
-        else: # we can't determine which kind of type is, we ask for all
-            new_login = input("New Login: ")
-            new_changepwd = input("Change the password after each connection (type 'yes' if you really want it, ssh root access only): ")
-            new_sshoptions = input("New SSH options: ")
-            new_sessiondur = input("New session duration in hours (mysql, oracle and postgresql only):")
-        new_comment = input("New comment: ")
-        if len(new_comment.strip()) == 0:
-            answer = input("Remove original comment? [y/N]")
-            if answer == "y":
-                new_comment = "PASSHPORTREMOVECOMMENT"
+    new_name = input("New name: ")
+    new_hostname = input("New hostname: ")
+    new_targettype = input("New type (ssh, rdp, mysql, oracle, " +
+                           "postgresql): ")
+    new_port = ask_port("New port: ")
+    if new_targettype == "ssh":
+        new_login = input("New Login: ")
+        new_changepwd = input("Change the password after each connection (type 'yes' if you really want it): ")
+        new_sshoptions = input("New SSH options: ")
+    elif new_targettype == "rdp":
+        new_login = input("New Windows account: ")
+        new_password = input("Change its password? [y/N] ") == "y"
+    elif new_targettype in ["mysql", "oracle", "postgresql"]:
+        new_sessiondur = input("New session duration in hours: ")
+    else: # we can't determine which kind of type is, we ask for all
+        new_login = input("New Login: ")
+        new_changepwd = input("Change the password after each connection (type 'yes' if you really want it, ssh root access only): ")
+        new_sshoptions = input("New SSH options: ")
+        new_sessiondur = input("New session duration in hours (mysql, oracle and postgresql only):")
+    new_comment = input("New comment: ")
+    if len(new_comment.strip()) == 0:
+        answer = input("Remove original comment? [y/N]")
+        if answer == "y":
+            new_comment = "PASSHPORTREMOVECOMMENT"
 
     return {"<name>": name,
             "--newname": new_name,

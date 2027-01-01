@@ -386,7 +386,7 @@ def whose(user):
 def call(params):
     """Result of a tool. The refusals are read by the person in the chat"""
     name = params.get("name")
-    if name not in tools():
+    if not isinstance(name, str) or name not in tools():
         return None
     function, _, schema = tools()[name]
     try:

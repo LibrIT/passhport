@@ -8,7 +8,7 @@ class Exttargetaccess(db.Model):
     id = db.Column(db.Integer, primary_key=True)
     startdate = db.Column(db.String(50), index=True)
     stopdate  = db.Column(db.String(50), index=True)
-    userip    = db.Column(db.String(20), index=True)
+    userip    = db.Column(db.String(45), index=True)
     proxy_ip  = db.Column(db.String(20), index=True)
     proxy_pid = db.Column(db.Integer, index=True, default=0) #0 means closed
     proxy_port= db.Column(db.Integer, index=True)

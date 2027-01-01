@@ -9,6 +9,8 @@ sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)),
                                 ".."))
 from connections_utils import scp  # noqa: E402
 
+SSH = ["ssh", "-o", "LogLevel=ERROR", "-o", "EscapeChar=none"]
+
 
 @pytest.mark.parametrize("cmd, expected", [
     ("scp -t root@localhost//tmp/f",
@@ -65,7 +67,7 @@ def test_connect_runs_ssh_without_shell(tmp_path, monkeypatch):
     target, cmd = scp.parse("scp -t web01//tmp/f")[:2]
     rc = scp.connect(target, str(tmp_path / "log"), "root", "", "22", cmd)
     assert rc == 3
-    assert calls == [(["ssh", "-q", "-p", "22", "-t", "--", "root@web01",
+    assert calls == [([*SSH, "-p", "22", "--", "root@web01",
                        "scp -t /tmp/f"], {})]
     assert "scp -t /tmp/f" in (tmp_path / "log-scp.log").read_text()
 
@@ -77,7 +79,7 @@ def test_specialconnect_runs_three_ssh(tmp_path, monkeypatch):
     rc = scp.specialconnect("web01", str(tmp_path / "log"), "root",
                             "-o Opt=1", ["mkdir -p /tmp/d", "cp1", "cp2"])
     assert rc == 0
-    ssh = ["ssh", "-q", "-p", "22", "-t", "-o", "Opt=1", "--",
+    ssh = [*SSH, "-p", "22", "-o", "Opt=1", "--",
            "root@web01"]
     assert [c[0] for c in calls] == [ssh + ["mkdir -p /tmp/d"],
                                      ssh + ["cp1"], ssh + ["cp2"]]

@@ -27,11 +27,12 @@ def data(client, key, monkeypatch):
             json={"name": name, "hostname": name + ".lan", "type": "ssh",
             "login": "root", "port": 22})
     for name, target, ago, ended in (
-            ("alice", "web", {"hours": 1}, False),
-            ("alice", "web", {"days": 1}, True),
-            ("alice", "db", {"days": 2}, True),
+            # The numbers of the sessions are in the order of the dates
+            ("bob", "old", {"days": 200}, True),
             ("bob", "web", {"days": 40}, True),
-            ("bob", "old", {"days": 200}, True)):
+            ("alice", "db", {"days": 2}, True),
+            ("alice", "web", {"days": 1}, True),
+            ("alice", "web", {"hours": 1}, False)):
         r = client.post("/internal/logentry/create", data={
             "connectiondate": date(**ago), "connectioncmd": "ssh", "pid": "1",
             "logfilepath": "/", "logfilename": "f", "user": name,
@@ -87,12 +88,14 @@ def test_new_users(data, key):
     for query in ("", "?days=7"):
         assert [(u["name"], u["target"]) for u in admin(data, query)
                 ["new_users"]] == [("alice", "db"), ("eve", "web")]
-    connect("eve", "db", days=15)
-    assert [u["name"] for u in admin(data)["new_users"]] == ["alice"]
+    data.post("/api/v1/users", json={"name": "ann", "ssh_key": key()})
+    connect("ann", "db", days=15)
+    connect("ann", "web", hours=1)
+    assert [u["name"] for u in admin(data)["new_users"]] == ["alice", "eve"]
     for i in range(12):
         data.post("/api/v1/users", json={"name": "u%d" % i, "ssh_key": key()})
         connect("u%d" % i, "web", minutes=i)
-    assert len(admin(data)["new_users"]) == 13 # nobody is hidden
+    assert len(admin(data)["new_users"]) == 14 # nobody is hidden
 
 
 def test_inactive_users(data, key):

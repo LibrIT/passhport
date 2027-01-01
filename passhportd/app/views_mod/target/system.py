@@ -29,7 +29,7 @@ except ImportError: # Windows: tests only
 import config
 from app import app, db
 from app.models import Target_Log
-from app.models_mod.logentry import Logentry
+from app.models_mod.logentry import connection_dates
 from app.models_mod.target import Target
 from app.models_mod.targetkey import Setting, Targetkey
 from .. import utilities as utils
@@ -140,10 +140,7 @@ def summary():
 
 def last_connections():
     """{id of the target: date}"""
-    return dict(db.session.query(Target_Log.target_id,
-                                 func.max(Logentry.connectiondate))
-                .join(Logentry, Logentry.id == Target_Log.logentry_id)
-                .group_by(Target_Log.target_id).all())
+    return connection_dates(Target_Log, Target_Log.target_id)
 
 
 @app.route("/internal/targets/state/<state>")

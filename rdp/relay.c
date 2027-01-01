@@ -32,6 +32,9 @@
 #define LOBBY_PORT 3391
 #define NUMBER 32 /* characters of the number of a session */
 #define SECRET 64 /* characters of the secret of service.py */
+#define MAX_WAITING 100 /* connections which have not said who they are */
+#define MAX_WAITING_PEER 20 /* the ones of one address */
+#define WAITING_TIME 60 /* seconds: more than HandshakeTimeout of service.py */
 #define MAX_PIXELS_LOGIN 256000000ull /* all the clients who are not logged in yet */
 #define MAX_PIXELS_PEER 72000000ull   /* the ones of one address */
 
@@ -49,6 +52,15 @@ typedef struct
 } Session;
 
 static Session sessions[MAX_SESSIONS];
+
+typedef struct
+{
+	const proxyData* pdata;
+	UINT64 end;
+	char peer[64];
+} Waiting;
+
+static Waiting waiting[MAX_WAITING];
 static CRITICAL_SECTION lock;
 static rdpTransportIo original;
 static proxyPluginsManager* manager;
@@ -65,6 +77,52 @@ static Session* find(const proxyData* pdata, const rdpContext* c)
 			found = &sessions[i];
 	LeaveCriticalSection(&lock);
 	return found;
+}
+
+/* The connections before the screens ****************************************/
+static BOOL local(const char* peer)
+{
+	/* the browsers all come from this machine */
+	return !strcmp(peer, "127.0.0.1") || !strcmp(peer, "::1");
+}
+
+/* It talks, or it is over */
+static void arrived(const proxyData* pdata)
+{
+	EnterCriticalSection(&lock);
+	for (int i = 0; i < MAX_WAITING; i++)
+		if (waiting[i].pdata == pdata)
+			waiting[i].pdata = NULL;
+	LeaveCriticalSection(&lock);
+}
+
+/* Each one keeps a thread and some memory */
+static BOOL enter(proxyPlugin* p, proxyData* pdata, void* arg)
+{
+	const freerdp_peer* peer = arg;
+	Waiting* w = NULL;
+	int same = 0;
+	(void)p;
+	EnterCriticalSection(&lock);
+	for (int i = 0; i < MAX_WAITING; i++)
+	{
+		if (!waiting[i].pdata || GetTickCount64() > waiting[i].end)
+			w = w ? w : &waiting[i];
+		else if (!strncmp(waiting[i].peer, peer->hostname, sizeof(waiting[i].peer) - 1))
+			same++;
+	}
+	if (!local(peer->hostname) && same >= MAX_WAITING_PEER)
+		w = NULL;
+	if (w)
+	{
+		w->end = GetTickCount64() + WAITING_TIME * 1000;
+		snprintf(w->peer, sizeof(w->peer), "%s", peer->hostname);
+		w->pdata = pdata;
+	}
+	LeaveCriticalSection(&lock);
+	if (!w)
+		LOG("%s: too many connections", peer->hostname);
+	return w != NULL;
 }
 
 /* The recording ***********************************************************/
@@ -263,13 +321,13 @@ static BOOL ready(proxyPlugin* p, proxyData* pdata, void* arg)
 	Session* x = NULL;
 	UINT64 size = pixels(pdata->ps->settings), all = size, same = size;
 	const char* peer = pdata->ps->peer->hostname;
-	/* the browsers all come from this machine */
-	BOOL here = !strcmp(peer, "127.0.0.1") || !strcmp(peer, "::1");
+	BOOL here = local(peer);
 	rdpSettings* s = pdata->pc->settings;
 	const rdpSettings* front = pdata->ps->settings;
 	const char* user = freerdp_settings_get_string(front, FreeRDP_Username);
 	const char* password = freerdp_settings_get_string(front, FreeRDP_Password);
 	(void)p, (void)arg;
+	arrived(pdata);
 	EnterCriticalSection(&lock);
 	for (int i = 0; i < MAX_SESSIONS; i++)
 	{
@@ -440,6 +498,7 @@ static BOOL end(proxyPlugin* p, proxyData* pdata, void* arg)
 {
 	Session* x = find(pdata, NULL);
 	(void)p, (void)arg;
+	arrived(pdata);
 	if (!x)
 		return TRUE;
 	if (x->fd >= 0)
@@ -488,6 +547,7 @@ FREERDP_API BOOL proxy_module_entry_point(proxyPluginsManager* m, void* unused)
 	p.name = "passhport";
 	p.description = "PaSSHport";
 	p.ServerFetchTargetAddr = fetch;
+	p.ServerSessionInitialize = enter;
 	p.ServerPostConnect = ready;
 	p.ClientPostConnect = connected;
 	p.ClientRedirect = redirect;

@@ -237,6 +237,7 @@ def user_keys(u):
 def show_user(u, failing=None):
     """failing: passhweb_login.failing(), to show many users"""
     return {"name": u.name, "comment": u.comment or "",
+            "created": u.created_at and u.created_at.isoformat(),
             "superadmin": bool(u.superadmin),
             "mfa_method": (u.web_mfa or "choice") if u.is_web_account()
                           else u.show_mfa_method(),
@@ -830,6 +831,10 @@ def all_members(group, what):
     """Names, through the groups which are in this one too"""
     if what == "managers":
         raise Problem(422, "all: not for the managers")
+    if (group.__tablename__, what) == ("target", "users"):
+        # Only the ones who can connect now
+        return {"items": [{"name": n} for n in sorted(
+            a["user"].name for a in group.accessible_user_map().values())]}
     kind = what[:-1]
     names = getattr(group, ("list_all_" + kind + "names")
                     if isinstance(group, Target) else
@@ -863,8 +868,11 @@ def memberof(kind, name):
 @v1.route("/usergroups/<name>/access")
 def usergroups_access(name):
     """Every target its members can reach"""
+    from .overview import Links, usergroup_page
+    links = Links()
+    targets = usergroup_page(links, one(Usergroup, name).id)[2]
     return {"items": [{"target": n} for n in sorted(
-        str(t) for t in one(Usergroup, name).accessible_target_list())]}
+        links.targets[t].name for t in targets if t in links.targets)]}
 
 
 @v1.route(MEMBERS)

@@ -73,6 +73,7 @@ The answer is the new user:
     {
       "name": "alice",
       "comment": "",
+      "created": "2027-01-01T10:12:00",
       "superadmin": false,
       "mfa_method": "none",
       "mfa_state": null,

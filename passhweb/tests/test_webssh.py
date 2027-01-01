@@ -152,7 +152,7 @@ def test_csrf(client, on):
     code(client)
     app.config["WTF_CSRF_ENABLED"] = True
     try:
-        assert ticket(client).status_code == 400
+        assert ticket(client).status_code == 401
     finally:
         app.config["WTF_CSRF_ENABLED"] = False
 
