@@ -123,10 +123,18 @@ bash /home/passhport/passhport/tools/bin/update-passhport.sh
 
 From 3.0, or to go back: [upgrade guide](docs/installation-and-configuration/upgrade.rst).
 
+## Written by AI. Driven by humans.
+
+Since 2026, the code of PaSSHport has been written by AI agents. We are a small team: it allows us to fix
+old problems, improve security and keep the documentation up to date, much faster than we could alone.
+
+We decide what to build and how it should work. Every change goes through automated tests and is approved
+by one of us before it is merged. We remain fully accountable for what we release.
+
 ## Help and contributions
 
 - A question, a bug, an idea: [open an issue](https://github.com/LibrIT/passhport/issues).
 - Pull requests are welcome. Run the tests of the part you change: `python -m pytest` in `passhportd`,
   `passhport`, `passhweb` or `passhport-admin`.
 
-PaSSHport is free software ([AGPL v3](LICENSE)) by LibrIT and its contributors. Since 2026, it is co-developed with AI.
+PaSSHport is free software ([AGPL v3](LICENSE)) by LibrIT and its contributors.
