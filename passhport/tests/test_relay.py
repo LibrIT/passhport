@@ -77,7 +77,7 @@ def test_run_sftp(tmp_path, monkeypatch):
     assert relay.run("web01", str(tmp_path / "log"), "root", "2022",
                      "-o Opt=1", "sftp") == 0
     assert calls == [["ssh", "-q", "-p", "2022", "-o", "Opt=1",
-                      "-s", "root@web01", "sftp"]]
+                      "-s", "--", "root@web01", "sftp"]]
     assert (tmp_path / "log-sftp.log").exists()
 
 
@@ -88,4 +88,4 @@ def test_run_rsync(tmp_path, monkeypatch):
     remote = "rsync --server -e.L . /tmp/"
     assert relay.run("web01", str(tmp_path / "log"), "root", "22", "",
                      "rsync", remote) == 23
-    assert calls == [["ssh", "-q", "-p", "22", "root@web01", remote]]
+    assert calls == [["ssh", "-q", "-p", "22", "--", "root@web01", remote]]

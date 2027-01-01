@@ -26,10 +26,10 @@ def connect(target, filelog, login, port, sshoptions, pid, url_passhport,
         ssh_args = [
                 '/usr/bin/ssh', # argv[0] in C, ignored in execv
                 '-p' + str(port),
-                login + '@' + target,
             ]
         ssh_args += shlex.split(sshoptions)
-        ssh_args += [ originalcmd ]
+        # "--": what the user typed is only the command, for the target
+        ssh_args += [ '--', login + '@' + target, originalcmd ]
 
         newpid = os.fork()
         if newpid == 0:
