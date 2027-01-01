@@ -253,7 +253,7 @@
     {% else %}
     <p>You only get answers about yourself: your accesses, and your sessions.</p>
     {% endif %}
-    <p><strong>The AI can be wrong:</strong> read its answer again before you send it{% if superadmin %}, and check with the link of the replay{% endif %}.</p>
+    <p><strong>The AI can be wrong:</strong> read its answer again before you send it{% if superadmin or own_sessions() %}, and check with the link of the replay{% endif %}.</p>
     <p class="soft">The tool is not there, or doesn't know you? Your e-mail in the chatbot must be <code>{{ userid }}</code>, and your admin must share the tool and its model with you.</p>
 </article>
 {% endif %}

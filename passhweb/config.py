@@ -100,6 +100,9 @@ WEB_SSH = LDAP and conf.getboolean("Modules", "WEB_SSH", fallback=False)
 WEB_FILES = WEB_SSH and conf.getboolean("Modules", "WEB_FILES", fallback=False)
 # Remote desktop of the Windows servers (tools/bin/passhport-rdp.sh)
 RDP = conf.getboolean("Modules", "RDP", fallback=False)
+# The users can read their own sessions. Without login, there is no "own"
+OWN_SESSIONS = LDAP and conf.getboolean("Modules", "OWN_SESSIONS",
+                                        fallback=False)
 # Longest session, in hours. 0 = until the browser is closed
 SESSION_HOURS = conf.getint("Modules", "SESSION_HOURS",
                             fallback=0 if WEB_MFA == "off" else 8)

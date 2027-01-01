@@ -56,6 +56,14 @@ def has_video(entry):
                 recording(entry, "channels")))
 
 
+def one(number):
+    """This session. ?owner=: only if it is a session of this user"""
+    query = sessions().filter(Logentry.id == number)
+    if "owner" in request.values:
+        query = query.filter(User.name == request.values["owner"])
+    return query.first()
+
+
 def positive(text):
     """Number given in the request, 0 without a valid one"""
     text = text or ""
@@ -183,7 +191,7 @@ def api_session_list():
 @app.route("/internal/session/show/<int:number>")
 def api_session_show(number):
     """?place=: also the part and the second of this place of the recording"""
-    row = sessions().filter(Logentry.id == number).first()
+    row = one(number)
     if not row:
         return utils.response("ERROR: no session " + str(number), 417)
     data = summary(*row)
@@ -205,7 +213,7 @@ def api_session_show(number):
 def api_session_file(number, part):
     """A file of a recording, or ?part= of it. The reader is written in the
        log"""
-    row = sessions().filter(Logentry.id == number).first()
+    row = one(number)
     path = recording(row[0], part) if row and part in TEXT else None
     if not path:
         return utils.response("ERROR: no recording of the session " +
@@ -229,7 +237,7 @@ def api_session_file(number, part):
 def api_session_video(number):
     """Video of a remote desktop, made at the end of the session, or now if
        somebody is faster: 202 while it isn't ready. The reader is written in the log"""
-    row = sessions().filter(Logentry.id == number).first()
+    row = one(number)
     if not row or not has_video(row[0]):
         return utils.response("ERROR: no video of the session " +
                               str(number) + " on this node", 417)

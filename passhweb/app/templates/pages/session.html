@@ -19,9 +19,9 @@
 {% block body %}
 <section class="content">
     <div class="object full">
-        <p class="soft path"><a href="/sessions">Sessions</a> / {{ s.id }}</p>
+        <p class="soft path"><a href="/sessions">{{ 'Sessions' if superadmin else 'My sessions' }}</a> / {{ s.id }}</p>
         <header class="who"><div>
-            <h1>{{ s.user }} on {{ s.target }}</h1>
+            <h1>{% if superadmin %}{{ s.user }} on {% endif %}{{ s.target }}</h1>
             {% if s.end %}<p class="soft">{{ s.start | logdate }}, {{ s | sessionlength }}</p>
             {% else %}<p class="state ok">Connected since {{ s.start | logdate }}{% if s.replay %}: only what is recorded so far{% endif %}</p>{% endif %}
         </div></header>

@@ -10,7 +10,7 @@
 {% macro sidebarlinks(link='', superadmin='', manager='') -%}
     {% set all = manager or superadmin %}
     {{ entry(link, '/index', 'home', 'Dashboard') }}
-    {% if superadmin %}{{ entry(link, '/sessions', 'film', 'Sessions') }}{% endif %}
+    {% if superadmin or own_sessions() %}{{ entry(link, '/sessions', 'film', 'Sessions' if superadmin else 'My sessions') }}{% endif %}
     {% if all %}
     <li class="nav-header">PEOPLE</li>
     {{ entry(link, '/list/user', 'user', 'Users') }}

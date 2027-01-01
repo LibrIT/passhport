@@ -82,8 +82,8 @@ Ask
 In a new conversation, turn on the tool *PaSSHport*, and ask. The users find examples in the website: *Guides*,
 *Ask an AI*.
 
-- **The AI can be wrong**, or miss something. For the superadmins, it gives the link of the replay: this is the
-  proof.
+- **The AI can be wrong**, or miss something. It gives the link of the replay: this is the proof. The users can
+  open it if ``OWN_SESSIONS`` is on in ``passhweb.ini``.
 - The passwords are found by patterns: some are missed, and some are not passwords.
 - It reads what was on the screen. The work of a script which says nothing is not there. A remote desktop is a
   video, that only a person can watch.

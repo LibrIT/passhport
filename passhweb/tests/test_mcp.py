@@ -331,3 +331,11 @@ def test_script_writes_the_ini(tmp_path, before):
             for name, was in old[section].items():
                 if (section, name) != ("MCP", "key_hash"):
                     assert new[section][name] == was
+
+
+def test_links_for_those_who_can_open_them(client, asked, monkeypatch):
+    monkeypatch.setattr(config, "MCP_USERS", True)
+    for on in False, True:
+        monkeypatch.setattr(config, "OWN_SESSIONS", on)
+        s = as_bob(client, "list_sessions")[1]["sessions"][0]
+        assert ("replay" in s) is on

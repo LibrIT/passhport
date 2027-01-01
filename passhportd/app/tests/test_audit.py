@@ -171,3 +171,21 @@ def test_owner(client, connect, record):  # noqa: F811
         ("web", [])]
     r = json.loads(client.get("/internal/access/list?owner=alice").data)
     assert {x["user"] for x in r["accesses"]} == {"alice"}
+
+
+def test_own_session(client, record):  # noqa: F811
+    """The pages of the site: ?owner= only gives the sessions of this user"""
+    n = record([b"$ ls\r\n"])
+    for path in "show/%d", "file/%d/output", "file/%d/timing":
+        path = "/internal/session/" + path % n
+        assert client.get(path + "?owner=alice").status_code == 200
+        for owner in "bob", "", "ALICE", "ali":
+            assert client.get(path, query_string={
+                "owner": owner}).status_code == 417, owner
+        assert client.get(path).status_code == 200
+    data = {"target": "web", "text": "ls"}
+    for owner, lines in ("alice", 1), ("bob", 0), ("", 0):
+        r = client.post("/internal/session/search",
+                        data=dict(data, owner=owner))
+        found = json.loads(r.data)["found"] if r.status_code == 200 else []
+        assert len(found) == lines

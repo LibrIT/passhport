@@ -56,6 +56,6 @@
     </ul>
 </section>
 <section class="box half">
-    <h2>Your last sessions</h2>
+    <h2>Your last sessions{% if own_sessions() and data.recent %} <a href="/sessions">Replay</a>{% endif %}</h2>
     {% if data.recent %}<ul>{% for c in data.recent[:7] %}<li><span>{{ c.target }}</span><span>{% if c.open %}<span class="dot"></span>Connected{% else %}{{ c.start | logdate }}{% endif %}</span></li>{% endfor %}</ul>{% else %}<p class="soft">None yet.</p>{% endif %}
 </section>

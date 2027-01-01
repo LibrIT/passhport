@@ -179,6 +179,35 @@ def can_open_desktop(target):
         rf.access(current_user.id, target, "rdp")
 
 
+def own_session(number, place=0):
+    """This session if it is one of this user, or None"""
+    try:
+        s = json.loads(rf.get("session/show/" + str(number) + "?" + urlencode(
+            dict({"place": place} if place else {}, owner=current_user.id))))
+    except (TypeError, ValueError):
+        return None
+    # An older passhportd doesn't know the owner
+    return s if s["user"] == current_user.id else None
+
+
+def cant_read(number):
+    """Why this user can't read this recording, None if they can: superadmin,
+       or their own session. What they typed is there, passwords too: their
+       password of this website is not enough"""
+    text = {"content-type": "text/plain; charset=utf-8"}
+    if is_superadmin():
+        return None
+    if not config.OWN_SESSIONS:
+        return "Not allowed", 403, text
+    if not strong_session(current_user.id):
+        return "Second factor needed", 401, text
+    return None if own_session(number) else ("Not allowed", 403, text)
+
+
+# In the menu too, which is a macro
+app.jinja_env.globals["own_sessions"] = lambda: config.OWN_SESSIONS
+
+
 def is_allowed(target):
     """ Return true if the user has access to this target """
     return rf.access(current_user.id, target)
@@ -1185,6 +1214,8 @@ def edit_element(element, name):
                 form.targettype.choices = form.targettype.choices + [
                     (elt["type"], elt["type"])]
         access, groups, last, closed = [], [], [], []
+        mysessions = config.OWN_SESSIONS and element == "user" and \
+            name == current_user.id
         if element == "user":
             # Without "default": it is only for a new user
             form.mfa_method.choices = f.MFA_CHOICES[1:] if elt["ssh_keys"] \
@@ -1197,7 +1228,7 @@ def edit_element(element, name):
             reached = {a["target"] for a in access}
             closed = [t for t in member.get("targets", [])
                       if t not in reached]
-            if is_superadmin():
+            if is_superadmin() or mysessions:
                 last = rf.last_sessions(element, name)
         elif element == "target":
             form.changekey.process_data(elt["change_key"])
@@ -1229,6 +1260,7 @@ def edit_element(element, name):
                                grouplinks = is_superadmin() or
                                        is_manager() and element != "user",
                                lastsessions = last,
+                               mysessions = mysessions,
                                endsoon = (datetime.now() + timedelta(
                                    days=15)).isoformat(),
                                superadmin =  is_superadmin(),
@@ -1258,8 +1290,10 @@ def edit_element(element, name):
 @app.route('/sessions')
 @login_required
 def sessions():
-    """List of the sessions, for the superadmins"""
-    if not is_superadmin():
+    """List of the sessions: all for the superadmins, their own ones for the
+       users"""
+    everybody = is_superadmin()
+    if not everybody and not config.OWN_SESSIONS:
         return redirect('/')
     filters = {name: request.args.get(name, "").strip()
                for name in ("user", "target", "from", "to")}
@@ -1269,11 +1303,17 @@ def sessions():
         return "/sessions?" + urlencode(dict(filters, page=number))
     try:
         data = json.loads(rf.get("session/list?" +
-                                 urlencode(dict(filters, page=page))))
+                                 urlencode(dict(
+                                     filters, page=page, **({} if everybody
+                                     else {"owner": current_user.id})))))
+        if not everybody and any(s["user"] != current_user.id
+                                 for s in data["sessions"]):
+            data = None
     except (TypeError, ValueError):
         data = None # older passhportd
     # Not above the results of a search
-    databases = [] if not data or any(filters.values()) or data["page"] > 1 \
+    databases = [] if not data or not everybody or \
+        any(filters.values()) or data["page"] > 1 \
         else rf.get_live_databases()
     return render_template('pages/sessions.html',
                             pagename = "Sessions",
@@ -1282,7 +1322,8 @@ def sessions():
                             databases = databases,
                             pagelink = pagelink,
                             userid = current_user.id,
-                            superadmin = True)
+                            managesomething = is_manager(),
+                            superadmin = everybody)
 
 
 def targets_csv(targets):
@@ -1497,18 +1538,25 @@ def asearch_sessions():
        text is never in the log of Apache nor in the browser history"""
     text = {"content-type": "text/plain; charset=utf-8",
             "Cache-Control": "no-store"}
-    if not is_superadmin():
+    everybody = is_superadmin()
+    if not everybody and not config.OWN_SESSIONS:
         return "Not allowed", 403, text
+    if not everybody and not strong_session(current_user.id):
+        return "Second factor needed", 401, text
     names = ("target", "user", "from", "to", "text", "ignorecase", "session",
              "place")
     data = {name: request.form.get(name, "") for name in names}
+    if not everybody:
+        data["owner"] = current_user.id
     result = rf.post("session/search", dict(data, by=current_user.id),
                      errors=True)
     try:
-        json.loads(result)
+        lines = json.loads(result).get("found", [])
     except (TypeError, ValueError):
         return (result or "passhportd doesn't answer").replace(
             "ERROR: ", ""), 417, text
+    if not everybody and any(f["user"] != current_user.id for f in lines):
+        return "Not allowed", 403, text
     return result, 200, {"content-type": "application/json",
                          "Cache-Control": "no-store"}
 
@@ -1516,15 +1564,22 @@ def asearch_sessions():
 @app.route('/sessions/<int:number>')
 @login_required
 def show_session(number):
-    """Replay of a session, for the superadmins"""
-    if not is_superadmin():
+    """Replay of a session: any for the superadmins, their own ones for the
+       users"""
+    everybody = is_superadmin()
+    if not everybody and not config.OWN_SESSIONS:
         return redirect('/')
+    if not everybody and not strong_session(current_user.id):
+        return ask_again(request.full_path)
     # From a search: the place of the text in the recording
     place = request.args.get("place", 0, type=int)
     try:
         s = json.loads(rf.get("session/show/" + str(number) +
-                              ("?place=" + str(place) if place else "")))
+                              ("?place=" + str(place) if place else ""))) \
+            if everybody else own_session(number, place)
     except (TypeError, ValueError):
+        s = None
+    if not s:
         return redirect('/sessions')
     # A long recording is read in parts, from 0
     part = s.get("part", request.args.get("part", 0, type=int))
@@ -1536,16 +1591,17 @@ def show_session(number):
                             parts = parts,
                             at = s.get("at", 0),
                             userid = current_user.id,
-                            superadmin = True)
+                            managesomething = is_manager(),
+                            superadmin = everybody)
 
 
 @app.route('/sessions/<int:number>/<any(output, timing):part>')
 @login_required
 def session_file(number, part):
     """File of a recording, read by the player of the page"""
-    if not is_superadmin():
-        return "Not allowed", 403, \
-               {"content-type": "text/plain; charset=utf-8"}
+    refusal = cant_read(number)
+    if refusal:
+        return refusal
     r = rf.stream("session/file/" + str(number) + "/" + part + "?" +
                   urlencode({"by": current_user.id,
                              "part": request.args.get("part", "")}))
@@ -1564,8 +1620,9 @@ def session_file(number, part):
 def session_video(number):
     """Video of a remote desktop. 202: not ready yet, the page asks again"""
     text = {"content-type": "text/plain; charset=utf-8"}
-    if not is_superadmin():
-        return "Not allowed", 403, text
+    refusal = cant_read(number)
+    if refusal:
+        return refusal
     r = rf.video(number, current_user.id, request.headers.get("Range"))
     if r is None or r.status_code not in (200, 202, 206, 416):
         return "This recording can't be read", 404, text

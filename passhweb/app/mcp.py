@@ -121,7 +121,7 @@ def replay(number, place=None):
 
 def link(data, number, place=None):
     """With its replay, for those who can open it"""
-    if g.mcp_all:
+    if g.mcp_all or config.OWN_SESSIONS:
         data["replay"] = replay(number, place)
 
 
@@ -137,8 +137,8 @@ def list_sessions(user="", target="", address="", last_days=0, page=1):
                          "not kept (connection before an update)",
          "first_time_from_this_address": s["new_address"],
          **({"replay": replay(s["id"]) if s["replay"] or s["video"]
-                       else "none, normal for this kind"} if g.mcp_all
-            else {}),
+                       else "none, normal for this kind"}
+            if g.mcp_all or config.OWN_SESSIONS else {}),
          **({"command": s["command"], "copied_files": [
              f["way"] + " " + f["path"] for f in s["files"]]}
             if config.MCP_SESSIONS else {})}
