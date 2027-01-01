@@ -33,6 +33,7 @@
 #define NUMBER 32 /* characters of the number of a session */
 #define SECRET 64 /* characters of the secret of service.py */
 #define MAX_PIXELS_LOGIN 256000000ull /* all the clients who are not logged in yet */
+#define MAX_PIXELS_PEER 72000000ull   /* the ones of one address */
 
 typedef struct
 {
@@ -44,6 +45,7 @@ typedef struct
 	BOOL wait; /* the authentication is not recorded, nor over */
 	int clip_index, clip;
 	UINT64 pixels;
+	char peer[64];
 } Session;
 
 static Session sessions[MAX_SESSIONS];
@@ -259,7 +261,10 @@ static BOOL session_info(rdpContext* c, UINT32 type, const void* data)
 static BOOL ready(proxyPlugin* p, proxyData* pdata, void* arg)
 {
 	Session* x = NULL;
-	UINT64 size = pixels(pdata->ps->settings), all = size;
+	UINT64 size = pixels(pdata->ps->settings), all = size, same = size;
+	const char* peer = pdata->ps->peer->hostname;
+	/* the browsers all come from this machine */
+	BOOL here = !strcmp(peer, "127.0.0.1") || !strcmp(peer, "::1");
 	rdpSettings* s = pdata->pc->settings;
 	const rdpSettings* front = pdata->ps->settings;
 	const char* user = freerdp_settings_get_string(front, FreeRDP_Username);
@@ -271,9 +276,13 @@ static BOOL ready(proxyPlugin* p, proxyData* pdata, void* arg)
 		if (!sessions[i].pdata)
 			x = x ? x : &sessions[i];
 		else if (sessions[i].fd < 0)
+		{
 			all += sessions[i].pixels;
+			if (!strncmp(sessions[i].peer, peer, sizeof(sessions[i].peer) - 1))
+				same += sessions[i].pixels;
+		}
 	}
-	if (size > MAX_PIXELS || all > MAX_PIXELS_LOGIN)
+	if (size > MAX_PIXELS || all > MAX_PIXELS_LOGIN || (!here && same > MAX_PIXELS_PEER))
 		x = NULL;
 	if (x)
 	{
@@ -282,11 +291,12 @@ static BOOL ready(proxyPlugin* p, proxyData* pdata, void* arg)
 		x->client = pdata->pc;
 		x->pdata = pdata;
 		x->pixels = size;
+		snprintf(x->peer, sizeof(x->peer), "%s", peer);
 	}
 	LeaveCriticalSection(&lock);
 	if (!x)
 	{
-		LOG("%s: screen too large, or too many clients", pdata->ps->peer->hostname);
+		LOG("%s: screen too large, or too many clients", peer);
 		return FALSE;
 	}
 	x->client->instance->VerifyX509Certificate = certificate;

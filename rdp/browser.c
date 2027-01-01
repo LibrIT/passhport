@@ -33,6 +33,7 @@
 #include <freerdp/client/rdpgfx.h>
 #include <freerdp/channels/channels.h>
 #include <freerdp/codec/color.h>
+#include <freerdp/crypto/certificate.h>
 #include <freerdp/gdi/gdi.h>
 #include <freerdp/gdi/gfx.h>
 #include <freerdp/graphics.h>
@@ -545,23 +546,58 @@ static void post_disconnect(freerdp* i)
 	gdi_free(i);
 }
 
+static char* fingerprint(const char* pem)
+{
+	rdpCertificate* cert = freerdp_certificate_new_from_pem(pem);
+	char* print = cert ? freerdp_certificate_get_fingerprint_by_hash(cert, "sha256") : NULL;
+	freerdp_certificate_free(cert);
+	return print;
+}
+
+static char* relay_print; /* certificate of our relay */
+
+/* Before the ticket is sent: our relay, not another program of this machine */
+static int certificate(freerdp* i, const BYTE* data, size_t length, const char* host, UINT16 port, DWORD flags)
+{
+	(void)i, (void)host, (void)port, (void)flags;
+	char* pem = calloc(1, length + 1);
+	if (!pem)
+		return 0;
+	memcpy(pem, data, length);
+	char* print = fingerprint(pem);
+	BOOL same = print && relay_print && !strcmp(print, relay_print);
+	free(print);
+	free(pem);
+	return same;
+}
+
 static BOOL client_new(freerdp* i, rdpContext* c)
 {
 	(void)c;
 	i->PreConnect = pre_connect;
+	i->VerifyX509Certificate = certificate;
 	i->PostConnect = post_connect;
 	i->PostDisconnect = post_disconnect;
 	return TRUE;
+}
+
+static char* read_print(const char* path)
+{
+	static char pem[65536];
+	FILE* f = fopen(path, "r");
+	size_t n = f ? fread(pem, 1, sizeof(pem) - 1, f) : 0;
+	if (f)
+		fclose(f);
+	return n ? fingerprint(pem) : NULL;
 }
 
 int main(int argc, char** argv)
 {
 	char line[200], ticket[100];
 	unsigned int port, width, height;
-	(void)argc, (void)argv;
-	if (!limit_memory())
+	if (!limit_memory() || argc != 2 || !(relay_print = read_print(argv[1])))
 		return 1;
-	/* Nothing in the arguments: the others would see it */
+	/* The ticket is not in the arguments: the others would see it */
 	setvbuf(stdin, NULL, _IONBF, 0);
 	if (!fgets(line, sizeof(line), stdin) || sscanf(line, "%u %u %u %99s", &port, &width, &height, ticket) != 4)
 		return 1;
@@ -590,8 +626,10 @@ int main(int argc, char** argv)
 	    !freerdp_settings_set_bool(s, FreeRDP_NlaSecurity, FALSE) ||
 	    !freerdp_settings_set_bool(s, FreeRDP_RdpSecurity, FALSE) ||
 	    !freerdp_settings_set_bool(s, FreeRDP_TlsSecurity, TRUE) ||
-	    /* our own relay, on this machine */
-	    !freerdp_settings_set_bool(s, FreeRDP_IgnoreCertificate, TRUE) ||
+	    /* see certificate() */
+	    !freerdp_settings_set_bool(s, FreeRDP_IgnoreCertificate, FALSE) ||
+	    !freerdp_settings_set_bool(s, FreeRDP_AutoAcceptCertificate, FALSE) ||
+	    !freerdp_settings_set_bool(s, FreeRDP_ExternalCertificateManagement, TRUE) ||
 	    /* everything in the loop below: nothing here is made for several threads */
 	    !freerdp_settings_set_uint32(s, FreeRDP_ThreadingFlags, THREADING_FLAGS_DISABLE_THREADS) ||
 	    !freerdp_settings_set_bool(s, FreeRDP_SynchronousStaticChannels, TRUE) ||

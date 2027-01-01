@@ -23,10 +23,13 @@ import session # noqa: E402
 
 BIN = os.environ.get("PASSHPORT_RDP_BIN", "/opt/passhport-rdp/bin")
 CONF = "/etc/passhport/"
-DATABASES = (3306, 5432) # never a remote desktop
+SYSTEM = ["/usr", "/bin", "/sbin", "/lib", "/lib64", "/sys", "/run",
+          os.path.dirname(BIN)]
+DATABASES = {3306, 5432} # never a remote desktop
 MAX_CLIENTS = 200 # screens and sessions
 # Screens where nobody is logged in yet: in all, and from one address
 MAX_LOGINS, MAX_LOGINS_IP = 40, 8
+MAX_USER = 20 # screens and sessions of one person, as in the browser
 RELAY = """[Server]
 Host = {listen}
 Port = {port}
@@ -77,6 +80,14 @@ def read(name):
     return conf
 
 
+def database_port(uri):
+    """None: the usual one, or a file"""
+    try:
+        return urlsplit(uri.strip()).port
+    except ValueError:
+        return None
+
+
 def settings():
     """(settings of the sessions, texts of the screens, file of the relay)"""
     passhport, daemon, web = (read(n + ".ini") for n in (
@@ -95,6 +106,8 @@ def settings():
         "logs": passhport.get("Environment", "SCRIPT_LOGS_PATH"),
         "node": passhport.get("MISC", "NODE_NAME"),
         "run": os.environ["PASSHPORT_RDP_RUN"],
+        "database": database_port(daemon.get(
+            "Database", "SQLALCHEMY_DATABASE_URI", fallback="")),
         "pem": [daemon.get("RDP", mine, fallback="").strip() or
                 daemon.get("SSL", usual) for mine, usual in (
                     ("CERTIFICATE", "SSL_CERTIFICAT"), ("KEY", "SSL_KEY"))]}
@@ -122,11 +135,16 @@ def in_browser():
     return read("passhweb.ini").getboolean("Modules", "WEB_SSH", fallback=False)
 
 
-def prepare(ports, oom=0):
-    """For a program started here: never left alone, and only the network it
-       needs"""
+def prepare(ports, folders, oom=0):
+    """For a program started here: never left alone, and only the network and
+       the folders it needs"""
     def prepared():
         ctypes.CDLL(None).prctl(1, signal.SIGTERM) # PR_SET_PDEATHSIG
+        # They read what strangers send: not the settings of PaSSHport
+        sandbox.only_files([os.path.join("/etc", name)
+                            for name in os.listdir("/etc")
+                            if name != "passhport"] + SYSTEM + [HERE],
+                           ["/dev", "/proc"] + folders)
         sandbox.only_ports(ports)
         if oom:
             first_to_stop(oom)
@@ -143,21 +161,22 @@ def protect(ours, look):
     """From now on, neither the SSH keys nor the database: see sandbox.py"""
     home = os.path.dirname(HERE)
     ok = sandbox.only_files(
-        ["/usr", "/bin", "/sbin", "/lib", "/lib64", "/etc", "/sys", "/run",
-         os.path.dirname(BIN), HERE, os.path.join(home, "passhweb", "app"),
-         sys.prefix, sys.base_prefix] +
+        SYSTEM + ["/etc", HERE, os.path.join(home, "passhweb", "app"),
+                  sys.prefix, sys.base_prefix] +
         [p for p in (look["logo"], ours["certificate"] and
                      os.path.dirname(ours["certificate"])) if p],
         ["/dev", "/proc", ours["run"], ours["logs"]])
     if not ok:
         session.log("this Linux is too old for Landlock")
+    elif sandbox.version() < 4:
+        session.log("this Linux is too old to limit the network of the relay")
 
 
 class Program(object):
     """A program which must always run"""
 
-    def __init__(self, ports, *command):
-        self.ports, self.command = ports, command
+    def __init__(self, ports, folders, *command):
+        self.limits, self.command = (ports, folders), command
         self.process, self.started = None, 0
 
     def watch(self):
@@ -170,7 +189,7 @@ class Program(object):
                 time.sleep(2)
         self.started = time.monotonic()
         self.process = subprocess.Popen(self.command,
-                                        preexec_fn=prepare(self.ports))
+                                        preexec_fn=prepare(*self.limits))
 
 
 def opened(path):
@@ -229,7 +248,8 @@ class Videos(object):
             self.process = subprocess.Popen(
                 ["/bin/bash", os.path.join(HERE, "video.sh"), self.now],
                 stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL,
-                stderr=subprocess.DEVNULL, preexec_fn=prepare((), 300))
+                stderr=subprocess.DEVNULL, 
+                preexec_fn=prepare((), [self.logs], 300))
 
 
 class Clients(object):
@@ -239,6 +259,7 @@ class Clients(object):
     def __init__(self, videos):
         self.address = {} # pid: address, "" before, None once logged in
         self.files, self.videos = {}, videos # pid: recording
+        self.users = {} # pid: who is logged in
         self.pipe, self.told = os.pipe()
         os.set_blocking(self.pipe, False)
 
@@ -269,6 +290,7 @@ class Clients(object):
         for pid in list(self.address):
             if os.waitpid(pid, os.WNOHANG)[0]:
                 del self.address[pid]
+                self.users.pop(pid, None)
                 if pid in self.files:
                     self.videos.add(self.files.pop(pid))
         try:
@@ -289,9 +311,16 @@ class Clients(object):
                 continue
             if pid not in self.address:
                 continue
-            self.address[pid] = None if text == "+" else text
+            if text[0] == "+":
+                self.address[pid] = None
+                self.users[pid] = text[1:]
+                if MAX_USER < sum(u == text[1:] for u in self.users.values()):
+                    session.log("too many screens for", text[1:])
+                    os.kill(pid, signal.SIGKILL)
+                continue
+            self.address[pid] = text
             # The browsers all come from this machine
-            if text not in ("+", "127.0.0.1", "::1") and MAX_LOGINS_IP < sum(
+            if text not in ("127.0.0.1", "::1") and MAX_LOGINS_IP < sum(
                     a == text for a in self.address.values()):
                 session.log("too many logins from", text)
                 os.kill(pid, signal.SIGKILL)
@@ -396,11 +425,12 @@ def main():
     conf = configparser.ConfigParser(interpolation=None)
     conf.read_string(relay)
     port = conf.getint("Server", "Port")
-    closed = DATABASES + (urlsplit(ours["url"]).port,)
-    programs = [Program((), os.path.join(BIN, "lobby"), run,
+    closed = DATABASES | {urlsplit(ours["url"]).port, ours["database"]}
+    programs = [Program((), [run], os.path.join(BIN, "lobby"), run,
                         os.path.join(run, "cert.pem"),
                         os.path.join(run, "key.pem")),
                 Program([p for p in range(1, 65536) if p not in closed],
+                        [run, ours["logs"]],
                         os.path.join(BIN, "freerdp-proxy"),
                         os.path.join(run, "relay.ini"))]
     # Read once here: shared by all the processes
@@ -425,8 +455,10 @@ def main():
             client = accept(browsers)
             if client and len(desktops) < MAX_CLIENTS:
                 desktops.append(subprocess.Popen(
-                    [os.path.join(BIN, "browser")], stdin=client,
-                    stdout=client, preexec_fn=prepare((port,), 500)))
+                    [os.path.join(BIN, "browser"),
+                     os.path.join(run, "cert.pem")], stdin=client,
+                    stdout=client,
+                    preexec_fn=prepare((port,), [run], 500)))
             if client:
                 client.close()
         if screens in ready:

@@ -286,8 +286,8 @@ class Session(Desk):
 
 def serve(sock, settings, look, tell=lambda text: None):
     """One client of lobby.c, from its screens to the end of its desktop.
-       tell: for the service, the address of the client, then "+" once somebody
-       is logged in, and ">" with the file of the recording"""
+       tell: for the service, the address of the client, then "+" and the
+       name once somebody is logged in, and ">" with the file of the recording"""
     from screen import Screen
     sock.settimeout(IDLE_LOGIN)
     text = b""
@@ -325,7 +325,7 @@ def serve(sock, settings, look, tell=lambda text: None):
                 if session.home and sock.gettimeout() != IDLE:
                     sock.settimeout(IDLE)
                     signal.alarm(0)
-                    tell("+")
+                    tell("+" + session.home["name"])
                 what, *values = line.split()
                 values = [int(v) for v in values]
                 if what == b"key":
@@ -341,7 +341,7 @@ def serve(sock, settings, look, tell=lambda text: None):
         done, screen = screen.done, None # its pictures take a lot of memory
         if done:
             signal.alarm(0)
-            tell("+")
+            tell("+" + session.user)
             tell(">" + session.file)
             session.run()
     except (OSError, ValueError, TypeError) as e:

@@ -54,9 +54,24 @@ def test_too_many_logins_from_one_address(clients):
 
 def test_people_logged_in_are_never_counted(clients):
     for _ in range(service.MAX_LOGINS_IP + 3):
-        clients.add("192.0.2.1", "+")
+        clients.add("192.0.2.1", "+lea%d" % _)
     assert after(clients) == [None] * (service.MAX_LOGINS_IP + 3)
     assert not clients.full()
+
+
+def test_too_many_screens_for_one_person(clients, monkeypatch):
+    monkeypatch.setattr(service, "MAX_USER", 2)
+    for name in "lea", "lea", "tom", "lea":
+        clients.add("192.0.2.1", "+" + name)
+    after(clients)
+    assert sorted(clients.users.values()) == ["lea", "lea", "tom"]
+
+
+def test_port_of_the_database():
+    for uri, port in (("postgresql://a:b@db:6432/p", 6432), ("", None),
+                      ("postgresql://a:b@db/p", None),
+                      ("sqlite:////home/app.db", None), ("x://a:b@c:d", None)):
+        assert service.database_port(uri) == port
 
 
 def test_browsers(clients):
@@ -202,3 +217,28 @@ def test_settings(tmp_path, monkeypatch):
     assert look["website"].startswith("https://") and not service.in_browser()
     (tmp_path / "passhweb.ini").write_text("[Modules]\nWEB_SSH = True\n")
     assert service.in_browser()
+
+
+def test_programs_started_by_the_service(tmp_path):
+    """From inside the sandbox of the service, as it does: they run, in their
+       folder, and nowhere else"""
+    if not sandbox.version():
+        pytest.skip("no Landlock here")
+    mine, other = tmp_path / "mine", tmp_path / "other"
+    for folder in mine, other:
+        folder.mkdir()
+        (folder / "f").write_text("seen in " + folder.name)
+    here = os.path.dirname(os.path.abspath(service.__file__))
+    code = f"""
+import subprocess, sys
+sys.path.insert(0, {here!r})
+import service
+service.protect({{"certificate": "", "run": {str(mine)!r},
+                  "logs": {str(other)!r}}}, {{"logo": ""}})
+print(subprocess.run(["cat", {str(mine / "f")!r}, {str(other / "f")!r}],
+                     preexec_fn=service.prepare((), [{str(mine)!r}]),
+                     capture_output=True).stdout.decode())
+"""
+    done = subprocess.run([sys.executable, "-c", code], capture_output=True,
+                          timeout=20)
+    assert done.stdout.decode().strip() == "seen in mine", done.stderr
