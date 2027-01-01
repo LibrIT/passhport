@@ -122,6 +122,7 @@ def test_read(client, connect, record, monkeypatch, caplog):  # noqa: F811
     other = connect("bob", "web", "20261203T080000", files=())
     data = json.loads(client.get("/internal/audit/read/%d" % other).data)
     assert data["text"] is None and data["command"] == "ssh"
+    assert data["video"] is False
     assert client.get("/internal/audit/read/999").status_code == 417
     assert db.session.get(Logentry, n) is not None
 

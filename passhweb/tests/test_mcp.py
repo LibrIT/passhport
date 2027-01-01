@@ -230,7 +230,12 @@ def test_an_ai_of_the_company(client, asked, monkeypatch, caplog):
         json.dumps({"start": "20261201T080000", "text": None})
         if path.startswith("audit/read/7?") else get(path)))
     data = tool(client, "read_session", id=7, place=0)[1]
-    assert data["text"] == "no recording" and "place=0" in asked[-1]
+    assert data["text"].startswith("No recording") and "place=0" in asked[-1]
+    monkeypatch.setattr(rf, "get", lambda path: json.dumps(
+        {"start": "20261201T080000", "text": None, "video": True})
+        if path.startswith("audit/") else get(path))
+    data = tool(client, "read_session", id=7)[1]
+    assert "video" in data["text"] and data["replay"].endswith("/sessions/7")
 
 
 @pytest.mark.skipif(os.name == "nt" or not shutil.which("bash"),

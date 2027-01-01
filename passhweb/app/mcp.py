@@ -103,7 +103,8 @@ def list_sessions(user="", target="", address="", last_days=0, page=1):
          "start": readable(s["start"]),
          "end": "still open" if s["open"] else readable(s["end"]),
          "kind": kind(s), "id": s["id"],
-         "from_address": s["address"] or "unknown",
+         "from_address": s["address"] or
+                         "not kept (connection before an update)",
          "first_time_from_this_address": s["new_address"],
          "replay": replay(s["id"]) if s["replay"] or s["video"]
                    else "none, normal for this kind",
@@ -150,7 +151,10 @@ def read_session(id=0, place=None):
     data["start"] = readable(data["start"])
     data["replay"] = replay(id, place)
     if data["text"] is None:
-        data["text"] = "no recording"
+        data["text"] = "Recorded as a video, which only a person can " \
+            "watch: give the replay link." if data.pop("video", False) \
+            else "No recording: normal for a file copy, a direct command " \
+            "or a failed connection."
     return data
 
 

@@ -13,8 +13,8 @@ from app import app, db
 from app.models_mod.logentry import FileCopy, Logentry
 from app.models_mod.target import Target
 from . import recordings, utilities as utils
-from .sessions import answer, can_be_replayed, filtered, positive, reader, \
-    recording, sessions
+from .sessions import answer, can_be_replayed, filtered, has_video, positive, \
+    reader, recording, sessions
 
 # Seconds and lines of one answer: "next" goes on
 TIME = 8
@@ -184,7 +184,7 @@ def audit_read(number):
     data["command"] = data.pop("line")
     del data["where"]
     if not can_be_replayed(row[0]):
-        return answer(dict(data, text=None))
+        return answer(dict(data, text=None, video=has_video(row[0])))
     path = recording(row[0], "output")
     size = os.path.getsize(path)
     place = request.args.get("place", "")
