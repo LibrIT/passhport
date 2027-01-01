@@ -37,11 +37,10 @@ def run(command, method="none", stdin="", inputs=(), isatty=True, keys=KEYS,
 
 
 def test_request():
-    assert selfkey.request("add-key", []) == "add-key"
-    assert selfkey.request(" rm-key ", ["web"]) == "rm-key"
-    assert selfkey.request("add-key", ["add-key"]) is None
-    assert selfkey.request("web add-key", []) is None
-    assert selfkey.request(None, []) is None
+    assert selfkey.request("add-key") == "add-key"
+    assert selfkey.request(" rm-key ") == "rm-key"
+    assert selfkey.request("web add-key") is None
+    assert selfkey.request(None) is None
 
 
 @pytest.mark.parametrize("isatty", [True, False])

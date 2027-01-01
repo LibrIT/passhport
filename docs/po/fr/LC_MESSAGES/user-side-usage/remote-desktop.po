@@ -1,0 +1,56 @@
+msgid ""
+msgstr ""
+"Project-Id-Version: PaSSHport\n"
+"Language: fr\n"
+"Plural-Forms: nplurals=2; plural=(n > 1);\n"
+"MIME-Version: 1.0\n"
+"Content-Type: text/plain; charset=utf-8\n"
+"Content-Transfer-Encoding: 8bit\n"
+
+#: ../../user-side-usage/remote-desktop.rst
+msgid "Open a Windows server"
+msgstr "Ouvrir un serveur Windows"
+
+#: ../../user-side-usage/remote-desktop.rst
+msgid "If your admin gave you access to a Windows server, passhweb shows how to open it, with your own commands ready to copy: *Guides*, *Open a Windows server*."
+msgstr "Si votre admin vous a donné accès à un serveur Windows, passhweb montre comment l'ouvrir, avec vos propres commandes à copier : *Guides*, *Open a Windows server*."
+
+#: ../../user-side-usage/remote-desktop.rst
+msgid "In the browser"
+msgstr "Dans le navigateur"
+
+#: ../../user-side-usage/remote-desktop.rst
+msgid "On the page of passhweb, button *Connect* next to the server."
+msgstr "Sur la page de passhweb, bouton *Connect* à côté du serveur."
+
+#: ../../user-side-usage/remote-desktop.rst
+msgid "With your remote desktop"
+msgstr "Avec votre bureau à distance"
+
+#: ../../user-side-usage/remote-desktop.rst
+msgid "On Windows, in PowerShell:"
+msgstr "Sous Windows, dans PowerShell :"
+
+#: ../../user-side-usage/remote-desktop.rst
+msgid "On Linux, with FreeRDP (package ``freerdp3-x11`` on Debian and Ubuntu):"
+msgstr "Sous Linux, avec FreeRDP (paquet ``freerdp3-x11`` sous Debian et Ubuntu) :"
+
+#: ../../user-side-usage/remote-desktop.rst
+msgid "Your SSH key and your second factor are asked as usual. Then choose the server: type a part of its name, and press Enter. To go straight to it, add its name after ``--windows`` or ``--linux``."
+msgstr "Votre clé SSH et votre second facteur sont demandés comme d'habitude. Choisissez ensuite le serveur : tapez une partie de son nom, puis Entrée. Pour y aller directement, ajoutez son nom après ``--windows`` ou ``--linux``."
+
+#: ../../user-side-usage/remote-desktop.rst
+msgid "On Windows and Linux, the guide also has a launcher to download: an icon opens the list of your servers."
+msgstr "Sous Windows et Linux, le guide propose aussi un lanceur à télécharger : une icône ouvre la liste de vos serveurs."
+
+#: ../../user-side-usage/remote-desktop.rst
+msgid "On macOS, or with another program, this command shows what to type. It works once, for two minutes:"
+msgstr "Sous macOS, ou avec un autre programme, cette commande montre quoi taper. Cela marche une fois, pendant deux minutes :"
+
+#: ../../user-side-usage/remote-desktop.rst
+msgid "Without SSH key, open the bastion with your remote desktop, and log in with your password of passhweb and the code of your phone."
+msgstr "Sans clé SSH, ouvrez le bastion avec votre bureau à distance, et connectez-vous avec votre mot de passe de passhweb et le code de votre téléphone."
+
+#: ../../user-side-usage/remote-desktop.rst
+msgid "What happens on the server is recorded."
+msgstr "Ce qui se passe sur le serveur est enregistré."

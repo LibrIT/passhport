@@ -1,6 +1,6 @@
 /* Menu and top bar: the night blue of the dashboard and of the login page */
-.main-sidebar.sidebar-dark-primary, .main-header.navbar-gray-dark { background-color: #22303c; }
-.main-sidebar .brand-link, .main-header.navbar-gray-dark { border-bottom: 1px solid #35475a; }
+.main-sidebar.sidebar-dark-primary, .main-header.navbar-gray-dark { background-color: var(--night, #22303c); }
+.main-sidebar .brand-link, .main-header.navbar-gray-dark { border-bottom: 1px solid var(--nightline, #35475a); }
 
 .ltable a {
     display: block;
@@ -17,7 +17,7 @@
     font-size: 14px;
     font-weight: 400;
     line-height: 1;
-    text-shadow: 0 1px 0 #fff;
+    text-shadow: 0 1px 0 var(--card, #fff);
     opacity: .7;
     color: #3c8dbc;
     opacity: 0.7;
@@ -35,7 +35,7 @@
     font-size: 21px;
     font-weight: 700;
     line-height: 1;
-    text-shadow: 0 1px 0 #fff;
+    text-shadow: 0 1px 0 var(--card, #fff);
     opacity: .2;
     color: #b30000;
     opacity: 0.2;

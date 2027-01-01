@@ -68,7 +68,7 @@
                         {% for f in s.files %}<div>{{ f.date | logdate }} {{ f.way }}: {{ f.path }}{% if f.size is not none %} ({{ f.size | filesizeformat }}){% endif %}</div>{% endfor %}{% if s.files_count > s.files | length %}... the others are in the log of passhportd.{% endif %}</details>{% endif %}</td>
                     <td class="line">{{ s.start | logdate }}</td>
                     <td class="line wide">{% if s.open %}<span class="dot ok"></span>Connected, {% endif %}{{ s | sessionlength }}</td>
-                    <td class="do">{% if s.pid %}{{ disconnect(s.user, s.target, "/ajax/connection/ssh/disconnect/" ~ s.pid) }} {% endif %}{% if s.replay %}<a class="act small" href="/sessions/{{ s.id }}"><i class="fa fa-play"></i> Replay</a>{% endif %}</td>
+                    <td class="do">{% if s.pid %}{{ disconnect(s.user, s.target, "/ajax/connection/ssh/disconnect/" ~ s.pid) }} {% endif %}{% if s.replay or s.video %}<a class="act small" href="/sessions/{{ s.id }}"><i class="fa fa-play"></i> Replay</a>{% endif %}</td>
                 </tr>
             {% endfor %}
             </tbody>

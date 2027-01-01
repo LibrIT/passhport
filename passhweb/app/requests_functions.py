@@ -150,9 +150,10 @@ def user(name):
     return g.users[name]
 
 
-def access(username, target):
-    """True if this user can open an SSH session on this target now"""
-    return any(a["target"] == target and a["type"] == "ssh"
+def access(username, target, kind="ssh"):
+    """True if this user can open an SSH session (or rdp: a remote desktop) on
+       this target now"""
+    return any(a["target"] == target and a["type"] == kind
                for a in items("users", username, "access"))
 
 
@@ -168,6 +169,19 @@ def stream(path):
         r.close()
         return None
     return r
+
+
+def video(number, reader, part):
+    """Video of a remote desktop, or the part (header Range) that the player
+       wants. None without answer"""
+    try:
+        return requests.get(address("session/video/" + str(number)),
+                            params={"by": reader}, stream=True,
+                            headers={"Range": part} if part else None,
+                            verify=config.certificate_path)
+    except requests.RequestException as e:
+        app.logger.error("ERROR connecting to PaSSHportd: " + str(e))
+        return None
 
 
 def proxypost(path, data):
@@ -287,10 +301,12 @@ def overview(element, username, people):
             own = {a["target"] for a in access}
             found["items"] = [t for t in found["items"] if t["name"] in own]
         reached = {a["target"] for a in access
-                   if a["type"] == "ssh"} if config.WEB_SSH else ()
+                   if a["type"] == "ssh" or a["type"] == "rdp" and config.RDP
+                   } if config.WEB_SSH else ()
         for t in found["items"]:
             t["connect"] = t["name"] in reached
-            t["files"] = t["connect"] and bool(config.WEB_FILES)
+            t["files"] = t["connect"] and t["type"] == "ssh" and \
+                bool(config.WEB_FILES)
     elif element in ("usergroup", "targetgroup"):
         mine = (user(username) or {}).get("manager_of", [])
         shown = shown + ("users", "targets", "groups", "managers", "down",
@@ -403,7 +419,7 @@ def get_accessible_database_datatable(user):
                        htmlaskbutton(data["target"], useraccess),
                        htmldbcloseaccess(data["target"], useraccess)]
                       for data in escape(items("users", user, "access"))
-                      if data["type"] != "ssh"])
+                      if data["type"] not in ("ssh", "rdp")])
 
 
 def get_password_datatable(targetname):

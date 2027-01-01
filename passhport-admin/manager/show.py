@@ -72,6 +72,9 @@ def target(call, name):
                   "Change password: " + str(t["change_password"]),
                   "Change SSH key: " + str(t["change_key"]),
                   "SSH key: " + t["ssh_key"]]
+    elif t["type"] == "rdp":
+        lines.append("Password: " + ("set" if t["password_set"] else
+                                     "none, nobody can connect"))
     else:
         lines.append("Session duration: " + str(t["session_hours"]) + "h")
     lines += [

@@ -1,5 +1,6 @@
 <!DOCTYPE html>
-<html>
+{% set theme = user_news().theme %}
+<html{% if theme and theme != "light" %} data-theme="{{ theme }}"{% endif %}>
 <head>
     <meta charset="utf-8">
     <meta name="viewport" content="width=device-width, initial-scale=1">
@@ -64,8 +65,9 @@
         body.over main { outline: 3px dashed #fff; outline-offset: -8px; background: #edf5fa }
         @media (max-width: 640px) { .date { display: none } .size { width: 76px } main { padding: 10px; border-radius: 0 } }
     </style>
+    {% if theme and theme != "light" %}<link rel="stylesheet" href="/static/librit/theme.css">{% endif %}
 </head>
-<body>
+<body class="files">
     <header><i class="fa fa-server"></i><b>{{ target }}</b></header>
     <main data-target="{{ target }}">
         <div class="bar">

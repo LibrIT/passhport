@@ -1,0 +1,18 @@
+{# Only for the user themselves: news.py, news.js #}
+{% set mine = user_news() %}
+{% set won = mine["items"] | length - mine.left | length %}
+<div class="wins" id="achievements">
+    <div class="rank"><img src="/static/librit/ranks/{{ RANKS[mine.rank] | lower }}.svg" alt="" width="72" height="72">
+        <div><strong>{{ RANKS[mine.rank] }}</strong><span class="soft">{{ won }} of {{ mine["items"] | length }} achievements. Only you see them</span></div></div>
+    <h2>Achievements</h2>
+    <div class="medals">
+        {% for i in mine["items"] %}{% set got = i.key in mine.done %}<button type="button" class="medal{{ " won" if got }}" data-news="{{ i.key }}" title="{{ "See it again" if got else "Show me" }}"><span class="hexagon"><svg viewBox="0 0 48 48" aria-hidden="true"><path d="M24 2l19 11v22L24 46 5 35V13z"/></svg><i class="fa fa-{{ i.icon }}" aria-hidden="true"></i></span><strong>{{ i.badge }}</strong><span>{{ i.title }}</span></button>{% endfor %}
+    </div>
+    <div id="themes">
+        <h2>Theme</h2>
+        <div class="themes">
+            {% for name, text, needed, colours in all_themes(mine.done) %}{% set page, card, main = colours.split(" ") %}<button type="button" data-choice="{{ name }}" aria-pressed="{{ "true" if name == mine.theme else "false" }}"{% if needed > mine.rank %} disabled title="Rank {{ RANKS[needed] }}"{% endif %}><i style="background: linear-gradient(90deg, {{ page }} 40%, {{ card }} 40% 72%, {{ main }} 72%)"></i>{{ text }}{% if needed > mine.rank %} <span class="soft">{{ RANKS[needed] }}</span>{% endif %}</button>{% endfor %}
+        </div>
+        {% if elt.ssh_keys and (mine.theme != "light" or mine.menu) %}<button type="button" class="act small" id="menutheme" aria-pressed="{{ "true" if mine.menu else "false" }}">{{ "No colours in" if mine.menu else "Same colours in" }} the SSH menu</button>{% endif %}
+    </div>
+</div>

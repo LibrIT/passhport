@@ -29,12 +29,9 @@ def alias(targetname):
     return UNSAFE_ALIAS_CHARS.sub("_", targetname)
 
 
-def is_request(originalcmd, targetnames):
-    """True if the client asks for its ssh configuration (a target with
-       the same name keeps the priority: ssh bastion ssh-config connects
-       to it, as before)"""
-    return bool(originalcmd) and originalcmd.strip() == COMMAND and \
-           COMMAND not in targetnames
+def is_request(originalcmd):
+    """True if the client asks for its ssh configuration"""
+    return bool(originalcmd) and originalcmd.strip() == COMMAND
 
 
 def build(targetnames, username, hostname, port, login, date):

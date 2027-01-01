@@ -7,7 +7,7 @@ import pytest
 
 import config
 from app import app as flask_app, db, salt
-from app.models_mod import passentry
+from app.models_mod import passentry, target
 
 DEFAULT = '"thepasshportsafeandsecuresalt"'
 
@@ -73,6 +73,16 @@ def test_not_generated_when_passwords_stored(saltfile, caplog):
     assert "SALT still has its default value" in caplog.text
     # The stored passwords stay readable
     assert passentry.Passentry.query.first().decryptpassword() == "rootpwd"
+
+
+def test_not_generated_with_the_password_of_a_windows_server(saltfile):
+    t = target.Target(name="win01", hostname="win01", targettype="rdp")
+    t.write_secret("p")
+    db.session.add(t)
+    db.session.commit()
+    assert salt.stored_passwords() == 1
+    salt.setup()
+    assert not os.path.exists(saltfile) and t.read_secret() == "p"
 
 
 def test_not_generated_when_database_unknown(saltfile, monkeypatch, caplog):

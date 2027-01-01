@@ -32,6 +32,26 @@ Update
 
 Run the same command again, every month for example: the containers also get the security updates of Debian and PostgreSQL. The SSH connections are cut. The database is saved in ``/opt/passhport/backups`` before a change of its structure.
 
+Windows servers
+---------------
+
+The relay of the remote desktops adds about 400 MB to the image: it is not there by default. In
+``/opt/passhport``, add these lines to the file ``.env``:
+
+.. code-block:: none
+
+  COMPOSE_FILE=compose.yaml:compose.rdp.yaml
+  RDP_PORT=3389
+
+Then:
+
+.. code-block:: none
+
+  docker compose up -d --build
+  docker compose exec passhport /home/passhport/passhport/tools/bin/passhport-rdp.sh on
+
+See :doc:`remote-desktop`.
+
 Everyday commands
 -----------------
 

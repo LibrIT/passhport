@@ -1,6 +1,6 @@
 #!/bin/bash
 # There is no systemd in the container: the few commands of the PaSSHport
-# scripts, for apache2 and passhport-webssh (both started by start.sh)
+# scripts, for apache2, passhport-webssh and passhport-rdp (started by start.sh)
 STOPPED=/run/apache2-stopped
 QUIET=0
 WORDS=()
@@ -29,6 +29,11 @@ do
         # start.sh starts it again if it is on in passhweb.ini
         "restart passhport-webssh"|"stop passhport-webssh"|"disable passhport-webssh")
             pkill -u passhport -f passhweb/webssh.py || true ;;
+        # The same, with passhportd.ini
+        "restart passhport-rdp") touch /run/passhport-rdp.start; pkill -u passhport -f rdp/service.py || true ;;
+        "stop passhport-rdp"|"disable passhport-rdp") pkill -u passhport -f rdp/service.py || true ;;
+        "is-active passhport-rdp")
+            pgrep -u passhport -f rdp/service.py > /dev/null || STATUS=3 ;;
         "is-active passhport-webssh")
             for i in 1 2 3 4 5 6
             do

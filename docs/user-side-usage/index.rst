@@ -10,3 +10,4 @@ This chapter shows how to connect to a target, through PaSSHport, from key gener
    connect_to_passhport
    scp
    mfa
+   remote-desktop
