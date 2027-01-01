@@ -18,7 +18,8 @@ HEADERS = {"X-PaSSHport-Key": KEY, "X-PaSSHport-User": "admin"}
 ANSWERS = ("session/", "access/", "dashboard/")
 SESSION = {"id": 7, "start": "20261201T080000", "end": "", "open": True,
            "user": "bob", "target": "web01", "command": "secret",
-           "replay": True}
+           "replay": True, "video": False, "address": "192.0.2.7",
+           "new_address": True, "files": [{"way": "upload", "path": "/f"}]}
 
 
 @pytest.fixture
@@ -92,8 +93,9 @@ def test_addresses(client, asked, monkeypatch):
 @pytest.mark.parametrize("name", [
     "bob", "mgr", "nobody", "", "{{USER_EMAIL}}", "x/../admin", "..",
     "admin?x", "admin#", "admin%00", "../issuperadmin/admin", "a" * 300])
-def test_only_the_superadmins(client, asked, caplog, name):
-    for question in mcp.TOOLS:
+def test_only_the_superadmins(client, asked, caplog, monkeypatch, name):
+    monkeypatch.setattr(config, "MCP_SESSIONS", True)
+    for question in mcp.tools():
         failed, answer = tool(client, question, headers=dict(
             HEADERS, **{"X-PaSSHport-User": name}))
         assert failed and list(answer) == ["error"]
@@ -178,6 +180,59 @@ def test_stateless_protocol(client, asked):
     assert ask("tools/list", mcp.STATELESS, "x").status_code == 400
 
 
+def names(client):
+    return [t["name"] for t in
+            send(client, "tools/list").json["result"]["tools"]]
+
+
+def test_an_ai_outside_never_reads_the_sessions(client, asked, monkeypatch):
+    posts = []
+    monkeypatch.setattr(rf, "post", lambda *a, **k: posts.append(a))
+    assert config.MCP_SESSIONS is False
+    assert names(client) == ["list_accesses", "list_targets", "list_sessions",
+                             "overview"]
+    for name in mcp.CONTENT_TOOLS:
+        r = send(client, "tools/call", {"name": name, "arguments": {}})
+        assert r.json["error"]["code"] == -32602
+    s, = tool(client, "list_sessions")[1]["sessions"]
+    assert "command" not in s and "copied_files" not in s
+    assert s["from_address"] == "192.0.2.7" and s["kind"] == "terminal"
+    assert s["first_time_from_this_address"] is True and posts == []
+
+
+def test_an_ai_of_the_company(client, asked, monkeypatch, caplog):
+    posts = []
+
+    def post(path, data, author=None, errors=False):
+        posts.append((path, data))
+        return json.dumps({"found": [
+            {"session": 7, "start": "20261201T080000", "user": "bob",
+             "target": "web01", "where": "screen", "line": "vi x",
+             "place": 40}], "next": {"session": 6, "place": 9}}) \
+            if data.get("text") != "(" else "ERROR: Unmatched ("
+    monkeypatch.setattr(rf, "post", post)
+    monkeypatch.setattr(config, "MCP_SESSIONS", True)
+    assert names(client)[-3:] == list(mcp.CONTENT_TOOLS)
+    failed, data = tool(client, "search_sessions", text="vi s3cret",
+                        targets="web,db", last_days=5, next="8:3")
+    assert posts[0][0] == "audit/search"
+    assert posts[0][1]["by"] == "admin (AI)" and posts[0][1]["from"]
+    assert (posts[0][1]["session"], posts[0][1]["place"]) == ("8", "3")
+    assert data["next"] == "6:9" and data["complete"] is False
+    assert data["found"][0]["replay"].endswith("/sessions/7?place=40")
+    assert "MCP search_sessions" in caplog.text
+    assert "s3cret" not in caplog.text
+    assert "Unmatched" in tool(client, "search_sessions", text="(")[1]["error"]
+    tool(client, "check_sessions")
+    assert posts[-1][0] == "audit/check" and posts[-1][1]["from"]
+    get = rf.get
+    monkeypatch.setattr(rf, "get", lambda path: asked.append(path) or (
+        json.dumps({"start": "20261201T080000", "text": None})
+        if path.startswith("audit/read/7?") else get(path)))
+    data = tool(client, "read_session", id=7, place=0)[1]
+    assert data["text"] == "no recording" and "place=0" in asked[-1]
+
+
 @pytest.mark.skipif(os.name == "nt" or not shutil.which("bash"),
                     reason="needs bash")
 @pytest.mark.parametrize("before", [
@@ -190,11 +245,11 @@ def test_script_writes_the_ini(tmp_path, before):
     script = os.path.join(os.path.dirname(__file__), "..", "..", "tools",
                           "bin", "passhport-mcp.sh")
     with open(script) as f:
-        function = f.read().split("# Write KEY_HASH")[1].split("\n}\n")[0]
+        function = f.read().split("# Write a setting")[1].split("\n}\n")[0]
     old, new = configparser.ConfigParser(), configparser.ConfigParser()
     old.read(ini)
     for value in ("abc", "def", ""):
-        subprocess.run(["bash", "-c", "INI=%s\n#%s\n}\nset_hash '%s'" % (
+        subprocess.run(["bash", "-c", "INI=%s\n#%s\n}\nset_mcp KEY_HASH '%s'" % (
             ini, function, value)], check=True)
         new = configparser.ConfigParser()
         new.read(ini)

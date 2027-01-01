@@ -7,6 +7,7 @@ from sqlalchemy import func
 from app import app, db
 from app.models import User_Log, Target_Log
 from app.models_mod.logentry import Logentry
+from app.models_mod.target import Target
 from app.models_mod.user import User
 from .dashboard import LOG_DATE, answer, log_date
 
@@ -28,6 +29,21 @@ def last_connections():
         .join(Logentry, Logentry.id == User_Log.logentry_id) \
         .group_by(User_Log.user_id, Target_Log.target_id)
     return {(r[0], r[1]): r[2] for r in rows}
+
+
+@app.route("/internal/access/targets")
+def access_targets():
+    """Targets with ?text= in their name, address, comment or targetgroups"""
+    text = request.args.get("text", "").strip().lower()
+    rows = []
+    for t in Target.query.order_by(Target.name):
+        row = {"target": t.name, "hostname": t.hostname,
+               "comment": t.comment or "", "type": t.targettype,
+               "targetgroups": sorted(g.name for g in t.memberoftg)}
+        if any(text in word.lower() for word in (
+                t.name, t.hostname, t.comment or "", *row["targetgroups"])):
+            rows.append(row)
+    return answer({"total": len(rows), "targets": rows[:LIMIT]})
 
 
 @app.route("/internal/access/list")

@@ -110,6 +110,8 @@ DBP            = conf.getboolean("Modules", "DBP",
 """ Questions of an AI chatbot (app/mcp.py) """
 # SHA-256 of its key, written by tools/bin/passhport-mcp.sh. Empty: off
 MCP_KEY_HASH = conf.get("MCP", "KEY_HASH", fallback="").strip().lower()
+# The AI is in the company: it can read the sessions too
+MCP_SESSIONS = conf.getboolean("MCP", "SESSIONS", fallback=False)
 MCP_ALLOWED_IPS = [ipaddress.ip_network(n.strip(), strict=False) for n in
                    conf.get("MCP", "ALLOWED_IPS", fallback="").split(",")
                    if n.strip()]
