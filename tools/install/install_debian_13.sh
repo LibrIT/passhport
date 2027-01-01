@@ -165,19 +165,8 @@ generate_ssl_certs()
 {
   # SSL Certificates time!
   echo -e "${BLUE}Creating some http certificates for the passhportd service${NC}"
-  ${PASSHPORTDO} "mkdir -p /home/passhport/certs"
-  ${PASSHPORTDO} "chmod 700 /home/passhport/certs"
-  ${PASSHPORTDO} "openssl genrsa -out "/home/passhport/certs/key.pem" 4096"
-  sed -i -e "s#^\(DNS.*\s*=\s*\)TO_CHANGE#\1`hostname -f`#g" /home/passhport/passhport/tools/confs/openssl-for-passhportd.cnf
-  openssl req -new -key "/home/passhport/certs/key.pem" \
-    -config "/home/passhport/passhport/tools/confs/openssl-for-passhportd.cnf" \
-    -out "/home/passhport/certs/cert.pem" \
-    -subj "/C=FR/ST=Ile De France/L=Ivry sur Seine/O=LibrIT/OU=DSI/CN=passhport.librit.fr" \
-    -x509 \
-    -days 365 \
-    -sha256 \
-    -extensions v3_req
-    echo
+  bash /home/passhport/passhport/tools/bin/passhport-certificate.sh new
+  echo
 }
 
 configure_database()

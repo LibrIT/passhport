@@ -2,6 +2,8 @@
 """Files copied with passhweb: always in the log"""
 from datetime import datetime, timedelta
 
+import os
+
 import pytest
 
 import config
@@ -54,11 +56,23 @@ def test_refused(client, copy):
     assert FileCopy.query.count() == 1
 
 
-def test_direct_download(client, copy, monkeypatch):
-    class Popen(object):
-        def __init__(self, args, **kw):
-            self.stdout = iter([b"data"])
-    monkeypatch.setattr(views.subprocess, "Popen", Popen)
+@pytest.fixture
+def target(monkeypatch):
+    """The command for the target runs here: target("printf data")"""
+    real, started = views.subprocess.Popen, []
+
+    def answers(command=None):
+        def popen(args, **kw):
+            started.append(real(["sh", "-c", command or args[-1]], **kw))
+            return started[-1]
+        monkeypatch.setattr(views.subprocess, "Popen", popen)
+        return started
+    yield answers
+    assert filecopy.busy == [] and all(p.poll() is not None for p in started)
+
+
+def test_direct_download(client, copy, target):
+    target("printf data")
     form = {"target": "web", "filename": "/etc/x"}
     assert client.post("/internal/download", data=form).data == b"data" # API
     assert FileCopy.query.count() == 0
@@ -80,12 +94,55 @@ def test_many_files(client, copy, monkeypatch):
     assert session["files_count"] == 3 and len(session["files"]) == 2
 
 
-def test_direct_download_alert(client, copy, monkeypatch):
+def ask(client, name, user="alice"):
+    return client.post("/internal/download", data={
+        "target": "web", "filename": str(name), "user": user, "ip": "::1"})
+
+
+def test_only_files(client, copy, target, tmp_path):
+    target()
+    for name, text in (("full", b"x" * 200000), ("empty", b"")):
+        (tmp_path / name).write_bytes(text)
+        r = ask(client, tmp_path / name)
+        assert r.status_code == 200 and r.data == text
+    os.mkfifo(tmp_path / "fifo")
+    for name in (tmp_path / "fifo", tmp_path, tmp_path / "no", "/dev/zero"):
+        assert ask(client, name).status_code == 404
+
+
+def test_the_browser_leaves(client, copy, target):
+    target("printf start; exec sleep 60")
+    ask(client, "/x").close()
+
+
+def test_a_target_which_says_nothing(client, copy, target, monkeypatch):
+    monkeypatch.setattr(filecopy, "SILENCE", 0.3)
+    target("sleep 60")
+    assert ask(client, "/x").status_code == 404
+    target("printf start; exec sleep 60") # a part is not the file
+    with pytest.raises(OSError):
+        ask(client, "/x").data
+    target("printf start; exit 1")
+    with pytest.raises(OSError):
+        ask(client, "/x").data
+
+
+def test_places_left_for_the_logins(client, copy, target):
+    target("printf data")
+    assert filecopy.take_place("alice")
+    assert ask(client, "/x").status_code == 503 # one each
+    assert filecopy.take_place("carol")
+    assert ask(client, "/x", "").status_code == 503
+    assert client.post("/internal/prepdownload", data={
+        "target": "web", "filename": "/x"}).status_code == 503
+    filecopy.leave_place("carol")
+    filecopy.leave_place("alice")
+    assert ask(client, "/x").data == b"data"
+
+
+def test_direct_download_alert(client, copy, target, monkeypatch):
     """First use of a target, by a download too"""
-    class Popen(object):
-        def __init__(self, args, **kw):
-            self.stdout = iter([b"data"])
-    monkeypatch.setattr(views.subprocess, "Popen", Popen)
+    target("printf data")
     sent = []
     monkeypatch.setattr(filecopy.alert, "check", lambda u, t, date, ip:
                         (u.name, t.name, ip, Logentry.query.count()))

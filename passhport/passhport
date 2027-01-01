@@ -200,6 +200,8 @@ def checkandconnect(indexed_target_list, choice, username, originalcmd,
     filename   = NODE_NAME + "-" + isodate + "-PID" + \
                  str(pid) + "-" + targetname + "-" + \
                  login + "@" + target + "-" + username
+    # Room of the database, and of the name of a file (255 with its suffix)
+    filename   = filename.encode()[:200].decode(errors="ignore")
     filelog    = pathlog + filename
     port       = get(url_passhport + "internal/target" + "/port/" + \
                  quote(targetname, safe=""))
@@ -234,7 +236,9 @@ def checkandconnect(indexed_target_list, choice, username, originalcmd,
                                .split() or [""])[0]}
 
     # We log with this PID (will be the same than the ssh connection)
-    r = post("logentry/create", data)
+    if post("logentry/create", data) == 1:
+        sys.exit("PaSSHport can't write this connection in its log: " +
+                 "connection refused. Tell your administrator.")
 
     # sftp/rsync relay, SCP if scpcmd is set, else ssh.
     if relaymode:

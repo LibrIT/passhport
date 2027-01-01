@@ -1355,11 +1355,13 @@ def indirectdownload():
         return refusal
     session["code_used"] = True
     req = rf.proxypost("download", data = data)
-    if req.status_code != 200:
-        return "ERROR: the file can't be read", 502, \
+    if req is None or req.status_code != 200:
+        busy = req is not None and req.status_code == 503
+        return req.text if busy else "ERROR: the file can't be read", 502, \
                {"content-type": "text/plain; charset=utf-8"}
-    resp = Response(stream_with_context(req.iter_content(chunk_size=1024)), 
-                    content_type = "application/octet-stream") 
+    resp = Response(stream_with_context(req.iter_content(chunk_size=65536)),
+                    content_type = "application/octet-stream")
+    resp.call_on_close(req.close)
     # Renaming the filename to be the same than the real
     resp.headers['Content-Disposition'] = 'attachment; filename="' + \
         re.sub(r'[^A-Za-z0-9._-]', '_', data["filename"].split("/")[-1]) + '"'
