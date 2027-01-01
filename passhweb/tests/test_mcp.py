@@ -38,7 +38,7 @@ def asked(api, monkeypatch):
         if path.startswith("dashboard/admin"):
             return json.dumps({"superadmins": [{"name": "admin", "last": ""}],
                                "expiring": [{"expires": "20261201T080000"}],
-                               "per_day": [1], "old_keys": list(range(500))})
+                               "per_day": [1], "per_hour": [1], "old_keys": list(range(500))})
         return get(path)
     monkeypatch.setattr(rf, "get", fake)
     monkeypatch.setattr(config, "MCP_KEY_HASH",
@@ -126,7 +126,7 @@ def test_answers(client, asked, caplog):
     assert answer["accesses"][0]["last_used"] == "never"
     assert "unused_days=90" in asked[-1]
     failed, answer = tool(client, "overview")
-    assert "per_day" not in answer
+    assert "per_day" not in answer and "per_hour" not in answer
     assert answer["superadmins"][0]["last"] == "never"
     assert answer["expiring"][0]["expires"] == "2026-12-01 08:00"
     assert answer["old_keys"][-1] == "... and 300 others"

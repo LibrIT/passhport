@@ -87,7 +87,8 @@ def list_sessions(user="", target="", last_days=0, page=1):
 
 def overview():
     data = ask("dashboard/admin", days=30)
-    for name in ("per_day", "recent", "top_targets", "single_key_admins"):
+    for name in ("per_day", "per_hour", "recent", "top_targets",
+                 "single_key_admins"):
         data.pop(name, None)
     for a in data["superadmins"]:
         a["last"] = a["last"] or "never"
