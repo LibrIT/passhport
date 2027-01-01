@@ -132,19 +132,10 @@ def api_user_news_seen(name):
         {"content-type": "application/json"}
 
 
-@app.route("/internal/user/news/<name>/menu")
-def api_user_news_menu(name):
-    """Theme of the SSH menu, empty: no color, as always"""
-    u = utils.get_user(name)
-    progress = read(u) if u else {}
-    return utils.response(progress.get("theme", "")
-                          if progress.get("menu") else "", 200)
-
-
 @app.route("/internal/user/news/<name>", methods=["POST"])
 def api_user_news_change(name):
     """action: wait, asked, done, hide, start, theme or menu. Called by
-       passhweb, which knows the names, and by the script passhport (asked)"""
+       passhweb and by the script passhport, which know the names"""
     u = utils.get_user(name)
     if not u:
         return no_user(name)

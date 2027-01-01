@@ -18,7 +18,7 @@ from connections_utils import scp
 from connections_utils import relay
 from ui_utils import completer
 from ui_utils import sshconfig
-from ui_utils import theme
+from ui_utils import menu
 from ui_utils import apitoken
 from ui_utils import mfa
 from ui_utils import selfkey
@@ -306,8 +306,7 @@ def build_targets_list(target_list):
     return indexed_target_list
 
 
-def build_commented_targets_list(target_list, tabulations=0,
-                                 paint=lambda kind, text: text):
+def build_commented_targets_list(target_list, tabulations=0):
     """ Build a targets list in a readable and numbered list format"""
     indexed_target_list = []
     table = []
@@ -328,7 +327,6 @@ def build_commented_targets_list(target_list, tabulations=0,
                 line.append(each_target.split(" ")[1]) # target name
                 line.append(" ".join(each_target.split(" ")[2:3])) # hostname
                 line.append(" ".join(each_target.split(" ")[3:])) # comment
-            line[:2] = paint("number", line[0]), paint("name", line[1])
             table.append(line)
 
     if tabulations:
@@ -398,13 +396,49 @@ def ssh_config(username, target_list):
              {"action": "asked"})
 
 
-def menu_painter(username):
-    """Colors of the menu, none by default"""
-    if not mfa.has_color(os.environ.get("TERM"), sys.stdout.isatty()):
-        return theme.painter("", {})
-    status, name = api_call("GET", "user/news/" + quote(username, safe="") +
-                            "/menu")
-    return theme.painter(name.strip() if status == 200 else "", os.environ)
+def web_ranks():
+    """The ranks, which open the themes, are won in passhweb: does somebody
+       log in there?"""
+    web = configparser.ConfigParser(interpolation=None)
+    try:
+        web.read("/etc/passhport/passhweb.ini", encoding="utf-8")
+        return web.getboolean("Modules", "LDAP", fallback=False)
+    except (configparser.Error, OSError, ValueError):
+        return False
+
+
+def choose(username, notes):
+    """The server chosen in the menu, None if the user leaves, False if the
+       menu can't be shown here: terminal too simple, older passhportd"""
+    if not menu.possible(os.environ, sys.stdin.isatty() and
+                         sys.stdout.isatty()):
+        return False
+    status, text = api_call("GET", "user/menu/" + quote(username, safe=""))
+    try:
+        data = json.loads(text) if status == 200 else {}
+        servers = menu.from_answer(data, not UNIQ_TARGETS_ID)
+    except (KeyError, TypeError, ValueError):
+        return False
+    if not servers:
+        return False
+
+    def save(theme):
+        """The same theme in passhweb. "": the colours of the terminal"""
+        news = "user/news/" + quote(username, safe="")
+        if theme:
+            api_call("POST", news, {"action": "theme", "key": theme})
+        api_call("POST", news, {"action": "menu",
+                                "key": "on" if theme else "off"})
+
+    if os.environ.get("PASSHPORT_BACK") == "255":
+        # ssh failed: the menu would hide why
+        try:
+            input("\nPress Enter to go back to your servers. ")
+        except EOFError:
+            return None
+    unlocked, locked = menu.themes_of(data["rank"] if web_ranks() else None)
+    return menu.Menu(username, servers, data["theme"], unlocked, save, locked,
+                     notes=notes, groups=data["groups"]).run()
 
 
 def api_call(method, path, data=None):
@@ -707,6 +741,7 @@ if __name__ == '__main__':
     #Construct the indexted targets list
     indexed_target_list = build_targets_list(target_list)
 
+    notes = [] # shown again in the menu, which hides what is above
     # Notify the user if the previous session ended by expiration.
     expired_notice = os.path.join(os.path.expanduser("~"), "var",
                      "passhport-expired-" + username.replace("/", "_"))
@@ -716,6 +751,7 @@ if __name__ == '__main__':
             if message:
                 # stdout belongs to scp/sftp/rsync in non interactive mode
                 print(message, file=sys.stderr if originalcmd else sys.stdout)
+                notes.append(message)
         os.remove(expired_notice)
 
     # Old SSH key: tell the user, never the scripts, nor after each session.
@@ -726,6 +762,7 @@ if __name__ == '__main__':
         reminder = key_reminder(username)
         if reminder:
             print("\n" + reminder + "\n", file=sys.stderr)
+            notes.append(reminder)
 
     # Check if it's interactive ssh or another type of connection:
     if sshconfig.is_request(originalcmd):
@@ -762,19 +799,29 @@ if __name__ == '__main__':
 
     else:
         # We handle the interactive ssh connection
-        paint = menu_painter(username)
-        print(paint("title", "Welcome {}.".format(username)))
+        server = choose(username, notes)
+        if server is None:
+            print("Exiting at your own sweet will.")
+            sys.exit(0)
+        if server:
+            # Alone in the list: two names may only differ by their capitals
+            checkandconnect([" ".join((server.number, server.key,
+                                       server.address))],
+                            server.key, username, originalcmd)
+            sys.exit(status_code(exit_status))
+
+        # No such menu in this terminal: the list, and a question
+        print("Welcome {}.".format(username))
         ugroups = get(url_passhport + "internal/user/attachedto/usergroup/" + \
                   username)
         if ugroups != "":
             print("You are currently attached to this usergroups:\n" + ugroups)
 
-        print(paint("title", "Here is the list of servers you can access:"))
+        print("Here is the list of servers you can access:")
 
         # Print servers the user can access, 
         # with a blank line between each entry
-        print(build_commented_targets_list(target_list, tabulations=1,
-                                           paint=paint))
+        print(build_commented_targets_list(target_list, tabulations=1))
 
 
         # Prepare completion system with a simplified targetname list

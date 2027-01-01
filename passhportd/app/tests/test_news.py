@@ -44,7 +44,6 @@ def test_nothing_at_first(bob):
     seen = bob()
     assert isinstance(seen.pop("on"), list)
     assert seen == {"connected": False, "types": []}
-    assert bob("/menu") == (200, "")
 
 
 def test_done_and_rank(bob):
@@ -121,15 +120,6 @@ def test_only_what_is_on(bob, tmp_path, monkeypatch):
     assert "targetkeys" in bob()["on"]
 
 
-def test_theme_of_the_menu(bob):
-    bob(action="theme", key="nord")
-    assert bob("/menu") == (200, "")
-    bob(action="menu", key="on")
-    assert bob("/menu") == (200, "nord")
-    bob(action="menu", key="off")
-    assert bob("/menu") == (200, "")
-
-
 def test_wrong_values(bob, client):
     for data in ({"action": "done", "key": "<b>"}, {"action": "done"},
                  {"action": "wait", "key": "other"}, {"action": "x"},
@@ -137,7 +127,6 @@ def test_wrong_values(bob, client):
         assert bob(**data)[0] == 417, data
     assert User.query.one().progress is None
     assert client.get("/internal/user/news/nobody").status_code == 417
-    assert client.get("/internal/user/news/nobody/menu").data == b""
 
 
 def test_broken_text_is_forgotten(bob):

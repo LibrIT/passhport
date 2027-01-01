@@ -165,7 +165,7 @@ RANKS = ["Noob", "Silver", "Gold", "Platinum", "Diamond"]
 # Share of their own achievements, in %, for each rank
 SHARES = [0, 25, 50, 75, 100]
 # name, text, rank which opens it, its colours in the page (page, card, main).
-# The colours: static/librit/theme.css, passhport/ui_utils/theme.py for SSH
+# The colours: static/librit/theme.css, passhport/ui_utils/menu.py for SSH
 THEMES = [("light", "Light", 0, "#f4f6f9 #ffffff #2a759f"),
           ("dark", "Dark", 0, "#161c22 #212a33 #62b0dc"),
           ("nord", "Nord", 1, "#2e3440 #3b4252 #88c0d0"),

@@ -14,6 +14,7 @@ this repository (published on [docs.passhport.org](https://docs.passhport.org)).
 
 ### Changed
 
+- **The menu of SSH is a list which shrinks while you type**: a part of the name, of the address or of the comment, or a group. The servers used last are just above what you type, Enter goes back to the last one, and a typing error shows the close names. The number, the name and Tab work as before. `/theme` changes the colours, with the themes of the website. **Breaking:** a script which waits for the question "Type the number, name or hostname..." must use `ssh passhport@bastion target command` instead; without a terminal, the former list is still shown.
 - **Login page:** redone, with one question per screen: the password, then the phone, the security key or the command `web-login`. The last digit of the phone sends the code, a link to a server says where it goes, and a refusal says why.
 - **No access to Internet needed:** the browsers don't load the font of passhweb from Google any more.
 - **New installation:** it asks if it is for production (PostgreSQL) or a quick test (SQLite, `-q`). Before, PostgreSQL was installed but the database was always SQLite. The bastions already installed don't change.
