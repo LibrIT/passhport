@@ -3,7 +3,7 @@
 // somewhere else
 $(function () {
     var pill = $('#newspill'), shown = $(), timer = null, running = null, place = null
-    var medal = '<svg viewBox="0 0 48 48" aria-hidden="true"><path class="in" d="M24 2l19 11v22L24 46 5 35V13z"/><path class="tick" d="M14 25l7 7 14-15"/></svg>'
+    var hexagon = '<span class="hexagon"><svg viewBox="0 0 48 48" aria-hidden="true"><path d="M24 2l19 11v22L24 46 5 35V13z"/></svg></span>'
 
     function send(action, key) { return $.post('/ajax/news/' + action, {key: key || ''}) }
     function button(text, name, click) { return $('<button type="button">').text(text).addClass(name).click(click) }
@@ -13,7 +13,10 @@ $(function () {
             else sessionStorage.removeItem('news')
         } catch (e) {}
     }
+    // The veil alone, between two bubbles: a page without it would flash
+    function veil(on) { $('html').toggleClass('veiled', on) }
     function clear() {
+        veil(false)
         clearTimeout(timer)
         shown.remove()
         shown = $()
@@ -60,6 +63,7 @@ $(function () {
     function go() {
         var step = running.item.steps[running.step], hash = step.page.split('#')[1]
         clear()
+        veil(true)
         keep()
         if (!here(step.page)) return location.assign(step.page)
         if (hash && location.hash !== '#' + hash) location.hash = hash
@@ -74,7 +78,7 @@ $(function () {
         return $()
     }
     function show() {
-        if (!running) return
+        if (!running) return veil(false)
         var steps = running.item.steps, step = steps[running.step], last = running.step === steps.length - 1
         if (step.click && $(step.click).attr('aria-expanded') !== 'true') $(step.click).click()
         var title = $('<strong>').text(step.title)
@@ -89,6 +93,7 @@ $(function () {
             .append(title, $('<div>').text(step.text), line)).appendTo('body')
         if (place.length) place[0].scrollIntoView({block: place.outerHeight() > innerHeight - 240 ? 'start' : 'center'})
         put()
+        veil(false)
         line.find('button').first().trigger('focus', {preventScroll: true})
         if (step.wait) send('wait', step.wait).done(look)
         if (!window.konami) $.getScript('/static/librit/scripts/konami.js')
@@ -123,19 +128,38 @@ $(function () {
         if (++running.step < running.item.steps.length) return go()
         var item = running.item
         stop()
-        send('done', item.key).done(function (gained) { won(item.badge, gained) })
+        send('done', item.key).done(function (gained) { won(item.badge, gained, item.icon) })
     }
-    function won(name, gained) {
-        var box = $('<div class="news-won" role="dialog">').attr('aria-label', name).append(medal, $('<strong>').text(name))
-        if (gained.rank) box.append($('<p>').text('You are now ' + gained.rank + '.' +
-            (gained.themes.length ? (gained.themes.length > 1 ? ' New themes: ' : ' New theme: ') + gained.themes.join(', ') + '.' : '')))
-        else box.append($('<p>').text('Well done.'))
+    // The achievements, the themes and the pill are up to date
+    function reload() { location.reload() }
+    function dialog(name, box, click) {
+        clear()
         shown = $('<div class="news-hole none">').css({left: -9, top: -9, width: 1, height: 1})
-            .add(box.append(button('Continue', 'next', function () {
-                // The achievements, the themes and the pill are up to date
-                location.reload()
-            }))).appendTo('body')
-        box.find('button').focus()
+            .add($('<div class="news-won" role="dialog">').attr('aria-label', name)
+                .append(box, button('Continue', 'next', click))).appendTo('body')
+        shown.find('.next').focus()
+    }
+    function won(name, gained, icon) {
+        var badge = $(hexagon).append($('<i class="fa" aria-hidden="true">').addClass('fa-' + (icon || 'star')))
+        dialog(name, [badge, $('<strong>').text(name), $('<p>').text('Well done.')], function () {
+            gained.rank ? promoted(gained) : reload()
+        })
+    }
+    // A new rank: its badge, and what it opens
+    function promoted(gained) {
+        var image = '/static/librit/ranks/' + gained.rank.toLowerCase() + '.svg', themes = $('<div class="opened">')
+        gained.themes.forEach(function (theme) {
+            var c = theme[2]
+            themes.append(button('', 'theme', function () { send('theme', theme[0]).done(reload) }).append(
+                $('<i>').css('background', 'linear-gradient(90deg, ' + c[0] + ' 40%, ' + c[1] + ' 40% 72%, ' + c[2] + ' 72%)'),
+                $('<span>').text('Use ' + theme[1])))
+        })
+        dialog(gained.rank, [
+            $('<div class="emblem">').append($('<img alt="">').attr('src', image),
+                $('<span class="shine">').css({maskImage: 'url(' + image + ')', webkitMaskImage: 'url(' + image + ')'})),
+            $('<strong>').text(gained.rank)].concat(themes.children().length ?
+            [$('<p>').text(gained.themes.length > 1 ? 'New themes unlocked' : 'New theme unlocked'), themes] : []), reload)
+        shown.filter('.news-won').addClass('promoted ' + gained.rank.toLowerCase())
     }
     $(document).on('konami', function () {
         if (!running) return
@@ -145,10 +169,10 @@ $(function () {
         })
     })
 
-    pill.add('#newslink').click(function () { shown.is('.news-list') ? stop() : list() })
+    pill.click(function () { shown.is('.news-list') ? stop() : list() })
     $(document).keydown(function (event) { if (event.key === 'Escape' && shown.length) stop() })
         .click(function (event) {
-            if (shown.is('.news-list') && !$(event.target).closest('.news-list, #newspill, #newslink').length) stop()
+            if (shown.is('.news-list') && !$(event.target).closest('.news-list, #newspill').length) stop()
         })
     $(window).on('resize', put)
     addEventListener('scroll', put, true)
@@ -166,10 +190,13 @@ $(function () {
         send('menu', $(this).attr('aria-pressed') === 'true' ? 'off' : 'on').done(function () { location.reload() })
     })
 
+    // "Back" of the browser shows the page as it was left: under the veil
+    addEventListener('pageshow', function (event) { if (event.persisted) stop() })
+
     // Go on after a change of page. Another tab of the same user doesn't
     try { running = JSON.parse(sessionStorage.getItem('news')) } catch (e) {}
     if (running && (running.user !== $('.user-menu .dropdown-toggle span').text() || !here(running.item.steps[running.step].page))) stop()
-    if (running) setTimeout(show, 250)
+    if (running) setTimeout(show, 150)
     else if (pill.data('start') && here('/index')) {
         // Somebody who just arrived: only once
         send('start')

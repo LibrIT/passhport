@@ -156,7 +156,8 @@ def test_ranks(client, seen, api):  # noqa: F811
     login(client, "bob")
     seen["done"] = {"servers": "20270101", "old-one": "20270101"}
     r = client.post("/ajax/news/done", data={"key": "config"})
-    assert r.get_json() == {"rank": "Gold", "themes": ["Gruvbox"]}
+    assert r.get_json() == {"rank": "Gold", "themes": [
+        ["gruvbox", "Gruvbox", ["#282828", "#32302f", "#fabd2f"]]]}
     assert api[0][1]["rank"] == 2
     seen["done"]["config"], seen["rank"] = "20270101", 2
     assert client.post("/ajax/news/done", data={"key": "config"}

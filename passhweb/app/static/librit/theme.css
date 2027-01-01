@@ -64,7 +64,7 @@
 [data-theme] code, [data-theme] pre { color: var(--code) }
 [data-theme] .guides pre, [data-theme] .object pre, [data-theme] .object .list code { color: var(--ink) }
 [data-theme] .btn-primary, [data-theme] .btn-primary:hover, [data-theme] #newspill, [data-theme] .news-won .next { background: var(--main); border-color: var(--main); color: var(--onmain) }
-[data-theme] .btn-default, [data-theme] .btn-secondary { background: var(--tint); border-color: var(--edge); color: var(--ink) }
+[data-theme] .btn-default, [data-theme] .navbar-nav > .user-menu .user-footer .btn-default.btn, [data-theme] .btn-secondary { background: var(--tint); border-color: var(--edge); color: var(--ink) }
 [data-theme] .alert-danger { background: var(--badtint); border-color: var(--bad); color: var(--bad) }
 [data-theme] .alert-warning { background: var(--tint); border-color: var(--warn); color: var(--ink) }
 [data-theme] .alert-success { background: var(--goodtint); border-color: var(--good); color: var(--good) }
@@ -72,8 +72,8 @@
 [data-theme] .object .act.main:hover { color: var(--onmain) }
 [data-theme] .news-won { background: var(--night); color: var(--nightink) }
 [data-theme] .news-won p { color: var(--nightsoft) }
-[data-theme] .news-won .in { fill: var(--main); stroke: var(--hover) }
-[data-theme] .news-won .tick { stroke: var(--onmain) }
+[data-theme] .news-won .hexagon path { fill: var(--main); stroke: var(--hover) }
+[data-theme] .news-won .hexagon i { color: var(--onmain) }
 [data-theme] .news-hole { outline-color: var(--main) }
 /* Page of the files */
 [data-theme] .files { --text: var(--t-ink); --hover: var(--t-tint); background: var(--t-night) }

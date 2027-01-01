@@ -2,6 +2,9 @@
 {% set news = user_news() if userid else {} %}
 <html{% if news.theme and news.theme != "light" %} data-theme="{{ news.theme }}"{% endif %}>
     <head>
+        {# Before anything is drawn: no white page between two pages #}
+        {% if news %}<style>html { background: {{ news.page }} } .veiled { background: linear-gradient(#141d259e, #141d259e) {{ news.page }} }</style>
+        <script>try { if (sessionStorage.getItem('news')) document.documentElement.classList.add('veiled') } catch (e) {}</script>{% endif %}
         {% include 'html_elements/minimal_header.html' %}
         {% block head %}
         {% endblock %}

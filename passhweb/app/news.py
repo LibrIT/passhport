@@ -2,7 +2,8 @@
 """What's new: short presentations of a feature, on the real pages, and the
 achievements, ranks and themes they give. Never mandatory.
 
-To present a new feature, add an entry to ITEMS. Each step is a bubble:
+To present a new feature, add an entry to ITEMS. icon: one of Font Awesome,
+on the badge. Each step is a bubble:
   page   address where it is ({me}: name of the user, {group}: their first
          group), the one of the previous step by default
   on     what it shows: selectors, the first one which is on the page is used
@@ -17,7 +18,7 @@ Never ask to change something on the bastion: show where it is, and why."""
 
 ITEMS = [
     {"key": "dashboard", "title": "Your dashboard", "needs": ["superadmin"],
-     "badge": "On deck", "steps": [
+     "badge": "On deck", "icon": "compass", "steps": [
         {"page": "/index", "on": [".flags", ".fine"], "title": "Start here",
          "text": "What needs you, the most urgent in red. Click one to see "
                  "who or what."},
@@ -27,7 +28,7 @@ ITEMS = [
          "text": "The closer to 100%, the better. Click a ring to see who "
                  "or what is missing."}]},
     {"key": "servers", "title": "Your servers", "needs": ["not superadmin"],
-     "badge": "Home port", "steps": [
+     "badge": "Home port", "icon": "anchor", "steps": [
         {"page": "/index", "on": [".servers", ".box"],
          "title": "Your servers",
          "text": "All you can access, the last used first. Each one has its "
@@ -36,7 +37,7 @@ ITEMS = [
          "text": "The guides have the commands ready to copy, with the names "
                  "of your servers."}]},
     {"key": "group", "title": "Your group", "needs": ["manager"],
-     "badge": "Crew chief", "steps": [
+     "badge": "Crew chief", "icon": "users", "steps": [
         {"page": "/edit/usergroup/{group}#users",
          "on": ["#tab-users"], "title": "Who is in your group",
          "text": "You add and remove people yourself. No need for an admin."},
@@ -45,7 +46,8 @@ ITEMS = [
          "text": "Everybody in the group reaches these servers. Somebody "
                  "leaves the group, and it is over for them."}]},
     {"key": "sessions", "title": "Watch a session again",
-     "needs": ["superadmin"], "badge": "Instant replay", "steps": [
+     "needs": ["superadmin"],
+     "badge": "Instant replay", "icon": "history", "steps": [
         {"page": "/sessions", "on": ["#filters"], "title": "Find a session",
          "text": "By user, target or date."},
         {"on": ["#text"], "title": "Or by what was on the screen",
@@ -55,7 +57,7 @@ ITEMS = [
          "title": "Watch it again",
          "text": "As a video. You can go faster, and skip the silences."}]},
     {"key": "access", "title": "Who can go where", "needs": ["superadmin"],
-     "badge": "Gatekeeper", "steps": [
+     "badge": "Gatekeeper", "icon": "dungeon", "steps": [
         {"page": "/edit/user/{me}#targets", "on": ["#tab-targets"],
          "title": "All that a user can reach",
          "text": "Here it is your own page. Each line says where the access "
@@ -65,7 +67,8 @@ ITEMS = [
          "text": "These figures are filters. Click one: targets that nobody "
                  "uses, or that nobody can reach."}]},
     {"key": "accounts", "title": "Protect the accounts",
-     "needs": ["superadmin"], "badge": "Night watch", "steps": [
+     "needs": ["superadmin"],
+     "badge": "Night watch", "icon": "moon", "steps": [
         {"page": "/edit/user/{me}#keys",
          "on": ["#mfa_method", "#tab-keys"], "title": "Impose the MFA",
          "needs": ["mfaused"],
@@ -80,7 +83,9 @@ ITEMS = [
          "text": "For a contractor for example. Nothing to remember when "
                  "they leave."}]},
     {"key": "keys", "title": "Keys of the servers",
-     "needs": ["superadmin", "targetkeys"], "badge": "Locksmith", "steps": [
+     "needs": ["superadmin", "targetkeys"],
+     "badge": "Locksmith", "icon": "key",
+     "steps": [
         {"page": "/list/target", "on": ["#showkeys", ".figures"],
          "title": "One key for each server",
          "text": "PaSSHport gives each server its own key, and changes it "
@@ -91,7 +96,9 @@ ITEMS = [
          "text": "It is your only way to the servers if PaSSHport is lost. "
                  "It stays out of the bastion, somewhere safe."}]},
     {"key": "config", "title": "SSH without typing",
-     "needs": ["ssh", "sshkey", "names"], "badge": "No more typing", "steps": [
+     "needs": ["ssh", "sshkey", "names"],
+     "badge": "No more typing", "icon": "keyboard",
+     "steps": [
         {"page": "/guides#configure", "on": ["#configure .cmd"],
          "title": "Type this in your terminal", "wait": "config",
          "text": "PaSSHport writes the list of your servers for you."},
@@ -103,7 +110,7 @@ ITEMS = [
          "title": "And try it",
          "text": "One word, and you are on your server."}]},
     {"key": "mfa", "title": "Your second factor", "needs": ["mfa"],
-     "badge": "Touch to prove it", "steps": [
+     "badge": "Touch to prove it", "icon": "fingerprint", "steps": [
         {"page": "/edit/user/{me}#keys", "needs": ["fido2"],
          "on": ["#sshkeys", "#tab-keys"], "title": "Your security key",
          "text": "It blinks when you connect: touch it. A stolen password "
@@ -122,7 +129,9 @@ ITEMS = [
          "text": "With two phones, losing one is not a problem. Here is how "
                  "to add the second."}]},
     {"key": "browser", "title": "Servers in the browser",
-     "needs": ["ssh", "webssh"], "badge": "Look ma, no terminal", "steps": [
+     "needs": ["ssh", "webssh"],
+     "badge": "Look ma, no terminal", "icon": "bicycle",
+     "steps": [
         {"page": "/index?view=me", "on": ['a[href^="/terminal/"]'],
          "title": "Click it", "wait": "session",
          "text": "A terminal opens in a new tab. Then come back here."},
@@ -131,7 +140,7 @@ ITEMS = [
          "text": "Drop a file there, and it is on the server. To get one, click "
                  "it."}]},
     {"key": "windows", "title": "Windows servers", "needs": ["rdp"],
-     "badge": "Through the window", "steps": [
+     "badge": "Through the window", "icon": "window-maximize", "steps": [
         {"page": "/index?view=me", "needs": ["webssh"],
          "on": ['a[href^="/desktop/"]'], "title": "Click it",
          "wait": "desktop",
@@ -146,7 +155,7 @@ ITEMS = [
          "on": ["#desktop"], "title": "Or from your computer",
          "text": "Type this address in your remote desktop."}]},
     {"key": "look", "title": "Your colours", "needs": [],
-     "badge": "Fresh paint", "steps": [
+     "badge": "Fresh paint", "icon": "paint-roller", "steps": [
         {"page": "/edit/user/{me}#overview", "on": ["#themes"],
          "title": "Choose your theme",
          "text": "The dark one is for everybody. The others come with your "
@@ -192,7 +201,8 @@ def items_for(facts, names):
                     page=page.format(**names)))
         if steps:
             found.append({"key": item["key"], "title": item["title"],
-                          "badge": item["badge"], "steps": steps})
+                          "badge": item["badge"], "icon": item["icon"],
+                          "steps": steps})
     return found
 
 

@@ -873,6 +873,8 @@ def user_news():
     done, hidden = seen.get("done", {}), seen.get("hidden", [])
     rank = news.rank_of(items, done, seen.get("rank", 0))
     theme = seen.get("theme", "light")
+    if theme not in news.themes_for(rank, done):
+        theme = "light"
     g.news = {
         "items": items, "done": done, "rank": rank,
         "left": [i["key"] for i in items if i["key"] not in done],
@@ -881,7 +883,9 @@ def user_news():
         # The first one opens by itself, once, for somebody who just arrived
         "start": not (seen.get("started") or done or hidden or
                       seen.get("connected")),
-        "theme": theme if theme in news.themes_for(rank, done) else "light",
+        "theme": theme,
+        "page": next(t[3].split()[0] for t in news.all_themes(done)
+                     if t[0] == theme),
         "menu": bool(seen.get("menu"))}
     return g.news
 
@@ -937,7 +941,8 @@ def anews_change(action):
                                     set(mine["done"]) | {key}, rank)
         if data["rank"] > rank:
             answer = {"rank": news.RANKS[data["rank"]], "themes": [
-                text for _, text, needed, _ in news.THEMES
+                [name, text, colours.split()]
+                for name, text, needed, colours in news.THEMES
                 if rank < needed <= data["rank"]]}
     elif not (action == "wait" and key in news.WAITS or
               action == "done" and mine and key in news.SECRETS or

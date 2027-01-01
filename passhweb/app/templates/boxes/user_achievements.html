@@ -2,9 +2,11 @@
 {% set mine = user_news() %}
 {% set won = mine["items"] | length - mine.left | length %}
 <div class="wins" id="achievements">
-    <h2>Achievements <span class="soft">{{ won }} of {{ mine["items"] | length }}, {{ RANKS[mine.rank] }}. Only you see them</span></h2>
+    <div class="rank"><img src="/static/librit/ranks/{{ RANKS[mine.rank] | lower }}.svg" alt="" width="72" height="72">
+        <div><strong>{{ RANKS[mine.rank] }}</strong><span class="soft">{{ won }} of {{ mine["items"] | length }} achievements. Only you see them</span></div></div>
+    <h2>Achievements</h2>
     <div class="medals">
-        {% for i in mine["items"] %}{% set got = i.key in mine.done %}<button type="button" class="medal{{ " won" if got }}" data-news="{{ i.key }}" title="{{ "See it again" if got else "Show me" }}"><svg viewBox="0 0 48 48" aria-hidden="true"><path class="in" d="M24 2l19 11v22L24 46 5 35V13z"/>{% if got %}<path class="tick" d="M14 25l7 7 14-15"/>{% endif %}</svg><strong>{{ i.badge }}</strong><span>{{ i.title }}</span></button>{% endfor %}
+        {% for i in mine["items"] %}{% set got = i.key in mine.done %}<button type="button" class="medal{{ " won" if got }}" data-news="{{ i.key }}" title="{{ "See it again" if got else "Show me" }}"><span class="hexagon"><svg viewBox="0 0 48 48" aria-hidden="true"><path d="M24 2l19 11v22L24 46 5 35V13z"/></svg><i class="fa fa-{{ i.icon }}" aria-hidden="true"></i></span><strong>{{ i.badge }}</strong><span>{{ i.title }}</span></button>{% endfor %}
     </div>
     <div id="themes">
         <h2>Theme</h2>
