@@ -252,8 +252,15 @@ def test_users_only_about_themselves(client, asked, monkeypatch, caplog):
     monkeypatch.setattr(config, "MCP_USERS", True)
     monkeypatch.setattr(rf, "post", lambda path, data, **k: posts.append(data)
                         or json.dumps({"found": found, "next": None}))
-    failed, data = as_bob(client, "list_sessions", user="alice")
-    assert not failed and "owner=bob" in asked[-1]
+    for name in "list_sessions", "list_accesses", "search_sessions":
+        failed, data = as_bob(client, name, user="alice")
+        assert failed and "only ask about themselves" in data["error"]
+        assert data["asked_by"] == "bob"
+    assert posts == [] and not [p for p in asked if p.startswith(ANSWERS)]
+    for user in "me", "Me ", "bob", "BO", "":
+        failed, data = as_bob(client, "list_sessions", user=user)
+        assert not failed and "owner=bob" in asked[-1]
+    assert data["asked_by"] == "bob"
     assert "replay" not in data["sessions"][0]
     assert not as_bob(client, "list_accesses")[0] and "owner=bob" in asked[-1]
     for name in "search_sessions", "check_sessions":
@@ -266,8 +273,11 @@ def test_users_only_about_themselves(client, asked, monkeypatch, caplog):
     # The superadmins are not limited
     tool(client, "check_sessions")
     assert "owner" not in posts[-1]
-    tool(client, "list_sessions")
-    assert "owner" not in asked[-1]
+    data = tool(client, "list_sessions", user="me")[1]
+    assert "owner" not in asked[-1] and "user=admin&" in asked[-1]
+    assert data["asked_by"] == "admin"
+    tool(client, "list_sessions", user="bob")
+    assert "user=bob&" in asked[-1]
     # A passhportd which doesn't know this filter
     found[0]["user"] = "alice"
     get = rf.get
