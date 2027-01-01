@@ -33,7 +33,7 @@ if certificate_path.strip().lower() == "system":
 
 """ API token (passhportd [API] AUTH = token), empty: no token sent """
 API = {
-    # e.g. ssh passhport@bastion.example.org api-token
+    # e.g. ssh passhport@bastion.example.org passh-api-token
     "token_command": conf.get("API", "TOKEN_COMMAND", fallback="").strip(),
     "token_cache":   os.path.expanduser(conf.get("API", "TOKEN_CACHE",
                      fallback="~/.cache/passhport-admin/token")),

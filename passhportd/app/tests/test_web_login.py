@@ -1,5 +1,5 @@
 # -*-coding:Utf-8 -*-
-"""Login of passhweb: codes of web-login, TOTP, wrong attempts"""
+"""Login of passhweb: codes of passh-login, TOTP, wrong attempts"""
 import json
 
 import pytest

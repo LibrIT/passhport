@@ -280,7 +280,7 @@ def test_cancelled_code(client, key, mfakey):
                     code=given).status_code == 403
         assert call(client, "add/start", code=given).status_code == 403
     assert WebKey.query.count() == 0
-    assert add(client, k).status_code == 200 # after a web-login
+    assert add(client, k).status_code == 200 # after a passh-login
 
 
 def test_one_code_one_factor(client, mfakey, monkeypatch):

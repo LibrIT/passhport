@@ -88,7 +88,7 @@ LDAP           = conf.getboolean("Modules", "LDAP", fallback=False)
 # every visitor is superadmin: only allowed if explicitly set to True
 ANONYMOUS_ADMIN = conf.getboolean("Modules", "ANONYMOUS_ADMIN", fallback=False)
 # Second factor after the password: off, superadmins or all. TOTP code of the
-# user, or code given by "ssh passhport@bastion web-login"
+# user, or code given by "ssh passhport@bastion passh-login"
 WEB_MFA = conf.get("Modules", "WEB_MFA", fallback="off").strip().lower()
 if WEB_MFA not in ("off", "superadmins", "all"):
     raise ValueError("passhweb.ini: WEB_MFA must be off, superadmins or all")
@@ -97,6 +97,8 @@ if WEB_MFA not in ("off", "superadmins", "all"):
 WEB_SSH = LDAP and conf.getboolean("Modules", "WEB_SSH", fallback=False)
 # Page Files (tools/bin/passhport-webssh.sh files on)
 WEB_FILES = WEB_SSH and conf.getboolean("Modules", "WEB_FILES", fallback=False)
+# Remote desktop of the Windows servers (tools/bin/passhport-rdp.sh)
+RDP = conf.getboolean("Modules", "RDP", fallback=False)
 # Longest session, in hours. 0 = until the browser is closed
 SESSION_HOURS = conf.getint("Modules", "SESSION_HOURS",
                             fallback=0 if WEB_MFA == "off" else 8)

@@ -1,0 +1,92 @@
+/* What's new: see news.js. Achievements and themes, on the page of the user */
+.main-header .navbar-nav.ml-auto { align-items: center }
+#newspill { display: block; white-space: nowrap; margin: 0 14px 0 0; padding: 2px 11px; border: 0; border-radius: 3px; background: #2a759f; color: #fff; font-size: 14px; font-weight: 600; line-height: 1.6 }
+#newspill:hover { background: #215d7f }
+#newspill:focus-visible { outline: 2px solid #fff; outline-offset: 2px }
+#newspill[hidden] { display: none }
+
+.news-list, .news-bubble { --ink: #212529; --soft: #5f6b76; --line: #dee2e6; --main: #2a759f; --tint: #eef4f8; background: var(--card, #fff); color: var(--ink); line-height: 1.45 }
+.news-list { position: absolute; z-index: 1900; top: 52px; right: 14px; width: 340px; max-width: calc(100vw - 28px); border: 1px solid var(--edge, #c3ccd3); font-size: 15px }
+.news-list h2 { margin: 0; padding: 12px 18px 9px; font-size: 17px; font-weight: 600 }
+.news-list button { display: flex; justify-content: space-between; gap: 12px; width: 100%; padding: 8px 18px; border: 0; border-top: 1px solid var(--thin, #edf0f2); background: none; color: var(--ink); text-align: left }
+.news-list button:hover, .news-list .first { background: var(--tint) }
+.news-list .first { font-weight: 600 }
+.news-list .seen { color: var(--good, #17663f) }
+.news-list .later { border-color: var(--line); color: var(--main); font-size: 14px }
+.news-list button:focus-visible, .news-bubble button:focus-visible { outline: 2px solid var(--main); outline-offset: -2px }
+
+/* The page stays usable under the veil */
+.news-hole { position: absolute; z-index: 1901; box-shadow: 0 0 0 200vmax rgba(20, 29, 37, .62); outline: 3px solid #7cc4ec; pointer-events: none }
+.news-hole.none { outline: 0 }
+/* The veil of with_sidebar.html, until this file is loaded */
+.veiled { background-image: none }
+.veiled::after { content: ""; position: fixed; z-index: 1901; inset: 0; background: rgba(20, 29, 37, .62); pointer-events: none }
+.news-bubble { position: absolute; z-index: 1902; width: 370px; max-width: calc(100vw - 20px); padding: 15px 18px 14px; font-size: 16px }
+.news-bubble strong { display: block; margin-bottom: 3px; font-size: 18px; font-weight: 600 }
+.news-bubble .do { display: flex; align-items: center; gap: 12px; margin-top: 13px; color: var(--soft); font-size: 14px }
+.news-bubble button { padding: 0; border: 0; background: none; color: var(--main) }
+.news-bubble .next { padding: 6px 15px; border-radius: 3px; background: var(--main); color: var(--onmain, #fff); font-size: 15px }
+.news-bubble .close { float: none; margin-left: auto; font-size: 14px; font-weight: 400; opacity: 1; text-shadow: none }
+.news-bubble .dot { width: 9px; height: 9px; border-radius: 50%; background: var(--warn, #e08a00); animation: news-wait 1.2s infinite alternate }
+@keyframes news-wait { to { opacity: .25 } }
+
+.news-won { position: fixed; z-index: 1902; top: 50%; left: 50%; width: 380px; max-width: calc(100vw - 20px); padding: 26px 26px 22px; background: #22303c; color: #fff; font-size: 16px; text-align: center; transform: translate(-50%, -50%) }
+.hexagon { position: relative; display: inline-grid; place-items: center }
+.hexagon > * { grid-area: 1 / 1 }
+.hexagon path { stroke-width: 2 }
+.hexagon i { position: relative; font-size: 18px }
+.news-won .hexagon { margin-bottom: 10px; animation: news-won .45s cubic-bezier(.3, 1.6, .6, 1) }
+.news-won svg { width: 92px; height: 92px }
+.news-won .hexagon path { fill: #2a759f; stroke: #7cc4ec }
+.news-won .hexagon i { font-size: 34px }
+.news-won strong { display: block; font-size: 25px; font-weight: 600 }
+.news-won p { margin: 4px 0 0; color: #c5d3dd }
+/* A new rank: the badge lands, a light goes over it, then what it opens */
+.promoted { --metal: #b4c2cc; width: 440px; padding-top: 30px; border-top: 3px solid var(--metal); overflow: hidden }
+.promoted.gold { --metal: #efb730 }
+.promoted.platinum { --metal: #8ffbe2 }
+.promoted.diamond { --metal: #8fe2fb }
+.promoted::before { content: ""; position: absolute; top: 140px; left: 50%; width: 720px; height: 720px; margin: -360px 0 0 -360px; background: repeating-conic-gradient(var(--metal) 0 7deg, transparent 7deg 24deg); -webkit-mask: radial-gradient(#000, transparent 46%); mask: radial-gradient(#000, transparent 46%); opacity: .28; animation: news-rays 40s linear infinite, news-rise 1s .35s backwards }
+.promoted > * { position: relative }
+.promoted .emblem { position: relative; width: 220px; height: 220px; margin: 0 auto 6px; animation: news-land .55s cubic-bezier(.2, 1.3, .5, 1) backwards }
+.promoted .emblem img { display: block; width: 100%; height: 100% }
+.promoted .shine { position: absolute; inset: 0; background: linear-gradient(115deg, transparent 42%, rgba(255, 255, 255, .85) 50%, transparent 58%) 130% 0 / 300% 100% no-repeat; -webkit-mask-size: 100% 100%; mask-size: 100% 100%; animation: news-shine 1.1s .6s backwards }
+.promoted strong { font-size: 34px; color: var(--metal); animation: news-rise .5s .55s backwards }
+.promoted p, .promoted .opened { animation: news-rise .5s .95s backwards }
+.promoted p { font-size: 18px; color: #fff }
+.promoted .opened { display: flex; flex-wrap: wrap; justify-content: center; gap: 8px; margin-top: 10px }
+.promoted .theme { display: flex; align-items: center; gap: 9px; padding: 6px 13px 6px 7px; border: 1px solid var(--metal); border-radius: 3px; background: none; color: #fff }
+.promoted .theme:hover { background: rgba(255, 255, 255, .1) }
+.promoted .theme i { width: 46px; height: 24px; border: 1px solid #8294a2 }
+.promoted .theme:focus-visible { outline: 2px solid #fff; outline-offset: 2px }
+@keyframes news-rays { to { transform: rotate(1turn) } }
+@keyframes news-rise { from { opacity: 0 } }
+@keyframes news-land { from { transform: scale(2.4); opacity: 0 } }
+@keyframes news-shine { from { background-position: 130% 0 } to { background-position: -30% 0 } }
+.news-won .next { margin-top: 18px; padding: 7px 18px; border: 0; border-radius: 3px; background: #2a759f; color: #fff }
+.news-won .next:focus-visible { outline: 2px solid #fff; outline-offset: 2px }
+@keyframes news-won { from { transform: scale(.3) rotate(-40deg); opacity: 0 } }
+@media (prefers-reduced-motion: reduce) { .news-bubble .dot, .news-won .hexagon, .promoted::before, .promoted * { animation: none !important } }
+
+.object .wins .rank { display: flex; align-items: center; gap: 14px; margin-bottom: 14px }
+.object .wins .rank strong { display: block; font-size: 20px; font-weight: 600; line-height: 1.3 }
+.object .wins { padding: 14px 0; border-top: 1px solid var(--line) }
+.object .wins h2 { margin: 0 0 10px; font-size: 15px; font-weight: 600 }
+.object .medals { display: grid; grid-template-columns: repeat(auto-fill, minmax(165px, 1fr)); gap: 10px; margin-bottom: 20px }
+.object .medal { display: flex; flex-direction: column; align-items: center; padding: 13px 6px 11px; border: 1px solid var(--line); background: none; color: var(--soft); font-size: 14px; line-height: 1.35 }
+.object .medal:hover { border-color: var(--main) }
+.object .medal strong { font-size: 15px; font-weight: 400 }
+.object .medal .hexagon { margin-bottom: 7px }
+.object .medal svg { width: 50px; height: 50px }
+.object .medal .hexagon path { fill: none; stroke: var(--edge, #c3ccd3); stroke-dasharray: 4 3 }
+.object .medal .hexagon i { color: var(--faint, #9aa7b2) }
+.object .won strong { color: var(--ink); font-weight: 600 }
+.object .won .hexagon path { fill: var(--main); stroke: var(--main); stroke-dasharray: none }
+.object .won .hexagon i { color: var(--onmain, #fff) }
+.object .themes { display: flex; flex-wrap: wrap; gap: 8px; margin-bottom: 12px }
+.object .themes button { display: flex; align-items: center; gap: 8px; padding: 5px 12px 5px 6px; border: 1px solid var(--edge, #c3ccd3); border-radius: 3px; background: none; color: var(--ink) }
+.object .themes i { width: 40px; height: 22px; border: 1px solid var(--edge, #c3ccd3) }
+.object .themes [aria-pressed="true"] { border-color: var(--main); box-shadow: 0 0 0 1px var(--main) }
+.object .themes :disabled { color: var(--soft); cursor: not-allowed }
+.object .themes :disabled i { opacity: .45 }
+.object .medal:focus-visible, .object .themes button:focus-visible { outline: 2px solid var(--main); outline-offset: 2px }

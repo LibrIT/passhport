@@ -5,6 +5,8 @@
 from __future__ import absolute_import
 from __future__ import unicode_literals
 from builtins import input
+import getpass
+import sys
 
 
 def is_int(port):
@@ -28,6 +30,18 @@ def ask_port(prompt_text):
     return port
 
 
+def ask_password():
+    """Password of the Windows account: never in the command, the other users
+       of the machine would see it. Twice on a terminal, else one line"""
+    if not sys.stdin.isatty():
+        return sys.stdin.readline().rstrip("\r\n")
+    while True:
+        password = getpass.getpass("Password of the Windows account: ")
+        if password == getpass.getpass("The same again: "):
+            return password
+        print("The two passwords are different.")
+
+
 def prompt_create():
     """Prompt user to obtain data to create a target"""
     port       = ""
@@ -37,14 +51,18 @@ def prompt_create():
 
     name = input("Name: ")
     hostname = input("Hostname: ")
-    targettype = input("Type (default is ssh): ")
+    targettype = input("Type, ssh or rdp for a Windows server " +
+                       "(default is ssh): ")
     if targettype == "":
         targettype = "ssh"
-    login = input("Login (default is root): ")
+    login = input("Windows account, for example DOMAIN\\account: "
+                  if targettype == "rdp" else "Login (default is root): ")
     if targettype == "ssh":
         port = ask_port("Port (default is 22):")
         sshoptions = input("SSH Options: ")
         changepwd = input("Change the password after each connection (type 'yes' if you really want it): ")
+    elif targettype == "rdp":
+        port = ask_port("Port (default is 3389):")
     elif targettype in ["mysql", "postgresql", "oracle", "kubernetes"]:
         port = ask_port("Port:")
         sessiondur = input("Session duration in hours (default is 12): ")
@@ -59,7 +77,8 @@ def prompt_create():
         "--port": port,
         "--sessiondur": sessiondur,
         "--changepwd": changepwd,
-        "--comment": comment}
+        "--comment": comment,
+        "--password": targettype == "rdp"}
 
 
 def prompt_edit(req):
@@ -73,16 +92,21 @@ def prompt_edit(req):
     new_sshoptions = ""
     new_changepwd  = ""
     new_sessiondur = ""
+    new_password   = False
 
     if req.show("target", {"<name>": name}) == 0:
         new_name = input("New name: ")
         new_hostname = input("New hostname: ")
-        new_targettype = input("New type (ssh, mysql, oracle, postgresql): ")
+        new_targettype = input("New type (ssh, rdp, mysql, oracle, " +
+                               "postgresql): ")
         new_port = ask_port("New port: ")
         if new_targettype == "ssh":
             new_login = input("New Login: ")
             new_changepwd = input("Change the password after each connection (type 'yes' if you really want it): ")
             new_sshoptions = input("New SSH options: ")
+        elif new_targettype == "rdp":
+            new_login = input("New Windows account: ")
+            new_password = input("Change its password? [y/N] ") == "y"
         elif new_targettype in ["mysql", "oracle", "postgresql"]:
             new_sessiondur = input("New session duration in hours: ")
         else: # we can't determine which kind of type is, we ask for all
@@ -105,7 +129,8 @@ def prompt_edit(req):
             "--newsshoptions": new_sshoptions,
             "--newchangepwd": new_changepwd,
             "--newcomment": new_comment,
-            "--newsessiondur": new_sessiondur}
+            "--newsessiondur": new_sessiondur,
+            "--password": new_password}
 
 
 def prompt_adduser():
@@ -148,7 +173,7 @@ def prompt_rmusergroup():
             "<targetname>": targetname}
 
 
-TYPES = ("ssh", "mysql", "oracle", "postgresql")
+TYPES = ("ssh", "rdp", "mysql", "oracle", "postgresql")
 
 
 def number(value, what):
@@ -182,6 +207,8 @@ def fields(param, new=""):
         answer = param.get("--" + new + option)
         if answer:
             data[field] = answer.casefold() == "yes"
+    if param.get("--password"):
+        data["password"] = ask_password()
     return data
 
 
@@ -190,8 +217,11 @@ def create(param):
                 hostname=param["<hostname>"].replace(" ", ""))
     if data.get("type", "ssh") not in TYPES:
         print("This type is not supported, ssh will be used. " +
-              "Please use a type in ssh, mysql, oracle or postgresql")
+              "Please use a type in ssh, rdp, mysql, oracle or postgresql")
         data["type"] = "ssh"
+    if data.get("type") == "rdp" and "password" not in data and \
+       sys.stdin.isatty():
+        data["password"] = ask_password()
     return data
 
 

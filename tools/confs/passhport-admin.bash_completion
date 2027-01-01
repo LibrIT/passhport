@@ -335,7 +335,7 @@ _passhportadmin_target_edit()
 	fi
 
 	if [ $COMP_CWORD -ge 4 ]; then
-		COMPREPLY=( $( compgen -W '--newname= --newhostname= --newlogin= --newchangepwd= --newchangekey= --newcomment= --newsshoptions= --newport= ' -- $cur) )
+		COMPREPLY=( $( compgen -W '--newname= --newhostname= --newlogin= --newchangepwd= --newchangekey= --newcomment= --newsshoptions= --newport= --password' -- $cur) )
 	fi
 }
 

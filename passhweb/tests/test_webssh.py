@@ -136,7 +136,7 @@ def test_refused(client, on, monkeypatch):
     login(client, "bob")
     code(client)
     for target in ("root@db", "root@web01 id", "root@web01%0Aid", "%20",
-                   "api-token", "root@web01;id"):
+                   "passh-api-token", "root@web01;id"):
         assert ticket(client, target).status_code == 403
         assert client.get("/terminal/" + target).location == "/"
     with monkeypatch.context() as m:

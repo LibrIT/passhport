@@ -1,6 +1,6 @@
 from flask import abort, render_template, flash, redirect, session, url_for
 from flask_login import login_user, logout_user, current_user, login_required
-from app import app, forms as f, requests_functions as rf, login_manager
+from app import app, forms as f, requests_functions as rf, login_manager, news
 from .models import User
 from urllib.parse import quote, unquote, urlencode
 from flask import g, request, send_file, stream_with_context, Response
@@ -27,13 +27,17 @@ def edit_form(element, form, name=None):
        number is not sent: default value, or no change"""
     data = {"name": form.name.data or "", "comment": form.comment.data or ""}
     if element == "target":
-        for field in ("hostname", "login"):
-            data[field] = (getattr(form, field).data or "").replace(" ", "")
+        rdp = form.targettype.data == "rdp"
+        data["hostname"] = (form.hostname.data or "").replace(" ", "")
+        data["login"] = (form.login.data or "").strip() if rdp else \
+            (form.login.data or "").replace(" ", "")
         data["name"] = data["name"].replace(" ", "")
         if not data["login"]:
             del data["login"]
         data.update({"type": form.targettype.data,
-                     "ssh_options": form.sshoptions.data or ""})
+                     "ssh_options": "" if rdp else form.sshoptions.data or ""})
+        if rdp and form.secret.data: # empty: it doesn't change
+            data["password"] = form.secret.data
         # Not in the page of a database
         if form.targettype.data == "ssh" and (not name or (rf.ask(
                 "targets", name) or {}).get("type") == "ssh"):
@@ -166,6 +170,13 @@ def can_open_terminal(target):
     return config.WEB_SSH and \
         re.fullmatch(r"[^\s/\x00-\x1f\x7f]+", target) is not None and \
         rf.access(current_user.id, target)
+
+
+def can_open_desktop(target):
+    """Remote desktop in the browser: the same, for a Windows server"""
+    return config.RDP and config.WEB_SSH and \
+        re.fullmatch(r"[^\s/\x00-\x1f\x7f]+", target) is not None and \
+        rf.access(current_user.id, target, "rdp")
 
 
 def is_allowed(target):
@@ -360,7 +371,7 @@ def login_key():
 @app.route('/login/key/add', methods=['GET', 'POST'])
 def login_add_key():
     """Add a security key: at the first login of a user without SSH key (or
-       their phone, as they want), or just after a web-login code"""
+       their phone, as they want), or just after a passh-login code"""
     pending = session.get("pending") or {}
     if pending.get("code"):
         name = pending_name() # None if the password is not chosen
@@ -444,7 +455,7 @@ def login_code():
            status.get("state") == "enrolled"
     question = key_question("mfa/web/key/start", name) \
         if status.get("webkeys") and request.method == "GET" else None
-    # No SSH key: no web-login, the code of the admin the first time
+    # No SSH key: no passh-login, the code of the admin the first time
     web = bool(status.get("web")) and not totp
     form = f.CodeForm()
     if web and form.validate_on_submit():
@@ -466,7 +477,7 @@ def login_code():
                            web = web,
                            question = question,
                            next = request.args.get("next"),
-                           command = ssh_command("-t") + " web-login")
+                           command = ssh_command("-t") + " passh-login")
 
 
 def password_accepted(name):
@@ -607,7 +618,7 @@ def logo():
 def login_page(form, **data):
     """Page of the login, which says where the link goes"""
     next = request.args.get("next") or ""
-    server = re.match(r"/(?:terminal|files)/([A-Za-z0-9._@-]{1,60})$",
+    server = re.match(r"/(?:terminal|files|desktop)/([A-Za-z0-9._@-]{1,60})$",
                       unquote(next))
     return render_template('pages/login.html', pagename = "Login", form=form,
                            next=next if is_safe_url(next) else "",
@@ -705,7 +716,8 @@ def to_look_at(data):
     # The only superadmin already has a message on every page
     lone = len(data["superadmins"]) == 1
     found = [
-        ("no", data["targets_state"]["down"], "Targets unreachable",
+        ("no", data["targets_state"]["down"] +
+         data["targets_state"].get("desktops_down", 0), "Targets unreachable",
          "/list/target#down"),
         ("no", len(data["mfa_expired"]), "MFA enrollments to reset",
          "/list/user#blocked"),
@@ -761,7 +773,11 @@ def index():
             data = None # older passhportd
     else:
         data = rf.get_dashboard("user/" + quote(current_user.id, safe=""))
+    agent = request.user_agent.string
     return render_template('pages/index.html', 
+                            system = "windows" if "Windows" in agent else
+                                     "linux" if "Linux" in agent and
+                                     "Android" not in agent else "",
                             pagename = "Dashboard",
                             userid = current_user.id,
                             superadmin = superadmin,
@@ -773,6 +789,7 @@ def index():
                             quiet = quiet_hours(data["per_hour"])
                                     if admin and data else 0,
                             webssh = config.WEB_SSH,
+                            rdp = config.RDP,
                             webfiles = config.WEB_FILES,
                             DBP = config.DBP)
 
@@ -824,6 +841,124 @@ def lone_superadmin_processor():
     return {"lone_superadmin": lone_superadmin}
 
 
+def user_news():
+    """What's new for this user, and their theme: news.py. {} without user or
+       with an older passhportd. Read once for each page"""
+    if "news" in g:
+        return g.news
+    g.news = {}
+    if not config.LDAP or not current_user.is_authenticated:
+        return g.news
+    try:
+        seen = json.loads(rf.get("user/news/" +
+                                 quote(current_user.id, safe="")))
+        seen["types"]
+    except (KeyError, TypeError, ValueError):
+        return g.news
+    user, superadmin = rf.user(current_user.id) or {}, is_superadmin()
+    groups = user.get("manager_of", [])
+    facts = {word for word, true in (
+        ("superadmin", superadmin), ("manager", groups and not superadmin),
+        ("ssh", "ssh" in seen["types"]),
+        ("rdp", "rdp" in seen["types"] and config.RDP),
+        ("sshkey", user.get("ssh_keys")), ("webssh", config.WEB_SSH),
+        ("webfiles", config.WEB_SSH and config.WEB_FILES),
+        ("mfa", user.get("mfa_method", "none") != "none"),
+        ("fido2", user.get("mfa_method") == "fido2"),
+        ("totp", user.get("mfa_method") == "totp")) if true}
+    facts.update(seen.get("on", [])) # settings of passhportd
+    items = news.items_for(facts, {
+        "me": quote(current_user.id, safe=""),
+        "group": quote(groups[0], safe="") if groups else ""})
+    done, hidden = seen.get("done", {}), seen.get("hidden", [])
+    rank = news.rank_of(items, done, seen.get("rank", 0))
+    theme = seen.get("theme", "light")
+    if theme not in news.themes_for(rank, done):
+        theme = "light"
+    g.news = {
+        "items": items, "done": done, "rank": rank,
+        "left": [i["key"] for i in items if i["key"] not in done],
+        "new": any(i["key"] not in done and i["key"] not in hidden
+                   for i in items),
+        # The first one opens by itself, once, for somebody who just arrived
+        "start": not (seen.get("started") or done or hidden or
+                      seen.get("connected")),
+        "theme": theme,
+        "page": next(t[3].split()[0] for t in news.all_themes(done)
+                     if t[0] == theme),
+        "menu": bool(seen.get("menu"))}
+    return g.news
+
+
+@app.context_processor
+def news_processor():
+    """Functions for the templates: the news and the theme of the user"""
+    return {"user_news": user_news, "RANKS": news.RANKS,
+            "all_themes": news.all_themes}
+
+
+def tell_news(**data):
+    """Keep what the user did of the news. Return an error or None"""
+    return None if rf.post("user/news/" + quote(current_user.id, safe=""),
+                           data) is not None else "Not saved"
+
+
+@app.route('/ajax/news')
+@login_required
+def anews():
+    """The news of this user, for news.js"""
+    mine = user_news()
+    return Response(json.dumps({"items": mine.get("items", []),
+                                "done": list(mine.get("done", {}))}),
+                    content_type="application/json",
+                    headers={"Cache-Control": "no-store"})
+
+
+@app.route('/ajax/news/seen')
+@login_required
+def anews_seen():
+    """Has the user done what the bubble waits for?"""
+    return Response(rf.get("user/news/" + quote(current_user.id, safe="") +
+                           "/seen") or '{"seen": false}',
+                    content_type="application/json",
+                    headers={"Cache-Control": "no-store"})
+
+
+@app.route('/ajax/news/<any(wait, done, hide, start, theme, menu):action>',
+           methods=["POST"])
+@login_required
+def anews_change(action):
+    mine, key = user_news(), request.form.get("key", "")
+    answer, data = {}, {"action": action, "key": key}
+    rank = mine.get("rank", 0)
+    if action == "hide":
+        data["key"] = ",".join(mine.get("left", []))
+    elif action == "start":
+        data["key"] = ""
+    elif action == "done" and key in [i["key"] for i in
+                                      mine.get("items", [])]:
+        data["rank"] = news.rank_of(mine["items"],
+                                    set(mine["done"]) | {key}, rank)
+        if data["rank"] > rank:
+            answer = {"rank": news.RANKS[data["rank"]], "themes": [
+                [name, text, colours.split()]
+                for name, text, needed, colours in news.THEMES
+                if rank < needed <= data["rank"]]}
+    elif not (action == "wait" and key in news.WAITS or
+              action == "done" and mine and key in news.SECRETS or
+              action == "theme" and
+              key in news.themes_for(rank, mine.get("done", {})) or
+              action == "menu" and key in ("on", "off")):
+        return "Not allowed", 403, \
+               {"content-type": "text/plain; charset=utf-8"}
+    if not mine:
+        return "Not available", 503, \
+               {"content-type": "text/plain; charset=utf-8"}
+    error = tell_news(**data)
+    return (error, 502) if error else Response(
+        json.dumps(answer), content_type="application/json")
+
+
 @app.route('/guides/admin')
 @login_required
 def guides_admin():
@@ -837,10 +972,26 @@ def guides_admin():
                             userid = current_user.id,
                             superadmin = True,
                             managesomething = is_manager(),
+                            # An entry of the menu, as in /guides
+                            desktops = config.RDP and any(
+                                a["type"] == "rdp" for a in (rf.get_dashboard(
+                                    "user/" + quote(current_user.id, safe=""))
+                                    or {}).get("accesses", [])),
                             superadmins = data.get("superadmins", []),
                             keys = data.get("keys"),
                             phones = data.get("phones"),
                             webmfa = config.WEB_MFA)
+
+
+def rdp_place():
+    """Address to type in a remote desktop"""
+    try:
+        r = json.loads(rf.get("rdp/place"))
+    except (TypeError, ValueError):
+        r = {}
+    host = r.get("host") or bastion_address().rpartition("@")[2]
+    return host + (":" + str(r["port"]) if r.get("port", 3389) != 3389
+                   else "")
 
 
 @app.route('/guides')
@@ -848,8 +999,11 @@ def guides_admin():
 def guides():
     """How to use the bastion, with commands ready to copy"""
     data = rf.get_dashboard("user/" + quote(current_user.id, safe="")) or {}
-    targets = [a["name"] for a in data.get("accesses", [])]
-    target = request.args.get("target", "")
+    desktops = [a["name"] for a in data.get("accesses", [])
+                if a.get("type") == "rdp"] if config.RDP else []
+    targets = [a["name"] for a in data.get("accesses", [])
+               if a.get("type") != "rdp"]
+    asked = target = request.args.get("target", "")
     if target not in targets:
         target = targets[0] if targets else "TARGET"
     return render_template('pages/guides.html',
@@ -860,7 +1014,11 @@ def guides():
                             data = data,
                             targets = targets,
                             target = target,
-                            # Host of "ssh bastion ssh-config"
+                            desktops = desktops,
+                            desktop = asked if asked in desktops else "",
+                            rdp = config.RDP,
+                            place = rdp_place() if desktops else "",
+                            # Host of "ssh bastion passh-ssh-config"
                             alias = re.sub(r"[^A-Za-z0-9._-]", "_", target),
                             sshport = ssh_port(),
                             webssh = config.WEB_SSH,
@@ -1001,7 +1159,8 @@ def edit_element(element, name):
     if name:
         # Users see their own page (SSH keys) and the targets they can access
         own = element == "user" and name == current_user.id or \
-              element == "target" and is_allowed(name)
+              element == "target" and (is_allowed(name) or rf.access(
+                  current_user.id, name, "rdp"))
         if not own and not is_superadmin() and not is_manager():
             return redirect('/')
 
@@ -1011,6 +1170,10 @@ def edit_element(element, name):
         if element == "target":
             # Set target type for select2 field
             form = f.TargetForm(targettype = elt["type"])
+            if elt["type"] not in dict(form.targettype.choices):
+                # Kind of target which is off now
+                form.targettype.choices = form.targettype.choices + [
+                    (elt["type"], elt["type"])]
         access, groups, last, closed = [], [], [], []
         if element == "user":
             # Without "default": it is only for a new user
@@ -1062,6 +1225,9 @@ def edit_element(element, name):
                                manager = is_manager(element, name),
                                managesomething = is_manager(),
                                is_allowed = is_allowed(name),
+                               desktop = element == "target" and config.RDP
+                                   and elt["type"] == "rdp" and
+                                   rf.access(current_user.id, name, "rdp"),
                                DBP = config.DBP,
                                webssh = config.WEB_SSH,
                                ldap = config.LDAP,
@@ -1192,9 +1358,10 @@ def ask_again(page):
 
 
 def server_page(target, page):
-    """Page terminal or files of this target, once the second factor is
-       given"""
-    if not can_open_terminal(target):
+    """Page terminal, files or desktop of this target, once the second factor
+       is given"""
+    if not (can_open_desktop if page == "desktop" else
+            can_open_terminal)(target):
         return redirect('/')
     if not fresh_code():
         return ask_again("/" + page + "/" + quote(target, safe=""))
@@ -1202,7 +1369,8 @@ def server_page(target, page):
                                                target = target))
     # Never inside the page of another site
     answer.headers["Content-Security-Policy"] = "default-src 'self'; " + \
-        "style-src 'self' 'unsafe-inline'; frame-ancestors 'none'"
+        "style-src 'self' 'unsafe-inline'; frame-ancestors 'none'" + \
+        ("; img-src 'self' blob: data:" if page == "desktop" else "")
     answer.headers["Cache-Control"] = "no-store"
     return answer
 
@@ -1213,7 +1381,8 @@ def server_ticket(target, use):
             "Cache-Control": "no-store"}
     if not current_user.is_authenticated:
         return "Log in again", 401, text
-    if not can_open_terminal(target):
+    if not (can_open_desktop if use == "desktop" else
+            can_open_terminal)(target):
         return "Not allowed", 403, text
     if not fresh_code():
         return "Second factor needed", 401, text
@@ -1232,6 +1401,69 @@ def terminal(target):
 @app.route('/ajax/webssh/<target>', methods=["POST"])
 def awebssh(target):
     return server_ticket(target, "terminal")
+
+
+@app.route('/desktop/<target>')
+@login_required
+def desktop(target):
+    """Remote desktop in the browser"""
+    return server_page(target, "desktop")
+
+
+@app.route('/ajax/webrdp/<target>', methods=["POST"])
+def awebrdp(target):
+    return server_ticket(target, "desktop")
+
+
+@app.route('/ajax/target/forgetcertificate/<name>', methods=["POST"])
+@login_required
+def aforget_certificate(name):
+    """The certificate of a Windows server was changed on purpose"""
+    if not is_superadmin():
+        return "Not allowed", 403, \
+               {"content-type": "text/plain; charset=utf-8"}
+    error = rf.change("DELETE", "targets", name, "certificate")
+    return (error, 400) if error else "OK"
+
+
+def linux_launcher():
+    """The same for Linux: an icon of the applications. The terminal stays
+       open if something goes wrong (FreeRDP: 100 and more are errors)"""
+    script = """command -v xfreerdp3 || command -v xfreerdp || \
+{ echo "Install FreeRDP first: sudo apt install freerdp3-x11"; read x; exit; }
+c=$(SSH passh-rdp --linux) && { sh -c "$c"; [ $? -lt 100 ]; } || \
+{ echo "Press Enter to close"; read x; }"""
+    script = script.replace("SSH", ssh_command()).replace("\n", "; ")
+    # Quotes of the "Exec" line, then those of the file
+    script = re.sub(r'(["`$\\])', r"\\\1", script).replace("\\", "\\\\")
+    return render_template("launcher.desktop",
+                           script=script.replace("%", "%%")
+                           ).replace("\r", "").strip() + "\n"
+
+
+@app.route('/guides/launcher')
+@login_required
+def launcher():
+    """File for Windows: a double click opens the remote desktop, with the SSH
+       key of the user. Only commands of Windows, that anybody can read"""
+    if request.args.get("os") == "linux":
+        return launcher_file(linux_launcher(), "PaSSHport.desktop")
+    target = request.args.get("target", "")
+    # Nothing that cmd would understand as a command
+    if not re.fullmatch(r"[A-Za-z0-9._@-]{1,100}", target) or \
+       not rf.access(current_user.id, target, "rdp"):
+        target = ""
+    text = render_template("launcher.cmd", target=target,
+                           ssh=ssh_command()).replace("\r", "").strip()
+    return launcher_file(text.replace("\n", "\r\n") + "\r\n", "PaSSHport" +
+                         ("-" + target if target else "") + ".cmd")
+
+
+def launcher_file(text, name):
+    return Response(text, headers={
+        "Content-Type": "application/octet-stream",
+        "Content-Disposition": 'attachment; filename="' + name + '"',
+        "X-Content-Type-Options": "nosniff", "Cache-Control": "no-store"})
 
 
 @app.route('/files/<target>')
@@ -1315,6 +1547,27 @@ def session_file(number, part):
                     content_type="application/octet-stream",
                     headers={"Cache-Control": "no-store",
                              "X-Content-Type-Options": "nosniff"})
+
+
+@app.route('/sessions/<int:number>/video')
+@login_required
+def session_video(number):
+    """Video of a remote desktop. 202: not ready yet, the page asks again"""
+    text = {"content-type": "text/plain; charset=utf-8"}
+    if not is_superadmin():
+        return "Not allowed", 403, text
+    r = rf.video(number, current_user.id, request.headers.get("Range"))
+    if r is None or r.status_code not in (200, 202, 206, 416):
+        return "This recording can't be read", 404, text
+    if r.status_code == 202:
+        return "Not ready", 202, text
+    headers = {name: r.headers[name] for name in
+               ("Content-Range", "Content-Length", "Accept-Ranges")
+               if name in r.headers}
+    headers.update({"Cache-Control": "no-store",
+                    "X-Content-Type-Options": "nosniff"})
+    return Response(r.iter_content(chunk_size=65536), status=r.status_code,
+                    content_type="video/mp4", headers=headers)
 
 
 def download_data():
@@ -1578,7 +1831,7 @@ def aaccessible_database_list():
 def aaskaccess(targetname):
     """Ask passhportd to open a connection for this IP"""
     if not config.DBP or not any(
-            a["target"] == targetname and a["type"] != "ssh"
+            a["target"] == targetname and a["type"] not in ("ssh", "rdp")
             for a in rf.items("users", current_user.id, "access")):
         return "Not allowed", 403, \
                {"content-type": "text/plain; charset=utf-8"}
