@@ -39,8 +39,8 @@ undefined `name` in four error handlers; `app.logger.*(..., file=sys.stderr)` in
 `models_mod/user.py` (`TypeError`: a user without a stored key hash broke `/api/user/*`);
 `NOFIT_FROM` typo in `passhportd.ini`.
 
-Re-evaluated, not changed: the `ControlPath=/tmp/socket-%u-to-%r@%h:%p` of `passhport-connect.sh`
-is shared by all PaSSHport users (`%u` is `passhport`). Since the bastion uses the same key towards
+Re-evaluated: the `ControlPath` of `passhport-connect.sh` (now in `~passhport/.ssh/mux`) is shared
+by all PaSSHport users. Since the bastion uses the same key towards
 targets for everybody and PaSSHport checks the access before connecting, reusing another user's
 master connection gives no access beyond what the user already has. Low impact; can be hardened later.
 

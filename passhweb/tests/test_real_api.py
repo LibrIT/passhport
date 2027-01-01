@@ -143,7 +143,7 @@ def test_everything(web, tmp_path):
     assert rows(admin, "/ajax/list/targets")[0]["users"] == 1
     listed = rows(bob, "/ajax/list/targets")[0]
     assert listed["connect"] and "users" not in listed
-    assert "targets" not in rows(bob, "/ajax/list/users")[0]
+    text(bob.get("/ajax/list/users"), 403)
     text(bob.get("/edit/target/web"))
     change(admin, "add", "target", "user", expires_at="unlimited", **ids)
     assert ">Never</button>" in text(admin.get("/edit/target/web"))
@@ -166,6 +166,7 @@ def test_everything(web, tmp_path):
     text(bob.post("/edit/usergroup/sub", data={"name": "z", "comment": "by"}))
     assert "by" in text(admin.get("/edit/usergroup/sub"))
     text(bob.post("/edit/usergroup/team one", data={"name": "z"}), 403)
+    assert "targets" not in rows(bob, "/ajax/list/users")[0]
     change(bob, "add", "usergroup", "user", username="bob",
            usergroupname="sub")
     change(bob, "add", "usergroup", "user", 403, username="bob",
