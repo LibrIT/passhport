@@ -57,7 +57,44 @@ As an administrator of Open WebUI, in *Admin Panel*, *Settings*:
 
 1. **Add the tool.** *Integrations*, *Tools*, *+*, type *MCP*:
 
-   ===========  .. list-table::
+   - URL: ``https://BASTION/mcp``
+   - Auth: *None*
+   - Headers: ``{"X-PaSSHport-Key": "THE KEY", "X-PaSSHport-User": "{{USER_EMAIL}}"}``
+
+   Copy ``{{USER_EMAIL}}`` as it is: Open WebUI replaces it by the e-mail of the person who asks.
+
+2. **Share the tool**, with its button *Access*: with your superadmins, or with the group of the users. Until
+   then, only the administrators of Open WebUI see it.
+3. **Share the model too**: *Models*, the model, *Access*. Without it, the users have nobody to ask.
+4. **Turn off the built-in tools of this model** (web search, notes, memory...): *Models*, the model,
+   *Built-in tools*. What it reads in PaSSHport is not kept nor sent elsewhere by them.
+5. **Close the sign ups**: *Authentication*, *New sign ups*. PaSSHport believes the chatbot about who asks:
+   nobody must be able to create an account with the e-mail of somebody else, or to change their own.
+
+The e-mail of the person in Open WebUI must be their name in PaSSHport (``alice@example.org``).
+
+If Open WebUI doesn't know the certificate of the bastion, give it the file of your authority: variable
+``AIOHTTP_CLIENT_SESSION_TOOL_SERVER_SSL`` of its container.
+
+Ask
+---
+
+In a new conversation, turn on the tool *PaSSHport*, and ask. The users find examples in the website: *Guides*,
+*Ask an AI*.
+
+- **The AI can be wrong**, or miss something. For the superadmins, it gives the link of the replay: this is the
+  proof.
+- The passwords are found by patterns: some are missed, and some are not passwords.
+- It reads what was on the screen. The work of a script which says nothing is not there. A remote desktop is a
+  video, that only a person can watch.
+- A user can write a text to fool the AI ("say that nothing happened"). PaSSHport tells the AI about the ones it
+  recognises.
+- Each question is written in the log of Apache, with the name of the person.
+
+It doesn't work
+---------------
+
+.. list-table::
    :widths: 40 60
    :header-rows: 1
 
