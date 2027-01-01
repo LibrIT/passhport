@@ -1,6 +1,6 @@
 /* What's new: see news.js. Achievements and themes, on the page of the user */
 .main-header .navbar-nav.ml-auto { align-items: center }
-#newspill { display: block; margin: 0 14px 0 0; padding: 2px 11px; border: 0; border-radius: 3px; background: #2a759f; color: #fff; font-size: 14px; font-weight: 600; line-height: 1.6 }
+#newspill { display: block; white-space: nowrap; margin: 0 14px 0 0; padding: 2px 11px; border: 0; border-radius: 3px; background: #2a759f; color: #fff; font-size: 14px; font-weight: 600; line-height: 1.6 }
 #newspill:hover { background: #215d7f }
 #newspill:focus-visible { outline: 2px solid #fff; outline-offset: 2px }
 #newspill[hidden] { display: none }
