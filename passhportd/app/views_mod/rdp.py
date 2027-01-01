@@ -15,12 +15,11 @@ from flask import request
 
 import config
 from app import app, db
-from app.models import Target_Log, User_Log
-from app.models_mod.logentry import Logentry
 from app.models_mod.rdpticket import RdpTicket
 from app.models_mod.target import Target
 from app.models_mod.user import User
 from . import utilities as utils
+from .dashboard import last_connections
 from .logentry import logentry
 from .mfa import mfa, passhweb_login
 from .user import user as users
@@ -102,16 +101,6 @@ def servers(u):
             if a["target"].is_rdp()}
 
 
-def last_used(u):
-    """{id of a target: last connection of this user}"""
-    return dict(db.session.query(Target_Log.target_id,
-                                 db.func.max(Logentry.connectiondate))
-                .join(Logentry, Logentry.id == Target_Log.logentry_id)
-                .join(User_Log, User_Log.logentry_id == Logentry.id)
-                .filter(User_Log.user_id == u.id)
-                .group_by(Target_Log.target_id))
-
-
 def why_not(u):
     """Why this user can't open any remote desktop, or None"""
     if not config.RDP:
@@ -121,7 +110,7 @@ def why_not(u):
 
 def welcome(u, target="", ip=""):
     """Session for the relay, and the servers: the last used first"""
-    used, found = last_used(u), servers(u)
+    used, found = last_connections(u), servers(u)
     if target and target not in found:
         return refused("you can't access " + target + " any more")
     items = [{"name": t.name, "hostname": t.hostname, "port": t.show_port(),

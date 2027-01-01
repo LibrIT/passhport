@@ -64,6 +64,8 @@ def size(text):
 def fit(text, width):
     """This text on exactly this width"""
     if size(text) > width:
+        # Fast, for a long comment: an accent apart may count for two
+        text = text[:width + 1]
         while text and size(text) > width - 1:
             text = text[:-1]
         text += "…" if width > 0 else ""
@@ -551,7 +553,10 @@ def from_answer(data, numbered=False):
     """The servers of /internal/user/menu. numbered: 1, 2, 3... instead of
        their ID"""
     def date(text):
-        return datetime.strptime(text, "%Y%m%dT%H%M%S") if text else None
+        try:
+            return datetime.strptime(text, "%Y%m%dT%H%M%S")
+        except ValueError: # never, or unreadable
+            return None
     return [Server(i + 1 if numbered else t["id"], t["name"], t["hostname"],
                    t["comment"], t["groups"], date(t["last"]),
                    date(t["expires"]))

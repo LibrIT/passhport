@@ -10,7 +10,8 @@ from app.models_mod import hours
 from app.models_mod import target
 from app.models_mod import usergroup
 from app.models_mod import targetgroup
-from app.models import Target_User, Target_Group, TGroup_User, Tgroup_Group
+from app.models import Target_User, Target_Group, TGroup_User, \
+    Tgroup_Group, User_Log
    
 class User(db.Model):
     """User defines information for every adminsys using passhport"""
@@ -379,7 +380,10 @@ class User(db.Model):
     # Log management
     def addlogentry(self, logentry):
         """Add a reference on a connexion made on this target"""
-        self.logentries.append(logentry)
+        # Not through self.logentries: all the past ones would be read
+        db.session.add(logentry)
+        db.session.flush()
+        db.session.add(User_Log(user_id=self.id, logentry_id=logentry.id))
         return self
 
     def get_lastlog(self):

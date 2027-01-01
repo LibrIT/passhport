@@ -2,6 +2,7 @@
 import os, secrets, shlex, subprocess, config
 from datetime import datetime
 from app import app, db
+from app.models import Target_Log
 from app.models_mod import targetgroup, passentry, user, usergroup
 from sqlalchemy import exc
 
@@ -199,7 +200,10 @@ class Target(db.Model):
     # Log management
     def addlogentry(self, logentry):
         """Add a reference on a connexion made on this target"""
-        self.logentries.append(logentry)
+        # Not through self.logentries: all the past ones would be read
+        db.session.add(logentry)
+        db.session.flush()
+        db.session.add(Target_Log(target_id=self.id, logentry_id=logentry.id))
         return self
     
 

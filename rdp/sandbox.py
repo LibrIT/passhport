@@ -60,9 +60,8 @@ def only_files(read, write):
                 except OSError:
                     continue # not on this system
                 try:
-                    if not os.path.isdir(path):
-                        rights &= ON_A_FILE
-                    add(1, struct.pack("=Qi", rights & everything, fd))
+                    kept = -1 if os.path.isdir(path) else ON_A_FILE
+                    add(1, struct.pack("=Qi", rights & kept & everything, fd))
                 finally:
                     os.close(fd)
     # 6: no signal to the other processes

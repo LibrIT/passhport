@@ -118,11 +118,14 @@ $(function () {
     }
     function look() {
         if (!running || !running.item.steps[running.step].wait) return
-        $.getJSON('/ajax/news/seen').done(function (answer) {
-            if (running && answer.seen) next()
-        })
         clearTimeout(timer)
-        timer = setTimeout(look, 2000)
+        var asked = running.step
+        $.getJSON('/ajax/news/seen').done(function (answer) {
+            if (running && running.step === asked && answer.seen) next()
+        }).always(function () {
+            clearTimeout(timer)
+            timer = setTimeout(look, 2000)
+        })
     }
     function next() {
         if (++running.step < running.item.steps.length) return go()

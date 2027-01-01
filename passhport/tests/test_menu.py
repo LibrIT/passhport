@@ -1,10 +1,15 @@
 # -*-coding:Utf-8 -*-
 """Menu of the servers: what is found, what is shown, what the keys do"""
+import ast
+import configparser
 import importlib.util
+import json
 import os
 import re
 import sys
+import time
 from datetime import datetime, timedelta
+from urllib.parse import quote
 
 import pytest
 
@@ -188,6 +193,79 @@ def test_from_answer():
     assert menu.from_answer({"targets": [target]}, True)[0].number == "1"
 
 
+def test_an_unreadable_date():
+    target = {"id": 7, "name": "web", "hostname": "h", "comment": "",
+              "groups": [], "last": "2027-01-14", "expires": ""}
+    assert menu.from_answer({"targets": [target]})[0].last is None
+
+
+def test_long_comments():
+    """A screen of them is drawn at each key"""
+    start = time.time()
+    for _ in range(200):
+        assert menu.size(menu.fit("long " * 100, 80)) == 80
+    assert time.time() - start < 1
+    assert menu.fit("日本語", 4) == "日… " and menu.fit("abc", 3) == "abc"
+
+
+def script(answer, **names):
+    """choose() of the script passhport, which can't be imported"""
+    path = os.path.join(os.path.dirname(__file__), "..", "passhport")
+    with open(path, encoding="utf-8") as f:
+        tree = ast.parse(f.read())
+    tree.body = [n for n in tree.body
+                 if getattr(n, "name", "") in ("choose", "web_ranks")]
+    calls = []
+
+    def api_call(method, url, data=None):
+        calls.append((method, url, data))
+        return answer if method == "GET" else (200, "OK")
+    tty = type("Tty", (), {"isatty": lambda self: True})()
+    space = dict({"menu": menu, "json": json, "configparser": configparser,
+                  "quote": quote, "api_call": api_call, "print": print,
+                  "sys": type("Sys", (), {"stdin": tty, "stdout": tty}),
+                  "os": type("Os", (), {"environ": {"TERM": "xterm"}}),
+                  "UNIQ_TARGETS_ID": True}, **names)
+    exec(compile(tree, path, "exec"), space)
+    return space["choose"], calls
+
+
+ANSWER = {"targets": [{"id": 7, "name": "web", "hostname": "h", "groups": [],
+                       "comment": "", "last": "", "expires": ""}],
+          "groups": [], "rank": 0, "done": [], "theme": ""}
+
+
+def test_choose(monkeypatch):
+    monkeypatch.setattr(menu.Menu, "run", lambda self: self)
+    choose, calls = script((200, json.dumps(ANSWER)))
+    m = choose("lea/x", ["note"])
+    assert m.servers[0].key == "web" and m.notes == ["note"]
+    assert calls[0][1] == "user/menu/lea%2Fx"
+    m.save("nord")
+    m.save("")
+    assert [c[2] for c in calls[1:]] == [
+        {"action": "theme", "key": "nord"}, {"action": "menu", "key": "on"},
+        {"action": "menu", "key": "off"}]
+
+
+def test_choose_the_former_list():
+    """Older passhportd, strange answer, no server"""
+    for answer in ((404, "Not found"), (200, "<html>"), (200, "{}"),
+                   (200, json.dumps(dict(ANSWER, targets=[])))):
+        assert script(answer)[0]("lea", []) is False
+
+
+def test_choose_after_a_failed_connection(monkeypatch):
+    monkeypatch.setattr(menu.Menu, "run", lambda self: "menu")
+    asked = []
+    for status, count in ("255", 1), ("0", 0), ("130", 0):
+        del asked[:]
+        environ = {"TERM": "xterm", "PASSHPORT_BACK": status}
+        choose, _ = script((200, json.dumps(ANSWER)), input=asked.append,
+                           os=type("Os", (), {"environ": environ}))
+        assert choose("lea", []) == "menu" and len(asked) == count
+
+
 def test_same_themes_as_passhweb():
     path = os.path.join(os.path.dirname(__file__), "..", "..", "passhweb",
                         "app", "news.py")
@@ -232,7 +310,6 @@ def test_in_a_terminal():
        as it was"""
     import pty
     import select
-    import time
     top = os.path.join(os.path.dirname(os.path.abspath(__file__)), "..")
     code = CHILD.replace("from tests import", "import") % [
         top, os.path.dirname(os.path.abspath(__file__))]

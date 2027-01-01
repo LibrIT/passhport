@@ -10,8 +10,9 @@ from .news import read
 
 @app.route("/internal/user/menu/<name>")
 def api_user_menu(name):
-    """SSH servers of this user, in the order of their ID, with the groups
-       which were made by the admins: the user finds them by these names too"""
+    """SSH servers of this user, in the order of accessible_targets: it gives
+       the numbers when UNIQ_TARGETS_ID = False. With the groups which were
+       made by the admins: the user finds them by these names too"""
     u = utils.get_user(name)
     if not u:
         return utils.response('ERROR: No user with the name "' + name +
@@ -28,7 +29,7 @@ def api_user_menu(name):
                 "last": last.get(t.id, ""),
                 "expires": end.strftime(LOG_DATE) if end else ""})
     return json.dumps({
-        "targets": sorted(targets, key=lambda t: t["id"]),
+        "targets": targets,
         "groups": sorted(g.name for g in u.usergroups),
         "rank": progress.get("rank", 0),
         "done": list(progress.get("done", {})),

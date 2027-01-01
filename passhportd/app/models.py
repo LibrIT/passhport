@@ -17,7 +17,8 @@ class Target_Log(db.Model):
     logentry_id = db.Column(
         db.Integer,
         db.ForeignKey("logentry.id"),
-        primary_key=True)
+        primary_key=True,
+        index=True)
 
 
 class Target_Pass(db.Model):
@@ -43,7 +44,8 @@ class User_Log(db.Model):
     logentry_id = db.Column(
         db.Integer,
         db.ForeignKey("logentry.id"),
-        primary_key=True)
+        primary_key=True,
+        index=True)
 
     
 class Target_Extaccess(db.Model):
