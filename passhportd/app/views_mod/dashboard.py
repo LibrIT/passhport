@@ -20,6 +20,7 @@ from app.models_mod.usergroup import Usergroup
 from . import utilities as utils
 from .keyage import keyage, old_keys
 from .target.system import summary
+from .user import directory
 
 LOG_DATE = "%Y%m%dT%H%M%S"  # Logentry.connectiondate, sorted as text
 TOP = 10
@@ -272,6 +273,7 @@ def api_dashboard_admin():
             func.coalesce(User.sshkey, "") != "",
             func.coalesce(User.mfa_method, "none") == "none")
             .order_by(User.name)],
+        "directory": directory.figures(),
         # The end of the enrollment is cleared when the user enrolls
         "mfa_expired": [r[0] for r in db.session.query(User.name).filter(
                             User.mfa_enroll_before < now())

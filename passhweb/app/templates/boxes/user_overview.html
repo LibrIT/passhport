@@ -8,7 +8,7 @@
         {% if superadmin or me %}
         {{ line("MFA", "keys", ([elt.mfa_method] + factors + ([elt.mfa_state | replace("pending enrollment", "pending")] if elt.mfa_state and elt.mfa_state != "enrolled" else []) + (["locked in the browser"] if elt.locked and "locked" not in (elt.mfa_state or "") else [])) | join(", "), elt.mfa_method == "none" or (elt.mfa_state or "enrolled") != "enrolled" or elt.locked) }}
         {{ line("SSH keys", "keys", (keys ~ (", " ~ old ~ " to change" if old else "")) if keys else "none, browser only", old) }}
-        {% if ldap %}{{ line("Password", "keys", ("local account" if elt.password_set else "local account, not chosen yet") if elt.local else "the one of the LDAP", elt.local and not elt.password_set) }}{% endif %}
+        {% if ldap %}{{ line("Login" if sso else "Password", "keys", ("local account" if elt.password_set else "local account, not chosen yet") if elt.local else "with the SSO" if sso and not elt.no_sso else "the one of the LDAP", elt.local and not elt.password_set) }}{% endif %}
         {% endif %}
         {{ line("Hours", "hours", elt.login_hours or "always") }}
         {{ line("Ends", "hours", elt.ends[:16] | replace("T", " ") if elt.ends else "never", elt.ends and elt.ends < endsoon) }}

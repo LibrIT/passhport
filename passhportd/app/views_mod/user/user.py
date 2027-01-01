@@ -108,11 +108,16 @@ def try_htaccess_login(login, password):
 LDAP_EXAMPLE = "ldap.passhport.org" # value of the ini file, never changed
 
 
+def has_ldap():
+    """True if the passwords are checked by a LDAP"""
+    return config.HTACCESSFILE == "None" and \
+        config.LDAPURI not in ("", "undefined", LDAP_EXAMPLE)
+
+
 def in_ldap(login):
     """True if somebody has this login in the LDAP, False without LDAP, None
        if it doesn't answer"""
-    if config.HTACCESSFILE != "None" or \
-       config.LDAPURI in ("", "undefined", LDAP_EXAMPLE):
+    if not has_ldap():
         return False
     try:
         return bool(useruid(Server(config.LDAPURI, port=config.LDAPPORT,
@@ -555,6 +560,12 @@ def write_user(form):
     # Username
     if form["new_name"]:
         usertoupdate.update({"name": form["new_name"]})
+        # Another name to look for in the LDAP. Who left is only back with the
+        # same account
+        if form["new_name"] != form["name"]:
+            usertoupdate.filter_by(left_at=None).update(
+                {"directory_id": None, "directory_seen": None,
+                 "missing_since": None})
         need_authorizedkey_update = True
 
     # Logfilesize

@@ -47,6 +47,7 @@ def accesses():
        for all the targets at once"""
     now = datetime.now()
     alive = {i for i, in db.session.query(User.id).filter(
+        User.left_at == None,
         (User.ends_at == None) | (User.ends_at > now))}
     ug_names = dict(db.session.query(Usergroup.id, Usergroup.name).all())
     tg_names = dict(db.session.query(Targetgroup.id, Targetgroup.name).all())
@@ -171,7 +172,8 @@ class Links:
     def __init__(self):
         self.now = datetime.now()
         self.users = {u.id: u for u in db.session.query(
-            User.id, User.name, User.comment, User.ends_at, User.mfa_method,
+            User.id, User.name, User.comment, User.ends_at, User.left_at,
+            User.mfa_method,
             User.web_mfa, User.sshkey)}
         self.targets = {t.id: t for t in db.session.query(
             Target.id, Target.name, Target.hostname, Target.targettype,
@@ -254,7 +256,7 @@ def finish(links, found, own, objects):
                 {"usergroup": None, "targetgroup": None}]}
         if ends and (line["expires"] is None or line["expires"] > ends):
             line["expires"] = ends
-        if ends and ends <= links.now:
+        if ends and ends <= links.now or getattr(thing, "left_at", None):
             line["out"] = "account ended"
         line.update(name=thing.name, own=key in own)
         line["end"] = v1.iso(own[key])[:16] if own.get(key) else ""

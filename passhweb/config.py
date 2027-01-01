@@ -110,6 +110,29 @@ SESSION_HOURS = conf.getint("Modules", "SESSION_HOURS",
 DBP            = conf.getboolean("Modules", "DBP",
                             fallback=os.path.exists("/home/passhport/passhdb"))
 
+""" Login with the SSO of the company (app/sso.py) """
+# Written by tools/bin/passhport-sso.sh. Without login (LDAP = False), no SSO
+SSO = LDAP and conf.getboolean("SSO", "ENABLED", fallback=False)
+SSO_DIR = "/etc/passhport"
+SSO_SECRET_FILE = os.path.join(SSO_DIR, "passhweb-sso.secret")
+# Settings an admin is trying, and what the SSO answered
+SSO_TRIAL = os.path.join(SSO_DIR, "passhweb-sso-trial.json")
+SSO_RESULT = os.path.join(os.path.dirname(SECRET_FILE),
+                          "passhweb-sso-result.json")
+
+
+def sso_settings():
+    """What is in [SSO], and the secret which is in its own file"""
+    try:
+        with open(SSO_SECRET_FILE, encoding="utf-8") as f:
+            secret = f.read()
+    except OSError:
+        secret = ""
+    return dict({key.lower(): conf.get("SSO", key, fallback="", raw=True)
+                 for key in ("ISSUER", "CLIENT_ID", "URL", "FIELD", "ACR",
+                             "CA_FILE")}, secret=secret)
+
+
 """ Questions of an AI chatbot (app/mcp.py) """
 # SHA-256 of its key, written by tools/bin/passhport-mcp.sh. Empty: off
 MCP_KEY_HASH = conf.get("MCP", "KEY_HASH", fallback="").strip().lower()

@@ -9,3 +9,12 @@ $(function () {
         tip.css({left: Math.min(Math.max(middle, half), all.width - half), top: place.top - all.top - 4})
     }).on('mouseleave', '[data-tip]', function () { tip.hide() })
 })
+
+// Many people gone from the LDAP at once: nobody is deactivated before this
+$(document).on('click', '#heldconfirm', function () {
+    var number = $(this).attr('data-number')
+    bootbox.confirm('Deactivate these ' + number + ' users? All their accesses are closed, their open sessions too.', function (yes) {
+        if (!yes) return
+        $.post('/ajax/directory/confirm').always(function () { window.location.reload() })
+    })
+})

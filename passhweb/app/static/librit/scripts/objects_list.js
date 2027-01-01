@@ -18,6 +18,8 @@ $(document).ready(function () {
         nobody: function (t) { return !t.users },
         unused: function (t) { return !t.open && (t.unused || t.inactive) },
         blocked: function (t) { return t.state === 'no' },
+        deactivated: function (t) { return t.deactivated },
+        outside: function (t) { return t.in_directory === false },
         nomfa: function (t) { return t.mfa_method === 'none' },
         ending: function (t) { return t.ends && t.ends >= now && t.ends <= soon },
         live: function (t) { return t.open },

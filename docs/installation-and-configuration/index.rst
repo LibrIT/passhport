@@ -19,5 +19,6 @@ This chapter describes the installation on different distro, and the main config
    mfa
    remote-desktop
    ai-chatbot
+   sso
    target-keys
    toggle-group-administrator

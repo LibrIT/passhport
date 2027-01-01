@@ -127,3 +127,9 @@
     .board .week i, .board .week span { height: 20px; line-height: 20px }
 }
 .board .top .object { margin: 0 auto 0 20px }
+
+/* Something strange in the LDAP: somebody has to decide */
+.board .held { border-left: 4px solid var(--bad, #c62828) }
+.board .held h2 { margin-bottom: 4px }
+.board .held button { margin-top: 10px; padding: 5px 13px; border: 1px solid var(--edge, #c3ccd3); border-radius: 3px; background: none; color: var(--bad, #a5211a); font: inherit; cursor: pointer }
+.board .held button:hover { border-color: currentColor }

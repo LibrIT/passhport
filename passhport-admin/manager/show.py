@@ -47,6 +47,9 @@ def user(call, name):
         lines.append("End of the account: " + u["ends"].replace("T", " "))
     if u["login_hours"]:
         lines.append("Hours: " + u["login_hours"])
+    if u.get("deactivated"):
+        lines.append("Deactivated on " + u["deactivated"].replace("T", " ") +
+                     ": " + (u["deactivated_why"] or ""))
     if u["closed"]:
         lines.append("This user can't connect now")
     access = (call("GET", "users", name, "access") or {"items": []})["items"]

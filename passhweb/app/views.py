@@ -14,6 +14,7 @@ import config
 import tickets
 from datetime import datetime, timedelta
 import ipaddress
+from app import sso
 
 ### Utils ###
 def is_safe_url(target):
@@ -54,6 +55,8 @@ def edit_form(element, form, name=None):
         data["login_hours"] = form.login_hours.data or None
         if config.LDAP: # else nobody logs in, the box is not in the page
             data["local"] = form.local.data
+        if config.SSO:
+            data["no_sso"] = form.no_sso.data
         if not name:
             sshkey = (form.sshkey.data or "").strip()
             if config.WEB_SSH and not sshkey:
@@ -150,8 +153,10 @@ def fresh_code():
         return False
     try:
         status = mfa_status(current_user.id)
-        # Locked, or phone forgotten by an admin since the code
-        if status.get("locked") or status.get("state") == "pending":
+        # Locked, or phone forgotten by an admin since the code. It doesn't
+        # matter for the second factor of the SSO
+        if session.get("strong_by") != "sso" and (
+           status.get("locked") or status.get("state") == "pending"):
             return False
         minutes = int(status["fido2_grace_minutes"
                              if status["method"] == "fido2"
@@ -270,19 +275,21 @@ def pageNotFound(error):
 
 
 @app.route('/logout')
-@login_required
 def logout():
     """Logout page (not a real page, it redirect immediatly)"""
-    session.pop("strong", None)
-    session.pop("may_add_key", None)
+    for key in ("strong", "strong_by", "may_add_key", "pending"):
+        session.pop(key, None)
     logout_user()
-    return redirect('/login')
+    # With the SSO, /login would log them in again at once
+    return redirect('/login/out' if config.SSO and not without_sso()
+                    else login_address())
 
 
 def open_session(name, strong=False):
     """The user is logged in. strong: with a second factor"""
     session.pop("pending", None)
     session.pop("strong", None)
+    session.pop("strong_by", None)
     session["login_at"] = int(time.time())
     g.pop("users", None) # the password may have just been chosen
     session["password_set"] = (rf.user(name) or {}).get("password_set")
@@ -296,12 +303,34 @@ def strong_now(name):
     session["strong"] = name
     session["strong_at"] = int(time.time())
     session["strong_ip"] = request.remote_addr
+    session.pop("strong_by", None)
     session.pop("code_used", None)
+
+
+def asked_page():
+    """Page the user wanted before the login"""
+    return g.get("next") or request.args.get("next")
+
+
+def without_sso():
+    """This browser is the one of somebody who is not in the SSO"""
+    return config.SSO and bool(g.get("nosso") or request.cookies.get("nosso"))
+
+
+def login_address(other=False):
+    """Where to log in again. other: as somebody else"""
+    if without_sso():
+        return url_for("nosso", next=asked_page())
+    return url_for("login", next=asked_page(),
+                   **({"other": 1} if config.SSO and other else {}))
+
+
+app.jinja_env.globals["login_address"] = login_address
 
 
 def next_page():
     """Page asked before the login"""
-    next = request.args.get('next')
+    next = asked_page()
     # /logout: "log out" clicked once the session was over
     if not next or not is_safe_url(next) or next == "/logout":
         return redirect(url_for('index'))
@@ -316,7 +345,8 @@ def pending_name(new=False):
        time.time() - pending.get("at", 0) <= PENDING_MINUTES * 60:
         return pending["name"]
     session.pop("pending", None)
-    flash("Log in again.", "warning")
+    if not config.SSO or without_sso():
+        flash("Log in again.", "warning")
     return None
 
 
@@ -342,6 +372,10 @@ ADD_KEY_MINUTES = 5
 def code_accepted(name, offer_key=False):
     """The second factor is right. offer_key: propose to use the security key
        in the browser the next time"""
+    account = (session.get("pending") or {}).get("sso")
+    if account and not sso.link(account):
+        session.pop("pending", None)
+        return redirect("/login/sso/refused?why=linked")
     if current_user.is_authenticated and current_user.id == name:
         # Asked again for a terminal: the session is not longer
         session.pop("pending", None)
@@ -352,7 +386,7 @@ def code_accepted(name, offer_key=False):
        key_question("mfa/web/key/add/start", name):
         session["may_add_key"] = True
         return redirect(url_for("login_add_key",
-                                next=request.args.get("next")))
+                                next=asked_page()))
     return next_page()
 
 
@@ -380,7 +414,7 @@ def enrollment(name, code):
     session["pending"] = {"name": name, "code": code, "factor": factor,
                           "at": int(time.time())}
     return redirect(url_for("login_add_key" if key else "login_phone",
-                            next=request.args.get("next")))
+                            next=asked_page()))
 
 
 @app.route('/login/key', methods=['POST'])
@@ -388,7 +422,7 @@ def login_key():
     """Second factor: answer of the security key"""
     name = pending_name()
     if not name:
-        return redirect(url_for("login", next=request.args.get("next")))
+        return redirect(login_address())
     r = rf.post("mfa/web/key/verify", {
         "name": name, "origin": this_origin(),
         "credential": request.form.get("credential", ""),
@@ -396,7 +430,7 @@ def login_key():
     if r == "OK":
         return code_accepted(name)
     flash_error(r)
-    return redirect(url_for("login_code", next=request.args.get("next")))
+    return redirect(url_for("login_code", next=asked_page()))
 
 
 @app.route('/login/key/add', methods=['GET', 'POST'])
@@ -414,7 +448,7 @@ def login_add_key():
     else:
         return next_page()
     if not name:
-        return redirect(url_for("login", next=request.args.get("next")))
+        return redirect(login_address())
     first = bool(pending.get("code"))
     code = pending.get("code", "")
     if request.method == "POST":
@@ -428,15 +462,15 @@ def login_add_key():
         flash_error(r)
     question = key_question("mfa/web/key/add/start", name, code=code)
     if not question:
-        return redirect(url_for("login_phone", next=request.args.get("next"))
+        return redirect(url_for("login_phone", next=asked_page())
                         ) if first else next_page()
-    next = request.args.get("next") or ""
+    next = asked_page() or ""
     page = app.make_response(render_template(
         'pages/login_add_key.html', pagename = "Login", first = first,
         name = name,
         question = question, form = f.CodeForm(),
         only = pending.get("factor") == "fido2",
-        phone = url_for("login_phone", next=request.args.get("next")),
+        phone = url_for("login_phone", next=asked_page()),
         next = next if is_safe_url(next) else "/index"))
     page.headers["Cache-Control"] = "no-store"
     return page
@@ -448,7 +482,7 @@ def login_phone():
        code of the admin"""
     name = pending_name()
     if not name:
-        return redirect(url_for("login", next=request.args.get("next")))
+        return redirect(login_address())
     data = {"name": name, "client_ip": request.remote_addr,
             "code": session["pending"].get("code", "")}
     form = f.CodeForm()
@@ -463,11 +497,11 @@ def login_phone():
         phone = json.loads(r)
     except (TypeError, ValueError):
         flash_error(r)
-        return redirect(url_for("login_code", next=request.args.get("next")))
+        return redirect(url_for("login_code", next=asked_page()))
     page = app.make_response(render_template('pages/login_phone.html',
                                              pagename = "Login", form = form,
                                              name = name,
-                                             next = request.args.get("next"),
+                                             next = asked_page(),
                                              qr = phone["qr"],
                                              secret = phone["secret"]))
     page.headers["Cache-Control"] = "no-store"
@@ -479,7 +513,7 @@ def login_code():
     """Second factor (WEB_MFA), once the password is accepted"""
     name = pending_name()
     if not name:
-        return redirect(url_for("login", next=request.args.get("next")))
+        return redirect(login_address())
 
     status = mfa_status(name)
     totp = status.get("method") == "totp" and \
@@ -509,21 +543,24 @@ def login_code():
                            question = question,
                            again = current_user.is_authenticated and
                                current_user.id == name,
-                           next = request.args.get("next"),
+                           next = asked_page(),
                            command = ssh_command("-t") + " passh-login")
 
 
-def password_accepted(name):
-    """The password is right: logged in, or the second factor is asked"""
+def password_accepted(name, account=None):
+    """The password is right: logged in, or the second factor is asked.
+       account: the one of the SSO, to link once the second factor is given"""
     # Without a clear answer of passhportd, the code is asked
-    if config.WEB_MFA == "all" or \
+    if account or config.WEB_MFA == "all" or \
        web_account(name) or \
        config.WEB_MFA == "superadmins" and \
        not (rf.user(name) and not rf.user(name)["superadmin"]):
         logout_user()
         session.pop("strong", None)
         session["pending"] = {"name": name, "at": int(time.time())}
-        return redirect(url_for("login_code", next=request.args.get("next")))
+        if account:
+            session["pending"]["sso"] = account
+        return redirect(url_for("login_code", next=asked_page()))
     open_session(name)
     return next_page()
 
@@ -547,7 +584,7 @@ def password_page(name, first=False, **data):
     page = app.make_response(render_template('pages/password.html',
                                              pagename = "Password",
                                              form = form, first = first,
-                                             next = request.args.get("next"),
+                                             next = asked_page(),
                                              name = name))
     page.headers["Cache-Control"] = "no-store"
     return page, None
@@ -559,7 +596,7 @@ def login_password():
        user chooses their password"""
     name = pending_name(new=True)
     if not name:
-        return redirect(url_for("login", next=request.args.get("next")))
+        return redirect(login_address())
     code = session["pending"]["code"]
     page, changed = password_page(name, first=True, code=code)
     if not changed:
@@ -569,7 +606,7 @@ def login_password():
     # No SSH key: the same code adds the phone or the security key
     session["pending"] = {"name": name, "at": int(time.time())}
     return enrollment(name, code) or \
-        redirect(url_for("login_code", next=request.args.get("next")))
+        redirect(url_for("login_code", next=asked_page()))
 
 
 @app.route('/password', methods=['GET', 'POST'])
@@ -650,18 +687,43 @@ def logo():
 
 def login_page(form, **data):
     """Page of the login, which says where the link goes"""
-    next = request.args.get("next") or ""
+    next = asked_page() or ""
     server = re.match(r"/(?:terminal|files|desktop)/([A-Za-z0-9._@-]{1,60})$",
                       unquote(next))
     return render_template('pages/login.html', pagename = "Login", form=form,
                            next=next if is_safe_url(next) else "",
                            destination=server.group(1) if server else "",
-                           **data)
+                           sso=config.SSO, **data)
 
 
 @app.route('/login',  methods=['GET', 'POST'])
 def login():
-    """Login page"""
+    """Login page, or the one of the SSO"""
+    return sso.login() if config.SSO else login_with_password()
+
+
+@app.route('/nosso', methods=['GET', 'POST'])
+def nosso():
+    """Login page of the people who are not in the SSO"""
+    return login_with_password() if config.SSO else redirect(login_address())
+
+
+@app.after_request
+def remember_nosso(answer):
+    if g.get("nosso"):
+        answer.set_cookie("nosso", "1", max_age=365 * 86400, httponly=True,
+                          secure=config.COOKIE_SECURE, samesite="Lax")
+    return answer
+
+
+def needs_sso(name):
+    """Only the accounts chosen by an admin log in with a password once there
+       is a SSO: else it would protect nothing"""
+    user = rf.user(name) or {}
+    return config.SSO and not (user.get("local") or user.get("no_sso"))
+
+
+def login_with_password():
     form = f.LoginForm()
     if config.LDAP == False and config.ANONYMOUS_ADMIN == False:
         # No authentication configured: refuse instead of giving superadmin
@@ -682,6 +744,13 @@ def login():
                                        "client_ip" : request.remote_addr},
                         errors=True)
 
+        if r in ("Authorized", "First login"):
+            if needs_sso(form.email.data):
+                app.logger.warning("Login without the SSO refused: " +
+                                   ascii(form.email.data))
+                return login_page(form, needs_sso=True)
+            # The next time, their page is opened first
+            g.nosso = config.SSO
         if r == "Authorized":
             return password_accepted(form.email.data)
         elif r == "First login":
@@ -691,7 +760,7 @@ def login():
                                   "code": form.password.data,
                                   "at": int(time.time())}
             return redirect(url_for("login_password",
-                                    next=request.args.get("next")))
+                                    next=asked_page()))
         login_manager.login_message = ""
         if str(r).startswith("Closed: "):
             refused = r[len("Closed: "):]
@@ -748,7 +817,10 @@ def to_look_at(data):
        serious first"""
     # The only superadmin already has a message on every page
     lone = len(data["superadmins"]) == 1
+    directory = data.get("directory") or {}
     found = [
+        ("no", len(directory.get("deactivated", ())),
+         "Deactivated users, gone from the LDAP", "/list/user#deactivated"),
         ("no", data["targets_state"]["down"] +
          data["targets_state"].get("desktops_down", 0), "Targets unreachable",
          "/list/target#down"),
@@ -766,6 +838,8 @@ def to_look_at(data):
          data["expires_soon_days"], "#ending"),
         ("", len(data["inactive_users"]), "Users inactive for %s days" %
          data["inactive_days"], "/list/user#unused"),
+        ("", len(directory.get("never_seen", ())),
+         "Users never seen in the LDAP", "/list/user#outside"),
         ("", len(data["unused_targets"]), "Targets unused for %s days" %
          data["unused_days"], "/list/target#unused")]
     return [line for line in found if line[1]]
@@ -1086,6 +1160,8 @@ FIGURES = {
                ("unused", "Unused for %s days", ""),
                ("live", "Connected now", "ok")),
     "user": (("all", "Users", ""), ("blocked", "Can't connect", "no"),
+             ("deactivated", "Deactivated", "no"),
+             ("outside", "Never in the LDAP", "wait"),
              ("nomfa", "Without MFA", "wait"),
              ("unused", "Inactive for %s days", ""),
              ("ending", "Ending within 15 days", ""),
@@ -1117,14 +1193,19 @@ def objects_page(element):
         except (TypeError, ValueError):
             pass # older passhportd
     people = sees_figures(element)
+    overview = rf.overview(element, current_user.id, people)
+    # Only if the LDAP is checked, and if there is something to do
+    figures = [f for f in FIGURES[element] if
+               f[0] not in ("deactivated", "outside") or people and overview
+               and any(u["deactivated"] if f[0] == "deactivated" else
+                       u["in_directory"] is False for u in overview["items"])]
     return render_template('pages/objects.html',
                            pagename = element + " list",
                            superadmin = is_superadmin(),
                            element = element, people = people,
-                           figures = FIGURES[element] if people else (),
+                           figures = figures if people else (),
                            targetkeys = targetkeys,
-                           overview = rf.overview(element, current_user.id,
-                                                  people),
+                           overview = overview,
                            servernow = datetime.now().strftime(
                                "%Y-%m-%dT%H:%M:%S"),
                            userid = current_user.id,
@@ -1226,6 +1307,7 @@ def edit_element(element, name):
                                       else f.WEB_MFA_CHOICES
             form.mfa_method.process_data(elt["mfa_method"])
             form.local.process_data(elt.get("local"))
+            form.no_sso.process_data(elt.get("no_sso"))
             access = rf.items("users", name, "access")
             member = rf.ask("users", name, "memberof") or {}
             groups = rf.groups_of(member, access)
@@ -1276,7 +1358,7 @@ def edit_element(element, name):
                                    rf.access(current_user.id, name, "rdp"),
                                DBP = config.DBP,
                                webssh = config.WEB_SSH,
-                               ldap = config.LDAP,
+                               ldap = config.LDAP, sso = config.SSO,
                                webfiles = config.WEB_FILES,
                                servernow = datetime.now().strftime(
                                            "%Y-%m-%dT%H:%M:%S"))
@@ -1287,7 +1369,7 @@ def edit_element(element, name):
                             superadmin =  is_superadmin(),
                             form = form,
                             webssh = config.WEB_SSH,
-                            ldap = config.LDAP,
+                            ldap = config.LDAP, sso = config.SSO,
                             DBP = config.DBP)
 
 
@@ -1408,6 +1490,8 @@ def atargetscheck():
 
 def ask_again(page):
     """Second factor asked again, then back to the page"""
+    if config.SSO and session.get("strong_by") == "sso":
+        return redirect(url_for("login", next=page, again=1))
     session["pending"] = {"name": current_user.id, "at": int(time.time())}
     return redirect(url_for("login_code", next=page))
 
@@ -1799,6 +1883,47 @@ def amfa(action, name):
         abort(400)
     return answer(rf.change("DELETE", "users", name, *paths[action]),
                   '"' + name + '" -> ' + action)
+
+
+@app.route('/ajax/user/deactivated/<action>/<name>', methods=["POST"])
+@login_required
+def adeactivated(action, name):
+    """Somebody who is not in the LDAP any more: active again, or kept with a
+       password of PaSSHport"""
+    if action not in ("keep", "reactivate") or not is_superadmin():
+        return "Not allowed", 403, \
+               {"content-type": "text/plain; charset=utf-8"}
+    error = rf.change("PATCH", "users", name, data={"local": True} if
+                      action == "keep" else {"deactivated": False})
+    if error or action == "reactivate":
+        return answer(error, '"' + name + '" is active again')
+    g.pop("users", None)
+    message, given = give_code(name)
+    return answer(None if given else message, message)
+
+
+@app.route('/ajax/user/sso/<name>', methods=["POST"])
+@login_required
+def aunlinksso(name):
+    """Forget which account of the SSO is this user: it got another one"""
+    if not is_superadmin():
+        return "Not allowed", 403, \
+               {"content-type": "text/plain; charset=utf-8"}
+    return answer(rf.change("PATCH", "users", name, data={"sso": False}),
+                  '"' + name + '" -> their next login in the SSO is linked')
+
+
+@app.route('/ajax/directory/confirm', methods=["POST"])
+@login_required
+def adirectoryconfirm():
+    """Many people are gone from the LDAP at once, and it is right"""
+    if not is_superadmin():
+        return "Not allowed", 403, \
+               {"content-type": "text/plain; charset=utf-8"}
+    r = rf.post("directory/confirm", {}, current_user.id, errors=True)
+    return answer(None if r == "OK" else str(
+        r or "passhportd doesn't answer").replace("ERROR: ", ""),
+        "they are deactivated")
 
 
 @app.route('/ajax/user/sshkey/<action>/<name>', methods=["POST"])

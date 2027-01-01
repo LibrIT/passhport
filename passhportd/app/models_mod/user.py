@@ -43,6 +43,18 @@ class User(db.Model):
     # End of the account, and when the user can connect: models_mod/hours.py
     ends_at     = db.Column(db.DateTime, nullable=True)
     login_hours = db.Column(db.String(500), nullable=True)
+    # Account in the LDAP: its number there, when it was first seen, and when
+    # it was not found any more. left_at: closed, see user/directory.py
+    directory_id = db.Column(db.String(100), nullable=True)
+    directory_seen = db.Column(db.DateTime, nullable=True)
+    missing_since = db.Column(db.DateTime, nullable=True)
+    left_at     = db.Column(db.DateTime, nullable=True)
+    left_why    = db.Column(db.String(20), nullable=True)
+    # Logs in to passhweb without the SSO, and account of the SSO once it was
+    # used: user/sso.py
+    no_sso      = db.Column(db.Boolean, nullable=True)
+    sso_id      = db.Column(db.String(64), index=True, unique=True,
+                            nullable=True)
     # News seen in passhweb, and theme (JSON): views_mod/news.py
     progress    = db.Column(db.Text, nullable=True)
 
@@ -139,7 +151,8 @@ class User(db.Model):
 
 
     def has_ended(self):
-        return self.ends_at is not None and self.ends_at <= datetime.now()
+        return self.left_at is not None or \
+               self.ends_at is not None and self.ends_at <= datetime.now()
 
 
     def closes_at(self):
@@ -152,6 +165,8 @@ class User(db.Model):
 
     def closed(self):
         """Why this user can't connect now, "" if they can"""
+        if self.left_at is not None:
+            return "Your account is closed in the directory of your company."
         if self.has_ended():
             return "Your account ended on " + \
                    self.ends_at.isoformat(" ", "minutes") + "."

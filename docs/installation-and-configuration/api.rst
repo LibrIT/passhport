@@ -97,7 +97,12 @@ The answer is the new user:
       "ends": null,
       "ended": false,
       "login_hours": null,
-      "closed": null
+      "closed": null,
+      "deactivated": null,
+      "deactivated_why": null,
+      "in_directory": null,
+      "no_sso": false,
+      "sso": false
     }
 
 You can also give ``comment``, ``superadmin`` (``true`` or ``false``), ``mfa_method`` (``none``,
@@ -118,6 +123,15 @@ superadmin can't have an end nor hours.
 
     api PATCH /users/alice '{"local": true, "ends": "2027-03-31T18:00", "login_hours": "mon-fri 08:00-19:00, sat 09:00-12:00"}'
     api PATCH /users/alice '{"ends": null, "login_hours": null}'
+
+When the LDAP is checked (``LDAP_CHECK``), ``deactivated`` is the date when a user who left lost their
+accesses, and ``deactivated_why`` the reason. ``local: true`` keeps them with a password of PaSSHport,
+``deactivated: false`` opens their accesses again. With a SSO, ``no_sso: true`` lets a user log in without
+it, and ``sso: false`` forgets their account of the SSO:
+
+.. code-block:: api
+
+    api PATCH /users/alice '{"deactivated": false}'
 
 The code for the first login, to give to the user: they type it as password, then choose theirs. Ask for a
 new one if the password is lost, the former one is refused at once:

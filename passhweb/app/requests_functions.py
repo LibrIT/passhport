@@ -267,6 +267,8 @@ def htmldbcloseaccess(targetname, data, ishidden=True):
 def user_state(u):
     """Can this user connect? ("ok", "wait" or "no", text)"""
     keys, mfa = u.get("ssh_keys"), u.get("mfa_state") or ""
+    if u.get("deactivated"):
+        return "no", "Deactivated, " + (u.get("deactivated_why") or "")
     if u.get("ended"):
         return "no", "Account ended " + (u["ends"] or "")[:10]
     if u.get("closed"):
@@ -317,9 +319,12 @@ def overview(element, username, people):
         shown = shown + ("prints", "superadmin", "mfa_method", "targets",
                          "usergroups",
                          "targetgroups", "last", "open", "inactive", "ends",
+                         "deactivated", "in_directory",
                          "state", "why") if people else shown
         for u in found["items"]:
             u["state"], u["why"] = user_state(u)
+            u.setdefault("deactivated", None) # older passhportd
+            u.setdefault("in_directory", None)
             # Whose key is this? As ssh-keygen -l writes it
             u["prints"] = ["SHA256:" + k["id"].replace("-", "+").replace(
                            "_", "/") for k in u.get("ssh_keys", [])]

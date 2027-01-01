@@ -27,6 +27,7 @@ from .views_mod import rdp
 from .views_mod import news
 from .views_mod import menu
 from .views_mod import v1
+from .views_mod.user import directory
 from .views_mod import utils
 from .models_mod import logentry
 from .models_mod import user
@@ -344,6 +345,7 @@ def close_ended_accounts():
 def checkandterminatesshsession():
     """Check all the connections and close those without a process runing"""
     close_orphan_sessions()
+    directory.check_if_due()
     close_ended_accounts()
     return "Active connections: check done."
 

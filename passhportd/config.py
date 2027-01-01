@@ -53,6 +53,8 @@ LDAPTLS         = conf.get("LDAP", "LDAP_TLS", fallback='starttls').strip().lowe
 # Check the certificate of the LDAP server: CA file, "system", or empty (any
 # certificate is accepted)
 LDAPCAFILE      = conf.get("LDAP", "LDAP_CA_FILE", fallback='').strip()
+# Close the accounts which are not in the LDAP any more
+LDAP_CHECK      = conf.getboolean("LDAP", "LDAP_CHECK", fallback=False)
 
 """ SSL Configuration """
 SSL             = conf.get("SSL", "SSL")

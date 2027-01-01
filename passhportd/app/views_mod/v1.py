@@ -25,7 +25,7 @@ from app.models_mod.usergroup import Usergroup
 from . import sessions, utilities as utils
 from .mfa import browser_key, mfa, passhweb_login
 from .target.target import try_connection
-from .user import user as users
+from .user import directory, user as users
 
 v1 = Blueprint("v1", __name__, url_prefix="/api/v1")
 
@@ -204,7 +204,7 @@ def listed(model, show, *load):
 # Users ########################################################################
 USER = {"name": User.name, "comment": User.comment, "superadmin": bool,
         "mfa_method": str, "log_size_mb": int, "local": bool, "ends": str,
-        "login_hours": User.login_hours}
+        "login_hours": User.login_hours, "no_sso": bool}
 NULLABLE = ["log_size_mb", "ends", "login_hours"]
 
 
@@ -250,6 +250,11 @@ def show_user(u, failing=None):
             "local": u.is_local(), "password_set": iso(u.password_date),
             "ends": iso(u.ends_at), "ended": u.has_ended(),
             "login_hours": u.login_hours, "closed": u.closed() or None,
+            "deactivated": iso(u.left_at),
+            "deactivated_why": directory.WHY.get(u.left_why),
+            "in_directory": u.directory_seen is not None
+            if directory.enabled() and not u.is_local() else None,
+            "no_sso": bool(u.no_sso), "sso": u.sso_id is not None,
             "manager_of": sorted(g.name for g in u.adminofug),
             "ssh_keys": user_keys(u), "phones": u.show_phones(),
             "browser_keys": u.show_webkeys()}
@@ -310,16 +315,28 @@ def account(data, u=None):
     name = data.get("name", u.name if u else "")
     if local and not (was_local and name == u.name):
         found = users.in_ldap(name)
-        if found:
+        if found and not (u and u.left_at):
             raise Problem(409, '"' + name + '" is already in the LDAP: choose '
                           "another name, or no local account")
         if found is None:
             warnings = ["the LDAP doesn't answer: check that nobody has "
                         'the name "' + name + '" there']
+    if "no_sso" in data and data["no_sso"] != bool(u and u.no_sso):
+        fields["no_sso"] = data["no_sso"]
+    # Kept by an admin, or not the person of the SSO any more
+    if u and (local and not was_local or data.get("deactivated") is False):
+        fields.update(FORGOTTEN)
+    if data.get("sso") is False:
+        fields["sso_id"] = None
     if local != was_local:
         # "": the user chooses it with a code, see /users/<name>/code
         fields.update(password="" if local else None, password_date=None)
     return fields, warnings
+
+
+# Of an account of the LDAP
+FORGOTTEN = dict.fromkeys(("left_at", "left_why", "missing_since",
+                           "directory_id", "directory_seen", "sso_id"))
 
 
 def write_account(u, fields):
@@ -339,7 +356,9 @@ def write_account(u, fields):
     if changed:
         msg = "ACCOUNT user=" + u.name + " local=" + str(u.is_local()) + \
               " ends=" + str(iso(u.ends_at)) + " hours=" + str(u.login_hours) + \
-              (" factor=" + u.web_mfa if u.web_mfa else "")
+              (" factor=" + u.web_mfa if u.web_mfa else "") + \
+              (" without SSO" if u.no_sso else "") + \
+              (" active again" if "left_at" in changed else "")
         app.logger.warning(msg)
         utils.notif(msg, "PaSSHport: account changed", request)
     return warnings
@@ -414,9 +433,13 @@ def users_edit_all():
 
 @v1.route("/users/<name>", methods=["PATCH"])
 def users_edit(name):
-    """ssh_key: replaces the first key"""
+    """ssh_key: replaces the first key. Only false for these two, deactivated:
+       active again, sso: another account of the SSO can be used"""
     u = one(User, name)
-    data = body(dict(USER, ssh_key=User.sshkey), nullable=NULLABLE)
+    data = body(dict(USER, ssh_key=User.sshkey, deactivated=bool, sso=bool),
+                nullable=NULLABLE)
+    if data.get("deactivated") or data.get("sso"):
+        raise Problem(422, "deactivated, sso: only false")
     if "ssh_key" in data and utils.sshkey_good_format(
             data["ssh_key"]) != u.sshkeyhash:
         check_key(data["ssh_key"])
@@ -426,7 +449,8 @@ def users_edit(name):
     fields, warnings = account(data, u)
     fields.update(factor)
     number = u.id
-    if set(data) - {"superadmin", "local", "ends", "login_hours"}:
+    if set(data) - {"superadmin", "local", "ends", "login_hours",
+                    "no_sso", "deactivated", "sso"}:
         comment = data.get("comment", "")
         warnings += checked(users.edit_user({
             "name": name, "new_logfilesize": log_size(data),

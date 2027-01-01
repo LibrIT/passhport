@@ -25,7 +25,7 @@
         <main class="question">
             <div class="step">
                 <h1>{% block title %}{% endblock %}</h1>
-                <div class="who">{% block who %}{{ name }} · <a href="/login{{ '?next=' ~ (next | urlencode) if next }}">Not you?</a>{% endblock %}</div>
+                <div class="who">{% block who %}{{ name }} · <a href="{{ login_address(other=True) }}">Not you?</a>{% endblock %}</div>
                 {% for category, message in get_flashed_messages(with_categories=true) if category not in ("message", "code") %}
                 <div class="alert alert-{{ category }}">{{ message }}</div>
                 {% endfor %}

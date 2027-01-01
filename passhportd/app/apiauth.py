@@ -68,7 +68,7 @@ def check_token(token, now=None):
     if t is None:
         raise AuthError(401, "ERROR: invalid or expired token")
     u = db.session.get(user.User, t.user_id)
-    if u is None or not u.superadmin:
+    if u is None or not u.superadmin or u.closed():
         raise AuthError(403, "ERROR: not allowed to use the API " + \
                              "(superadmins only)")
     if t.readonly and request.method not in ("GET", "HEAD"):

@@ -64,6 +64,8 @@ class UserForm(FlaskForm):
                              validators=[Optional()])
     # Local account: password in PaSSHport
     local = BooleanField('local', default=False)
+    # Logs in with a password, although there is a SSO
+    no_sso = BooleanField('no_sso', default=False)
     ends = StringField('ends', validators=[])
     login_hours = StringField('login_hours', validators=[])
 

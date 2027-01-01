@@ -365,6 +365,8 @@ then
         explain "BREAKING NEWS - A second factor is now mandatory to log in to the website, for everybody."
         explain "Don't worry, it can be the SSH key they already have: after the password, the page gives"
         explain "the command to type, 'ssh passhport@bastion passh-login'. Or the code of their phone."
+        explain "Your company has a SSO (Keycloak...) with a second factor? It is enough:"
+        explain "${SUDO}${CODE}/tools/bin/passhport-sso.sh on${AS_ROOT}"
         DONE+=("website: a second factor is now MANDATORY for everybody (their SSH key is enough, with passh-login): tell your users. Locked out? Set WEB_MFA = off in ${WEB_INI} and restart apache2")
         RESTART_NEEDED=1
     fi
@@ -381,6 +383,24 @@ then
     explain "Never the ones of the others."
     new_setting "${WEB_INI}" Modules OWN_SESSIONS True False \
         "website: the users can read their own sessions (OWN_SESSIONS)"
+fi
+
+# --- Users who left the LDAP --------------------------------------------------
+LDAP_URL="$(ini_value LDAP_PROVIDER_URL)"
+if is_true "$(ini_get "${WEB_INI}" LDAP)" && is_new "${INI}" LDAP_CHECK && \
+   [[ "$(ini_value HTACCESSFILE)" =~ ^(None)?$ ]] && [ "${YES}" -ne 1 ]
+then
+    case "${LDAP_URL}" in
+        ""|undefined|ldap.passhport.org) ;;
+        *)
+            echo
+            explain "NEW - PaSSHport can look at your LDAP twice an hour. Who is not there any more, or is"
+            explain "disabled there, loses every access at once, SSH too. Nobody is deleted: they are shown"
+            explain "on the dashboard, to keep as local accounts or to delete. Who was never in the LDAP"
+            explain "(scripts...) and the local accounts don't change."
+            new_setting "${INI}" LDAP LDAP_CHECK True False \
+                "the users who leave the LDAP lose their accesses (LDAP_CHECK)" ;;
+    esac
 fi
 
 # --- passhweb: SSH in the browser ---------------------------------------------

@@ -118,7 +118,7 @@
 /* Lists of the targets, of the users: figures, which are filters, then the lines */
 .object.full { max-width: 1500px }
 .object .panel.alone { border-top: 1px solid var(--line) }
-.object .figures { display: grid; grid-template-columns: repeat(auto-fit, minmax(130px, 1fr)); margin-bottom: 14px; border: 1px solid var(--line); background: var(--card, #fff) }
+.object .figures { display: grid; grid-template-columns: repeat(auto-fit, minmax(118px, 1fr)); margin-bottom: 14px; border: 1px solid var(--line); background: var(--card, #fff) }
 .object .figures button { padding: 10px 16px 9px; border: 0; border-bottom: 3px solid transparent; box-shadow: -1px 0 var(--line); background: none; color: var(--soft); font-size: 14px; line-height: 1.35; text-align: left; cursor: pointer }
 .object .figures button:hover { background: var(--tint) }
 .object .figures button:focus-visible { outline: 2px solid var(--main); outline-offset: -2px }
@@ -187,6 +187,8 @@
 .object .code h2 { margin: 0; font-size: 15px; font-weight: 600 }
 .object .code code { padding: 0; color: var(--ink); font-size: 26px; font-weight: 600; white-space: nowrap }
 .object .code .acts { margin-top: 6px }
+.object .gone { border-color: var(--line, #d5dce2); border-left-color: var(--bad, #c62828); background: none }
+.object .gone p { margin: 2px 0 8px }
 
 /* Always at hand once something changed */
 .object .savebar { position: sticky; bottom: 0; z-index: 5; display: flex; align-items: center; justify-content: flex-end; gap: 12px; padding: 14px 0 16px; background: linear-gradient(transparent, var(--page, #f4f6f9) 35%) }
