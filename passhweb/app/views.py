@@ -864,7 +864,9 @@ def user_news():
         ("sshkey", user.get("ssh_keys")), ("webssh", config.WEB_SSH),
         ("webfiles", config.WEB_SSH and config.WEB_FILES),
         ("mfa", user.get("mfa_method", "none") != "none"),
-        ("fido2", user.get("mfa_method") == "fido2")) if true}
+        ("fido2", user.get("mfa_method") == "fido2"),
+        ("totp", user.get("mfa_method") == "totp")) if true}
+    facts.update(seen.get("on", [])) # settings of passhportd
     items = news.items_for(facts, {
         "me": quote(current_user.id, safe=""),
         "group": quote(groups[0], safe="") if groups else ""})

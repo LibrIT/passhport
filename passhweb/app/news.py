@@ -10,7 +10,9 @@ To present a new feature, add an entry to ITEMS. Each step is a bubble:
   title, text  3 sentences at most, without HTML
   wait   PaSSHport sees when it is done: "config", "session" or "desktop"
   done   "Done" instead of "Next", for what PaSSHport can't see
-  needs  only if all these words concern the user, see facts()
+  needs  only if all these words are true for this user and this bastion, see
+         user_news() in views.py. What is switched off is never presented: a
+         feature which has a setting needs a word here
 Never ask to change something on the bastion: show where it is, and why."""
 
 ITEMS = [
@@ -30,7 +32,7 @@ ITEMS = [
          "title": "Your servers",
          "text": "All you can access, the last used first. Each one has its "
                  "buttons."},
-        {"on": ['a[href="/guides"]'], "title": "Lost?",
+        {"on": ['a[href="/guides"]'], "title": "Lost?", "needs": ["sshkey"],
          "text": "The guides have the commands ready to copy, with the names "
                  "of your servers."}]},
     {"key": "group", "title": "Your group", "needs": ["manager"],
@@ -66,6 +68,7 @@ ITEMS = [
      "needs": ["superadmin"], "badge": "Night watch", "steps": [
         {"page": "/edit/user/{me}#keys",
          "on": ["#mfa_method", "#tab-keys"], "title": "Impose the MFA",
+         "needs": ["mfaused"],
          "text": "For one user, here. For many at once, in the list of the "
                  "users or in a usergroup."},
         {"page": "/edit/user/{me}#hours", "on": ["#hourschoice"],
@@ -76,11 +79,11 @@ ITEMS = [
          "title": "And until some day",
          "text": "For a contractor for example. Nothing to remember when "
                  "they leave."}]},
-    {"key": "keys", "title": "Keys of the servers", "needs": ["superadmin"],
-     "badge": "Locksmith", "steps": [
+    {"key": "keys", "title": "Keys of the servers",
+     "needs": ["superadmin", "targetkeys"], "badge": "Locksmith", "steps": [
         {"page": "/list/target", "on": ["#showkeys", ".figures"],
          "title": "One key for each server",
-         "text": "PaSSHport can give each server its own key, and change it "
+         "text": "PaSSHport gives each server its own key, and changes it "
                  "regularly. A stolen key opens one server, not all of "
                  "them."},
         {"click": "#showkeys", "on": ["#targetkeys", ".figures"],
@@ -88,7 +91,7 @@ ITEMS = [
          "text": "It is your only way to the servers if PaSSHport is lost. "
                  "It stays out of the bastion, somewhere safe."}]},
     {"key": "config", "title": "SSH without typing",
-     "needs": ["ssh", "sshkey"], "badge": "No more typing", "steps": [
+     "needs": ["ssh", "sshkey", "names"], "badge": "No more typing", "steps": [
         {"page": "/guides#configure", "on": ["#configure .cmd"],
          "title": "Type this in your terminal", "wait": "config",
          "text": "PaSSHport writes the list of your servers for you."},
@@ -111,9 +114,13 @@ ITEMS = [
          "text": "PaSSHport asks for it when you connect. A stolen password "
                  "or key is not enough to be you."},
         {"page": "/guides#second", "on": ["#second", "#guides"],
-         "needs": ["sshkey"], "title": "Keep a spare one",
+         "needs": ["sshkey", "fido2"], "title": "Keep a spare one",
          "text": "With two keys, losing one is not a problem. Here is how to "
-                 "connect with the second."}]},
+                 "connect with the second."},
+        {"page": "/guides#phone", "on": ["#phone", "#guides"],
+         "needs": ["sshkey", "totp"], "title": "Keep a spare one",
+         "text": "With two phones, losing one is not a problem. Here is how "
+                 "to add the second."}]},
     {"key": "browser", "title": "Servers in the browser",
      "needs": ["ssh", "webssh"], "badge": "Look ma, no terminal", "steps": [
         {"page": "/index?view=me", "on": ['a[href^="/terminal/"]'],

@@ -41,7 +41,9 @@ def connect(target, date=None):
 
 
 def test_nothing_at_first(bob):
-    assert bob() == {"connected": False, "types": []}
+    seen = bob()
+    assert isinstance(seen.pop("on"), list)
+    assert seen == {"connected": False, "types": []}
     assert bob("/menu") == (200, "")
 
 
@@ -90,6 +92,33 @@ def test_the_wait_ends(bob):
     db.session.commit()
     bob(action="asked")
     assert bob("/seen") == {"seen": False}
+
+
+def test_only_what_is_on(bob, tmp_path, monkeypatch):
+    sshd = tmp_path / "sshd_config"
+    monkeypatch.setattr(news, "SSHD", (str(sshd), str(tmp_path / "*.conf")))
+    monkeypatch.setattr(news.config, "DEFAULT_MFA_METHOD", "none")
+    monkeypatch.setattr(news, "rescue_key", lambda: None)
+    User.query.one().mfa_method = "none"
+    db.session.commit()
+    assert bob()["on"] == ["names"] # can't be read: nobody knows
+    for text, on in (("AcceptEnv LANG LC_*\n", []),
+                     ("#AcceptEnv PASSHPORT_TARGET\n", []),
+                     ("acceptenv LANG PASSHPORT_TARGET # ok\n", ["names"]),
+                     ("AcceptEnv PASSHPORT_*\n", ["names"])):
+        sshd.write_text(text)
+        assert bob()["on"] == on, text
+    sshd.write_text("Port 22\n")
+    (tmp_path / "a.conf").write_text("AcceptEnv PASSHPORT_TARGET\n")
+    assert bob()["on"] == ["names"]
+    User.query.one().mfa_method = "totp"
+    db.session.commit()
+    assert bob()["on"] == ["names", "mfaused"]
+    monkeypatch.setattr(news, "rescue_key", lambda: "ssh-ed25519 AAAA")
+    monkeypatch.setattr(news, "rotation_enabled", lambda: False)
+    assert "targetkeys" not in bob()["on"]
+    monkeypatch.setattr(news, "rotation_enabled", lambda: True)
+    assert "targetkeys" in bob()["on"]
 
 
 def test_theme_of_the_menu(bob):

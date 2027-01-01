@@ -11,7 +11,8 @@ from app import news, requests_functions as rf
 from test_security import api, client, login  # noqa: F401 (fixtures)
 
 FACTS = {"superadmin", "manager", "ssh", "rdp", "sshkey", "webssh",
-         "webfiles", "mfa", "fido2"}
+         "webfiles", "mfa", "fido2", "totp", "names", "mfaused",
+         "targetkeys"}
 STATIC = os.path.join(os.path.dirname(__file__), "..", "app", "static",
                       "librit")
 
@@ -19,7 +20,8 @@ STATIC = os.path.join(os.path.dirname(__file__), "..", "app", "static",
 @pytest.fixture
 def seen(api, monkeypatch):  # noqa: F811
     """What passhportd knows of the user"""
-    data = {"types": ["ssh"], "connected": True}
+    data = {"types": ["ssh"], "connected": True,
+            "on": ["names", "mfaused", "targetkeys"]}
     get = rf.get
 
     def fake(path, errors=False):
@@ -68,6 +70,38 @@ def test_only_what_concerns_the_user(client, seen, monkeypatch):  # noqa: F811
     monkeypatch.setattr(config, "WEB_SSH", True)
     login(client, "bob")
     assert keys(client) == ["servers", "windows", "look"]
+
+
+def steps(facts):
+    return {i["key"]: [(s["title"], s["page"]) for s in i["steps"]]
+            for i in news.items_for(facts, {"me": "a", "group": "b"})}
+
+
+@pytest.mark.parametrize("off, gone", [
+    ("names", "config"), ("targetkeys", "keys"), ("webssh", "browser"),
+    ("rdp", "windows"), ("mfa", "mfa")])
+def test_what_is_off_is_not_presented(off, gone):
+    assert gone in steps(FACTS) and gone not in steps(FACTS - {off})
+
+
+def test_steps_of_what_is_off():
+    def titles(key, off):
+        return [t for t, _ in steps(FACTS - {off})[key]]
+    assert "Impose the MFA" not in titles("accounts", "mfaused")
+    assert "And your files" not in titles("browser", "webfiles")
+    assert "Click it" not in titles("windows", "webssh")
+    phone = steps(FACTS - {"fido2"})["mfa"]
+    assert [p for _, p in phone] == ["/edit/user/a#keys", "/guides#phone"]
+    assert [p for _, p in steps(FACTS - {"totp"})["mfa"]] == [
+        "/edit/user/a#keys", "/guides#second"]
+
+
+def test_settings_of_passhportd(client, seen, monkeypatch):  # noqa: F811
+    monkeypatch.setattr(config, "WEB_SSH", False)
+    login(client, "admin")
+    assert {"keys", "config"} <= set(keys(client))
+    seen["on"] = []
+    assert not {"keys", "config"} & set(keys(client))
 
 
 def test_the_pill(client, seen):  # noqa: F811

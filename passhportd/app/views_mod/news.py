@@ -2,24 +2,57 @@
 """What each user has done of "What's new" in passhweb (passhweb/app/news.py),
 and their theme. Only for themselves: it is in no list, no page of the admins
 and not in the API."""
+import glob
 import json
 import re
 from datetime import datetime, timedelta
+from fnmatch import fnmatchcase
 
 from flask import request
 from sqlalchemy import exc
 
+import config
 from app import app, db
 from app.models import Target_Log, User_Log
 from app.models_mod.logentry import Logentry
 from app.models_mod.target import Target
+from app.models_mod.user import User
 from . import utilities as utils
+from .target.keys import rescue_key, rotation_enabled
 
 LOG_DATE = "%Y%m%dT%H%M%S" # Logentry.connectiondate
 WORD = re.compile(r"[a-z][a-z0-9-]{0,29}")
 WAITS = ("config", "session", "desktop")
 WAIT = timedelta(hours=1)
 MAX_WORDS = 100
+SSHD = ("/etc/ssh/sshd_config", "/etc/ssh/sshd_config.d/*.conf")
+
+
+def names_accepted():
+    """Does sshd accept PASSHPORT_TARGET? "ssh web01" needs it. True if its
+       configuration can't be read: nobody knows"""
+    words = []
+    try:
+        for path in (p for place in SSHD for p in glob.glob(place) or
+                     ([] if "*" in place else [place])):
+            with open(path, encoding="utf8", errors="replace") as f:
+                lines = [line.split("#")[0].split() for line in f]
+            words += [w for line in lines
+                      if line and line[0].lower() == "acceptenv"
+                      for w in line[1:]]
+    except OSError:
+        return True
+    return any(fnmatchcase("PASSHPORT_TARGET", w) for w in words)
+
+
+def switched_on():
+    """What the admins use on this bastion: the rest is not presented"""
+    mfa = config.DEFAULT_MFA_METHOD != "none" or db.session.query(User.id) \
+        .filter(User.mfa_method != "none").first() is not None
+    return [word for word, true in (
+        ("names", names_accepted()), ("mfaused", mfa),
+        ("targetkeys", rotation_enabled() and rescue_key() is not None))
+        if true]
 
 
 def read(u):
@@ -79,7 +112,7 @@ def api_user_news(name):
     progress = read(u)
     progress.pop("waiting", None)
     return json.dumps(dict(
-        progress, connected=connected(u),
+        progress, connected=connected(u), on=switched_on(),
         types=sorted({t.show_targettype()
                       for t in u.accessible_target_list()}))), 200, \
         {"content-type": "application/json"}
