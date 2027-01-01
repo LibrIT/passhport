@@ -9,7 +9,7 @@
     <div id="themes">
         <h2>Theme</h2>
         <div class="themes">
-            {% for name, text, needed, colours in THEMES %}{% set page, card, main = colours.split(" ") %}<button type="button" data-choice="{{ name }}" aria-pressed="{{ "true" if name == mine.theme else "false" }}"{% if needed > mine.rank %} disabled title="Rank {{ RANKS[needed] }}"{% endif %}><i style="background: linear-gradient(90deg, {{ page }} 40%, {{ card }} 40% 72%, {{ main }} 72%)"></i>{{ text }}{% if needed > mine.rank %} <span class="soft">{{ RANKS[needed] }}</span>{% endif %}</button>{% endfor %}
+            {% for name, text, needed, colours in all_themes(mine.done) %}{% set page, card, main = colours.split(" ") %}<button type="button" data-choice="{{ name }}" aria-pressed="{{ "true" if name == mine.theme else "false" }}"{% if needed > mine.rank %} disabled title="Rank {{ RANKS[needed] }}"{% endif %}><i style="background: linear-gradient(90deg, {{ page }} 40%, {{ card }} 40% 72%, {{ main }} 72%)"></i>{{ text }}{% if needed > mine.rank %} <span class="soft">{{ RANKS[needed] }}</span>{% endif %}</button>{% endfor %}
         </div>
         {% if elt.ssh_keys and mine.theme != "light" %}<button type="button" class="act small" id="menutheme" aria-pressed="{{ "true" if mine.menu else "false" }}">{{ "No colours in" if mine.menu else "Same colours in" }} the SSH menu</button>{% endif %}
     </div>

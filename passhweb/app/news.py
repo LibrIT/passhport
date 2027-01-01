@@ -158,6 +158,8 @@ THEMES = [("light", "Light", 0, "#f4f6f9 #ffffff #2a759f"),
            "#e9ecf2 #eff1f5 #8839ef"),
           ("catppuccin", "Catppuccin Mocha", 3, "#181825 #1e1e2e #cba6f7"),
           ("diamond", "Diamond", 4, "#0a1020 #121b31 #7de3f4")]
+# Not in a rank: who finds it has it
+SECRETS = {"konami": ("phosphor", "Phosphor", 0, "#020a04 #04140a #3dff7c")}
 WAITS = ("config", "session", "desktop")
 
 
@@ -195,5 +197,9 @@ def rank_of(items, done, best=0):
                          if share >= least])
 
 
-def themes_for(rank):
-    return [name for name, _, needed, _ in THEMES if needed <= rank]
+def all_themes(done):
+    return THEMES + [theme for key, theme in SECRETS.items() if key in done]
+
+
+def themes_for(rank, done=()):
+    return [t[0] for t in all_themes(done) if t[2] <= rank]

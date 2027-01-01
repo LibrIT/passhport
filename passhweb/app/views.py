@@ -879,7 +879,7 @@ def user_news():
         # The first one opens by itself, once, for somebody who just arrived
         "start": not (seen.get("started") or done or hidden or
                       seen.get("connected")),
-        "theme": theme if theme in news.themes_for(rank) else "light",
+        "theme": theme if theme in news.themes_for(rank, done) else "light",
         "menu": bool(seen.get("menu"))}
     return g.news
 
@@ -888,7 +888,7 @@ def user_news():
 def news_processor():
     """Functions for the templates: the news and the theme of the user"""
     return {"user_news": user_news, "RANKS": news.RANKS,
-            "THEMES": news.THEMES}
+            "all_themes": news.all_themes}
 
 
 def tell_news(**data):
@@ -938,7 +938,9 @@ def anews_change(action):
                 text for _, text, needed, _ in news.THEMES
                 if rank < needed <= data["rank"]]}
     elif not (action == "wait" and key in news.WAITS or
-              action == "theme" and key in news.themes_for(rank) or
+              action == "done" and mine and key in news.SECRETS or
+              action == "theme" and
+              key in news.themes_for(rank, mine.get("done", {})) or
               action == "menu" and key in ("on", "off")):
         return "Not allowed", 403, \
                {"content-type": "text/plain; charset=utf-8"}

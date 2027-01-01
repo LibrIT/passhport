@@ -6,7 +6,8 @@ else may ever have colors, scripts read it"""
 # The rest keeps the color of the terminal
 COLORS = {"dark": (67, 244, 67), "nord": (67, 109, 67),
           "gruvbox": (166, 136, 100), "catppuccin-latte": (97, 74, 133),
-          "catppuccin": (133, 74, 97), "diamond": (38, 244, 38)}
+          "catppuccin": (133, 74, 97), "diamond": (38, 244, 38),
+          "phosphor": (34, 28, 34)}
 
 
 def painter(theme, environ):

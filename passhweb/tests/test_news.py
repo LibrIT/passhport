@@ -148,6 +148,23 @@ def test_achievements_only_on_the_own_page(client, seen):  # noqa: F811
     assert 'id="achievements"' not in client.get("/edit/user/bob").text
 
 
+def test_secret(client, seen, api):  # noqa: F811
+    """Not proposed, not counted in the rank. Refused before it is found"""
+    login(client, "admin")
+    page = client.get("/edit/user/admin").text
+    assert "hosphor" not in page and "konami" not in page
+    assert "konami" not in client.get("/ajax/news").text
+    assert client.post("/ajax/news/theme", data={"key": "phosphor"}
+                       ).status_code == 403
+    client.post("/ajax/news/done", data={"key": "konami"})
+    assert api == [("user/news/admin", {"action": "done", "key": "konami"})]
+    seen["done"] = {"konami": "20270101"}
+    assert client.post("/ajax/news/theme", data={"key": "phosphor"}
+                       ).status_code == 200
+    page = client.get("/edit/user/admin").text
+    assert "Phosphor" in page and "0 of 7" in page
+
+
 def luminance(colour):
     parts = [int(colour[i:i + 2], 16) / 255 for i in (1, 3, 5)]
     parts = [p / 12.92 if p <= .03928 else ((p + .055) / 1.055) ** 2.4
@@ -160,7 +177,7 @@ def contrast(one, other):
     return (light + .05) / (dark + .05)
 
 
-@pytest.mark.parametrize("theme", [t[0] for t in news.THEMES[1:]])
+@pytest.mark.parametrize("theme", [t[0] for t in news.all_themes(news.SECRETS)[1:]])
 def test_a_theme_can_be_read(theme):
     with open(os.path.join(STATIC, "theme.css"), encoding="utf8") as f:
         css = f.read()
@@ -180,5 +197,5 @@ def test_a_theme_can_be_read(theme):
             ("bad", "badtint"), ("code", "card")):
         assert contrast(c[text], c[behind]) >= 4.5, \
             (text, behind, round(contrast(c[text], c[behind]), 2))
-    colours = dict((t[0], t[3].split()) for t in news.THEMES)[theme]
+    colours = dict((t[0], t[3].split()) for t in news.all_themes(news.SECRETS))[theme]
     assert colours == [c["page"], c["card"], c["t-main"]]

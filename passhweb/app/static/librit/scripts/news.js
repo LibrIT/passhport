@@ -91,6 +91,7 @@ $(function () {
         put()
         line.find('button').first().trigger('focus', {preventScroll: true})
         if (step.wait) send('wait', step.wait).done(look)
+        if (!window.konami) $.getScript('/static/librit/scripts/konami.js')
     }
     // Around what it shows, below or above
     function put() {
@@ -136,6 +137,14 @@ $(function () {
             }))).appendTo('body')
         box.find('button').focus()
     }
+    $(document).on('konami', function () {
+        if (!running) return
+        stop()
+        send('done', 'konami').done(function () {
+            send('theme', 'phosphor').done(function () { won('30 lives', {}) })
+        })
+    })
+
     pill.add('#newslink').click(function () { shown.is('.news-list') ? stop() : list() })
     $(document).keydown(function (event) { if (event.key === 'Escape' && shown.length) stop() })
         .click(function (event) {

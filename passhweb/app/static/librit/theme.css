@@ -31,6 +31,11 @@
     --nightsoft: #a8c5da; --nightline: #1f2e4f; --nighthover: #14203a; --chart: #7de3f4; --faint: #6a82a8; --code: #b9a8ff;
     --good: #5fe0b0; --goodtint: #113a38; --warn: #ffc46b; --bad: #ff92a5; --badtint: #43203a;
     --h1: #1f3c62; --h2: #2d6591; --h3: #46a5c8; --h4: #c3f5ff }
+[data-theme="phosphor"] { --t-ink: #3dff7c; --t-soft: #25b856; --t-line: #0f4a22; --t-main: #3dff7c; --t-tint: #0a2b15; --t-night: #010602;
+    --page: #020a04; --card: #04140a; --thin: #0b3318; --edge: #1a7a39; --track: #0b3318; --onmain: #010602; --hover: #b6ffcd;
+    --nightink: #b6ffcd; --nightsoft: #25b856; --nightline: #0f4a22; --nighthover: #0a2b15; --chart: #3dff7c; --faint: #1f8f45; --code: #b6ffcd;
+    --good: #3dff7c; --goodtint: #0a2b15; --warn: #ffd23d; --bad: #ff7a5c; --badtint: #33110b;
+    --h1: #0d4a20; --h2: #17803a; --h3: #27c258; --h4: #b6ffcd }
 
 [data-theme], [data-theme] .board, [data-theme] .object, [data-theme] .guides, [data-theme] .news-list, [data-theme] .news-bubble {
     --ink: var(--t-ink); --soft: var(--t-soft); --line: var(--t-line); --main: var(--t-main); --tint: var(--t-tint); --night: var(--t-night) }
@@ -79,3 +84,12 @@
 [data-theme] .files .tell .pill { background: var(--card) }
 [data-theme] .files footer button { color: var(--main) }
 [data-theme="diamond"] .main-header { border-image: linear-gradient(90deg, #7de3f4, #b9a8ff, #ff9ecf, #7de3f4) 1 }
+
+/* An old terminal: one colour, one font, and its lines */
+[data-theme="phosphor"] body, [data-theme="phosphor"] :is(h1, h2, h3, button, input, select, textarea, .board, .object, .news-bubble, .news-list, .news-won) { font-family: Consolas, Menlo, "DejaVu Sans Mono", monospace }
+[data-theme="phosphor"] body { text-shadow: 0 0 6px rgba(61, 255, 124, .45) }
+[data-theme="phosphor"] :is(.btn-primary, .main, #newspill, .next, [aria-pressed="true"]) { text-shadow: none }
+[data-theme="phosphor"] h1::after { content: "_"; animation: cursor 1.1s steps(1) infinite }
+[data-theme="phosphor"] body::after { content: ""; position: fixed; z-index: 3000; inset: 0; background: repeating-linear-gradient(rgba(0, 0, 0, .22) 0 1px, transparent 1px 3px), radial-gradient(transparent 60%, rgba(0, 0, 0, .4)); pointer-events: none }
+@keyframes cursor { 50% { opacity: 0 } }
+@media (prefers-reduced-motion: reduce) { [data-theme="phosphor"] h1::after { animation: none } }
