@@ -274,6 +274,16 @@ def api_dashboard_admin():
                             .order_by(User.name)]})
 
 
+def last_connections(u):
+    """{id of the target: last connection of this user}"""
+    return dict(db.session.query(Target_Log.target_id,
+                                 func.max(Logentry.connectiondate))
+                .join(Logentry, Logentry.id == Target_Log.logentry_id)
+                .join(User_Log, User_Log.logentry_id == Logentry.id)
+                .filter(User_Log.user_id == u.id)
+                .group_by(Target_Log.target_id).all())
+
+
 @app.route("/internal/dashboard/user/<name>")
 def api_dashboard_user(name):
     """Accesses, last connections and account of a user"""
@@ -282,12 +292,7 @@ def api_dashboard_user(name):
         return utils.response('ERROR: No user with the name "' + name +
                               '" in the database.', 417)
 
-    last = dict(db.session.query(Target_Log.target_id,
-                                 func.max(Logentry.connectiondate))
-                .join(Logentry, Logentry.id == Target_Log.logentry_id)
-                .join(User_Log, User_Log.logentry_id == Logentry.id)
-                .filter(User_Log.user_id == u.id)
-                .group_by(Target_Log.target_id).all())
+    last = last_connections(u)
     accesses = []
     for entry in u.accessible_target_map().values():
         t, expires_at = entry["target"], entry["expires_at"]
@@ -302,4 +307,5 @@ def api_dashboard_user(name):
                    "mfa_method": u.show_mfa_method(),
                    "mfa_state": u.show_mfa_state(),
                    "self_service_keys": config.SSH_KEY_SELF_SERVICE,
+                   "superadmin": bool(u.superadmin),
                    "keys": len(u.all_sshkeys())})

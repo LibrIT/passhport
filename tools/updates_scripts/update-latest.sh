@@ -138,7 +138,7 @@ summary() {
     # Only once: when the previous version (before 4.0) didn't have them
     if ! previous_file tools/updates_scripts/update-latest.sh >/dev/null
     then
-        echo -e "\nNew, optional (see the documentation): ssh-config for the users' ~/.ssh,"
+        echo -e "\nNew, optional (see the documentation): passh-ssh-config for the users' ~/.ssh,"
         echo "scp/sftp/rsync without -O, API tokens for a remote passhport-admin, several"
         echo "SSH keys per user (passhport-admin user addkey), backups (passhport-backup.sh)."
         echo "Changes: ${CODE}/CHANGELOG.md, docs/installation-and-configuration/upgrade.rst"
@@ -359,7 +359,7 @@ if [ -f "${WEB_INI}" ] && is_true "$(ini_get "${WEB_INI}" LDAP)" && \
 then
     echo
     explain "NEW - Second factor for passhweb: after their password, the superadmins type a"
-    explain "code from their phone, or given by 'ssh passhport@bastion web-login' (with their"
+    explain "code from their phone, or given by 'ssh passhport@bastion passh-login' (with their"
     explain "SSH key). A stolen password is no longer enough to manage the bastion."
     new_setting "${WEB_INI}" Modules WEB_MFA superadmins off \
         "passhweb: second factor for the superadmins (WEB_MFA). Locked out? Set WEB_MFA = off in ${WEB_INI} and restart apache2"
@@ -408,6 +408,37 @@ then
     fi
 fi
 
+# --- Remote desktop -----------------------------------------------------------
+RDP="${CODE}/tools/bin/passhport-rdp.sh"
+if is_new "${INI}" RDP && [ "${YES}" -ne 1 ]
+then
+    echo
+    explain "NEW - Remote desktop of the Windows servers, through PaSSHport: same accesses, same second"
+    explain "factor, and each session is recorded. A few minutes to install, and the port 3389 to open"
+    explain "to your users."
+    if ask "Do you have Windows servers? [y/N]" n
+    then
+        if bash "${RDP}" on
+        then
+            DONE+=("remote desktop. To stop it: ${SUDO}${RDP} off${AS_ROOT}")
+        else
+            TODO+=("the remote desktop is not started: ${SUDO}${RDP} on${AS_ROOT}")
+        fi
+    else
+        helper ini-set "${INI}" RDP RDP False
+        ADVICE+=("not enabled: remote desktop of the Windows servers (${SUDO}${RDP} on${AS_ROOT})")
+    fi
+elif is_true "$(ini_get "${INI}" RDP)" && [ -d /run/systemd/system ]
+then
+    # Its programs come with this version
+    if bash "${RDP}" on > /dev/null
+    then
+        DONE+=("remote desktop: updated, the open ones were closed")
+    else
+        TODO+=("the remote desktop doesn't start: ${SUDO}${RDP} on${AS_ROOT}")
+    fi
+fi
+
 # --- MFA: settings ------------------------------------------------------------
 if is_new "${INI}" FIDO2_GRACE_MINUTES && [ "${YES}" -ne 1 ]
 then
@@ -452,10 +483,10 @@ then
     if [ "${YES}" -ne 1 ]
     then
         echo
-        explain "NEW - The users change their SSH key themselves: 'ssh -t passhport@bastion add-key', then"
-        explain "'rm-key' for the old one. Their second factor is asked as for a login, and you get a mail."
+        explain "NEW - The users change their SSH key themselves: 'ssh -t passhport@bastion passh-add-key', then"
+        explain "'passh-rm-key' for the old one. Their second factor is asked as for a login, and you get a mail."
         new_setting "${INI}" SSHKEYS SSH_KEY_SELF_SERVICE True False \
-            "SSH keys: the users change their key themselves (add-key, rm-key)"
+            "SSH keys: the users change their key themselves (passh-add-key, passh-rm-key)"
     else
         ADVICE+=("SSH keys: the users can change theirs: SSH_KEY_SELF_SERVICE = True in ${INI}, section [SSHKEYS]")
     fi

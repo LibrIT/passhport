@@ -4,6 +4,7 @@
     <h1>Guides</h1>
     <h2>Connect</h2>
     {{ entry("/guides#connect", "Connect to a server") }}
+    {% if desktops %}{{ entry("/guides#desktop", "Open a Windows server") }}{% endif %}
     {{ entry("/guides#configure", "Configure your SSH") }}
     {% if webmfa == "all" or webmfa == "superadmins" and superadmin %}{{ entry("/guides#web", "Log in to this website") }}{% endif %}
     <h2>Files</h2>

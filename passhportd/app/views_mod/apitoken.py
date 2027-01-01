@@ -1,6 +1,6 @@
 # -*-coding:Utf-8 -*-
 """API tokens management, called by the passhport script on the bastion
-("ssh passhport@bastion api-token"). Never reachable from outside the
+("ssh passhport@bastion passh-api-token"). Never reachable from outside the
 trusted networks when [API] AUTH = token (see app/apiauth.py)."""
 import json
 

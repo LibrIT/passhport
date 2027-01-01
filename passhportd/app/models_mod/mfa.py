@@ -105,7 +105,7 @@ class MfaSession(db.Model):
 
 
 class WebCode(db.Model):
-    """Second factor of passhweb, given by "ssh bastion web-login". One code
+    """Second factor of passhweb, given by "ssh bastion passh-login". One code
        per user, used once; only its hash is stored."""
     __tablename__ = "web_code"
     user_id    = db.Column(db.Integer,

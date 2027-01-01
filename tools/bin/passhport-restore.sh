@@ -133,6 +133,9 @@ then
     echo "Code back to ${COMMIT}..."
     su - passhport -c "git -C '${CODE}' checkout -q '${COMMIT}' && \
         '${VENV}/bin/pip' install -q -r '${CODE}/requirements.txt'"
+    # Version without the remote desktop
+    [ -e "${CODE}/rdp/service.py" ] || \
+        systemctl disable --quiet --now passhport-rdp 2>/dev/null || true
 fi
 
 echo "Restore done."

@@ -13,6 +13,8 @@ class Logentry(db.Model):
     connectioncmd  = db.Column(db.String(200), index=True)
     logfilepath    = db.Column(db.String(200)) # Empty if archived or logrotated
     logfilename    = db.Column(db.String(200), nullable=False)
+    # Where the user was. None before this column was added
+    address        = db.Column(db.String(45), index=True)
     # Names of the user and of the target once they are deleted
     deleted_user   = db.Column(db.String(256))
     deleted_target = db.Column(db.String(256))

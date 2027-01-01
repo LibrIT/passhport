@@ -43,6 +43,8 @@ then
 fi
 set_ini "${CONF}/passhport.ini" MISC SSH_CONFIG_PORT "${SSH_PORT:-22}"
 set_ini "${CONF}/passhweb.ini" Misc SSH_PORT "${SSH_PORT:-22}"
+set_ini "${CONF}/passhportd.ini" RDP PORT "${RDP_PORT:-3389}"
+set_ini "${CONF}/passhportd.ini" RDP LISTENING_PORT 3389
 if [ -n "${BASTION:-}" ]
 then
     set_ini "${CONF}/passhport.ini" MISC SSH_CONFIG_HOSTNAME "${BASTION}"
@@ -105,6 +107,18 @@ do
     if grep -qiE "^\s*WEB_SSH\s*=\s*(true|yes|1|on)\s*$" "${CONF}/passhweb.ini"
     then
         su passhport -s /bin/bash -c "cd ${CODE}/passhweb && exec ${PYTHON} ${CODE}/passhweb/webssh.py" || true
+    fi
+    sleep 1
+done &
+
+# Remote desktop, on or off with passhport-rdp.sh
+while [ -x /opt/passhport-rdp/bin/freerdp-proxy ]
+do
+    if grep -qiE "^\s*RDP\s*=\s*(true|yes|1|on)\s*$" "${CONF}/passhportd.ini" || [ -e /run/passhport-rdp.start ]
+    then
+        rm -f /run/passhport-rdp.start
+        install -d -m 700 -o passhport -g passhport /run/passhport-rdp
+        su passhport -s /bin/bash -c "cd && ulimit -c 0 && WLOG_LEVEL=FATAL PASSHPORT_RDP_RUN=/run/passhport-rdp exec ${PYTHON} ${CODE}/rdp/service.py" || true
     fi
     sleep 1
 done &
