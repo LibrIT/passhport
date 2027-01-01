@@ -101,7 +101,8 @@ def download_session(t, path):
     unusual = alert.check(u, t, date, ip) # before this line is in the log
     entry = Logentry(pid=0, connectiondate=date, endsessiondate=date,
                      connectioncmd="download",
-                     logfilepath="", logfilename="")
+                     logfilepath="", logfilename="",
+                     address=utils.address(ip))
     db.session.add(entry)
     u.addlogentry(entry)
     t.addlogentry(entry)

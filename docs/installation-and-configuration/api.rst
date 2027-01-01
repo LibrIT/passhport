@@ -397,7 +397,7 @@ The most recent first, 50 by page:
       "more": false,
       "items": [
         {"id": 42, "user": "alice", "target": "web01", "start": "2026-12-27T10:15:00", "end": null,
-         "open": true, "command": "ssh"}
+         "open": true, "command": "ssh", "address": "192.0.2.7"}
       ]
     }
 

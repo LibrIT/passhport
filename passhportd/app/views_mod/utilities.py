@@ -1,5 +1,6 @@
 # -*-coding:Utf-8 -*-
 
+import ipaddress
 import config
 import os
 import stat
@@ -121,6 +122,14 @@ def miss_mandatory(mandatory, form):
         if not form[element]:
             return True
     return False
+
+
+def address(text):
+    """The IP address in this text, None without a valid one"""
+    try:
+        return str(ipaddress.ip_address((text or "").strip()))[:45]
+    except ValueError:
+        return None
 
 
 # The commands of the bastion start with it (ssh passhport@bastion passh-login):

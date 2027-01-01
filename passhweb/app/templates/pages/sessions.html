@@ -49,13 +49,14 @@
     <div class="panel alone">
         {% if data.sessions or databases %}
         <table class="list" id="sessions">
-            <thead><tr><th>User</th><th>Target</th><th>Start</th><th class="wide">Duration</th><th></th></tr></thead>
+            <thead><tr><th>User</th><th>Target</th><th>Start</th><th class="wide">From</th><th class="wide">Duration</th><th></th></tr></thead>
             <tbody>
             {% for d in databases %}
                 <tr>
                     <td>{{ d.Email }}</td>
                     <td>{{ d.Target }} (database)</td>
                     <td><span class="dot ok"></span>Connected</td>
+                    <td class="wide"></td>
                     <td class="wide">{{ d.Date }}</td>
                     <td class="do">{{ disconnect(d.Email, d.Target, "/ajax/user/database/access/close/" + (d.Target | urlencode) + "/" + (d.Email | urlencode)) }}</td>
                 </tr>
@@ -67,6 +68,7 @@
                         {% if s.files %}<details class="copied"><summary>{{ s.files_count }} file{{ "s" if s.files_count > 1 }} copied</summary>
                         {% for f in s.files %}<div>{{ f.date | logdate }} {{ f.way }}: {{ f.path }}{% if f.size is not none %} ({{ f.size | filesizeformat }}){% endif %}</div>{% endfor %}{% if s.files_count > s.files | length %}... the others are in the log of passhportd.{% endif %}</details>{% endif %}</td>
                     <td class="line">{{ s.start | logdate }}</td>
+                    <td class="line wide">{{ s.address }}{% if s.new_address %} <span class="soft">(new)</span>{% endif %}</td>
                     <td class="line wide">{% if s.open %}<span class="dot ok"></span>Connected, {% endif %}{{ s | sessionlength }}</td>
                     <td class="do">{% if s.pid %}{{ disconnect(s.user, s.target, "/ajax/connection/ssh/disconnect/" ~ s.pid) }} {% endif %}{% if s.replay or s.video %}<a class="act small" href="/sessions/{{ s.id }}"><i class="fa fa-play"></i> Replay</a>{% endif %}</td>
                 </tr>

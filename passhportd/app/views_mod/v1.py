@@ -967,7 +967,8 @@ def connections_list():
          "start": log_date(entry.connectiondate),
          "end": log_date(entry.endsessiondate),
          "open": sessions.is_open(entry, user, target),
-         "command": entry.connectioncmd or ""}
+         "command": entry.connectioncmd or "",
+         "address": entry.address}
         for entry, user, target in rows[:size]]}
 
 
