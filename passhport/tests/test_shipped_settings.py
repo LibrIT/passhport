@@ -13,7 +13,8 @@ SETTINGS = (
     ("passhportd", "SSHKEYS", "SSH_KEY_REMINDER", "True", "False"),
     ("passhportd", "SSHKEYS", "SSH_KEY_SELF_SERVICE", "True", "False"),
     ("passhportd", "NOTIFICATIONS", "ALERTS", "True", "False"),
-    ("passhweb", "Modules", "WEB_MFA", "superadmins", "off"))
+    ("passhweb", "Modules", "WEB_MFA", "all", "off"),
+    ("passhweb", "Modules", "OWN_SESSIONS", "True", "False"))
 
 
 def read(*path):

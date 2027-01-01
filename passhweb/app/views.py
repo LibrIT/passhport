@@ -505,6 +505,8 @@ def login_code():
                            totp = totp,
                            web = web,
                            question = question,
+                           again = current_user.is_authenticated and
+                               current_user.id == name,
                            next = request.args.get("next"),
                            command = ssh_command("-t") + " passh-login")
 

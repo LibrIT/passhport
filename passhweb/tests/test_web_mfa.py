@@ -198,7 +198,7 @@ def test_admin_guide(client, server):
     login(client, "admin")
     page = html.unescape(client.get("/guides/admin").data.decode())
     assert "passhport-admin user toggleadmin NAME" in page
-    assert "WEB_MFA = superadmins" in page
+    assert "WEB_MFA = all" in page
     for user in ("bob", "mgr"):
         login(client, user)
         assert client.get("/guides/admin").status_code == 302

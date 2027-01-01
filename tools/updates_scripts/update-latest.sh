@@ -358,11 +358,27 @@ if [ -f "${WEB_INI}" ] && is_true "$(ini_get "${WEB_INI}" LDAP)" && \
    is_new "${WEB_INI}" WEB_MFA && [ "${YES}" -ne 1 ]
 then
     echo
-    explain "NEW - Second factor for passhweb: after their password, the superadmins type a"
+    explain "NEW - Second factor for passhweb: after their password, the users type a"
     explain "code from their phone, or given by 'ssh passhport@bastion passh-login' (with their"
-    explain "SSH key). A stolen password is no longer enough to manage the bastion."
-    new_setting "${WEB_INI}" Modules WEB_MFA superadmins off \
-        "passhweb: second factor for the superadmins (WEB_MFA). Locked out? Set WEB_MFA = off in ${WEB_INI} and restart apache2"
+    explain "SSH key). A stolen password is no longer enough."
+    new_setting "${WEB_INI}" Modules WEB_MFA all off \
+        "passhweb: second factor for everybody (WEB_MFA). Locked out? Set WEB_MFA = off in ${WEB_INI} and restart apache2"
+fi
+
+# --- passhweb: own sessions ---------------------------------------------------
+if [ -f "${WEB_INI}" ] && is_true "$(ini_get "${WEB_INI}" LDAP)" && \
+   is_new "${WEB_INI}" OWN_SESSIONS && [ "${YES}" -ne 1 ]
+then
+    echo
+    explain "NEW - Each user can read their own sessions in passhweb: list, replay, search. What they"
+    explain "typed is there, so EVERYBODY then needs a second factor to log in to passhweb, not only"
+    explain "the superadmins: the code of their phone, or 'ssh passhport@bastion passh-login'."
+    new_setting "${WEB_INI}" Modules OWN_SESSIONS True False \
+        "passhweb: the users can read their own sessions (OWN_SESSIONS), with a second factor for everybody (WEB_MFA = all)"
+    if is_true "$(ini_get "${WEB_INI}" OWN_SESSIONS)"
+    then
+        helper ini-set "${WEB_INI}" Modules WEB_MFA all
+    fi
 fi
 
 # --- passhweb: SSH in the browser ---------------------------------------------

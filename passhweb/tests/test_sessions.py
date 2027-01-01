@@ -1,6 +1,7 @@
 # -*-coding:Utf-8 -*-
 """Pages of the sessions: superadmins only"""
 import json
+import time
 
 import pytest
 
@@ -269,3 +270,13 @@ def test_superadmins_still_read_everything(client, own):
     text = client.get("/sessions").data.decode()
     assert "owner" not in own[0] and 'name="user"' in text
     assert client.get("/sessions/7/output").status_code == 200
+
+
+def test_the_page_of_the_code_says_why(client, own):
+    login(client, "bob")
+    client.get("/sessions/7")
+    assert "still logged in" in client.get("/login/code").data.decode()
+    client.get("/logout")
+    with client.session_transaction() as s:
+        s["pending"] = {"name": "bob", "at": int(time.time())}
+    assert "still logged in" not in client.get("/login/code").data.decode()

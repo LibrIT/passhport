@@ -184,11 +184,12 @@ In ``/etc/passhport/passhweb.ini``, then ``systemctl restart apache2``:
 
     [Modules]
     LDAP          = True
-    WEB_MFA       = superadmins
+    WEB_MFA       = all
     SESSION_HOURS = 8
 
-* ``WEB_MFA``: ``off`` (default after an update), ``superadmins`` (new installation, recommended) or
-  ``all``.
+* ``WEB_MFA``: ``off`` (default after an update), ``superadmins`` or ``all`` (new installation, recommended). With
+  ``superadmins``, the other users give their second factor when they need it: terminal, files, replay of
+  their sessions.
 * ``SESSION_HOURS``: longest session (default: 8, or no limit with ``WEB_MFA = off``).
 
 After the password, passhweb asks for a code:

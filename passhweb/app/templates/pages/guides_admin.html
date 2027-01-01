@@ -67,7 +67,7 @@
 {% if webmfa == "off" %}
 <article id="webmfa">
     <h2>Protect this website</h2>
-    <p>Today a password is enough to manage PaSSHport from here. To also ask for a code, set <code>WEB_MFA = superadmins</code> (or <code>all</code>) in <code>/etc/passhport/passhweb.ini</code>, section <code>[Modules]</code>, then restart:</p>
+    <p>Today a password is enough to manage PaSSHport from here. To also ask for a code, set <code>WEB_MFA = all</code> (or <code>superadmins</code>) in <code>/etc/passhport/passhweb.ini</code>, section <code>[Modules]</code>, then restart:</p>
     {{ cmd("systemctl restart apache2") }}
     <p>Add a spare key first.</p>
 </article>
