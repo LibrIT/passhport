@@ -12,6 +12,11 @@ from urllib.parse import unquote
 from werkzeug.exceptions import abort
 
 
+# Seconds: to connect, and without any answer. passhportd may ask the LDAP or
+# the targets
+TIMEOUT = (10, 300)
+
+
 def safe_list(text):
     """Parse a passhportd answer (JSON or Python literal), never as code"""
     try:
@@ -48,7 +53,7 @@ def get(path, errors = False):
     url = address(path)
     app.logger.info("==> Connection to passhportd: " + url)
     try:
-        r = requests.get(url, verify=config.certificate_path)
+        r = requests.get(url, verify=config.certificate_path, timeout=TIMEOUT)
     except requests.RequestException as e:
         app.logger.error("ERROR connecting to PaSSHportd")
         app.logger.error(e)
@@ -72,7 +77,8 @@ def post(path, data, author = None, errors = False):
 
 
     try:
-        r = requests.post(url, data = data, verify=config.certificate_path)
+        r = requests.post(url, data = data, verify=config.certificate_path,
+                          timeout=TIMEOUT)
     except requests.exceptions.Timeout:
         app.logger.error("ERROR: Connection timed out." + \
                                             "Check your configuration.")
@@ -160,7 +166,7 @@ def access(username, target, kind="ssh"):
 def stream(path):
     """GET of a file, not loaded in memory. None if it is refused"""
     try:
-        r = requests.get(address(path), stream=True,
+        r = requests.get(address(path), stream=True, timeout=TIMEOUT,
                          verify=config.certificate_path)
     except requests.RequestException as e:
         app.logger.error("ERROR connecting to PaSSHportd: " + str(e))
@@ -186,9 +192,12 @@ def video(number, reader, part):
 
 def proxypost(path, data):
     """Return a streaming object"""
-    url = address(path)
-    print("==> Connection to passhportd via stream: " + url)
-    return requests.post(url, data = data, stream = True, verify=config.certificate_path)
+    try:
+        return requests.post(address(path), data=data, stream=True,
+                             verify=config.certificate_path, timeout=TIMEOUT)
+    except requests.RequestException as e:
+        app.logger.error("ERROR connecting to PaSSHportd: " + str(e))
+        return None
 
 
 def check_list(api_resp, escaped=True):

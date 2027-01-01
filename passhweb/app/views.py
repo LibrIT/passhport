@@ -1148,6 +1148,8 @@ def guides():
 @login_required
 def listelement(element):
     """Return a listing page for the element type entered (target, user...)"""
+    if element in FIGURES and not sees_list(element):
+        return redirect('/')
     if element in FIGURES:
         return objects_page(element)
     abort(404)
@@ -1182,6 +1184,11 @@ def sees_figures(element):
     """The superadmins, and the managers for the groups: who is in, what it
        gives. The MFA or the last session of the others is not for them"""
     return is_superadmin() or element.endswith("group") and is_manager()
+
+
+def sees_list(element):
+    """The others only see their targets"""
+    return element == "target" or is_superadmin() or is_manager()
 
 
 def objects_page(element):
@@ -1756,11 +1763,13 @@ def indirectdownload():
         return refusal
     session["code_used"] = True
     req = rf.proxypost("download", data = data)
-    if req.status_code != 200:
-        return "ERROR: the file can't be read", 502, \
+    if req is None or req.status_code != 200:
+        busy = req is not None and req.status_code == 503
+        return req.text if busy else "ERROR: the file can't be read", 502, \
                {"content-type": "text/plain; charset=utf-8"}
-    resp = Response(stream_with_context(req.iter_content(chunk_size=1024)), 
-                    content_type = "application/octet-stream") 
+    resp = Response(stream_with_context(req.iter_content(chunk_size=65536)),
+                    content_type = "application/octet-stream")
+    resp.call_on_close(req.close)
     # Renaming the filename to be the same than the real
     resp.headers['Content-Disposition'] = 'attachment; filename="' + \
         re.sub(r'[^A-Za-z0-9._-]', '_', data["filename"].split("/")[-1]) + '"'
@@ -1785,6 +1794,9 @@ def aprepdownload():
 @login_required
 def alistelement(elements):
     """Lines of a list, read again after a change"""
+    if not sees_list(elements[:-1]):
+        return "Not allowed", 403, \
+               {"content-type": "text/plain; charset=utf-8"}
     found = rf.overview(elements[:-1], current_user.id,
                         sees_figures(elements[:-1]))
     if found is None:
@@ -2063,11 +2075,17 @@ def acloseaccess(targetname, username = None):
 @app.route('/ajax/target/password/<targetname>')
 @login_required
 def agetpassword(targetname):
-    """List the last known root passwords of a target"""
-    if is_superadmin() or is_allowed(targetname):
-        return rf.get_password_datatable(targetname)
-    return "Not allowed", 403, \
-               {"content-type": "text/plain; charset=utf-8"}
+    """List the last known root passwords of a target, with the second factor
+       asked for a terminal"""
+    text = {"content-type": "text/plain; charset=utf-8"}
+    if not is_superadmin() and not is_allowed(targetname):
+        return "Not allowed", 403, text
+    # Without login (ANONYMOUS_ADMIN), nobody has a second factor
+    if config.LDAP and not fresh_code():
+        return "Second factor needed", 401, text
+    app.logger.warning("Passwords of " + targetname + " shown to " +
+                       current_user.id)
+    return rf.get_password_datatable(targetname)
 
 
 @app.route('/ajax/namelist/<element>')

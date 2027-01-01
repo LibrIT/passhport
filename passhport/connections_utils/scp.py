@@ -85,7 +85,7 @@ def connect(target, filelog, login, sshoptions, port, originalcmd):
     # No shell on the bastion: originalcmd comes from the client. It has been
     # checked by parse() and is only interpreted by the target's shell.
     args = ["ssh", "-q", "-p", str(port)] + shlex.split(sshoptions) + \
-           ["-t", login + "@" + target, originalcmd]
+           ["-t", "--", login + "@" + target, originalcmd]
 
     # Print the command on a logfile
     filelog = open(filelog + "-scp.log", "a")
@@ -101,7 +101,7 @@ def specialconnect(target, filelog, login, sshoptions, originalcmd,
     """Special in the case we need to retrieve a file from a server 
        behind a target: we need to do everything in one pass"""
     ssh = ["ssh", "-q", "-p", str(port), "-t"] + shlex.split(sshoptions) + \
-          [login + "@" + target]
+          ["--", login + "@" + target]
 
     # Print the command on a logfile
     filelog = open(filelog + "-scp.log", "a")

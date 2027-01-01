@@ -687,6 +687,30 @@ then
     TODO+=("${CERT_MSG}. passhweb now checks it: the certificate must name PASSHPORTD_HOSTNAME (docs: renew-certificate.rst)")
 fi
 
+# Its end: SSH stops that day. The installers gave it one year
+CERT_FILE="${HOME_DIR}/certs/cert.pem"
+if [ -f "${CERT_FILE}" ] && \
+   ! openssl x509 -in "${CERT_FILE}" -noout -checkend $((366 * 86400)) >/dev/null
+then
+    CERT_END="$(openssl x509 -in "${CERT_FILE}" -noout -enddate | cut -d= -f2)"
+    CERT_NEW="${CODE}/tools/bin/passhport-certificate.sh"
+    explain "The certificate of passhportd ends on ${CERT_END}: nobody can connect after it, SSH included."
+    if ask "Make a new one for 10 years, with the same key and names? [y/N]" n
+    then
+        bash "${CERT_NEW}" new && DONE+=("new certificate of passhportd, for 10 years") || \
+            TODO+=("the certificate of passhportd ends on ${CERT_END}: renew it, or nobody can connect any more")
+    else
+        TODO+=("the certificate of passhportd ends on ${CERT_END}, then nobody can connect any more. New one: ${SUDO}${CERT_NEW} new${AS_ROOT}")
+    fi
+fi
+
+# Passwords of the LDAP and of the database: 4.6 and before left it readable
+if [ -f "${INI}" ] && [ -n "$(find "${INI}" -perm /007)" ]
+then
+    chown root:passhport "${INI}" && chmod 640 "${INI}" && \
+        DONE+=("${INI}: only readable by root and passhport")
+fi
+
 # LDAP: STARTTLS by default
 if is_true "$(ini_get "${WEB_INI}" LDAP)"
 then

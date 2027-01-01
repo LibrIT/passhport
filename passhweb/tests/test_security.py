@@ -194,17 +194,16 @@ def test_list_of_the_users(client, api, monkeypatch):
     assert 'data-role="admin"' in page and 'id="inputaddtarget"' in page
     client.get("/logout")
     login(client, "mgr")
-    # The others: only the names
+    # The managers: only the names
     api.answers["users"] = {"items": [{"name": "a@b", "mfa_method": "none",
                                        "comment": "</script><i>"}]}
-    for name in "mgr", "bob":
-        client.get("/logout")
-        login(client, name)
-        page = client.get("/list/user").data.decode()
-        assert '"team"' not in page and "data-filter" not in page
-        assert 'data-role="user"' in page and "inputaddtarget" not in page
-        assert client.get("/ajax/list/users").json == {"data": [
-            {"name": "a@b", "comment": "</script><i>"}]}
+    client.get("/logout")
+    login(client, "mgr")
+    page = client.get("/list/user").data.decode()
+    assert '"team"' not in page and "data-filter" not in page
+    assert 'data-role="user"' in page and "inputaddtarget" not in page
+    assert client.get("/ajax/list/users").json == {"data": [
+        {"name": "a@b", "comment": "</script><i>"}]}
 
 
 def test_text_to_search_is_escaped():

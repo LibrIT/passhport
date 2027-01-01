@@ -40,8 +40,9 @@ def upgrade():
     bind = op.get_bind()
     for kind, index in (("target", 0), ("user", 1)):
         rows = bind.execute(sa.text(
-            "SELECT id, logfilename, connectioncmd FROM logentry WHERE id "
-            "NOT IN (SELECT logentry_id FROM " + kind + "_log)")).fetchall()
+            "SELECT id, logfilename, connectioncmd FROM logentry "
+            "LEFT JOIN " + kind + "_log ON logentry_id = id "
+            "WHERE logentry_id IS NULL")).fetchall()
         found = [{"i": row[0], "n": names(row[1], row[2])[index]}
                  for row in rows if names(row[1], row[2])]
         if found:

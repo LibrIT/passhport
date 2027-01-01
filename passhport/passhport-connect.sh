@@ -15,10 +15,13 @@ EXPIRES_AT="${10}"
 # Given back to PaSSHport after the connection (see ui_utils/mfa.py)
 ORIGIN="${11}"
 export EXPIRES_AT
-CONTROLPATH="/tmp/socket-%u-to-%r@%h:%p"
+# Not in /tmp: another local user could create the socket first
+MUXDIR="/home/passhport/.ssh/mux"
+mkdir -p "${MUXDIR}" && chmod 700 "${MUXDIR}"
+CONTROLPATH="${MUXDIR}/%C"
 # SSH in the browser: its service stops its connections with it, never the ones
 # of the other sessions
-[ "${ORIGIN}" = "web" ] && CONTROLPATH="/tmp/socket-web-%u-to-%r@%h:%p"
+[ "${ORIGIN}" = "web" ] && CONTROLPATH="${MUXDIR}/web-%C"
 OPTIONS="-C -o ControlMaster=auto -o ControlPersist=60s -o ControlPath=${CONTROLPATH}"
 KEEPCONNECT="$(grep '^KEEPCONNECT[[:space:]]=[[:space:]]True$' /etc/passhport/passhport.ini | wc -l)"
 PASSHHOMEDIR="/home/passhport"

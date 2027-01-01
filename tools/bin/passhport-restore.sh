@@ -19,6 +19,7 @@ CONF_DIR="${PASSHPORT_CONF_DIR:-/etc/passhport}"
 HERE="$(cd "$(dirname "$0")" && pwd)"
 YES=0
 CODE_TOO=0
+HELPER="${HERE}/../updates_scripts/update_helper.py"
 
 usage() { sed -n '2,12p' "$0" | sed 's/^# \{0,1\}//'; exit "${1:-0}"; }
 die() { echo "ERROR: $*" >&2; exit 1; }
@@ -65,6 +66,28 @@ then
         echo "WARNING: the current state could not be saved" >&2
 fi
 
+# PostgreSQL: checked before anything is replaced
+if [ "$(manifest db_kind)" = "postgresql" ]
+then
+    command -v pg_restore >/dev/null || die "pg_restore not found (apt install postgresql-client)"
+    SAVED_INI="${STAGE}/files${CONF_DIR}/passhportd.ini"
+    [ -f "${SAVED_INI}" ] || die "no passhportd.ini in this backup"
+    PG_ENV="$("${VENV}/bin/python3" "${HELPER}" pg-env "${SAVED_INI}")"
+    pg() { ( eval "${PG_ENV}"; "$@" ); }
+    if ! pg psql -qw -c "SELECT 1" >/dev/null 2>&1
+    then
+        # New machine: its installer chose another password
+        echo "PostgreSQL refuses the password of the backup: set it for this user..."
+        SQL="$("${VENV}/bin/python3" "${HELPER}" pg-role "${SAVED_INI}")" || \
+            die "PostgreSQL refuses the user of the backup, nothing is changed"
+        PORT="$(pg printenv PGPORT || echo 5432)"
+        su - postgres -c "psql -q -v ON_ERROR_STOP=1 -p '${PORT}'" <<< "${SQL}" || \
+            die "PostgreSQL refuses it, nothing is changed: create the user and the database first"
+        pg psql -qw -c "SELECT 1" >/dev/null || \
+            die "the database of the backup doesn't answer: create it first (createdb), the files are not changed"
+    fi
+fi
+
 APACHE_WAS_ACTIVE=0
 if systemctl is-active --quiet apache2 2>/dev/null
 then
@@ -107,19 +130,18 @@ case "$(manifest db_kind)" in
                 "${STAGE}/db/passhport.sqlite" "${DB_FILE}"
         ;;
     postgresql)
-        command -v pg_restore >/dev/null || die "pg_restore not found"
-        PG_URI="$(echo "${DB_URI}" | sed 's#^postgresql+psycopg2://#postgresql://#')"
         # Empty the database first: tables of a newer version reference the
         # restored ones, "pg_restore --clean" can't drop them
-        psql -q -v ON_ERROR_STOP=1 --dbname="${PG_URI}" <<'SQL'
+        pg psql -q -v ON_ERROR_STOP=1 <<'SQL'
 DO $$ DECLARE r record; BEGIN
   FOR r IN SELECT tablename FROM pg_tables WHERE schemaname = 'public' LOOP
     EXECUTE 'DROP TABLE IF EXISTS public.' || quote_ident(r.tablename) || ' CASCADE';
   END LOOP;
 END $$;
 SQL
-        pg_restore --no-owner --exit-on-error --dbname="${PG_URI}" \
-                   "${STAGE}/db/passhport.dump"
+        # -d: without it, pg_restore only writes the SQL
+        ( eval "${PG_ENV}"; pg_restore --no-owner --exit-on-error \
+              -d "${PGDATABASE}" "${STAGE}/db/passhport.dump" )
         ;;
     *)
         die "unknown database kind in MANIFEST"
@@ -136,6 +158,14 @@ then
     # Version without the remote desktop
     [ -e "${CODE}/rdp/service.py" ] || \
         systemctl disable --quiet --now passhport-rdp 2>/dev/null || true
+fi
+
+# The other services: same code as the website, and absent of a new machine
+systemctl try-restart passhport-webssh 2>/dev/null || true
+if grep -qiE "^[[:space:]]*WEB_SSH[[:space:]]*=[[:space:]]*(true|yes|1|on)" "${CONF_DIR}/passhweb.ini" 2>/dev/null && \
+   [ ! -f /etc/systemd/system/passhport-webssh.service ]
+then
+    echo "SSH in the browser was on, switch it on again: ${HERE}/passhport-webssh.sh on"
 fi
 
 echo "Restore done."

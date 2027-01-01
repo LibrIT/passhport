@@ -34,7 +34,6 @@ from .models_mod import user
 from .models_mod import target
 from .models_mod import exttargetaccess
 from flask import request
-from flask import stream_with_context
 from flask import  Response
 from tabulate import tabulate
 
@@ -420,7 +419,8 @@ def sshdisconnection(pid):
 # bastion, and quoted for the target's shell.
 def download_ssh_command(t):
     """Return the ssh argument list to reach the target"""
-    return ["ssh", "-p" + str(t.show_port())] + \
+    return ["ssh", "-oBatchMode=yes", "-oConnectTimeout=15",
+            "-oServerAliveInterval=15", "-p" + str(t.show_port())] + \
            target_keys.identity_options(t) + \
            shlex.split(t.show_options()) + \
            ["--", t.show_login() + "@" + t.show_hostname()]
@@ -447,11 +447,17 @@ def prepdownload():
         return req
     t, command, filename = req
 
+    if not filecopy.take_place():
+        return utils.response(filecopy.BUSY, 503)
     try:
         p = subprocess.check_output(command + \
-                                    ["test -f " + filename + " && echo 1"])
-    except (subprocess.CalledProcessError, OSError):
+                                    ["test -f " + filename + " && echo 1"],
+                                    stdin=subprocess.DEVNULL,
+                                    timeout=filecopy.SILENCE)
+    except (subprocess.SubprocessError, OSError):
         return utils.response("ERROR: file cannot be found", 404)
+    finally:
+        filecopy.leave_place()
 
     if str(p.decode()) != "1\n":
         return utils.response("ERROR: file cannot be found", 404)
@@ -466,15 +472,25 @@ def directdownload():
         return req
     t, command, filename = req
 
+    user = request.form.get("user", "")
+    if not filecopy.take_place(user):
+        return utils.response(filecopy.BUSY, 503)
     # In the log first: no copy without trace
     res = filecopy.download_session(t, request.form["filename"])
     if res is not True:
+        filecopy.leave_place(user)
         return res
 
     try:
-        p = subprocess.Popen(command + ["cat -- " + filename],
-                             stdout=subprocess.PIPE)
+        p = subprocess.Popen(command + ["test -f " + filename +
+                                        " && exec cat -- " + filename],
+                             stdin=subprocess.DEVNULL,
+                             stdout=subprocess.PIPE, bufsize=0)
     except OSError:
+        filecopy.leave_place(user)
         return utils.response("ERROR: can't connect", 404)
 
-    return Response(stream_with_context(p.stdout))
+    try:
+        return Response(filecopy.Download(p, user))
+    except OSError:
+        return utils.response("ERROR: file cannot be found", 404)

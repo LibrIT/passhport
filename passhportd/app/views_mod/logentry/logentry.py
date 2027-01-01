@@ -6,7 +6,7 @@ from flask import request
 from sqlalchemy import exc
 from app import app, db
 from app.models_mod import logentry
-from .. import alert, retention
+from .. import alert, certificate, retention
 from ..target import system
 from .. import utilities as utils
 
@@ -35,23 +35,30 @@ def logentry_create():
 
     l = logentry.Logentry(
         connectiondate = request.form["connectiondate"],
-        connectioncmd  = request.form["connectioncmd"],
+        # PostgreSQL refuses a longer text. The whole command is in the file
+        connectioncmd  = request.form["connectioncmd"][:200],
         pid           = request.form["pid"],
         logfilepath   = request.form["logfilepath"],
         logfilename   = request.form["logfilename"],
         address       = utils.address(request.form.get("ip")))
-    db.session.add(l)
-    
-    #Link this logentry with the user and the target
-    linklog(l, request.form["user"], request.form["target"])
 
     # Try to add the Logentry on the database
     try:
+        db.session.add(l)
+        #Link this logentry with the user and the target
+        linklog(l, request.form["user"], request.form["target"])
         db.session.commit()
     except exc.SQLAlchemyError as e:
+        db.session.rollback()
+        app.logger.error("Logentry creation: " + str(e))
         return utils.response('ERROR: logentry creation -> ' + str(e), 409)
-    alert.send(unusual)
-    retention.daily()
-    system.weekly()
+    # The connection is refused if this call fails: not for these ones
+    for job in (lambda: alert.send(unusual), retention.daily, system.weekly,
+                certificate.weekly):
+        try:
+            job()
+        except Exception as e:
+            db.session.rollback()
+            app.logger.error("After a login: " + str(e))
 
     return utils.response('OK: Log entry -> created', 200)

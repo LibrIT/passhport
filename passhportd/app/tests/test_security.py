@@ -27,13 +27,14 @@ def calls(monkeypatch):
         recorded.append(args)
         return b"1\n"
 
-    class Popen(object):
-        def __init__(self, args, **kw):
-            recorded.append(args)
-            self.stdout = iter([b"data"])
+    real = views.subprocess.Popen
+
+    def popen(args, **kw):
+        recorded.append(args)
+        return real(["echo", "data"], **kw)
 
     monkeypatch.setattr(views.subprocess, "check_output", check_output)
-    monkeypatch.setattr(views.subprocess, "Popen", Popen)
+    monkeypatch.setattr(views.subprocess, "Popen", popen)
     return recorded
 
 
@@ -43,11 +44,13 @@ def test_download_quotes_file_name(client, web01, calls):
     r = client.post("/internal/prepdownload", data={"target": "web01",
                     "filename": "/tmp/x; touch /tmp/pwned"})
     assert r.status_code == 200
-    assert calls[0] == ["ssh", "-p22", "-o", "Opt=1", "--", "root@10.0.0.5",
+    assert calls[0] == ["ssh", "-oBatchMode=yes", "-oConnectTimeout=15",
+                        "-oServerAliveInterval=15", "-p22", "-o", "Opt=1", "--", "root@10.0.0.5",
                         "test -f '/tmp/x; touch /tmp/pwned' && echo 1"]
     r = client.post("/internal/download", data={"target": "web01",
                     "filename": "/etc/$(id)"})
-    assert calls[1][-1] == "cat -- '/etc/$(id)'"
+    assert r.data == b"data\n"
+    assert calls[1][-1] == "test -f '/etc/$(id)' && exec cat -- '/etc/$(id)'"
 
 
 def test_download_refuses_newline(client, web01, calls):

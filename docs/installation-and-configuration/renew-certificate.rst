@@ -1,60 +1,26 @@
 Renew passhportd TLS certificate
 ===================================
 
-Explanation
------------
-
-If you installed PaSSHport a year from now, you may encounter this message when you try to connect :
+passhportd and the website use a certificate made by the installation. After its end, nobody can
+connect any more, SSH included:
 
 .. code-block:: none
 
   # ssh passhport@passhport.example.com
   No such user in PaSSHport database.
   tip: it can be a SSL certificate misconfiguration.
-  Connection to passhport.example.com closed
-  #
 
-This usually means that passhport (the script) can't connect to passhportd, and the most common cause is that the TLS certificate generated on installation is outdated.
-
-.. code-block:: none
-
-  passhport@passhport-srv:~$ openssl x509 -in /home/passhport/certs/cert.pem -noout -text | grep Validity -A 2
-        Validity
-            Not Before: Sep 11 10:48:55 2020 GMT
-            Not After : Sep 11 10:48:55 2021 GMT
-  passhport@passhport-srv:~$
-
-As you can see above, the cert is only generated for a year. It has been created on PaSSHport automated installation.
-
-
-Renew certificate with OpenSSL
-------------------------------
-
-To renew the certificate, use the openssl command, as follow :
+It lasts 10 years, but only one year if the bastion was installed with 4.6 or before. The update offers
+a new one, and the admins get a mail 45 days before the end. As root on the bastion:
 
 .. code-block:: none
 
-  root@passhport:~# openssl req -new -key "/home/passhport/certs/key.pem" \
-  -config "/home/passhport/passhport/tools/openssl-for-passhportd.cnf" \
-  -out "/home/passhport/certs/cert.pem" \
-  -subj "/C=FR/ST=Ile De France/L=Ivry sur Seine/O=LibrIT/OU=DSI/CN=passhport.librit.fr" \
-  -x509 \
-  -days 365 \
-  -sha256 \
-  -extensions v3_req
-  root@passhport:~#
+  # /home/passhport/passhport/tools/bin/passhport-certificate.sh       its end and its names
+  # /home/passhport/passhport/tools/bin/passhport-certificate.sh new   a new one, for 10 years
 
-This will generate a self-signed certificate, like the one generated during the installation. It will be valid for 1 year. Change the values to your needs.
+The key and the names stay the same, the name of the machine is added, and nobody is disconnected. If
+another machine checks this certificate (website on another server, other nodes), copy
+``/home/passhport/certs/cert.pem`` there.
 
-
-Restart passhportd
-------------------
-
-You now just need to restart passhportd :
-
-.. code-block:: none
-
-  root@passhport:~# systemctl restart passhportd.service 
-  root@passhport:~#
-
-You should now be able to use PaSSHport again.
+A certificate given by an authority is never replaced: put the new one in the same files, then
+``systemctl reload apache2``.

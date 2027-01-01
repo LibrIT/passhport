@@ -26,6 +26,26 @@ SECRET_FILE = /x
 """
 
 
+def test_access_to_postgresql(tmp_path, capsys):
+    path = tmp_path / "passhportd.ini"
+
+    def ini(uri):
+        path.write_text("[Database]\nSQLALCHEMY_DATABASE_URI = " + uri)
+        return str(path)
+    ini("postgresql://bob:a'%%40b@localhost/base?sslmode=require")
+    helper.pg_env(str(path))
+    said = capsys.readouterr().out
+    for line in ("PGHOST=localhost", "PGUSER=bob", "PGDATABASE=base",
+                 "PGSSLMODE=require", "unset PGPORT"):
+        assert line in said
+    import shlex
+    assert "PGPASSWORD=a'@b" in shlex.split(said)
+    assert helper.pg_role(str(path)) == 0
+    assert capsys.readouterr().out == \
+        "ALTER ROLE \"bob\" WITH LOGIN PASSWORD 'a''@b';\n"
+    assert helper.pg_role(ini("postgresql+psycopg2://b:c@other/base")) == 1
+
+
 def write(tmp_path, text=INI):
     path = tmp_path / "passhweb.ini"
     path.write_text(text)

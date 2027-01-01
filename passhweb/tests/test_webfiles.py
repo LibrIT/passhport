@@ -72,6 +72,9 @@ def test_old_download(client, on, monkeypatch):
 
         def iter_content(self, chunk_size):
             return iter([b"content"])
+
+        def close(self):
+            pass
     monkeypatch.setattr(rf, "proxypost", lambda path, data:
                         sent.append(data) or Answer())
     form = {"targetname": TARGET, "filename": "/etc/x"}
