@@ -126,7 +126,12 @@ def summary():
     rows = ssh_targets(Target.os_name, func.count(Target.id)).filter(
         *CONDITIONS["system"]).group_by(Target.os_name).all()
     return {"total": total, "others": Target.query.count() - total,
-            "down": counts["down"], "unknown": counts["unknown"],
+            "down": counts["down"],
+            # Windows servers: seen by the relay, not by the check
+            "desktops_down": Target.query.filter(
+                Target.targettype == "rdp",
+                Target.down_since != None).count(),
+            "unknown": counts["unknown"],
             "unread": counts["unread"],
             "systems": [{"name": name, "count": count} for name, count in
                         sorted(rows, key=lambda r: (-r[1], r[0]))],
@@ -185,7 +190,8 @@ def api_targets_deletedown():
         t = Target.query.filter_by(name=name).first()
         if t is None: # deleted by somebody else
             continue
-        if not t.down_since or last.get(t.id, "") >= start or \
+        if t.is_rdp() or not t.down_since or \
+           last.get(t.id, "") >= start or \
            utils.delete_with_links(t) is not True:
             result["kept"].append(name)
             continue

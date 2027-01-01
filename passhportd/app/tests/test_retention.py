@@ -63,12 +63,12 @@ def test_old_ones_are_deleted(connect, tmp_path, caplog):
     unknown = connect("alice", "web", 366).parent / "notes.txt"
     unknown.write_text("not from PaSSHport")
     recent = connect("alice", "web", 364)
-    assert retention.delete_old() == (2, 6)
+    assert retention.delete_old() == (2, 1 + len(retention.SUFFIXES))
     assert left() == [364] and recent.exists()
     assert not old.parent.exists() # empty directory of the day
     assert os.listdir(unknown.parent) == ["notes.txt"]
     assert User_Log.query.count() == Target_Log.query.count() == 1
-    assert "2 connections and 6 session files deleted" in caplog.text
+    assert "2 connections and 10 session files deleted" in caplog.text
     assert retention.delete_old() == (0, 0)
 
 

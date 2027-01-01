@@ -108,7 +108,7 @@ $(document).ready(function () {
         if (type !== 'display') return ''
         var open = '', givable = admin ? {target: ['user', 'usergroup'], user: ['target', 'usergroup'], usergroup: ['user', 'target'],
                                          targetgroup: ['target', 'usergroup', 'user']}[element] : t.mine ? ['user'] : []
-        if (t.connect) open = '<a class="act small" target="_blank" rel="noopener" href="' + esc('/terminal/' + encodeURIComponent(t.name)) + '">Connect</a> '
+        if (t.connect) open = '<a class="act small" target="_blank" rel="noopener" href="' + esc((t.type === 'rdp' ? '/desktop/' : '/terminal/') + encodeURIComponent(t.name)) + '">Connect</a> '
         if (t.files) open += '<a class="act small" target="_blank" rel="noopener" href="' + esc('/files/' + encodeURIComponent(t.name)) + '">Files</a> '
         givable.forEach(function (kind) {
             open += '<button type="button" class="act small give" data-give="' + kind + '" aria-label="' + esc('Add a ' + kind + ' to ' + t.name) + '">+ ' + kind + '</button> '
@@ -139,7 +139,7 @@ $(document).ready(function () {
 
     // Lists of choices above the table: what they look at in a line
     var choices = $('.choices'), values = targets ?
-        [function (t) { return [t.type === 'ssh' ? t.system || 'Not known' : t.type] }, function (t) { return t.targetgroups }] :
+        [function (t) { return [t.type === 'ssh' ? t.system || 'Not known' : t.type === 'rdp' ? 'Remote desktop' : t.type] }, function (t) { return t.targetgroups }] :
         element === 'user' ? [function (t) { return [t.mfa_method] }, function (t) { return t.usergroups }] : []
     $.fn.dataTable.ext.search.push(function (settings, data, index, t) {
         if (settings.nTable !== table[0]) return true

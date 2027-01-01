@@ -83,10 +83,11 @@ def test_database_access(client, api, monkeypatch):
     monkeypatch.setattr(rf, "get", lambda path: asked.append(path) or "ok")
     monkeypatch.setattr(rf.config, "DBP", True)
     api.answers["users/bob/access"] = {"items": [
-        {"target": "db 1", "type": "mysql"}, {"target": "web", "type": "ssh"}]}
+        {"target": "db 1", "type": "mysql"}, {"target": "web", "type": "ssh"},
+        {"target": "win", "type": "rdp"}]}
     login(client, "bob")
     ask = "/ajax/user/database/access/"
-    for name in ("db2", "web", "db 1%252Falice%3F", "db 1%3F"):
+    for name in ("db2", "web", "win", "db 1%252Falice%3F", "db 1%3F"):
         assert client.post(ask + name).status_code == 403, name
     assert client.get(ask + "db 1").status_code == 405
     client.get("/logout")

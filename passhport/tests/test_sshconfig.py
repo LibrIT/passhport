@@ -23,16 +23,13 @@ def hosts(text):
 
 
 def test_is_request():
-    assert sshconfig.is_request("ssh-config", ["web01"])
-    assert sshconfig.is_request(" ssh-config\n", ["web01"])
-    assert not sshconfig.is_request("ssh-config extra", ["web01"])
-    assert not sshconfig.is_request("web01 ssh-config", ["web01"])
-    assert not sshconfig.is_request(None, ["web01"])
-    assert not sshconfig.is_request("", ["web01"])
+    assert sshconfig.is_request("ssh-config")
+    assert sshconfig.is_request(" ssh-config\n")
+    assert not sshconfig.is_request("ssh-config extra")
+    assert not sshconfig.is_request("web01 ssh-config")
+    assert not sshconfig.is_request(None)
+    assert not sshconfig.is_request("")
 
-
-def test_target_with_the_same_name_keeps_priority():
-    assert not sshconfig.is_request("ssh-config", ["web01", "ssh-config"])
 
 
 def test_alias():

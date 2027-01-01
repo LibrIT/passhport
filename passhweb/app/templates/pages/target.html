@@ -41,7 +41,10 @@
             {% if elt.unreachable_since %}<p class="state no">Unreachable since {{ elt.unreachable_since[:10] }}{% if elt.unreachable_reason %} ({{ elt.unreachable_reason }}){% endif %}</p>
             {% elif elt.system_read %}<p class="state ok">Reachable, seen on {{ elt.system_read[:10] }}</p>{% endif %}
         </div>
-        {% if ssh and is_allowed and webssh %}
+        {% if desktop %}
+        <div class="acts">{% if webssh %}<a class="act main" target="_blank" rel="noopener" href="/desktop/{{ elt.name | urlencode }}">Connect</a>{% endif %}
+            <a class="act{{ " main" if not webssh }}" href="/guides?target={{ elt.name | urlencode }}#desktop">{{ "With my remote desktop" if webssh else "How to connect" }}</a></div>
+        {% elif ssh and is_allowed and webssh %}
         <div class="acts"><a class="act main" target="_blank" rel="noopener" href="/terminal/{{ elt.name | urlencode }}">Connect</a>
             {% if webfiles %}<a class="act" target="_blank" rel="noopener" href="/files/{{ elt.name | urlencode }}">Files</a>{% endif %}</div>
         {% endif %}

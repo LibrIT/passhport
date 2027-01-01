@@ -106,6 +106,15 @@ MFA_SESSION_MAX_HOURS = conf.getint("MFA", "MFA_SESSION_MAX_HOURS", fallback=12)
 GRACE_MINUTES         = conf.getint("MFA", "GRACE_MINUTES", fallback=60)
 FIDO2_GRACE_MINUTES   = conf.getint("MFA", "FIDO2_GRACE_MINUTES", fallback=0)
 
+""" Remote desktop """
+RDP          = conf.getboolean("RDP", "RDP", fallback=False)
+RDP_PORT     = conf.getint("RDP", "PORT", fallback=3389)
+# Port of the relay on this machine, if the users see another one (Docker, NAT)
+RDP_LISTENING_PORT = conf.getint("RDP", "LISTENING_PORT", fallback=RDP_PORT)
+# Written by the relay when it starts, readable by the user passhport only
+RDP_SECRET_FILE = "/run/passhport-rdp/secret"
+RDP_HOSTNAME = conf.get("RDP", "HOSTNAME", fallback="").strip()
+
 """ SSH keys of the users """
 # Older than SSH_KEY_MAX_DAYS: shown on the dashboard (0: never).
 # SSH_KEY_REMINDER: tell the user when they connect, and the admins by mail

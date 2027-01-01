@@ -1,5 +1,5 @@
 # -*-coding:Utf-8 -*-
-import secrets, shlex, subprocess, config
+import os, secrets, shlex, subprocess, config
 from datetime import datetime
 from app import app, db
 from app.models_mod import targetgroup, passentry, user, usergroup
@@ -29,6 +29,11 @@ class Target(db.Model):
     keyerror   = db.Column(db.String(300), nullable=True)
     # Fingerprint of the server: the same one may have several names
     hostkey    = db.Column(db.String(100), nullable=True)
+
+    # RDP: password of the Windows account, encrypted. Never shown by the API.
+    # hostkey is then the fingerprint of the certificate, seen at the first
+    # connection
+    secret     = db.Column(db.LargeBinary(1000), nullable=True)
 
     # Distribution ("Debian GNU/Linux 12"), and last check of the server
     # (views_mod/target/system.py): what was wrong, unreachable since
@@ -84,15 +89,43 @@ class Target(db.Model):
     def show_login(self):
         """Return a string containing the targets login"""
         if not self.login:
-            return "root"
+            return "" if self.is_rdp() else "root"
         return self.login
 
 
     def show_port(self):
         """Return an int containing the target's port"""
         if not self.port:
-            return 22
+            return 3389 if self.is_rdp() else 22
         return self.port
+
+
+    def is_rdp(self):
+        """True for a remote desktop"""
+        return self.targettype == "rdp"
+
+
+    def write_secret(self, password):
+        """Keep the password of the Windows account. None: forget it"""
+        if password is None:
+            self.secret = None
+            return
+        salt = os.urandom(16)
+        self.secret = salt + passentry.fernet(salt).encrypt(password.encode())
+
+
+    def read_secret(self):
+        """Password of the Windows account, only for the relay. None if there
+           is none, or if the SALT has changed"""
+        if not self.secret:
+            return None
+        try:
+            return passentry.fernet(self.secret[:16]).decrypt(
+                self.secret[16:]).decode()
+        except passentry.InvalidToken:
+            app.logger.error("Password of " + self.name +
+                             " unreadable: has [Database] SALT changed?")
+            return None
 
 
     def show_sessionduration(self):

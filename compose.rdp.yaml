@@ -1,0 +1,15 @@
+# Remote desktop of the Windows servers. In .env, next to this file:
+#   COMPOSE_FILE=compose.yaml:compose.rdp.yaml
+#   RDP_PORT=3389
+# then:
+#   docker compose up -d --build
+#   docker compose exec passhport /home/passhport/passhport/tools/bin/passhport-rdp.sh on
+services:
+  passhport:
+    build:
+      context: .
+      args: {RDP: 1}
+    environment:
+      RDP_PORT: ${RDP_PORT:-3389}
+    ports:
+      - "0.0.0.0:${RDP_PORT:-3389}:3389"

@@ -47,3 +47,5 @@
     .guides .menu a { padding: 5px 8px }
     .guides article { padding: 16px 14px 6px }
 }
+.guides .get a { display: inline-block; margin-right: 10px; padding: 8px 16px; border-radius: 3px; background: var(--main, #2874a0); color: #fff }
+.guides .get a:hover { background: #215d7f; text-decoration: none }
