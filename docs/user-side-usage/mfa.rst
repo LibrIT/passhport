@@ -49,7 +49,7 @@ the right address:
 
 .. code-block:: none
 
-    ssh-keygen -t ed25519-sk -O verify-required; cat ~/.ssh/id_ed25519_sk.pub | ssh passhport@bastion.example.org enroll-key
+    ssh-keygen -t ed25519-sk -O verify-required; cat ~/.ssh/id_ed25519_sk.pub | ssh passhport@bastion.example.org passh-enroll-key
 
 Follow what your computer displays (keep the file it proposes). The first part creates the key pair, the second one registers it, using your current SSH key one last time.
 Add your usual options (``-i``, ``-p``...) after ``| ssh``.
@@ -95,7 +95,7 @@ QR code with the second one:
 
 .. code-block:: none
 
-    ssh -t passhport@bastion add-phone
+    ssh -t passhport@bastion passh-add-phone
 
 A lost phone? Ask your admin to remove it: the other one keeps working.
 
@@ -107,6 +107,6 @@ same as for SSH. Otherwise paste the command shown by passhweb, and type the cod
 
 .. code-block:: none
 
-    ssh -t passhport@bastion web-login
+    ssh -t passhport@bastion passh-login
 
 The code works for 2 minutes, only once.

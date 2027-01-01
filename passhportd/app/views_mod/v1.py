@@ -29,7 +29,7 @@ from .user import user as users
 
 v1 = Blueprint("v1", __name__, url_prefix="/api/v1")
 
-PORTS = {"ssh": 22, "mysql": 3306, "postgresql": 5432, "oracle": 1521}
+PORTS = {"ssh": 22, "rdp": 3389, "mysql": 3306, "postgresql": 5432, "oracle": 1521}
 DATE = "%Y-%m-%dT%H:%M:%S"
 
 
@@ -158,6 +158,12 @@ def new_name(model, name, current=None):
        any(c in "/?#%\\" for c in name) or name in (".", "..") or \
        (model is Target and " " in name):
         raise Problem(422, "name: wrong name")
+    # The guides give commands to paste, with this name
+    if model is Target and not utils.name_good_format(name):
+        raise Problem(422, utils.NAME_FORMAT_ERROR[len("ERROR: "):])
+    if model is Target and name.lower().startswith(utils.COMMANDS):
+        raise Problem(422, 'name: "' + utils.COMMANDS + '" is kept for the '
+                      "commands of PaSSHport")
     if model.query.filter_by(name=name).first():
         raise Problem(409, 'the ' + model.__tablename__ + ' "' + name +
                       '" already exists')
@@ -537,7 +543,8 @@ TARGET = {"name": Target.name, "hostname": Target.hostname,
           "type": Target.targettype, "login": Target.login,
           "port": Target.port, "ssh_options": Target.sshoptions,
           "comment": Target.comment, "change_password": Target.changepwd,
-          "change_key": Target.changekey, "session_hours": int}
+          "change_key": Target.changekey, "session_hours": int,
+          "password": str}
 
 
 def show_target(t):
@@ -546,7 +553,8 @@ def show_target(t):
             "port": t.show_port(), "ssh_options": t.sshoptions or "",
             "comment": t.comment or "", "change_password": bool(t.changepwd),
             "change_key": t.changekey is not False,
-            "ssh_key": t.show_keystate(),
+            "ssh_key": "" if t.is_rdp() else t.show_keystate(),
+            "password_set": bool(t.secret),
             "session_hours": int(t.show_sessionduration()) // 60,
             "system": t.os_name, "system_read": iso(t.os_date),
             "unreachable_since": iso(t.down_since),
@@ -557,10 +565,18 @@ def write_target(t, data):
     """Check the fields given and write them"""
     if "name" in data:
         new_name(Target, data["name"], t.name)
+    kind = data.get("type", t.targettype or "ssh")
+    if "port" not in data and kind != t.targettype and \
+       t.port and t.port == PORTS.get(t.targettype) and kind in PORTS:
+        data = dict(data, port=PORTS[kind]) # still the usual one
     for name in ("hostname", "login"):
         value = data.get(name)
-        if value is not None and (not value or value[0] == "-" or
-                                  any(c.isspace() for c in value)):
+        if value is None or name == "login" and not value and kind == "rdp":
+            continue # required below
+        # "CORP\\Jean Dupont": the name of a Windows account can have spaces
+        text = value.replace(" ", "") if name == "login" and \
+            kind == "rdp" and value == value.strip() else value
+        if not text or text[0] == "-" or any(c.isspace() for c in text):
             raise Problem(422, name + ": wrong value")
     try:
         shlex.split(data.get("ssh_options", ""))
@@ -568,17 +584,38 @@ def write_target(t, data):
         raise Problem(422, "ssh_options: a quote is not closed")
     if data.get("type", "ssh") not in PORTS:
         raise Problem(422, "type: use " + ", ".join(PORTS))
+    if kind == "rdp":
+        if not data.get("login", t.login):
+            raise Problem(422, "login: the Windows account is required")
+        if data.get("ssh_options") or data.get("change_password"):
+            raise Problem(422, "ssh_options and change_password: only for "
+                          "the ssh targets")
+    elif data.get("password") is not None:
+        raise Problem(422, "password: only for the rdp targets")
+    if len(data.get("password") or "") > 255:
+        raise Problem(422, "password: 255 characters at most")
+    for name in ("login", "password"):
+        if any(ord(c) < 32 for c in data.get(name) or ""):
+            raise Problem(422, name + ": wrong value")
     if not 1 <= data.get("port", 1) <= 65535:
         raise Problem(422, "port: wrong number")
     if not 1 <= data.get("session_hours", 1) <= 100000:
         raise Problem(422, "session_hours: wrong number")
 
     before = (t.hostname, t.port, t.sshoptions or "")
+    account = (t.hostname, t.port, t.login, t.targettype)
     for name, value in data.items():
         if name == "session_hours":
             t.sessiondur = value * 60
-        else:
+        elif name != "password":
             setattr(t, TARGET[name].key, value)
+    if "password" in data:
+        t.write_secret(data["password"] or None)
+    elif (t.hostname, t.port, t.login, t.targettype) != account:
+        # Never the password of a server given to another one
+        t.write_secret(None)
+    if kind == "rdp" and (t.port, t.targettype) != (before[1], account[3]):
+        t.hostkey = None
     if (t.hostname, t.port, t.sshoptions or "") != before:
         # Maybe another server: what is known about it is obsolete
         t.check_error = t.down_since = None
@@ -595,8 +632,9 @@ def targets_list():
 
 @v1.route("/targets", methods=["POST"])
 def targets_create():
-    data = body(TARGET, ["name", "hostname"])
-    data = dict({"type": "ssh", "login": "root", "ssh_options": "",
+    data = body(TARGET, ["name", "hostname"], ["password"])
+    data = dict({"type": "ssh", "ssh_options": "",
+                 "login": "" if data.get("type") == "rdp" else "root",
                  "comment": "", "change_password": False, "change_key": True,
                  "session_hours": int(config.DB_SESSIONS_TO)}, **data)
     data.setdefault("port", PORTS.get(data["type"], 1))
@@ -625,8 +663,20 @@ def targets_access(name):
 @v1.route("/targets/<name>", methods=["PATCH"])
 def targets_edit(name):
     t = one(Target, name)
-    write_target(t, body(TARGET))
+    write_target(t, body(TARGET, nullable=["password"]))
     return show_target(t)
+
+
+@v1.route("/targets/<name>/certificate", methods=["DELETE"])
+def targets_certificate(name):
+    """The certificate of this Windows server was changed on purpose: the
+       next connection remembers the new one"""
+    t = one(Target, name)
+    if not t.is_rdp():
+        raise Problem(422, "only for the rdp targets")
+    t.hostkey = None
+    commit()
+    return "", 204
 
 
 @v1.route("/targets/<name>/check", methods=["POST"])
@@ -917,7 +967,8 @@ def connections_list():
          "start": log_date(entry.connectiondate),
          "end": log_date(entry.endsessiondate),
          "open": sessions.is_open(entry, user, target),
-         "command": entry.connectioncmd or ""}
+         "command": entry.connectioncmd or "",
+         "address": entry.address}
         for entry, user, target in rows[:size]]}
 
 

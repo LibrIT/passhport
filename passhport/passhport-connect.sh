@@ -99,7 +99,8 @@ fi
 
 ###### SSH CONNECTION ########
 # --flush: written at once, the open sessions can be replayed
-script -q --flush --timing="${FILELOG}.timing" "${FILELOG}" -c "ssh -t -p $(quote "${PORT}") $(quote "${LOGIN}@${TARGET}") ${OPTIONS}"
+script -q -e --flush --timing="${FILELOG}.timing" "${FILELOG}" -c "ssh -t -p $(quote "${PORT}") $(quote "${LOGIN}@${TARGET}") ${OPTIONS}"
+STATUS=$?
 [ -n "${TIMER}" ] && kill ${TIMER} $(pgrep -P "${TIMER}") 2>/dev/null
 ###### CALL PASSHPORTD TO END SESSION ######
 call_passhportd "connection/ssh/endsession/${PID}"
@@ -114,7 +115,7 @@ setsid --fork /bin/bash "${PASSHHOMEDIR}/passhport/passhport/passhport-targetkey
 # If it's a direct connection, we don't connect again
 if [ "${KEEPCONNECT}" -eq "1" ] && [ -z "${SSH_ORIGINAL_COMMAND}" ] && [ -z "${PASSHPORT_TARGET}" ]
 then
-    # The reminders were already shown
-    export PASSHPORT_BACK=1
+    # The reminders were already shown. 255: ssh failed, the user must see why
+    export PASSHPORT_BACK="${STATUS}"
     exec ${PYTHONBIN} ${PASSHPORTBIN} "${USERNAME}" "${ORIGIN}"
 fi

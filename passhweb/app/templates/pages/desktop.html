@@ -1,0 +1,24 @@
+<!DOCTYPE html>
+<html>
+<head>
+    <meta charset="utf-8">
+    <title>{{ target }} - PaSSHport</title>
+    <meta name="csrf-token" content="{{ csrf_token() }}">
+    <style>
+        html, body { height: 100%; margin: 0; background: #22303c; overflow: hidden }
+        #desktop { position: absolute; top: 0; left: 0; outline: none; touch-action: none }
+        #ended { position: absolute; right: 24px; bottom: 16px; display: none; padding: 12px 16px; background: #16212a; font: 15px sans-serif; color: #fff }
+        #ended button { font-size: 15px; padding: 6px 14px; margin-left: 10px }
+        #opening { position: absolute; top: 45%; width: 100%; text-align: center; font: 17px "Source Sans Pro", sans-serif; color: #d5dfe6 }
+    </style>
+    <link rel="stylesheet" href="/static/librit/fonts/fonts.css">
+</head>
+<body>
+    <div id="opening">Opening {{ target }}...</div>
+    <canvas id="desktop" tabindex="0" width="1" height="1" data-target="{{ target }}"></canvas>
+    <div id="ended"><span></span><button type="button">Reconnect</button></div>
+    <script src="/static/node_modules/jquery/dist/jquery.min.js"></script>
+    <script src="/static/librit/scripts/desktop.js"></script>
+    <script src="/static/librit/scripts/timeleft.js"></script>
+</body>
+</html>

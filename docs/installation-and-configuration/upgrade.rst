@@ -77,7 +77,8 @@ What the update does
 8. **configures the new features**, one question each, with its impact: a passhweb login
    (htaccess) when none is configured, ``DisableForwarding`` for the passhport account in sshd,
    the TOTP key file, MFA for the users who have none. Nothing is changed without a "yes";
-   with ``-y`` (or without a terminal) nothing is changed;
+   with ``-y`` (or without a terminal) nothing is changed. One exception: the second factor of the
+   website is mandatory since 5.0, see below;
 9. **checks** the certificate of passhportd, the LDAP connection (STARTTLS), HTTPS for passhweb,
    the SALT, the clock (NTP), the crons still using ``wget``, the new settings;
 10. prints a **summary**: what was done, what is left **to do** (with the commands), what is
@@ -110,6 +111,14 @@ Breaking changes
 ----------------
 
 Changes from 3.0 that can break something, what they imply, and what to do.
+
+**The website asks everybody a second factor (5.0).**
+  *Impact:* after the password, each user types the code of their phone, touches their security key,
+  or types the command ``ssh -t passhport@bastion passh-login``: the SSH key they already have is
+  enough.
+
+  *Action:* tell your users. Everybody locked out: ``WEB_MFA = off`` in passhweb.ini, then
+  ``systemctl restart apache2``. The next updates keep your choice.
 
 **passhweb refuses every login when no authentication is configured.**
   *Impact:* before, anybody reaching passhweb was superadmin without a password. After the

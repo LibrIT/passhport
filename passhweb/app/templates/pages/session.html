@@ -19,9 +19,9 @@
 {% block body %}
 <section class="content">
     <div class="object full">
-        <p class="soft path"><a href="/sessions">Sessions</a> / {{ s.id }}</p>
+        <p class="soft path"><a href="/sessions">{{ 'Sessions' if superadmin else 'My sessions' }}</a> / {{ s.id }}</p>
         <header class="who"><div>
-            <h1>{{ s.user }} on {{ s.target }}</h1>
+            <h1>{% if superadmin %}{{ s.user }} on {% endif %}{{ s.target }}</h1>
             {% if s.end %}<p class="soft">{{ s.start | logdate }}, {{ s | sessionlength }}</p>
             {% else %}<p class="state ok">Connected since {{ s.start | logdate }}{% if s.replay %}: only what is recorded so far{% endif %}</p>{% endif %}
         </div></header>
@@ -50,6 +50,12 @@
         </div>
         <div id="replaybox"><div id="replay" data-session="{{ s.id }}" data-part="{{ part if parts > 1 }}" data-at="{{ at }}"></div></div>
         <p class="soft">Space: play or pause. Arrows: 5 seconds back or forward. 0 to 9: jump in the session. f: full screen.</p>
+        {% elif s.video %}
+        <div class="panel alone" id="wait"><p class="nothing">Preparing the video...</p></div>
+        <video id="video" controls hidden style="display: block; width: 100%; max-height: 82vh; background: #000" data-src="/sessions/{{ s.id }}/video"></video>
+        <p class="soft" id="keys" hidden>The moments without change are cut to 2 seconds.</p>
+        {% elif s.command.startswith("rdp ") and not s.end %}
+        <div class="panel alone"><p class="nothing">Remote desktop: the video is available once the session is over.</p></div>
         {% elif s.other_node %}
         <div class="panel alone"><p class="nothing">This session is recorded on another bastion: open PaSSHport there.</p></div>
         {% elif not s.end %}
@@ -66,5 +72,7 @@
     {% if s.replay %}
     <script src="/static/node_modules/asciinema-player/dist/bundle/asciinema-player.min.js"></script>
     <script src="/static/librit/scripts/replay.js"></script>
+    {% elif s.video %}
+    <script src="/static/librit/scripts/video.js"></script>
     {% endif %}
 {% endblock %}

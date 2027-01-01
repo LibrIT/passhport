@@ -340,3 +340,19 @@ def test_expensive_expressions(client, record, monkeypatch):
     r = client.post("/internal/session/search", data={"target": "web",
                                                  "text": "\\d+"})
     assert r.status_code == 417 and b"[0-9]" in r.data
+
+
+def test_address(client, connect):
+    for user, ip in (("alice", ""), ("alice", "10.0.0.1"), ("bob", "2001:DB8::1"),
+                     ("alice", "10.0.0.1"), ("alice", "192.0.2.7"),
+                     ("alice", "<b>x</b>")):
+        connect(user, "web", "20261201T080000", ip=ip)
+    found = [(s["address"], s["new_address"])
+             for s in reversed(listed(client)["sessions"])]
+    assert found == [("", False), ("10.0.0.1", False),
+                     ("2001:db8::1", False), ("10.0.0.1", False),
+                     ("192.0.2.7", True), ("", False)]
+    assert len(listed(client, "?address=10.0.")["sessions"]) == 2
+    assert listed(client, "?address=%25")["sessions"] == []
+    items = client.get("/api/v1/connections?user=bob").json["items"]
+    assert items[0]["address"] == "2001:db8::1"

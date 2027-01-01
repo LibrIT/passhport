@@ -8,11 +8,29 @@ this repository (published on [docs.passhport.org](https://docs.passhport.org)).
 
 ### Added
 
+- **MCP: an AI chatbot (Open WebUI...) answers questions about PaSSHport**, for example "who went on web01 this week?" or "which accesses are not used any more?". Read only. Off by default: `tools/bin/passhport-mcp.sh on` gives the key of the chatbot, and asks two questions. Is the AI hosted in your company? Only then can it read the sessions, with the passwords which are in them: "did somebody change the configuration of the reverse proxies?", "were passwords typed in the command lines today?". Who can ask? The superadmins, or every user too, about their own accesses and sessions only. The administrators of the chatbot can read all that the AI can read. See [Ask an AI about PaSSHport](docs/installation-and-configuration/ai-chatbot.rst).
+- **Remote desktop of the Windows servers**, through PaSSHport: the same accesses and second factor as SSH, the Windows password is never given to the users, and each session is recorded, with a video in the page Sessions. In the browser, or with the remote desktop of the computer: one command, `ssh passhport@bastion "passh-rdp --windows" | cmd`, or a launcher (Windows, Linux). Off by default: `tools/bin/passhport-rdp.sh on`, and targets of the type `rdp`. See [Remote desktop](docs/installation-and-configuration/remote-desktop.rst).
 - **Login page:** your logo, a message, a contact for the people who can't log in, and the name of the bastion (production, test...): `[Login]` in `passhweb.ini`. The installation asks for the logo.
+- **What's new, in the website:** this button shows the main features on the real pages, in a few bubbles, and waits for your command when there is one to type. Never mandatory: "Not now" puts it away. Each one gives an achievement, that only you see in your page, and ranks which open themes (the dark one is for everybody), also for the menu of SSH if you want.
+- **My sessions:** the users can read their own sessions in the website: list, replay, search. On for a new installation, the update asks.
+- **Address of the user** of each connection, in the page Sessions and in the API (`address`), with "new" the first time a user comes from there. The connections from before the update have none.
 
 ### Changed
 
-- **Login page:** redone, with one question per screen: the password, then the phone, the security key or the command `web-login`. The last digit of the phone sends the code, a link to a server says where it goes, and a refusal says why.
+- **Breaking: a second factor is now mandatory to log in to the website**, for everybody. Don't worry, it can be the SSH key they already have: after the password, the page gives the command to type (`passh-login`). The update sets it (`WEB_MFA = all` in `passhweb.ini`). Everybody locked out? `off`, and restart apache2: the next updates keep your choice.
+- **Breaking: the commands of the bastion start with `passh-`**, and no target can any more. `ssh passhport@bastion passh-help` shows yours.
+
+  | Before | Now |
+  |---|---|
+  | `web-login` | `passh-login` |
+  | `ssh-config` | `passh-ssh-config` |
+  | `add-key`, `rm-key` | `passh-add-key`, `passh-rm-key` |
+  | `add-phone`, `enroll-key` | `passh-add-phone`, `passh-enroll-key` |
+  | `api-token` | `passh-api-token` (also in `TOKEN_COMMAND` of `passhport-admin.ini`) |
+
+- **Names of new targets:** only letters, digits and `._@+=,:-`, as for the users. The ones you have are kept.
+- **The menu of SSH is a list which shrinks while you type**: a part of the name, of the address or of the comment, or a group. The servers used last are just above what you type, Enter goes back to the last one, and a typing error shows the close names. The number, the name and Tab work as before. `/theme` changes the colours, with the themes of the website. **Breaking:** a script which waits for the question "Type the number, name or hostname..." must use `ssh passhport@bastion target command` instead; without a terminal, the former list is still shown.
+- **Login page:** redone, with one question per screen: the password, then the phone, the security key or the command `passh-login`. The last digit of the phone sends the code, a link to a server says where it goes, and a refusal says why.
 - **No access to Internet needed:** the browsers don't load the font of passhweb from Google any more.
 - **New installation:** it asks if it is for production (PostgreSQL) or a quick test (SQLite, `-q`). Before, PostgreSQL was installed but the database was always SQLite. The bastions already installed don't change.
 

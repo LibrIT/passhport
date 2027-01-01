@@ -13,5 +13,6 @@
         {{ line("Hours", "hours", elt.login_hours or "always") }}
         {{ line("Ends", "hours", elt.ends[:16] | replace("T", " ") if elt.ends else "never", elt.ends and elt.ends < endsoon) }}
     </dl>
-    {% if superadmin %}{% with who = "target" %}{% include "boxes/last_sessions.html" %}{% endwith %}{% endif %}
+    {% if superadmin or mysessions %}{% with who = "target" %}{% include "boxes/last_sessions.html" %}{% endwith %}{% endif %}
 </div>
+{% if me and user_news() %}{% include "boxes/user_achievements.html" %}{% endif %}

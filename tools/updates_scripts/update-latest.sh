@@ -8,7 +8,7 @@
 #
 #   update-latest.sh [-y] [-n] [-k]
 #     -y   no question: no new feature is enabled, the summary lists what is
-#          left to do
+#          left to do. The website still asks everybody a second factor (5.0)
 #     -n   no backup (made by update-passhport.sh when it runs this script)
 #     -k   create the TOTP key file if missing
 #
@@ -138,7 +138,7 @@ summary() {
     # Only once: when the previous version (before 4.0) didn't have them
     if ! previous_file tools/updates_scripts/update-latest.sh >/dev/null
     then
-        echo -e "\nNew, optional (see the documentation): ssh-config for the users' ~/.ssh,"
+        echo -e "\nNew, optional (see the documentation): passh-ssh-config for the users' ~/.ssh,"
         echo "scp/sftp/rsync without -O, API tokens for a remote passhport-admin, several"
         echo "SSH keys per user (passhport-admin user addkey), backups (passhport-backup.sh)."
         echo "Changes: ${CODE}/CHANGELOG.md, docs/installation-and-configuration/upgrade.rst"
@@ -353,16 +353,34 @@ then
     fi
 fi
 
-# --- passhweb: second factor --------------------------------------------------
+# --- passhweb: second factor, for everybody since 5.0 -------------------------
+# Only once: an admin who changes it afterwards keeps their choice
+MFA_NEWS="# Second factor for everybody since PaSSHport 5.0. Locked out? off"
 if [ -f "${WEB_INI}" ] && is_true "$(ini_get "${WEB_INI}" LDAP)" && \
-   is_new "${WEB_INI}" WEB_MFA && [ "${YES}" -ne 1 ]
+   ! grep -qF "${MFA_NEWS}" "${WEB_INI}"
+then
+    if [ "$(ini_get "${WEB_INI}" WEB_MFA | tr 'A-Z' 'a-z')" != "all" ]
+    then
+        echo
+        explain "BREAKING NEWS - A second factor is now mandatory to log in to the website, for everybody."
+        explain "Don't worry, it can be the SSH key they already have: after the password, the page gives"
+        explain "the command to type, 'ssh passhport@bastion passh-login'. Or the code of their phone."
+        DONE+=("website: a second factor is now MANDATORY for everybody (their SSH key is enough, with passh-login): tell your users. Locked out? Set WEB_MFA = off in ${WEB_INI} and restart apache2")
+        RESTART_NEEDED=1
+    fi
+    helper ini-set "${WEB_INI}" Modules WEB_MFA all
+    sed -i "s/^[[:space:]]*WEB_MFA[[:space:]]*=/${MFA_NEWS}\n&/" "${WEB_INI}"
+fi
+
+# --- passhweb: own sessions ---------------------------------------------------
+if [ -f "${WEB_INI}" ] && is_true "$(ini_get "${WEB_INI}" LDAP)" && \
+   is_new "${WEB_INI}" OWN_SESSIONS && [ "${YES}" -ne 1 ]
 then
     echo
-    explain "NEW - Second factor for passhweb: after their password, the superadmins type a"
-    explain "code from their phone, or given by 'ssh passhport@bastion web-login' (with their"
-    explain "SSH key). A stolen password is no longer enough to manage the bastion."
-    new_setting "${WEB_INI}" Modules WEB_MFA superadmins off \
-        "passhweb: second factor for the superadmins (WEB_MFA). Locked out? Set WEB_MFA = off in ${WEB_INI} and restart apache2"
+    explain "NEW - Each user can read their own sessions in the website: list, replay, search."
+    explain "Never the ones of the others."
+    new_setting "${WEB_INI}" Modules OWN_SESSIONS True False \
+        "website: the users can read their own sessions (OWN_SESSIONS)"
 fi
 
 # --- passhweb: SSH in the browser ---------------------------------------------
@@ -405,6 +423,37 @@ then
     else
         helper ini-set "${WEB_INI}" Modules WEB_FILES False
         ADVICE+=("not enabled: files from the browser (${SUDO}${WEBSSH} files on${AS_ROOT})")
+    fi
+fi
+
+# --- Remote desktop -----------------------------------------------------------
+RDP="${CODE}/tools/bin/passhport-rdp.sh"
+if is_new "${INI}" RDP && [ "${YES}" -ne 1 ]
+then
+    echo
+    explain "NEW - Remote desktop of the Windows servers, through PaSSHport: same accesses, same second"
+    explain "factor, and each session is recorded. A few minutes to install, and the port 3389 to open"
+    explain "to your users."
+    if ask "Do you have Windows servers? [y/N]" n
+    then
+        if bash "${RDP}" on
+        then
+            DONE+=("remote desktop. To stop it: ${SUDO}${RDP} off${AS_ROOT}")
+        else
+            TODO+=("the remote desktop is not started: ${SUDO}${RDP} on${AS_ROOT}")
+        fi
+    else
+        helper ini-set "${INI}" RDP RDP False
+        ADVICE+=("not enabled: remote desktop of the Windows servers (${SUDO}${RDP} on${AS_ROOT})")
+    fi
+elif is_true "$(ini_get "${INI}" RDP)" && [ -d /run/systemd/system ]
+then
+    # Its programs come with this version
+    if bash "${RDP}" on > /dev/null
+    then
+        DONE+=("remote desktop: updated, the open ones were closed")
+    else
+        TODO+=("the remote desktop doesn't start: ${SUDO}${RDP} on${AS_ROOT}")
     fi
 fi
 
@@ -452,10 +501,10 @@ then
     if [ "${YES}" -ne 1 ]
     then
         echo
-        explain "NEW - The users change their SSH key themselves: 'ssh -t passhport@bastion add-key', then"
-        explain "'rm-key' for the old one. Their second factor is asked as for a login, and you get a mail."
+        explain "NEW - The users change their SSH key themselves: 'ssh -t passhport@bastion passh-add-key', then"
+        explain "'passh-rm-key' for the old one. Their second factor is asked as for a login, and you get a mail."
         new_setting "${INI}" SSHKEYS SSH_KEY_SELF_SERVICE True False \
-            "SSH keys: the users change their key themselves (add-key, rm-key)"
+            "SSH keys: the users change their key themselves (passh-add-key, passh-rm-key)"
     else
         ADVICE+=("SSH keys: the users can change theirs: SSH_KEY_SELF_SERVICE = True in ${INI}, section [SSHKEYS]")
     fi

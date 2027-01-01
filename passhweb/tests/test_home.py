@@ -176,11 +176,11 @@ def test_guides(client, paths, monkeypatch):
 
 def test_guide_to_change_a_key(client, paths, monkeypatch):
     text = page(client, "bob", "/guides")
-    assert "add-key" not in text and "Send this line to your" in text
+    assert "passh-add-key" not in text and "Send this line to your" in text
     monkeypatch.setitem(USER, "self_service_keys", True)
     cmds = commands(page(client, "bob", "/guides"))
-    assert "ssh -t passhport@localhost add-key" in cmds
-    assert "ssh -t passhport@localhost rm-key" in cmds
+    assert "ssh -t passhport@localhost passh-add-key" in cmds
+    assert "ssh -t passhport@localhost passh-rm-key" in cmds
 
 
 def test_guides_need_a_login(client):
@@ -270,3 +270,25 @@ def test_targets_list(client, paths, monkeypatch):
     assert "passhport-targets-" in r.headers["Content-Disposition"]
     assert r.data.decode("utf-8-sig").splitlines()[1] == \
         "root@x;root;<i>x</i>;2222;;2026-12-01;'=cmd|x;2025-01-02"
+
+
+def test_guide_of_the_ai(client, paths, monkeypatch):
+    """Only for those who can ask, and with what the AI can read"""
+    def both(name):
+        return html.unescape(page(client, name, "/guides") +
+                             page(client, name, "/guides/admin"))
+    assert "#ai" not in both("admin") and "chatbot" not in both("admin")
+    monkeypatch.setattr(config, "MCP_KEY_HASH", "x")
+    assert "#ai" not in page(client, "bob", "/guides")
+    text = both("admin")
+    assert 'id="ai"' in text and "http://localhost/mcp" in text
+    assert "Only the superadmins can ask" in text
+    assert "reverse proxies" not in text and "the sessions, with" not in text
+    monkeypatch.setattr(config, "MCP_USERS", True)
+    monkeypatch.setattr(config, "MCP_SESSIONS", True)
+    text = page(client, "bob", "/guides")
+    assert "Write a short report" in text and "about yourself" in text
+    assert "reverse proxies" not in text and "/guides/admin" not in text
+    text = both("admin")
+    assert "reverse proxies" in text and "Every user can ask" in text
+    assert "with the passwords" in text

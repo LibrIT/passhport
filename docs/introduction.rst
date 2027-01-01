@@ -24,7 +24,7 @@ Since 2026, PaSSHport also offers:
   user's choice (:doc:`installation-and-configuration/mfa`)
 * Access expiration dates, also in the web interface passhweb
 * scp without ``-O``, sftp and rsync through the bastion, and a ready-made ssh client
-  configuration (``ssh bastion ssh-config``)
+  configuration (``ssh bastion passh-ssh-config``)
 * API tokens for a remote passhport-admin (:doc:`installation-and-configuration/api-remote-access`)
 * Backup, restore and update scripts (:doc:`installation-and-configuration/upgrade`)
 

@@ -1,6 +1,6 @@
 # -*-coding:Utf-8 -*-
 """API tokens of superadmins ([API] AUTH = token), given by
-"ssh passhport@bastion api-token". Only a SHA-256 of the secret is stored.
+"ssh passhport@bastion passh-api-token". Only a SHA-256 of the secret is stored.
 """
 import hashlib
 import hmac
