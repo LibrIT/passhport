@@ -233,6 +233,31 @@
 </article>
 {% endif %}
 
+{% if chatbot %}
+<article id="ai">
+    <h2>Ask an AI</h2>
+    <p>In the chatbot of your company, turn on the tool <em>PaSSHport</em>, and ask with your words. For example:</p>
+    {% if chatbot.sessions %}
+    {{ cmd("Write a short report of what I did on the servers this week, for my boss.") }}
+    {{ cmd("What was my command to change the configuration of nginx?") }}
+    {{ cmd("Did I leave a password in a command this week?") }}
+    {% else %}
+    {{ cmd("Which servers did I use this week?") }}
+    {{ cmd("Which servers can I open, and until when?") }}
+    {% endif %}
+    {% if superadmin %}
+    <h3>As a superadmin</h3>
+    {% if chatbot.sessions %}{{ cmd("Did somebody change the configuration of the reverse proxies in the last 5 days?") }}{% endif %}
+    {{ cmd("Who went on " ~ target ~ " this week, and from where?") }}
+    {{ cmd("Which accesses are not used any more?") }}
+    {% else %}
+    <p>You only get answers about yourself: your accesses, and your sessions.</p>
+    {% endif %}
+    <p><strong>The AI can be wrong:</strong> read its answer again before you send it{% if superadmin %}, and check with the link of the replay{% endif %}.</p>
+    <p class="soft">The tool is not there, or doesn't know you? Your e-mail in the chatbot must be <code>{{ userid }}</code>, and your admin must share the tool and its model with you.</p>
+</article>
+{% endif %}
+
 <article id="lost">
     <h2>Lost or stolen key, computer or phone</h2>
     <p>Tell your PaSSHport admin <strong>at once</strong>: they remove the key, or reset the second factor, and nobody can use it any more. Then you enroll again.</p>

@@ -73,6 +73,21 @@
 </article>
 {% endif %}
 
+{% if chatbot %}
+<article id="chatbot">
+    <h2>Share the AI chatbot</h2>
+    <p>Today, {% if chatbot.sessions %}the AI can read <strong>all the sessions, with the passwords which are in them</strong>: it must be hosted in your company{% else %}the AI knows the accesses and the connections, not the content of the sessions{% endif %}. {% if chatbot.users %}Every user can ask, about themselves only{% else %}Only the superadmins can ask{% endif %}.</p>
+    <p class="step"><b>1</b> In Open WebUI, <em>Admin Panel</em>, <em>Settings</em>, <em>Integrations</em>: the tool has this address.</p>
+    {{ cmd(chatbot.url) }}
+    <p class="step"><b>2</b> Share the tool: its button <em>Access</em>, then {% if chatbot.users %}the group of your users{% else %}your superadmins{% endif %}.</p>
+    <p class="step"><b>3</b> Share its model too: <em>Models</em>, the model, <em>Access</em>. Turn off its built-in tools there.</p>
+    <p class="step"><b>4</b> Nobody must be able to create an account with the e-mail of somebody else: close the <em>New sign ups</em>, in <em>Authentication</em>.</p>
+    <p><strong>The administrators of the chatbot</strong> can read all that the AI can read, even if they are not superadmins here.</p>
+    <p>To get another key, or to change what the AI can read and who can ask, on the bastion, as root:</p>
+    {{ cmd("/home/passhport/passhport/tools/bin/passhport-mcp.sh on") }}
+</article>
+{% endif %}
+
 </div>
 </div>
 </section>

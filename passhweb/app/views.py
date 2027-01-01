@@ -959,6 +959,14 @@ def anews_change(action):
         json.dumps(answer), content_type="application/json")
 
 
+def chatbot():
+    """Guide of the AI, for those who can ask it: see mcp.py"""
+    if not config.MCP_KEY_HASH or not (config.MCP_USERS or is_superadmin()):
+        return None
+    return {"url": request.host_url + "mcp", "users": config.MCP_USERS,
+            "sessions": config.MCP_SESSIONS}
+
+
 @app.route('/guides/admin')
 @login_required
 def guides_admin():
@@ -980,6 +988,7 @@ def guides_admin():
                             superadmins = data.get("superadmins", []),
                             keys = data.get("keys"),
                             phones = data.get("phones"),
+                            chatbot = chatbot(),
                             webmfa = config.WEB_MFA)
 
 
@@ -1024,6 +1033,7 @@ def guides():
                             webssh = config.WEB_SSH,
                             webfiles = config.WEB_FILES,
                             webmfa = config.WEB_MFA,
+                            chatbot = chatbot(),
                             bastion = bastion_address())
 
 

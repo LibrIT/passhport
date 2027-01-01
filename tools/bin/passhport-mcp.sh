@@ -123,6 +123,8 @@ In Open WebUI (Settings > Integrations > Tools > + > MCP):
   echo "the users of PaSSHport" || echo "only the group of your administrators")
 
 - The e-mail of the person must be their name in PaSSHport.
+- Share this tool AND its model with these people: until then, only the
+  administrators of the chatbot see them.
 - Give this tool to a model which has no other tool (no web search).
 
 To stop: $0 off

@@ -10,6 +10,10 @@
     <h2>Files</h2>
     {{ entry("/guides#scp", "Copy with scp") }}
     {{ entry("/guides#rsync", "Synchronise with rsync") }}
+    {% if chatbot %}
+    <h2>AI</h2>
+    {{ entry("/guides#ai", "Ask an AI") }}
+    {% endif %}
     <h2>Keys and MFA</h2>
     {{ entry("/guides#key", "Change your SSH key") }}
     {{ entry("/guides#second", "Add a second key") }}
@@ -26,5 +30,6 @@
     {{ entry("/guides/admin#mfa", "Give MFA to a user") }}
     {{ entry("/guides/admin#locked", "Already locked out?") }}
     {% if webmfa == "off" %}{{ entry("/guides/admin#webmfa", "Protect this website") }}{% endif %}
+    {% if chatbot %}{{ entry("/guides/admin#chatbot", "Share the AI chatbot") }}{% endif %}
     {% endif %}
 </nav>
