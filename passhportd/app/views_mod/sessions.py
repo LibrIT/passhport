@@ -81,6 +81,18 @@ OPEN = db.and_(Logentry.endsessiondate == None,
                db.or_(Target.name != None, Logentry.deleted_target != None))
 
 
+def new_address(entry):
+    """True if this user always came from other addresses before"""
+    if not entry.address or not entry.user:
+        return False
+    before = db.session.query(Logentry.id) \
+        .join(User_Log, User_Log.logentry_id == Logentry.id) \
+        .filter(User_Log.user_id == entry.user[0].id, Logentry.id < entry.id,
+                Logentry.address != None)
+    return before.filter(Logentry.address == entry.address).first() is None \
+        and before.first() is not None
+
+
 def summary(entry, user, target):
     opened = is_open(entry, user, target)
     # A process can only be stopped from its own node
@@ -94,6 +106,7 @@ def summary(entry, user, target):
                       " (deleted)",
             "target_exists": bool(target),
             "command": entry.connectioncmd or "",
+            "address": entry.address or "", "new_address": new_address(entry),
             "replay": can_be_replayed(entry), "video": has_video(entry)}
 
 
@@ -121,7 +134,10 @@ def day(name, last=False):
 
 def filtered(query):
     """user and target (part of the name), from and to (days), owner and on (whole
-       names of a user and of a target)"""
+       names of a user and of a target), address (its beginning)"""
+    if request.values.get("address"):
+        query = query.filter(Logentry.address.startswith(
+            request.values["address"].strip(), autoescape=True))
     if request.values.get("owner"):
         query = query.filter(User.name == request.values["owner"])
     if request.values.get("on"):
