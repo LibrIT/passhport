@@ -280,3 +280,12 @@ def test_the_page_of_the_code_says_why(client, own):
     with client.session_transaction() as s:
         s["pending"] = {"name": "bob", "at": int(time.time())}
     assert "still logged in" not in client.get("/login/code").data.decode()
+
+
+def test_menu_of_an_error_page(client, own):
+    """The menu of the superadmins was shown to everybody"""
+    login(client, "bob")
+    r = client.get("/nothing-here")
+    assert r.status_code == 404
+    page = r.data.decode()
+    assert "My sessions" in page and "Usergroups" not in page

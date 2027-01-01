@@ -264,6 +264,8 @@ def pageNotFound(error):
         userid = ""
     return render_template('pages/404.html',
                            pagename = "404",
+                           superadmin = bool(userid) and is_superadmin(),
+                           managesomething = bool(userid) and is_manager(),
                            userid = userid), 404
 
 

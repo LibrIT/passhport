@@ -23,7 +23,7 @@
                         <ul class="nav nav-pills nav-sidebar flex-column" data-widget="treeview" role="menu" data-accordion="false">
                             {% import 'html_elements/macros/links.html' as links %}
                             {% block links %}
-                                {{ links.sidebarlinks('none','none', 'none') }}
+                                {{ links.sidebarlinks('none', superadmin, managesomething) }}
                             {% endblock %}
                         </ul>
                      </nav>

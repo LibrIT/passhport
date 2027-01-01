@@ -187,7 +187,7 @@ In ``/etc/passhport/passhweb.ini``, then ``systemctl restart apache2``:
     WEB_MFA       = all
     SESSION_HOURS = 8
 
-* ``WEB_MFA``: ``off`` (default after an update), ``superadmins`` or ``all`` (new installation, recommended). With
+* ``WEB_MFA``: ``all`` (since 5.0, the update sets it once), ``superadmins`` or ``off``. With
   ``superadmins``, the other users give their second factor when they need it: terminal, files, replay of
   their sessions.
 * ``SESSION_HOURS``: longest session (default: 8, or no limit with ``WEB_MFA = off``).

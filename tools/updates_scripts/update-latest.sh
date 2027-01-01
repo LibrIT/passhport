@@ -8,7 +8,7 @@
 #
 #   update-latest.sh [-y] [-n] [-k]
 #     -y   no question: no new feature is enabled, the summary lists what is
-#          left to do
+#          left to do. The website still asks everybody a second factor (5.0)
 #     -n   no backup (made by update-passhport.sh when it runs this script)
 #     -k   create the TOTP key file if missing
 #
@@ -353,16 +353,23 @@ then
     fi
 fi
 
-# --- passhweb: second factor --------------------------------------------------
+# --- passhweb: second factor, for everybody since 5.0 -------------------------
+# Only once: an admin who changes it afterwards keeps their choice
+MFA_NEWS="# Second factor for everybody since PaSSHport 5.0. Locked out? off"
 if [ -f "${WEB_INI}" ] && is_true "$(ini_get "${WEB_INI}" LDAP)" && \
-   is_new "${WEB_INI}" WEB_MFA && [ "${YES}" -ne 1 ]
+   ! grep -qF "${MFA_NEWS}" "${WEB_INI}"
 then
-    echo
-    explain "NEW - Second factor for passhweb: after their password, the users type a"
-    explain "code from their phone, or given by 'ssh passhport@bastion passh-login' (with their"
-    explain "SSH key). A stolen password is no longer enough."
-    new_setting "${WEB_INI}" Modules WEB_MFA all off \
-        "passhweb: second factor for everybody (WEB_MFA). Locked out? Set WEB_MFA = off in ${WEB_INI} and restart apache2"
+    if [ "$(ini_get "${WEB_INI}" WEB_MFA | tr 'A-Z' 'a-z')" != "all" ]
+    then
+        echo
+        explain "BREAKING NEWS - A second factor is now mandatory to log in to the website, for everybody."
+        explain "Don't worry, it can be the SSH key they already have: after the password, the page gives"
+        explain "the command to type, 'ssh passhport@bastion passh-login'. Or the code of their phone."
+        DONE+=("website: a second factor is now MANDATORY for everybody (their SSH key is enough, with passh-login): tell your users. Locked out? Set WEB_MFA = off in ${WEB_INI} and restart apache2")
+        RESTART_NEEDED=1
+    fi
+    helper ini-set "${WEB_INI}" Modules WEB_MFA all
+    sed -i "s/^[[:space:]]*WEB_MFA[[:space:]]*=/${MFA_NEWS}\n&/" "${WEB_INI}"
 fi
 
 # --- passhweb: own sessions ---------------------------------------------------
@@ -370,15 +377,10 @@ if [ -f "${WEB_INI}" ] && is_true "$(ini_get "${WEB_INI}" LDAP)" && \
    is_new "${WEB_INI}" OWN_SESSIONS && [ "${YES}" -ne 1 ]
 then
     echo
-    explain "NEW - Each user can read their own sessions in passhweb: list, replay, search. What they"
-    explain "typed is there, so EVERYBODY then needs a second factor to log in to passhweb, not only"
-    explain "the superadmins: the code of their phone, or 'ssh passhport@bastion passh-login'."
+    explain "NEW - Each user can read their own sessions in the website: list, replay, search."
+    explain "Never the ones of the others."
     new_setting "${WEB_INI}" Modules OWN_SESSIONS True False \
-        "passhweb: the users can read their own sessions (OWN_SESSIONS), with a second factor for everybody (WEB_MFA = all)"
-    if is_true "$(ini_get "${WEB_INI}" OWN_SESSIONS)"
-    then
-        helper ini-set "${WEB_INI}" Modules WEB_MFA all
-    fi
+        "website: the users can read their own sessions (OWN_SESSIONS)"
 fi
 
 # --- passhweb: SSH in the browser ---------------------------------------------
