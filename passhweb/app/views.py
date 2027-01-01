@@ -972,6 +972,11 @@ def guides_admin():
                             userid = current_user.id,
                             superadmin = True,
                             managesomething = is_manager(),
+                            # An entry of the menu, as in /guides
+                            desktops = config.RDP and any(
+                                a["type"] == "rdp" for a in (rf.get_dashboard(
+                                    "user/" + quote(current_user.id, safe=""))
+                                    or {}).get("accesses", [])),
                             superadmins = data.get("superadmins", []),
                             keys = data.get("keys"),
                             phones = data.get("phones"),

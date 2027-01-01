@@ -89,3 +89,5 @@ a {
     max-height: 15rem;
     overflow-y: auto;
 }
+.main-header .dropdown-toggle { color: var(--nightsoft, #c2ccd4); }
+.main-header .dropdown-toggle:hover { color: var(--nightink, #fff); }

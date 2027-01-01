@@ -158,6 +158,9 @@ def new_name(model, name, current=None):
        any(c in "/?#%\\" for c in name) or name in (".", "..") or \
        (model is Target and " " in name):
         raise Problem(422, "name: wrong name")
+    # The guides give commands to paste, with this name
+    if model is Target and not utils.name_good_format(name):
+        raise Problem(422, utils.NAME_FORMAT_ERROR[len("ERROR: "):])
     if model is Target and name.lower() in utils.COMMANDS:
         raise Problem(422, 'name: "' + name + '" is a command of PaSSHport')
     if model.query.filter_by(name=name).first():

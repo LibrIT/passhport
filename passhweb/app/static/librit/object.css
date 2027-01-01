@@ -207,6 +207,8 @@
     .object .line, .object #sessions td.do { white-space: normal }
     .object #objects td.do { white-space: normal }
     .object #objects td.do .act { margin-bottom: 4px }
+    /* in the page of each one */
+    .object #objects td.do .give { display: none }
     #hoursgrid .day { flex-basis: 38px }
 }
 .object.new .savebar { position: static; background: none }
