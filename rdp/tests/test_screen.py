@@ -16,7 +16,8 @@ sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)),
 import screen  # noqa: E402
 
 LOOK = {"notice": "Recorded.", "contact": "it@example.org", "logo": "",
-        "where": "test · bastion", "web_login": "ssh -t x web-login"}
+        "where": "test · bastion", "web_login": "ssh -t x web-login",
+        "website": "https://bastion"}
 SERVERS = [("win01", "ERP", "20261231T091200"), ("win02", "", "")] + [
     ("web%02d" % i, "Intranet", "") for i in range(60)]
 
@@ -148,6 +149,22 @@ def test_code_of_web_login_is_not_sent_alone():
     s.values["code"] = "123456"
     press(s, ENTER)
     assert s.step == "targets"
+
+
+def test_website_for_who_has_no_ssh_key(monkeypatch):
+    drawn = []
+    write = screen.Screen.text
+    monkeypatch.setattr(screen.Screen, "text", lambda self, x, y, t, *a, **k:
+                        drawn.append(t) or write(self, x, y, t, *a, **k))
+    for phone, website, shown in ((False, "https://bastion", True),
+                                  (True, "https://bastion", False),
+                                  (False, "", False)):
+        monkeypatch.setitem(LOOK, "website", website)
+        s, _ = show(phone=phone)
+        s.name, s.phone = "lea", phone
+        drawn.clear()
+        s.go("code")
+        assert ("No SSH key?" in " ".join(drawn)) is shown
 
 
 def test_search_and_list():

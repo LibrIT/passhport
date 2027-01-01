@@ -441,7 +441,12 @@ class Screen(object):
         y = self.field("code", x, y, width,
                        "" if self.phone else "Code it gives you",
                        size=26, weight=600, space=7)
-        self.button("Continue", x, y, width)
+        y = self.button("Continue", x, y, width)
+        if not self.phone and self.look["website"]:
+            for line in self.lines("No SSH key? Open your desktop from " +
+                                   self.look["website"], 17, width):
+                self.text(x, y, line)
+                y += p(26)
 
     def draw_closed(self, x, y, width):
         for line in self.lines(self.why, 17, width):

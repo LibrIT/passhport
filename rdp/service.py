@@ -100,6 +100,7 @@ def settings():
                     ("CERTIFICATE", "SSL_CERTIFICAT"), ("KEY", "SSL_KEY"))]}
     environment = web.get("Login", "ENVIRONMENT", fallback="").strip()
     look = {
+        "website": "https://" + host,
         "notice": web.get("Login", "NOTICE", fallback="").strip(),
         "contact": web.get("Login", "CONTACT", fallback="").strip(),
         "logo": web.get("Login", "LOGO", fallback="").strip(),
@@ -114,6 +115,11 @@ def settings():
         channels="cliprdr," if clipboard else "", clipboard=clipboard,
         run=ours["run"])
     return ours, look, relay
+
+
+def in_browser():
+    """Read for each client: passhport-webssh.sh doesn't restart this service"""
+    return read("passhweb.ini").getboolean("Modules", "WEB_SSH", fallback=False)
 
 
 def prepare(ports, oom=0):
@@ -357,6 +363,8 @@ def desk(client, clients, inherited, ours, look):
         first_to_stop()
         for s in inherited:
             s.close()
+        if not in_browser():
+            look = dict(look, website="")
         session.serve(client, ours, look, clients.tell)
         status = 0
     except Exception as e:

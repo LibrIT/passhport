@@ -191,10 +191,14 @@ def test_recordings_become_videos(clients, tmp_path, monkeypatch):
     assert started == [str(path)]
 
 
-def test_settings():
+def test_settings(tmp_path, monkeypatch):
     """The files given with PaSSHport are enough"""
-    os.environ["PASSHPORT_RDP_RUN"] = "/run/x"
+    monkeypatch.setenv("PASSHPORT_RDP_RUN", "/run/x")
+    monkeypatch.setattr(service, "CONF", str(tmp_path))
     ours, look, relay = service.settings()
     assert ours["url"].startswith("https://") and "Port = 3389" in relay
     assert "Passthrough = cliprdr,Microsoft" in relay
     assert look["web_login"].endswith(" web-login")
+    assert look["website"].startswith("https://") and not service.in_browser()
+    (tmp_path / "passhweb.ini").write_text("[Modules]\nWEB_SSH = True\n")
+    assert service.in_browser()
