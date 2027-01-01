@@ -25,11 +25,11 @@ from app.models_mod.usergroup import Usergroup
 from . import sessions, utilities as utils
 from .mfa import browser_key, mfa, passhweb_login
 from .target.target import try_connection
-from .user import user as users
+from .user import directory, user as users
 
 v1 = Blueprint("v1", __name__, url_prefix="/api/v1")
 
-PORTS = {"ssh": 22, "mysql": 3306, "postgresql": 5432, "oracle": 1521}
+PORTS = {"ssh": 22, "rdp": 3389, "mysql": 3306, "postgresql": 5432, "oracle": 1521}
 DATE = "%Y-%m-%dT%H:%M:%S"
 
 
@@ -158,6 +158,12 @@ def new_name(model, name, current=None):
        any(c in "/?#%\\" for c in name) or name in (".", "..") or \
        (model is Target and " " in name):
         raise Problem(422, "name: wrong name")
+    # The guides give commands to paste, with this name
+    if model is Target and not utils.name_good_format(name):
+        raise Problem(422, utils.NAME_FORMAT_ERROR[len("ERROR: "):])
+    if model is Target and name.lower().startswith(utils.COMMANDS):
+        raise Problem(422, 'name: "' + utils.COMMANDS + '" is kept for the '
+                      "commands of PaSSHport")
     if model.query.filter_by(name=name).first():
         raise Problem(409, 'the ' + model.__tablename__ + ' "' + name +
                       '" already exists')
@@ -198,7 +204,7 @@ def listed(model, show, *load):
 # Users ########################################################################
 USER = {"name": User.name, "comment": User.comment, "superadmin": bool,
         "mfa_method": str, "log_size_mb": int, "local": bool, "ends": str,
-        "login_hours": User.login_hours}
+        "login_hours": User.login_hours, "no_sso": bool}
 NULLABLE = ["log_size_mb", "ends", "login_hours"]
 
 
@@ -231,6 +237,7 @@ def user_keys(u):
 def show_user(u, failing=None):
     """failing: passhweb_login.failing(), to show many users"""
     return {"name": u.name, "comment": u.comment or "",
+            "created": u.created_at and u.created_at.isoformat(),
             "superadmin": bool(u.superadmin),
             "mfa_method": (u.web_mfa or "choice") if u.is_web_account()
                           else u.show_mfa_method(),
@@ -244,6 +251,11 @@ def show_user(u, failing=None):
             "local": u.is_local(), "password_set": iso(u.password_date),
             "ends": iso(u.ends_at), "ended": u.has_ended(),
             "login_hours": u.login_hours, "closed": u.closed() or None,
+            "deactivated": iso(u.left_at),
+            "deactivated_why": directory.WHY.get(u.left_why),
+            "in_directory": u.directory_seen is not None
+            if directory.enabled() and not u.is_local() else None,
+            "no_sso": bool(u.no_sso), "sso": u.sso_id is not None,
             "manager_of": sorted(g.name for g in u.adminofug),
             "ssh_keys": user_keys(u), "phones": u.show_phones(),
             "browser_keys": u.show_webkeys()}
@@ -304,16 +316,28 @@ def account(data, u=None):
     name = data.get("name", u.name if u else "")
     if local and not (was_local and name == u.name):
         found = users.in_ldap(name)
-        if found:
+        if found and not (u and u.left_at):
             raise Problem(409, '"' + name + '" is already in the LDAP: choose '
                           "another name, or no local account")
         if found is None:
             warnings = ["the LDAP doesn't answer: check that nobody has "
                         'the name "' + name + '" there']
+    if "no_sso" in data and data["no_sso"] != bool(u and u.no_sso):
+        fields["no_sso"] = data["no_sso"]
+    # Kept by an admin, or not the person of the SSO any more
+    if u and (local and not was_local or data.get("deactivated") is False):
+        fields.update(FORGOTTEN)
+    if data.get("sso") is False:
+        fields["sso_id"] = None
     if local != was_local:
         # "": the user chooses it with a code, see /users/<name>/code
         fields.update(password="" if local else None, password_date=None)
     return fields, warnings
+
+
+# Of an account of the LDAP
+FORGOTTEN = dict.fromkeys(("left_at", "left_why", "missing_since",
+                           "directory_id", "directory_seen", "sso_id"))
 
 
 def write_account(u, fields):
@@ -333,7 +357,9 @@ def write_account(u, fields):
     if changed:
         msg = "ACCOUNT user=" + u.name + " local=" + str(u.is_local()) + \
               " ends=" + str(iso(u.ends_at)) + " hours=" + str(u.login_hours) + \
-              (" factor=" + u.web_mfa if u.web_mfa else "")
+              (" factor=" + u.web_mfa if u.web_mfa else "") + \
+              (" without SSO" if u.no_sso else "") + \
+              (" active again" if "left_at" in changed else "")
         app.logger.warning(msg)
         utils.notif(msg, "PaSSHport: account changed", request)
     return warnings
@@ -408,9 +434,13 @@ def users_edit_all():
 
 @v1.route("/users/<name>", methods=["PATCH"])
 def users_edit(name):
-    """ssh_key: replaces the first key"""
+    """ssh_key: replaces the first key. Only false for these two, deactivated:
+       active again, sso: another account of the SSO can be used"""
     u = one(User, name)
-    data = body(dict(USER, ssh_key=User.sshkey), nullable=NULLABLE)
+    data = body(dict(USER, ssh_key=User.sshkey, deactivated=bool, sso=bool),
+                nullable=NULLABLE)
+    if data.get("deactivated") or data.get("sso"):
+        raise Problem(422, "deactivated, sso: only false")
     if "ssh_key" in data and utils.sshkey_good_format(
             data["ssh_key"]) != u.sshkeyhash:
         check_key(data["ssh_key"])
@@ -420,7 +450,8 @@ def users_edit(name):
     fields, warnings = account(data, u)
     fields.update(factor)
     number = u.id
-    if set(data) - {"superadmin", "local", "ends", "login_hours"}:
+    if set(data) - {"superadmin", "local", "ends", "login_hours",
+                    "no_sso", "deactivated", "sso"}:
         comment = data.get("comment", "")
         warnings += checked(users.edit_user({
             "name": name, "new_logfilesize": log_size(data),
@@ -537,7 +568,8 @@ TARGET = {"name": Target.name, "hostname": Target.hostname,
           "type": Target.targettype, "login": Target.login,
           "port": Target.port, "ssh_options": Target.sshoptions,
           "comment": Target.comment, "change_password": Target.changepwd,
-          "change_key": Target.changekey, "session_hours": int}
+          "change_key": Target.changekey, "session_hours": int,
+          "password": str}
 
 
 def show_target(t):
@@ -546,7 +578,8 @@ def show_target(t):
             "port": t.show_port(), "ssh_options": t.sshoptions or "",
             "comment": t.comment or "", "change_password": bool(t.changepwd),
             "change_key": t.changekey is not False,
-            "ssh_key": t.show_keystate(),
+            "ssh_key": "" if t.is_rdp() else t.show_keystate(),
+            "password_set": bool(t.secret),
             "session_hours": int(t.show_sessionduration()) // 60,
             "system": t.os_name, "system_read": iso(t.os_date),
             "unreachable_since": iso(t.down_since),
@@ -557,10 +590,18 @@ def write_target(t, data):
     """Check the fields given and write them"""
     if "name" in data:
         new_name(Target, data["name"], t.name)
+    kind = data.get("type", t.targettype or "ssh")
+    if "port" not in data and kind != t.targettype and \
+       t.port and t.port == PORTS.get(t.targettype) and kind in PORTS:
+        data = dict(data, port=PORTS[kind]) # still the usual one
     for name in ("hostname", "login"):
         value = data.get(name)
-        if value is not None and (not value or value[0] == "-" or
-                                  any(c.isspace() for c in value)):
+        if value is None or name == "login" and not value and kind == "rdp":
+            continue # required below
+        # "CORP\\Jean Dupont": the name of a Windows account can have spaces
+        text = value.replace(" ", "") if name == "login" and \
+            kind == "rdp" and value == value.strip() else value
+        if not text or text[0] == "-" or any(c.isspace() for c in text):
             raise Problem(422, name + ": wrong value")
     try:
         shlex.split(data.get("ssh_options", ""))
@@ -568,17 +609,38 @@ def write_target(t, data):
         raise Problem(422, "ssh_options: a quote is not closed")
     if data.get("type", "ssh") not in PORTS:
         raise Problem(422, "type: use " + ", ".join(PORTS))
+    if kind == "rdp":
+        if not data.get("login", t.login):
+            raise Problem(422, "login: the Windows account is required")
+        if data.get("ssh_options") or data.get("change_password"):
+            raise Problem(422, "ssh_options and change_password: only for "
+                          "the ssh targets")
+    elif data.get("password") is not None:
+        raise Problem(422, "password: only for the rdp targets")
+    if len(data.get("password") or "") > 255:
+        raise Problem(422, "password: 255 characters at most")
+    for name in ("login", "password"):
+        if any(ord(c) < 32 for c in data.get(name) or ""):
+            raise Problem(422, name + ": wrong value")
     if not 1 <= data.get("port", 1) <= 65535:
         raise Problem(422, "port: wrong number")
     if not 1 <= data.get("session_hours", 1) <= 100000:
         raise Problem(422, "session_hours: wrong number")
 
     before = (t.hostname, t.port, t.sshoptions or "")
+    account = (t.hostname, t.port, t.login, t.targettype)
     for name, value in data.items():
         if name == "session_hours":
             t.sessiondur = value * 60
-        else:
+        elif name != "password":
             setattr(t, TARGET[name].key, value)
+    if "password" in data:
+        t.write_secret(data["password"] or None)
+    elif (t.hostname, t.port, t.login, t.targettype) != account:
+        # Never the password of a server given to another one
+        t.write_secret(None)
+    if kind == "rdp" and (t.port, t.targettype) != (before[1], account[3]):
+        t.hostkey = None
     if (t.hostname, t.port, t.sshoptions or "") != before:
         # Maybe another server: what is known about it is obsolete
         t.check_error = t.down_since = None
@@ -595,8 +657,9 @@ def targets_list():
 
 @v1.route("/targets", methods=["POST"])
 def targets_create():
-    data = body(TARGET, ["name", "hostname"])
-    data = dict({"type": "ssh", "login": "root", "ssh_options": "",
+    data = body(TARGET, ["name", "hostname"], ["password"])
+    data = dict({"type": "ssh", "ssh_options": "",
+                 "login": "" if data.get("type") == "rdp" else "root",
                  "comment": "", "change_password": False, "change_key": True,
                  "session_hours": int(config.DB_SESSIONS_TO)}, **data)
     data.setdefault("port", PORTS.get(data["type"], 1))
@@ -625,8 +688,20 @@ def targets_access(name):
 @v1.route("/targets/<name>", methods=["PATCH"])
 def targets_edit(name):
     t = one(Target, name)
-    write_target(t, body(TARGET))
+    write_target(t, body(TARGET, nullable=["password"]))
     return show_target(t)
+
+
+@v1.route("/targets/<name>/certificate", methods=["DELETE"])
+def targets_certificate(name):
+    """The certificate of this Windows server was changed on purpose: the
+       next connection remembers the new one"""
+    t = one(Target, name)
+    if not t.is_rdp():
+        raise Problem(422, "only for the rdp targets")
+    t.hostkey = None
+    commit()
+    return "", 204
 
 
 @v1.route("/targets/<name>/check", methods=["POST"])
@@ -756,6 +831,10 @@ def all_members(group, what):
     """Names, through the groups which are in this one too"""
     if what == "managers":
         raise Problem(422, "all: not for the managers")
+    if (group.__tablename__, what) == ("target", "users"):
+        # Only the ones who can connect now
+        return {"items": [{"name": n} for n in sorted(
+            a["user"].name for a in group.accessible_user_map().values())]}
     kind = what[:-1]
     names = getattr(group, ("list_all_" + kind + "names")
                     if isinstance(group, Target) else
@@ -789,8 +868,11 @@ def memberof(kind, name):
 @v1.route("/usergroups/<name>/access")
 def usergroups_access(name):
     """Every target its members can reach"""
+    from .overview import Links, usergroup_page
+    links = Links()
+    targets = usergroup_page(links, one(Usergroup, name).id)[2]
     return {"items": [{"target": n} for n in sorted(
-        str(t) for t in one(Usergroup, name).accessible_target_list())]}
+        links.targets[t].name for t in targets if t in links.targets)]}
 
 
 @v1.route(MEMBERS)
@@ -917,7 +999,8 @@ def connections_list():
          "start": log_date(entry.connectiondate),
          "end": log_date(entry.endsessiondate),
          "open": sessions.is_open(entry, user, target),
-         "command": entry.connectioncmd or ""}
+         "command": entry.connectioncmd or "",
+         "address": entry.address}
         for entry, user, target in rows[:size]]}
 
 

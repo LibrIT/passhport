@@ -37,6 +37,17 @@
         {% if elt.comment %}<p class="soft">{{ elt.comment }}</p>{% endif %}
         <p class="state {{ state[0] }}">{{ state[1] }}{{ ", superadmin" if elt.superadmin }}</p>
     </div></header>
+    {% if superadmin and elt.deactivated %}
+    <div class="code gone" id="deactivated">
+        <div><h2>Deactivated on {{ elt.deactivated[:10] }}: {{ elt.deactivated_why }}</h2>
+            <p>All their accesses are closed, SSH too. Nothing is deleted.</p>
+            <div class="acts">
+                <button type="button" class="act small main" data-gone="keep" data-text="{{ elt.name }} will log in with a password of PaSSHport, which the LDAP doesn't check any more. You get a code to give them.">Keep as a local account</button>
+                {% if elt.deactivated_why and elt.deactivated_why.startswith("disabled") %}<span class="soft">Enabled again in the LDAP: active again here, alone.</span>
+                {% else %}<button type="button" class="act small" data-gone="reactivate" data-text="{{ "Is it really the same person? Their accesses and SSH keys open again." if "somebody" in (elt.deactivated_why or "") else "Their accesses and SSH keys open again, even if they are not in the LDAP." }}">Reactivate</button>{% endif %}
+            </div></div>
+    </div>
+    {% endif %}
     <nav class="tabs" role="tablist">
         <a href="#overview" role="tab" aria-controls="tab-overview">Overview</a>
         <a href="#targets" role="tab" aria-controls="tab-targets">Targets <span>{{ access | length }}</span></a>

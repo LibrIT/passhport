@@ -1,0 +1,8 @@
+[Desktop Entry]
+Type=Application
+Name=PaSSHport
+Comment=Open a Windows server, with your SSH key
+Icon=computer
+Terminal=true
+Categories=Network;RemoteAccess;
+Exec=sh -c "{{ script | safe }}"

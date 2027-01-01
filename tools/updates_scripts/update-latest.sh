@@ -8,7 +8,7 @@
 #
 #   update-latest.sh [-y] [-n] [-k]
 #     -y   no question: no new feature is enabled, the summary lists what is
-#          left to do
+#          left to do. The website still asks everybody a second factor (5.0)
 #     -n   no backup (made by update-passhport.sh when it runs this script)
 #     -k   create the TOTP key file if missing
 #
@@ -138,7 +138,7 @@ summary() {
     # Only once: when the previous version (before 4.0) didn't have them
     if ! previous_file tools/updates_scripts/update-latest.sh >/dev/null
     then
-        echo -e "\nNew, optional (see the documentation): ssh-config for the users' ~/.ssh,"
+        echo -e "\nNew, optional (see the documentation): passh-ssh-config for the users' ~/.ssh,"
         echo "scp/sftp/rsync without -O, API tokens for a remote passhport-admin, several"
         echo "SSH keys per user (passhport-admin user addkey), backups (passhport-backup.sh)."
         echo "Changes: ${CODE}/CHANGELOG.md, docs/installation-and-configuration/upgrade.rst"
@@ -353,16 +353,54 @@ then
     fi
 fi
 
-# --- passhweb: second factor --------------------------------------------------
+# --- passhweb: second factor, for everybody since 5.0 -------------------------
+# Only once: an admin who changes it afterwards keeps their choice
+MFA_NEWS="# Second factor for everybody since PaSSHport 5.0. Locked out? off"
 if [ -f "${WEB_INI}" ] && is_true "$(ini_get "${WEB_INI}" LDAP)" && \
-   is_new "${WEB_INI}" WEB_MFA && [ "${YES}" -ne 1 ]
+   ! grep -qF "${MFA_NEWS}" "${WEB_INI}"
+then
+    if [ "$(ini_get "${WEB_INI}" WEB_MFA | tr 'A-Z' 'a-z')" != "all" ]
+    then
+        echo
+        explain "BREAKING NEWS - A second factor is now mandatory to log in to the website, for everybody."
+        explain "Don't worry, it can be the SSH key they already have: after the password, the page gives"
+        explain "the command to type, 'ssh passhport@bastion passh-login'. Or the code of their phone."
+        explain "Your company has a SSO (Keycloak...) with a second factor? It is enough:"
+        explain "${SUDO}${CODE}/tools/bin/passhport-sso.sh on${AS_ROOT}"
+        DONE+=("website: a second factor is now MANDATORY for everybody (their SSH key is enough, with passh-login): tell your users. Locked out? Set WEB_MFA = off in ${WEB_INI} and restart apache2")
+        RESTART_NEEDED=1
+    fi
+    helper ini-set "${WEB_INI}" Modules WEB_MFA all
+    sed -i "s/^[[:space:]]*WEB_MFA[[:space:]]*=/${MFA_NEWS}\n&/" "${WEB_INI}"
+fi
+
+# --- passhweb: own sessions ---------------------------------------------------
+if [ -f "${WEB_INI}" ] && is_true "$(ini_get "${WEB_INI}" LDAP)" && \
+   is_new "${WEB_INI}" OWN_SESSIONS && [ "${YES}" -ne 1 ]
 then
     echo
-    explain "NEW - Second factor for passhweb: after their password, the superadmins type a"
-    explain "code from their phone, or given by 'ssh passhport@bastion web-login' (with their"
-    explain "SSH key). A stolen password is no longer enough to manage the bastion."
-    new_setting "${WEB_INI}" Modules WEB_MFA superadmins off \
-        "passhweb: second factor for the superadmins (WEB_MFA). Locked out? Set WEB_MFA = off in ${WEB_INI} and restart apache2"
+    explain "NEW - Each user can read their own sessions in the website: list, replay, search."
+    explain "Never the ones of the others."
+    new_setting "${WEB_INI}" Modules OWN_SESSIONS True False \
+        "website: the users can read their own sessions (OWN_SESSIONS)"
+fi
+
+# --- Users who left the LDAP --------------------------------------------------
+LDAP_URL="$(ini_value LDAP_PROVIDER_URL)"
+if is_true "$(ini_get "${WEB_INI}" LDAP)" && is_new "${INI}" LDAP_CHECK && \
+   [[ "$(ini_value HTACCESSFILE)" =~ ^(None)?$ ]] && [ "${YES}" -ne 1 ]
+then
+    case "${LDAP_URL}" in
+        ""|undefined|ldap.passhport.org) ;;
+        *)
+            echo
+            explain "NEW - PaSSHport can look at your LDAP twice an hour. Who is not there any more, or is"
+            explain "disabled there, loses every access at once, SSH too. Nobody is deleted: they are shown"
+            explain "on the dashboard, to keep as local accounts or to delete. Who was never in the LDAP"
+            explain "(scripts...) and the local accounts don't change."
+            new_setting "${INI}" LDAP LDAP_CHECK True False \
+                "the users who leave the LDAP lose their accesses (LDAP_CHECK)" ;;
+    esac
 fi
 
 # --- passhweb: SSH in the browser ---------------------------------------------
@@ -405,6 +443,37 @@ then
     else
         helper ini-set "${WEB_INI}" Modules WEB_FILES False
         ADVICE+=("not enabled: files from the browser (${SUDO}${WEBSSH} files on${AS_ROOT})")
+    fi
+fi
+
+# --- Remote desktop -----------------------------------------------------------
+RDP="${CODE}/tools/bin/passhport-rdp.sh"
+if is_new "${INI}" RDP && [ "${YES}" -ne 1 ]
+then
+    echo
+    explain "NEW - Remote desktop of the Windows servers, through PaSSHport: same accesses, same second"
+    explain "factor, and each session is recorded. A few minutes to install, and the port 3389 to open"
+    explain "to your users."
+    if ask "Do you have Windows servers? [y/N]" n
+    then
+        if bash "${RDP}" on
+        then
+            DONE+=("remote desktop. To stop it: ${SUDO}${RDP} off${AS_ROOT}")
+        else
+            TODO+=("the remote desktop is not started: ${SUDO}${RDP} on${AS_ROOT}")
+        fi
+    else
+        helper ini-set "${INI}" RDP RDP False
+        ADVICE+=("not enabled: remote desktop of the Windows servers (${SUDO}${RDP} on${AS_ROOT})")
+    fi
+elif is_true "$(ini_get "${INI}" RDP)" && [ -d /run/systemd/system ]
+then
+    # Its programs come with this version
+    if bash "${RDP}" on > /dev/null
+    then
+        DONE+=("remote desktop: updated, the open ones were closed")
+    else
+        TODO+=("the remote desktop doesn't start: ${SUDO}${RDP} on${AS_ROOT}")
     fi
 fi
 
@@ -452,10 +521,10 @@ then
     if [ "${YES}" -ne 1 ]
     then
         echo
-        explain "NEW - The users change their SSH key themselves: 'ssh -t passhport@bastion add-key', then"
-        explain "'rm-key' for the old one. Their second factor is asked as for a login, and you get a mail."
+        explain "NEW - The users change their SSH key themselves: 'ssh -t passhport@bastion passh-add-key', then"
+        explain "'passh-rm-key' for the old one. Their second factor is asked as for a login, and you get a mail."
         new_setting "${INI}" SSHKEYS SSH_KEY_SELF_SERVICE True False \
-            "SSH keys: the users change their key themselves (add-key, rm-key)"
+            "SSH keys: the users change their key themselves (passh-add-key, passh-rm-key)"
     else
         ADVICE+=("SSH keys: the users can change theirs: SSH_KEY_SELF_SERVICE = True in ${INI}, section [SSHKEYS]")
     fi
@@ -616,6 +685,30 @@ step "Checks"
 if ! CERT_MSG="$(helper cert-check 2>&1)"
 then
     TODO+=("${CERT_MSG}. passhweb now checks it: the certificate must name PASSHPORTD_HOSTNAME (docs: renew-certificate.rst)")
+fi
+
+# Its end: SSH stops that day. The installers gave it one year
+CERT_FILE="${HOME_DIR}/certs/cert.pem"
+if [ -f "${CERT_FILE}" ] && \
+   ! openssl x509 -in "${CERT_FILE}" -noout -checkend $((366 * 86400)) >/dev/null
+then
+    CERT_END="$(openssl x509 -in "${CERT_FILE}" -noout -enddate | cut -d= -f2)"
+    CERT_NEW="${CODE}/tools/bin/passhport-certificate.sh"
+    explain "The certificate of passhportd ends on ${CERT_END}: nobody can connect after it, SSH included."
+    if ask "Make a new one for 10 years, with the same key and names? [y/N]" n
+    then
+        bash "${CERT_NEW}" new && DONE+=("new certificate of passhportd, for 10 years") || \
+            TODO+=("the certificate of passhportd ends on ${CERT_END}: renew it, or nobody can connect any more")
+    else
+        TODO+=("the certificate of passhportd ends on ${CERT_END}, then nobody can connect any more. New one: ${SUDO}${CERT_NEW} new${AS_ROOT}")
+    fi
+fi
+
+# Passwords of the LDAP and of the database: 4.6 and before left it readable
+if [ -f "${INI}" ] && [ -n "$(find "${INI}" -perm /007)" ]
+then
+    chown root:passhport "${INI}" && chmod 640 "${INI}" && \
+        DONE+=("${INI}: only readable by root and passhport")
 fi
 
 # LDAP: STARTTLS by default

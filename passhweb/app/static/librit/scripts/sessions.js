@@ -6,7 +6,10 @@ $(document).ready(function () {
             callback: function (yes) {
                 if (!yes) return
                 button.prop('disabled', true)
-                $.post(button.data('url')).always(function () { window.location.reload() })
+                $.post(button.data('url')).done(function () { window.location.reload() }).fail(function (r) {
+                    button.prop('disabled', false)
+                    bootbox.alert($('<div>').text(r.responseText || 'PaSSHport doesn\'t answer').html())
+                })
             }
         })
     })
@@ -44,6 +47,10 @@ $(document).ready(function () {
                 if (number === search) then(answer)
             }).fail(function (r) {
                 if (number !== search) return
+                if (r.status === 401) {
+                    window.location = '/login/again?next=' + encodeURIComponent('/sessions')
+                    return
+                }
                 say(r.status === 417 ? r.responseText : 'The search failed: reload the page.')
                 button('')
             })
@@ -53,7 +60,8 @@ $(document).ready(function () {
             var date = d.slice(0, 4) + '-' + d.slice(4, 6) + '-' + d.slice(6, 8) + ' ' + d.slice(9, 11) + ':' + d.slice(11, 13)
             var link = $('<a class="act small" target="_blank" rel="noopener"><i class="fa fa-play"></i> Replay</a>')
                 .attr('href', '/sessions/' + f.session + '?place=' + f.place)
-            rows.append($('<tr>').append($('<td class="line">').text(date), $('<td>').text(f.user),
+            rows.append($('<tr>').append($('<td class="line">').text(date),
+                $('#found').data('people') ? $('<td>').text(f.user) : '',
                 $('<td>').append($('<code>').text(f.line)), $('<td class="do">').append(link)))
         }
         function next(from) {

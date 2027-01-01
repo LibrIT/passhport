@@ -66,6 +66,20 @@ case "${ANSWER,,}" in
         fi ;;
 esac
 
+# Not in a container: its image must have the relay, see docker.rst
+if [ -S /run/systemd/private ] || [ -x /opt/passhport-rdp/bin/freerdp-proxy ]
+then
+    echo
+    echo "${BOLD}Windows servers${END}"
+    echo "Their remote desktop goes through PaSSHport too: same accesses, same second"
+    echo "factor, and each session is recorded. It takes a few minutes to install."
+    read -r -p "Do you have Windows servers? [y/N] " ANSWER || ANSWER=n
+    case "${ANSWER,,}" in
+        y|yes|o|oui) bash "${CODE}/tools/bin/passhport-rdp.sh" on || again "The remote desktop is not started" ;;
+        *) echo "Later: ${CODE}/tools/bin/passhport-rdp.sh on" ;;
+    esac
+fi
+
 HOST="$(hostname -f 2>/dev/null || hostname)"
 # In a container, the ports seen from outside
 SSH="ssh passhport@${HOST}"

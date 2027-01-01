@@ -52,7 +52,9 @@ LINKS = (
 
 def upgrade():
     for table, column, parent in LINKS:
-        op.execute('DELETE FROM {0} WHERE {1} NOT IN (SELECT id FROM "{2}")'
+        # Not "NOT IN": PostgreSQL would read a big log for days
+        op.execute('DELETE FROM {0} WHERE NOT EXISTS (SELECT 1 FROM "{2}" '
+                   'AS parent WHERE parent.id = {0}.{1})'
                    .format(table, column, parent))
 
 

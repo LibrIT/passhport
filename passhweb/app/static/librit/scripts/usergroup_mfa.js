@@ -16,7 +16,7 @@ $(document).ready(function () {
                 $('#mfabatchresult').text(answer);
             },
             error: function(XMLHttpRequest) {
-                $('#mfabatchresult').text(XMLHttpRequest.responseText);
+                $('#mfabatchresult').text(XMLHttpRequest.responseText || "PaSSHport doesn\'t answer");
             }
         });
     };

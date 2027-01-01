@@ -40,7 +40,7 @@ use them:
 .. code-block:: bash
 
     BASTION=bastion.example.org
-    TOKEN=$(ssh passhport@$BASTION api-token)
+    TOKEN=$(ssh passhport@$BASTION passh-api-token)
 
     api() {
         curl -sS -X "$1" "https://$BASTION:5000/api/v1$2" \
@@ -51,7 +51,7 @@ use them:
 .. warning::
 
    This token has **all the rights of a superadmin** for 12 hours. To read only, ask for
-   ``api-token read``: it can't change anything, but it reads everything (commands included), except the passwords.
+   ``passh-api-token read``: it can't change anything, but it reads everything (commands included), except the passwords.
 
 The former addresses (``/user/list``, ``/target/create``...) don't exist any more since the version 4.5.
 ``/internal`` is only for PaSSHport itself: it can change at any time.
@@ -73,6 +73,7 @@ The answer is the new user:
     {
       "name": "alice",
       "comment": "",
+      "created": "2027-01-01T10:12:00",
       "superadmin": false,
       "mfa_method": "none",
       "mfa_state": null,
@@ -97,7 +98,12 @@ The answer is the new user:
       "ends": null,
       "ended": false,
       "login_hours": null,
-      "closed": null
+      "closed": null,
+      "deactivated": null,
+      "deactivated_why": null,
+      "in_directory": null,
+      "no_sso": false,
+      "sso": false
     }
 
 You can also give ``comment``, ``superadmin`` (``true`` or ``false``), ``mfa_method`` (``none``,
@@ -118,6 +124,15 @@ superadmin can't have an end nor hours.
 
     api PATCH /users/alice '{"local": true, "ends": "2027-03-31T18:00", "login_hours": "mon-fri 08:00-19:00, sat 09:00-12:00"}'
     api PATCH /users/alice '{"ends": null, "login_hours": null}'
+
+When the LDAP is checked (``LDAP_CHECK``), ``deactivated`` is the date when a user who left lost their
+accesses, and ``deactivated_why`` the reason. ``local: true`` keeps them with a password of PaSSHport,
+``deactivated: false`` opens their accesses again. With a SSO, ``no_sso: true`` lets a user log in without
+it, and ``sso: false`` forgets their account of the SSO:
+
+.. code-block:: api
+
+    api PATCH /users/alice '{"deactivated": false}'
 
 The code for the first login, to give to the user: they type it as password, then choose theirs. Ask for a
 new one if the password is lost, the former one is refused at once:
@@ -249,9 +264,18 @@ Create a server
 
     api POST /targets '{"name": "web01", "hostname": "web01.example.org"}'
 
-You can also give ``login`` (``root`` without it), ``port``, ``type`` (``ssh``, ``postgresql``, ``mysql``
-or ``oracle``), ``comment``, ``ssh_options``, ``session_hours``, ``change_key`` and
+You can also give ``login`` (``root`` without it), ``port``, ``type`` (``ssh``, ``rdp``, ``postgresql``,
+``mysql`` or ``oracle``), ``comment``, ``ssh_options``, ``session_hours``, ``change_key`` and
 ``change_password``.
+
+A Windows server, with the account that PaSSHport uses to open it:
+
+.. code-block:: api
+
+    api POST /targets '{"name": "win01", "hostname": "win01.example.org", "type": "rdp", "login": "EXAMPLE\\bastion", "password": "its password"}'
+
+The password is never given back: ``password_set`` says if there is one. It is forgotten if you change
+the ``hostname``, the ``port`` or the ``login`` without giving it again.
 
 Read, change, delete
 ~~~~~~~~~~~~~~~~~~~~
@@ -275,6 +299,16 @@ The bastion opens a real SSH connection to the server:
 .. code-block:: json
 
     {"name": "web01", "ok": true, "code": 0, "command": "ssh -p22 ..."}
+
+New certificate of a Windows server
+~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+
+PaSSHport remembers the certificate of the first connection, and then refuses another one. If you have
+changed it, forget the old one:
+
+.. code-block:: api
+
+    api DELETE /targets/win01/certificate
 
 Passwords of root
 ~~~~~~~~~~~~~~~~~
@@ -378,7 +412,7 @@ The most recent first, 50 by page:
       "more": false,
       "items": [
         {"id": 42, "user": "alice", "target": "web01", "start": "2026-12-27T10:15:00", "end": null,
-         "open": true, "command": "ssh"}
+         "open": true, "command": "ssh", "address": "192.0.2.7"}
       ]
     }
 

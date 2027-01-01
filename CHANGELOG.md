@@ -8,13 +8,63 @@ this repository (published on [docs.passhport.org](https://docs.passhport.org)).
 
 ### Added
 
+- **Login with the SSO of your company** (Keycloak, or any OpenID Connect one), for the website: who is already logged in there is not asked anything here. `tools/bin/passhport-sso.sh on` checks each setting, then lets you try it alone in your browser, before anything changes for the users. The second factor of the SSO is accepted when the SSO proves it; else PaSSHport asks its own. Who is not in the SSO logs in on `/nosso`: the local accounts, and the users you choose. The SSO is down? `passhport-sso.sh off`, and SSH works anyway. The accesses and the superadmins stay in PaSSHport. See [Login with a SSO](docs/installation-and-configuration/sso.rst).
+- **Who leaves the LDAP loses their accesses**, SSH included: PaSSHport looks twice an hour. The dashboard shows the deactivated users, to keep with a password of PaSSHport (local account), or to delete. Nobody is deactivated if the LDAP doesn't answer, or if many people disappear at once: the dashboard asks. On for a new installation, the update asks (`LDAP_CHECK` in `passhportd.ini`).
+- **MCP: an AI chatbot (Open WebUI...) answers questions about PaSSHport**, for example "who went on web01 this week?" or "which accesses are not used any more?". Read only. Off by default: `tools/bin/passhport-mcp.sh on` gives the key of the chatbot, and asks two questions. Is the AI hosted in your company? Only then can it read the sessions, with the passwords which are in them: "did somebody change the configuration of the reverse proxies?", "were passwords typed in the command lines today?". Who can ask? The superadmins, or every user too, about their own accesses and sessions only. The administrators of the chatbot can read all that the AI can read. See [Ask an AI about PaSSHport](docs/installation-and-configuration/ai-chatbot.rst).
+- **Remote desktop of the Windows servers**, through PaSSHport: the same accesses and second factor as SSH, the Windows password is never given to the users, and each session is recorded, with a video in the page Sessions. In the browser, or with the remote desktop of the computer: one command, `ssh passhport@bastion "passh-rdp --windows" | cmd`, or a launcher (Windows, Linux). Off by default: `tools/bin/passhport-rdp.sh on`, and targets of the type `rdp`. See [Remote desktop](docs/installation-and-configuration/remote-desktop.rst).
 - **Login page:** your logo, a message, a contact for the people who can't log in, and the name of the bastion (production, test...): `[Login]` in `passhweb.ini`. The installation asks for the logo.
+- **What's new, in the website:** this button shows the main features on the real pages, in a few bubbles, and waits for your command when there is one to type. Never mandatory: "Not now" puts it away. Each one gives an achievement, that only you see in your page, and ranks which open themes (the dark one is for everybody), also for the menu of SSH if you want.
+- **My sessions:** the users can read their own sessions in the website: list, replay, search. On for a new installation, the update asks.
+- **Direct commands** (`ssh passhport@bastion target command`): what they show is recorded too (the first 5 MB), to replay and search as the other sessions. What the user sends to the command is not.
+- **Address of the user** of each connection, in the page Sessions and in the API (`address`), with "new" the first time a user comes from there. The connections from before the update have none.
 
 ### Changed
 
-- **Login page:** redone, with one question per screen: the password, then the phone, the security key or the command `web-login`. The last digit of the phone sends the code, a link to a server says where it goes, and a refusal says why.
+- **Breaking: a second factor is now mandatory to log in to the website**, for everybody. The one of your SSO counts. Without SSO, don't worry, it can be the SSH key they already have: after the password, the page gives the command to type (`passh-login`). The update sets it (`WEB_MFA = all` in `passhweb.ini`). Everybody locked out? `off`, and restart apache2: the next updates keep your choice.
+- **Breaking: the commands of the bastion start with `passh-`**, and no target can any more. `ssh passhport@bastion passh-help` shows yours.
+
+  | Before | Now |
+  |---|---|
+  | `web-login` | `passh-login` |
+  | `ssh-config` | `passh-ssh-config` |
+  | `add-key`, `rm-key` | `passh-add-key`, `passh-rm-key` |
+  | `add-phone`, `enroll-key` | `passh-add-phone`, `passh-enroll-key` |
+  | `api-token` | `passh-api-token` (also in `TOKEN_COMMAND` of `passhport-admin.ini`) |
+
+- **Names of new targets:** only letters, digits and `._@+=,:-`, as for the users. The ones you have are kept.
+- **The menu of SSH is a list which shrinks while you type**: a part of the name, of the address or of the comment, or a group. The servers used last are just above what you type, Enter goes back to the last one, and a typing error shows the close names. The number, the name and Tab work as before. `/theme` changes the colours, with the themes of the website. **Breaking:** a script which waits for the question "Type the number, name or hostname..." must use `ssh passhport@bastion target command` instead; without a terminal, the former list is still shown.
+- **Login page:** redone, with one question per screen: the password, then the phone, the security key or the command `passh-login`. The last digit of the phone sends the code, a link to a server says where it goes, and a refusal says why.
 - **No access to Internet needed:** the browsers don't load the font of passhweb from Google any more.
 - **New installation:** it asks if it is for production (PostgreSQL) or a quick test (SQLite, `-q`). Before, PostgreSQL was installed but the database was always SQLite. The bastions already installed don't change.
+
+### Security
+
+- **Direct commands** (`ssh passhport@bastion target command`): stricter. Update as soon as you can.
+- **Passwords of a target, in the website:** the second factor is asked, as for a terminal.
+- **Lists of the users and groups, in the website:** only for the superadmins and the managers.
+- **`passh-add-key` and `passh-rm-key`**: who has a security key must use it, the grace time is not enough any more.
+- **Website:** it can't be shown inside the page of another site, the browser keeps nothing of the pages, and a session ends for good with "Log out".
+- **Deleted users:** their open sessions are closed.
+- **New installation:** the key of the bastion for `root@localhost` only works from the bastion itself.
+- Shared connections of ssh are not in `/tmp` any more, and `passhportd.ini` is only readable by root and passhport.
+
+### Fixed
+
+- **Certificate of passhportd:** the installation made it for one year, then nobody could connect, SSH included. It is now for 10 years, and the update offers a new one. The admins get a mail 45 days before the end. `tools/bin/passhport-certificate.sh` shows its end, `passhport-certificate.sh new` makes a new one.
+- **Connections log with PostgreSQL:** very long commands are in the log too. A connection which can't be written in the log is refused.
+- **Restore on a new machine with PostgreSQL:** the password of the database is set from the backup.
+- **Downloads and search in the recordings:** they can't slow down the connections any more. Two direct downloads at the same time at most.
+- **Update of a very big log with PostgreSQL:** much faster.
+- **Mails to the admins** with an accent in a name were lost.
+- **Website with a big log or many users:** the dashboard, the lists and the page Sessions are much faster.
+- **A page left open for hours** doesn't say any more that a change is done when it was refused. A wrong number in a form is told.
+- **Reports by mail:** the weekly one works again, and the daily one on a day without connection.
+- **`passhport-admin`** returns an exit status, for the scripts.
+- **Several nodes:** the end of a session could close the one of another node. `passhport-sync-secrets.sh` copies the secret of the SSO too.
+- **Update:** the Python packages are fetched before anything is changed. It works on a bastion without any user yet.
+- **Installation:** it stops at the first error.
+- **Access to the databases behind a reverse proxy:** the address comes from `mod_remoteip` of Apache, never from what the browser sends.
+- **`passhport-backup.sh -o`** doesn't change the mode of a directory which already exists.
 
 ## [4.6.0] - 2026-12-31
 

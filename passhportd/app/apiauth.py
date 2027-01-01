@@ -4,7 +4,7 @@
 Requests coming from API_TRUSTED_NETWORKS (the passhport script and passhweb
 on the bastion) are accepted as before. The others must give an API token:
 "Authorization: Bearer ppt_...". A superadmin gets one, through its own ssh
-key, with "ssh passhport@bastion api-token". The token must exist, not be
+key, with "ssh passhport@bastion passh-api-token". The token must exist, not be
 expired, and belong to a user who is still a superadmin. Any error refuses
 the request (fail closed). The addresses in /internal/ (login, second factor,
 sessions, tokens...) are never reachable from outside the trusted networks:
@@ -56,7 +56,7 @@ def bearer_token(authorization):
     if len(parts) != 2 or parts[0].lower() != "bearer":
         raise AuthError(401, "ERROR: authentication required " + \
                              "(Authorization: Bearer <token>, get one " + \
-                             "with: ssh passhport@<bastion> api-token)")
+                             "with: ssh passhport@<bastion> passh-api-token)")
     return parts[1]
 
 
@@ -68,7 +68,7 @@ def check_token(token, now=None):
     if t is None:
         raise AuthError(401, "ERROR: invalid or expired token")
     u = db.session.get(user.User, t.user_id)
-    if u is None or not u.superadmin:
+    if u is None or not u.superadmin or u.closed():
         raise AuthError(403, "ERROR: not allowed to use the API " + \
                              "(superadmins only)")
     if t.readonly and request.method not in ("GET", "HEAD"):

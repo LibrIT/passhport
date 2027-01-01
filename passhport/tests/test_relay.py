@@ -9,6 +9,8 @@ sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)),
                                 ".."))
 from connections_utils import relay  # noqa: E402
 
+SSH = ["ssh", "-o", "LogLevel=ERROR", "-o", "EscapeChar=none"]
+
 
 @pytest.mark.parametrize("cmd, expected", [
     ("/usr/lib/openssh/sftp-server", True),
@@ -76,8 +78,8 @@ def test_run_sftp(tmp_path, monkeypatch):
                         lambda args, **kw: calls.append(args) or 0)
     assert relay.run("web01", str(tmp_path / "log"), "root", "2022",
                      "-o Opt=1", "sftp") == 0
-    assert calls == [["ssh", "-q", "-p", "2022", "-o", "Opt=1",
-                      "-s", "root@web01", "sftp"]]
+    assert calls == [[*SSH, "-p", "2022", "-o", "Opt=1",
+                      "-s", "--", "root@web01", "sftp"]]
     assert (tmp_path / "log-sftp.log").exists()
 
 
@@ -88,4 +90,4 @@ def test_run_rsync(tmp_path, monkeypatch):
     remote = "rsync --server -e.L . /tmp/"
     assert relay.run("web01", str(tmp_path / "log"), "root", "22", "",
                      "rsync", remote) == 23
-    assert calls == [["ssh", "-q", "-p", "22", "root@web01", remote]]
+    assert calls == [[*SSH, "-p", "22", "--", "root@web01", remote]]

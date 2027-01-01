@@ -15,11 +15,15 @@ EXPIRES_AT="${10}"
 # Given back to PaSSHport after the connection (see ui_utils/mfa.py)
 ORIGIN="${11}"
 export EXPIRES_AT
-CONTROLPATH="/tmp/socket-%u-to-%r@%h:%p"
+# Not in /tmp: another local user could create the socket first
+MUXDIR="/home/passhport/.ssh/mux"
+mkdir -p "${MUXDIR}" && chmod 700 "${MUXDIR}"
+CONTROLPATH="${MUXDIR}/%C"
 # SSH in the browser: its service stops its connections with it, never the ones
 # of the other sessions
-[ "${ORIGIN}" = "web" ] && CONTROLPATH="/tmp/socket-web-%u-to-%r@%h:%p"
-OPTIONS="-C -o ControlMaster=auto -o ControlPersist=60s -o ControlPath=${CONTROLPATH}"
+[ "${ORIGIN}" = "web" ] && CONTROLPATH="${MUXDIR}/web-%C"
+# No "~C": it would open a port on this machine
+OPTIONS="-C -o EscapeChar=none -o ControlMaster=auto -o ControlPersist=60s -o ControlPath=${CONTROLPATH}"
 KEEPCONNECT="$(grep '^KEEPCONNECT[[:space:]]=[[:space:]]True$' /etc/passhport/passhport.ini | wc -l)"
 PASSHHOMEDIR="/home/passhport"
 PYTHONBIN="${PASSHHOMEDIR}/passhport-run-env/bin/python3"
@@ -99,7 +103,8 @@ fi
 
 ###### SSH CONNECTION ########
 # --flush: written at once, the open sessions can be replayed
-script -q --flush --timing="${FILELOG}.timing" "${FILELOG}" -c "ssh -t -p $(quote "${PORT}") $(quote "${LOGIN}@${TARGET}") ${OPTIONS}"
+script -q -e --flush --timing="${FILELOG}.timing" "${FILELOG}" -c "ssh -t -p $(quote "${PORT}") $(quote "${LOGIN}@${TARGET}") ${OPTIONS}"
+STATUS=$?
 [ -n "${TIMER}" ] && kill ${TIMER} $(pgrep -P "${TIMER}") 2>/dev/null
 ###### CALL PASSHPORTD TO END SESSION ######
 call_passhportd "connection/ssh/endsession/${PID}"
@@ -114,7 +119,7 @@ setsid --fork /bin/bash "${PASSHHOMEDIR}/passhport/passhport/passhport-targetkey
 # If it's a direct connection, we don't connect again
 if [ "${KEEPCONNECT}" -eq "1" ] && [ -z "${SSH_ORIGINAL_COMMAND}" ] && [ -z "${PASSHPORT_TARGET}" ]
 then
-    # The reminders were already shown
-    export PASSHPORT_BACK=1
+    # The reminders were already shown. 255: ssh failed, the user must see why
+    export PASSHPORT_BACK="${STATUS}"
     exec ${PYTHONBIN} ${PASSHPORTBIN} "${USERNAME}" "${ORIGIN}"
 fi

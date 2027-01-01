@@ -4,6 +4,8 @@ passhweb (superadmins). The recordings are the files of "script", on the node
 where the session took place."""
 import json
 import os
+import re
+import socket
 import time
 from datetime import datetime
 
@@ -22,7 +24,12 @@ PAGE = 50
 SEARCH_TIME = 2
 SEARCH_LINES = 50
 # Files of a recording: suffix of the log file
-PARTS = {"output": "", "timing": ".timing"}
+PARTS = {"output": "", "timing": ".timing", "channels": ".channels",
+         "video": ".mp4", "failed": ".mp4.failed"}
+TEXT = ("output", "timing") # of a terminal
+VIDEO_PART = 4000000 # bytes
+WATCHED = {} # (reader, session): when its video was written in the log
+VIDEO = os.path.join(os.path.dirname(config.RDP_SECRET_FILE), "video")
 
 
 def recording(entry, part):
@@ -37,8 +44,24 @@ def recording(entry, part):
 
 def can_be_replayed(entry):
     """The files are empty at the beginning of a session"""
-    paths = [recording(entry, part) for part in PARTS]
+    paths = [recording(entry, part) for part in TEXT]
     return all(path and os.path.getsize(path) for path in paths)
+
+
+def has_video(entry):
+    """Remote desktop: its recording becomes a video once it is over"""
+    path = recording(entry, "output")
+    return bool(entry.endsessiondate and (recording(entry, "video") or
+                path and os.path.getsize(path) and
+                recording(entry, "channels")))
+
+
+def one(number):
+    """This session. ?owner=: only if it is a session of this user"""
+    query = sessions().filter(Logentry.id == number)
+    if "owner" in request.values:
+        query = query.filter(User.name == request.values["owner"])
+    return query.first()
 
 
 def positive(text):
@@ -66,6 +89,18 @@ OPEN = db.and_(Logentry.endsessiondate == None,
                db.or_(Target.name != None, Logentry.deleted_target != None))
 
 
+def new_address(entry):
+    """True if this user always came from other addresses before"""
+    if not entry.address or not entry.user:
+        return False
+    before = db.session.query(Logentry.id) \
+        .join(User_Log, User_Log.logentry_id == Logentry.id) \
+        .filter(User_Log.user_id == entry.user[0].id, Logentry.id < entry.id,
+                Logentry.address != None)
+    return before.filter(Logentry.address == entry.address).first() is None \
+        and before.first() is not None
+
+
 def summary(entry, user, target):
     opened = is_open(entry, user, target)
     # A process can only be stopped from its own node
@@ -79,7 +114,8 @@ def summary(entry, user, target):
                       " (deleted)",
             "target_exists": bool(target),
             "command": entry.connectioncmd or "",
-            "replay": can_be_replayed(entry)}
+            "address": entry.address or "", "new_address": new_address(entry),
+            "replay": can_be_replayed(entry), "video": has_video(entry)}
 
 
 def sessions():
@@ -106,8 +142,11 @@ def day(name, last=False):
 
 def filtered(query):
     """user and target (part of the name), from and to (days), owner and on (whole
-       names of a user and of a target)"""
-    if request.values.get("owner"):
+       names of a user and of a target), address (its beginning)"""
+    if request.values.get("address"):
+        query = query.filter(Logentry.address.startswith(
+            request.values["address"].strip(), autoescape=True))
+    if "owner" in request.values:
         query = query.filter(User.name == request.values["owner"])
     if request.values.get("on"):
         query = query.filter(Target.name == request.values["on"])
@@ -137,10 +176,14 @@ def api_session_list():
     page = request.args.get("page", "1")
     page = min(max(int(page), 1), 100000) if page.isascii() and \
            page.isdigit() and len(page) < 9 else 1
-    rows = query.order_by(db.case((OPEN, 0), else_=1),
-                          Logentry.connectiondate.desc(),
-                          Logentry.id.desc()) \
-        .limit(PAGE + 1).offset((page - 1) * PAGE).all()
+    # Two queries: a big log is not sorted again for each page
+    order = Logentry.connectiondate.desc(), Logentry.id.desc()
+    opened = query.filter(OPEN).order_by(*order).all()
+    start = (page - 1) * PAGE
+    rows = opened[start:start + PAGE + 1]
+    rows += query.filter(~OPEN).order_by(*order) \
+        .limit(PAGE + 1 - len(rows)) \
+        .offset(max(0, start - len(opened))).all()
     found = [summary(*row) for row in rows[:PAGE]]
     copies = filecopy.of_sessions([s["id"] for s in found])
     for s in found:
@@ -152,7 +195,7 @@ def api_session_list():
 @app.route("/internal/session/show/<int:number>")
 def api_session_show(number):
     """?place=: also the part and the second of this place of the recording"""
-    row = sessions().filter(Logentry.id == number).first()
+    row = one(number)
     if not row:
         return utils.response("ERROR: no session " + str(number), 417)
     data = summary(*row)
@@ -174,8 +217,8 @@ def api_session_show(number):
 def api_session_file(number, part):
     """A file of a recording, or ?part= of it. The reader is written in the
        log"""
-    row = sessions().filter(Logentry.id == number).first()
-    path = recording(row[0], part) if row and part in PARTS else None
+    row = one(number)
+    path = recording(row[0], part) if row and part in TEXT else None
     if not path:
         return utils.response("ERROR: no recording of the session " +
                               str(number) + " on this node", 417)
@@ -194,6 +237,47 @@ def api_session_file(number, part):
     return send_file(path, mimetype="application/octet-stream", max_age=0)
 
 
+@app.route("/internal/session/video/<int:number>")
+def api_session_video(number):
+    """Video of a remote desktop, made at the end of the session, or now if
+       somebody is faster: 202 while it isn't ready. The reader is written in the log"""
+    row = one(number)
+    if not row or not has_video(row[0]):
+        return utils.response("ERROR: no video of the session " +
+                              str(number) + " on this node", 417)
+    path, failed = (recording(row[0], p) for p in ("video", "failed"))
+    if not path and failed and time.time() - os.path.getmtime(failed) < 3600:
+        return utils.response("ERROR: this recording can't be read", 417)
+    if not path:
+        # Made by rdp/service.py: what a server has sent is never read here
+        try:
+            with socket.socket(socket.AF_UNIX, socket.SOCK_DGRAM) as s:
+                s.settimeout(2)
+                s.sendto(os.fsencode(recording(row[0], "output")), VIDEO)
+        except OSError:
+            return utils.response("ERROR: the remote desktop is not started: " +
+                                  "no video yet", 417)
+        return utils.response("not ready", 202)
+    # Then the player asks other parts of the file: written once
+    who, now = (reader(), number), time.monotonic()
+    if request.headers.get("Range", "bytes=0-").startswith("bytes=0-") or \
+       now - WATCHED.get(who, now - 3600) >= 3600:
+        for old in [w for w, t in WATCHED.items() if now - t >= 3600]:
+            del WATCHED[old]
+        WATCHED[who] = now
+        app.logger.warning(
+            "SESSION READ " + str(number) + " (" + str(row[1]) + " on " +
+            str(row[2]) + ", " + row[0].connectiondate + ") by " + reader())
+    # "From here to the end": a part, then the player asks the next one. The
+    # few threads of passhportd are never kept by somebody who watches
+    start = re.fullmatch(r"bytes=(\d{1,18})-", request.headers.get("Range", ""))
+    if start:
+        first = int(start.group(1))
+        request.environ["HTTP_RANGE"] = "bytes=%d-%d" % (
+            first, first + VIDEO_PART - 1)
+    return send_file(path, mimetype="video/mp4", max_age=0, conditional=True)
+
+
 @app.route("/internal/session/search", methods=["POST"])
 def api_session_search():
     """Search a text in the recordings of a target on this node, the most
@@ -205,15 +289,26 @@ def api_session_search():
     target, text = form.get("target", "").strip(), form.get("text", "")[:200]
     if not target:
         return utils.response("ERROR: choose a target", 417)
-    rows = [(entry, user, name or entry.deleted_target) for entry, user, name
-            in filtered(sessions()).order_by(Logentry.id.desc())]
-    names = sorted({row[2] for row in rows})
-    if target not in names and len(names) > 1:
-        return utils.response("ERROR: choose one target: " + ", ".join(
-            names[:10]) + (", ..." if len(names) > 10 else ""), 417)
-    target = target if target in names else "".join(names)
-    rows = [row for row in rows if row[2] == target and
-            can_be_replayed(row[0])]
+
+    def on(name):
+        """Sessions on this target. Two queries: the first one is fast"""
+        return [row for condition in (
+                    Target.name == name,
+                    db.and_(Target.name == None,
+                            Logentry.deleted_target == name))
+                for row in filtered(sessions()).filter(condition)]
+    rows = on(target)
+    if not rows: # a part of the name
+        whole = db.func.coalesce(Target.name, Logentry.deleted_target)
+        names = sorted(name or "" for name, in filtered(
+            sessions()).with_entities(whole).distinct())
+        if len(names) > 1:
+            return utils.response("ERROR: choose one target: " + ", ".join(
+                names[:10]) + (", ..." if len(names) > 10 else ""), 417)
+        target = "".join(names)
+        rows = on(target)
+    rows = sorted((row for row in rows if can_be_replayed(row[0])),
+                  key=lambda row: -row[0].id)
     if "\\d" in text:
         return utils.response("ERROR: \\d doesn't exist here, use [0-9]", 417)
     if not text.strip():

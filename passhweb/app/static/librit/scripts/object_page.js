@@ -179,16 +179,33 @@ $(document).ready(function () {
                 list.find('tbody').append($('<tr>').append($('<td>').html(row[0]), $('<td>').append($('<code>').html(row[1]))))
             })
             button.replaceWith(answer.data.length ? list : $('<p class="soft">').text('None yet.'))
-        }).fail(failed)
+        }).fail(function (answer) {
+            // Second factor, then back here
+            if (answer.status === 401) window.location = '/login/again?next=' + encodeURIComponent(window.location.pathname + window.location.hash)
+            else failed(answer)
+        })
     })
 
-    // Type of a target: SSH or database
+    // Type of a target: SSH, remote desktop or database
+    var PORTS = {ssh: 22, rdp: 3389, mysql: 3306, postgresql: 5432, oracle: 1521}, before
     $('#targettype').change(function () {
-        var ssh = this.value === 'ssh'
-        $('[data-ssh]').prop('hidden', !ssh)
-        $('[data-db]').prop('hidden', ssh)
-        $('#port').attr('placeholder', {ssh: 22, mysql: 3306, postgresql: 5432, oracle: 1521}[this.value])
+        var ssh = this.value === 'ssh', rdp = this.value === 'rdp'
+        $('[data-ssh], [data-rdp]').each(function () {
+            $(this).prop('hidden', !(ssh && this.hasAttribute('data-ssh') || rdp && this.hasAttribute('data-rdp')))
+        })
+        $('[data-db]').prop('hidden', ssh || rdp)
+        $('label[for=login]').text(rdp ? 'Windows account' : 'Login')
+        $('#login').attr('placeholder', rdp ? 'DOMAIN\\account' : 'root').prop('required', rdp)
+        var port = $('#port').attr('placeholder', PORTS[this.value])
+        if (before && port.val() === String(PORTS[before])) { port.val(PORTS[this.value]) }
+        before = this.value
     }).change()
+
+    $('#forgetcertificate').click(function () {
+        var button = $(this).prop('disabled', true)
+        $.post('/ajax/target/forgetcertificate/' + path[path.length - 1])
+        .done(function () { button.text('The next connection remembers it') }).fail(failed)
+    })
 
     // Code of a new user
     $('#copycode').click(function () {

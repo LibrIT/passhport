@@ -3,6 +3,10 @@
 <script>
     // CSRF token of the page sent with every ajax POST
     $.ajaxSetup({headers: {"X-CSRFToken": $('meta[name=csrf-token]').attr('content')}});
+    // Session over: login page, then back here
+    $(document).ajaxError(function (event, request) {
+        if (request.status === 401 && request.responseText === 'Log in again') window.location.reload()
+    });
 </script>
 <!-- Bootstrap 4 -->
 <script src="/static/node_modules/bootstrap/dist/js/bootstrap.bundle.min.js"></script>

@@ -13,6 +13,8 @@ class Logentry(db.Model):
     connectioncmd  = db.Column(db.String(200), index=True)
     logfilepath    = db.Column(db.String(200)) # Empty if archived or logrotated
     logfilename    = db.Column(db.String(200), nullable=False)
+    # Where the user was. None before this column was added
+    address        = db.Column(db.String(45), index=True)
     # Names of the user and of the target once they are deleted
     deleted_user   = db.Column(db.String(256))
     deleted_target = db.Column(db.String(256))
@@ -89,6 +91,17 @@ class Logentry(db.Model):
         if not self.endsessiondate:
             return "20180609T000000"
         return self.endsessiondate
+
+
+def connection_dates(link, column, first=False):
+    """{id of the user or of the target: date of the last connection, or of
+       the first one}. Only the numbers of the sessions are compared: reading
+       all the dates of a big log takes a minute"""
+    edge = (db.func.min if first else db.func.max)(link.logentry_id)
+    found = db.session.query(column.label("who"), edge.label("entry")) \
+        .group_by(column).subquery()
+    return dict(db.session.query(found.c.who, Logentry.connectiondate)
+                .join(Logentry, Logentry.id == found.c.entry).all())
 
 
 class FileCopy(db.Model):

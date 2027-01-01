@@ -19,7 +19,7 @@ $(document).ready(function () {
             },
             error: function(XMLHttpRequest) {
                 bootbox.alert({message: $('<div>').text(
-                                   XMLHttpRequest.responseText).html(),
+                                   XMLHttpRequest.responseText || "PaSSHport doesn\'t answer").html(),
                                className: "modal modal-danger fade in"});
             }
         });
@@ -72,6 +72,25 @@ $(document).ready(function () {
                                 mfacall('removekey', {id: id});
                             }
                         }});
+    });
+
+    $(document).on('click', '#ssounlink', function () {
+        bootbox.confirm('Unlink it? Their next login links the account of the SSO which has this name then. Do it if their account was created again there.', function (answer) {
+            if (answer) $.post('/ajax/user/sso/' + window.location.pathname.split('/').pop())
+                .done(function () { window.location.reload(); })
+                .fail(function (r) { bootbox.alert($('<div>').text(r.responseText || "PaSSHport doesn\'t answer").html()); });
+        });
+    });
+
+    // Not in the LDAP any more
+    $(document).on('click', '[data-gone]', function () {
+        var button = $(this);
+        bootbox.confirm({message: $('<div>').text(button.attr('data-text')).html(), callback: function (answer) {
+            if (!answer) return;
+            $.post('/ajax/user/deactivated/' + button.attr('data-gone') + '/' + window.location.pathname.split('/').pop())
+                .done(function () { window.location.reload(); })
+                .fail(function (r) { bootbox.alert($('<div>').text(r.responseText || "PaSSHport doesn\'t answer").html()); });
+        }});
     });
 
     $(document).on( 'click', '#mfaunlock', function () {

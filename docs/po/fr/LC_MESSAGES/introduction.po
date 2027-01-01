@@ -100,10 +100,10 @@ msgstr ""
 #: ../../introduction.rst:26
 msgid ""
 "scp without ``-O``, sftp and rsync through the bastion, and a ready-made "
-"ssh client configuration (``ssh bastion ssh-config``)"
+"ssh client configuration (``ssh bastion passh-ssh-config``)"
 msgstr ""
 "scp sans ``-O``, sftp et rsync à travers le bastion, et une configuration "
-"de client ssh prête à l'emploi (``ssh bastion ssh-config``)"
+"de client ssh prête à l'emploi (``ssh bastion passh-ssh-config``)"
 
 #: ../../introduction.rst:28
 msgid ""

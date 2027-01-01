@@ -16,7 +16,22 @@ $(document).ready(function () {
                 if (!r.ok || r.redirected) throw new Error(r.status)
                 return r.arrayBuffer()
             })
-        }))
+        })).then(function (read) {
+            read[1] = limited(read[1])
+            return read
+        })
+    }
+
+    // The size of the terminal is the one the user gave: with thousands of
+    // columns, the page would never answer again
+    function limited(output) {
+        var bytes = new Uint8Array(output), end = bytes.indexOf(10) + 1
+        var first = new TextDecoder().decode(bytes.subarray(0, end))
+        var small = first.replace(/(COLUMNS|LINES)="(\d+)"/g, function (all, name, size) {
+            return name + '="' + Math.min(size, name === 'LINES' ? 300 : 500) + '"'
+        })
+        if (small === first) return output
+        return new Blob([small, bytes.subarray(end)]).arrayBuffer()
     }
 
     // The player shortens the idle times: where is it in the real session?

@@ -12,7 +12,7 @@ def test_csrf_token_required(client, api):
     flask_app.config["WTF_CSRF_ENABLED"] = True
     try:
         r = client.post("/ajax/user/mfa/reset/alice")
-        assert r.status_code == 400 # no token
+        assert r.status_code == 401 # no token
         page = client.get("/edit/user/bob").data.decode()
         assert 'name="csrf-token"' in page
     finally:

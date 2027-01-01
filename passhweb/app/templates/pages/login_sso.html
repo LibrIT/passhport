@@ -1,0 +1,40 @@
+{% extends "skels/login.html" %}
+{% import "html_elements/macros/login.html" as login %}
+{% set local = url_for("nosso") %}
+{% block title %}{{ title }}{% endblock %}
+{% block who %}{{ name }}{% endblock %}
+{% block step %}
+{% if why == "out" %}
+<a class="main" href="/login">Log in</a>
+{% if everywhere %}<p class="more">You are still logged in to the SSO. <a href="{{ everywhere }}">Log out of the SSO too</a></p>{% endif %}
+{% elif why == "down" %}
+<p>Try again in a few minutes. SSH still works as usual.</p>
+<a class="main" href="/login">Try again</a>
+<p class="more">You have no SSO account? <a href="{{ local }}">Log in with a password</a></p>
+{{ login.contact(this_bastion().contact) }}
+{% elif why == "unknown" %}
+<p>The SSO knows you, but nobody has this name in PaSSHport. Ask your PaSSHport admin for an account.</p>
+<a class="main" href="/login?other=1">Use another SSO account</a>
+<p class="more">You have a password of PaSSHport? <a href="{{ local }}">Log in with it</a></p>
+{{ login.contact(this_bastion().contact) }}
+{% elif why == "local" %}
+<p>In PaSSHport, this user has a password of its own.</p>
+<a class="main" href="{{ local }}">Log in with this password</a>
+{% elif why == "linked" %}
+<p>This name belongs to another account of the SSO. If yours was created again, ask your PaSSHport admin to unlink the old one.</p>
+<a class="main" href="/login?other=1">Use another SSO account</a>
+{{ login.contact(this_bastion().contact) }}
+{% elif why == "closed" %}
+<p>{{ reason }}</p>
+{{ login.contact(this_bastion().contact) }}
+{% elif why == "tried" %}
+{% if error %}<p>{{ error }}</p>{% endif %}
+<p>Nobody is logged in by this trial. The rest is in your terminal: you can close this page.</p>
+{% elif why == "trial" %}
+<p>Ask for a new link: <code>tools/bin/passhport-sso.sh on</code></p>
+{% else %}
+<p>{% if why == "late" %}It took too long, or this page was opened twice.{% else %}Try again. If it goes on, tell your PaSSHport admin: the reason is in the log of this website.{% endif %}</p>
+<a class="main" href="/login">Log in</a>
+<p class="more">You have no SSO account? <a href="{{ local }}">Log in with a password</a></p>
+{% endif %}
+{% endblock %}

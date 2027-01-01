@@ -108,11 +108,16 @@ def try_htaccess_login(login, password):
 LDAP_EXAMPLE = "ldap.passhport.org" # value of the ini file, never changed
 
 
+def has_ldap():
+    """True if the passwords are checked by a LDAP"""
+    return config.HTACCESSFILE == "None" and \
+        config.LDAPURI not in ("", "undefined", LDAP_EXAMPLE)
+
+
 def in_ldap(login):
     """True if somebody has this login in the LDAP, False without LDAP, None
        if it doesn't answer"""
-    if config.HTACCESSFILE != "None" or \
-       config.LDAPURI in ("", "undefined", LDAP_EXAMPLE):
+    if not has_ldap():
         return False
     try:
         return bool(useruid(Server(config.LDAPURI, port=config.LDAPPORT,
@@ -156,7 +161,7 @@ def user_login():
     ip = passhweb_login.web_ip()
     if passhweb_login.too_many_failures(login, ip):
         app.logger.warning("Authentication refused for {}: too many wrong " \
-                           "attempts from {}".format(login, ip))
+                           "attempts from {}".format(ascii(login), ip))
         return utils.response(passhweb_login.too_many_response(), 200)
 
     # Check data validity uppon LDAP/local/whatever...
@@ -165,19 +170,19 @@ def user_login():
         u = utils.get_user(login)
         if u and u.closed():
             app.logger.warning("Authentication refused for {}: {}".format(
-                               login, u.closed()))
+                               ascii(login), u.closed()))
             return utils.response("Closed: " + u.closed(), 200)
     if result == "first login":
         return utils.response("First login", 200)
     if result == "success":
-        app.logger.info("Authentication ok for {}".format(login))
+        app.logger.info("Authentication ok for {}".format(ascii(login)))
         # If the LDAP connection is ok, user can connect
         passhweb_login.clear_failures(passhweb_login.password_key(login), ip)
         utils.db_commit()
         return utils.response("Authorized", 200)
     if ip:
         passhweb_login.add_failure(passhweb_login.password_key(login), ip)
-    app.logger.warning("Authentication error for {} => ".format(login) + str(result))
+    app.logger.warning("Authentication error for {} => ".format(ascii(login)) + str(result))
     return utils.response("Refused: " + str(result), 200)
 
 
@@ -555,6 +560,12 @@ def write_user(form):
     # Username
     if form["new_name"]:
         usertoupdate.update({"name": form["new_name"]})
+        # Another name to look for in the LDAP. Who left is only back with the
+        # same account
+        if form["new_name"] != form["name"]:
+            usertoupdate.filter_by(left_at=None).update(
+                {"directory_id": None, "directory_seen": None,
+                 "missing_since": None})
         need_authorizedkey_update = True
 
     # Logfilesize

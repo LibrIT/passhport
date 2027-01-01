@@ -1,6 +1,7 @@
 {%- if userid != "passhadmin" -%}
 <!-- User Account: style can be found in dropdown.less -->
 <ul class="nav navbar-nav ml-auto">
+    {% if news %}<li class="nav-item"><button type="button" id="newspill" aria-haspopup="dialog"{% if news.start %} data-start="1"{% endif %}{% if not news.new %} hidden{% endif %}>What's new</button></li>{% endif %}
     <li class="nav-item dropdown user user-menu">
         <a href="#" class="dropdown-toggle" data-toggle="dropdown">
             <i class="fas fa-user"> </i>
@@ -11,6 +12,7 @@
             <li class="user-footer">
                 <div class="text-center" >
                     {% if local_account() %}<a href="/password" class="btn btn-default btn-flat">Password</a>{% endif %}
+                    <a href="/edit/user/{{ userid | urlencode }}" class="btn btn-default btn-flat">My profile</a>
                     <a href="/logout" class="btn btn-default btn-flat">Sign out</a>
                 </div>
             </li>

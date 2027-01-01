@@ -47,6 +47,9 @@ def user(call, name):
         lines.append("End of the account: " + u["ends"].replace("T", " "))
     if u["login_hours"]:
         lines.append("Hours: " + u["login_hours"])
+    if u.get("deactivated"):
+        lines.append("Deactivated on " + u["deactivated"].replace("T", " ") +
+                     ": " + (u["deactivated_why"] or ""))
     if u["closed"]:
         lines.append("This user can't connect now")
     access = (call("GET", "users", name, "access") or {"items": []})["items"]
@@ -72,6 +75,9 @@ def target(call, name):
                   "Change password: " + str(t["change_password"]),
                   "Change SSH key: " + str(t["change_key"]),
                   "SSH key: " + t["ssh_key"]]
+    elif t["type"] == "rdp":
+        lines.append("Password: " + ("set" if t["password_set"] else
+                                     "none, nobody can connect"))
     else:
         lines.append("Session duration: " + str(t["session_hours"]) + "h")
     lines += [

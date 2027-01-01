@@ -27,7 +27,7 @@
             {% if ldap %}
             <div class="row2">
                 <div><h2>Password</h2></div>
-                <label class="switch">{{ form.local() }}<span>Local account <span class="soft">for somebody who is not in the LDAP</span></span></label>
+                <label class="switch">{{ form.local() }}<span>Local account <span class="soft">for somebody who is not in the {{ "SSO" if sso else "LDAP" }}</span></span></label>
             </div>
             {% endif %}
             <div class="row2">

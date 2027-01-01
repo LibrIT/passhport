@@ -17,5 +17,8 @@ This chapter describes the installation on different distro, and the main config
    api
    api-remote-access
    mfa
+   remote-desktop
+   ai-chatbot
+   sso
    target-keys
    toggle-group-administrator

@@ -152,6 +152,16 @@ Nothing was changed. Rename it (its commits are kept), then update again with -r
   su - passhport -c \"git -C '${CODE}' branch -m '${BRANCH}' '${BRANCH}-old'\""
 fi
 
+# The Python packages too: without them, the new code would not start
+step "Fetching the Python packages"
+PACKAGES="$(as_passhport "mktemp -d")"
+as_passhport "git -C '${CODE}' show '${TARGET}:requirements.txt' > '${PACKAGES}/requirements.txt' && \
+    '${VENV}/bin/pip' download --quiet --disable-pip-version-check -d '${PACKAGES}' -r '${PACKAGES}/requirements.txt'" || {
+    rm -rf "${PACKAGES:?}"
+    die "the Python packages can't be downloaded. Nothing was changed."
+}
+rm -rf "${PACKAGES:?}"
+
 ARCHIVE=""
 if [ "${BACKUP}" -eq 1 ]
 then

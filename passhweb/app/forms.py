@@ -24,13 +24,13 @@ class PasswordForm(FlaskForm):
 
 class TargetForm(FlaskForm):
     name = StringField('name', validators=[DataRequired()])
+    choices = [('ssh', 'SSH')]
+    if config.RDP:
+        choices.append(('rdp', 'Remote desktop (Windows)'))
     if config.DBP:
-        choices = [('ssh', 'SSH'),
-                   ('mysql', 'MySQL'),
-                   ('oracle', 'Oracle'),
-                   ('postgresql', 'PostgreSQL')]
-    else:
-        choices = [('ssh', 'SSH')]
+        choices += [('mysql', 'MySQL'),
+                    ('oracle', 'Oracle'),
+                    ('postgresql', 'PostgreSQL')]
     targettype = SelectField('targettype', choices = choices,
                              default = ("ssh", "SSH"))
     hostname = StringField('hostname', validators=[DataRequired()])
@@ -41,6 +41,8 @@ class TargetForm(FlaskForm):
     comment = StringField('comment', validators=[])
     changepwd = BooleanField('changepwd', default=False)
     changekey = BooleanField('changekey', default=True)
+    # Windows account. Never written in the page
+    secret = StringField('secret', widget=PasswordInput())
     
 
 MFA_CHOICES = [("", "Default of passhportd.ini"),
@@ -62,6 +64,8 @@ class UserForm(FlaskForm):
                              validators=[Optional()])
     # Local account: password in PaSSHport
     local = BooleanField('local', default=False)
+    # Logs in with a password, although there is a SSO
+    no_sso = BooleanField('no_sso', default=False)
     ends = StringField('ends', validators=[])
     login_hours = StringField('login_hours', validators=[])
 

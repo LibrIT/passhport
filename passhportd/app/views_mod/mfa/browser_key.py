@@ -4,7 +4,7 @@ passhweb is a touch of the key. The library of Yubico (fido2) checks the
 answers, whatever the brand of the key.
 
 It is not the SSH key of the same device: a browser only uses a key made for
-the name of the site. It is added once the user is known (web-login) or, for
+the name of the site. It is added once the user is known (passh-login) or, for
 a user without SSH key, with the code of an admin."""
 import base64
 import ipaddress

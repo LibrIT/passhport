@@ -19,6 +19,23 @@
     </nav>
 </header>
 
+{% set directory = data.directory or {} %}
+{% if directory.held %}
+<div class="box held">
+    <h2>{{ directory.held | length }} user{{ "s" if directory.held | length > 1 }} disappeared from the LDAP at once</h2>
+    <p>Nobody is deactivated: it may be a mistake in the LDAP. {{ directory.held[:8] | join(", ") }}{{ "..." if directory.held | length > 8 }}</p>
+    <button type="button" class="act danger" id="heldconfirm" data-number="{{ directory.held | length }}">They left: deactivate them</button>
+</div>
+{% endif %}
+{% if directory.error %}
+<div class="box held"><h2>The LDAP doesn't answer</h2><p>PaSSHport can't see who left. Nobody is deactivated. {{ directory.error }}</p></div>
+{% endif %}
+{% if data.certificate_days is not none and data.certificate_days is defined %}
+<div class="box held">
+    <h2>The certificate of this bastion {{ "ends in %s day%s" | format(data.certificate_days, "s" if data.certificate_days > 1) if data.certificate_days > 0 else "ends today" }}</h2>
+    <p>After that, nobody can connect any more. New one, as root on the bastion: <code>/home/passhport/passhport/tools/bin/passhport-certificate.sh new</code></p>
+</div>
+{% endif %}
 {% if flags %}
 <nav class="flags" aria-label="To look at">
     {% for level, count, text, link in flags %}<a class="{{ level }}" href="{{ link }}"><strong>{{ count }}</strong>{{ text }}</a>{% endfor %}

@@ -6,3 +6,9 @@
 <script src="/static/node_modules/jquery/dist/jquery.min.js"></script>
 <script src="/static/librit/scripts/webkey.js"></script>
 {% endmacro %}
+
+{% macro contact(who) %}
+{% if who %}
+<p>Need help? {% if who.startswith(("https://", "http://")) %}<a href="{{ who }}">{{ who }}</a>{% elif "@" in who and " " not in who %}<a href="mailto:{{ who }}">{{ who }}</a>{% else %}{{ who }}{% endif %}</p>
+{% endif %}
+{% endmacro %}

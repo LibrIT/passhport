@@ -1,13 +1,14 @@
 {% extends "skels/login.html" %}
-{% block title %}{{ "You can't log in now" if refused else "Log in to open " ~ destination if destination else "Log in" }}{% endblock %}
+{% import "html_elements/macros/login.html" as login %}
+{% block title %}{{ "You can't log in now" if refused else "Use the SSO" if needs_sso else "Log in to open " ~ destination if destination else "Log in" }}{% endblock %}
 {% block who %}{% if refused %}{{ super() }}{% endif %}{% endblock %}
 {% block step %}
 {% if refused %}
 <p>{{ refused }}</p>
-{% set contact = this_bastion().contact %}
-{% if contact %}
-<p>Need help? {% if contact.startswith(("https://", "http://")) %}<a href="{{ contact }}">{{ contact }}</a>{% elif "@" in contact and " " not in contact %}<a href="mailto:{{ contact }}">{{ contact }}</a>{% else %}{{ contact }}{% endif %}</p>
-{% endif %}
+{{ login.contact(this_bastion().contact) }}
+{% elif needs_sso %}
+<p>Your account logs in with the SSO of your company, not with a password here.</p>
+<a class="main" href="/login?sso=1{{ "&next=" ~ (next | urlencode) if next }}">Log in with the SSO</a>
 {% else %}
 <form method="post">
     {{ form.hidden_tag() }}
@@ -17,5 +18,6 @@
     {{ form.password(class_="field", type="password", value="", required=True, autocomplete="current-password", autofocus=not not form.email.data) }}
     <button type="submit" class="main">Log in</button>
 </form>
+{% if sso %}<p class="more">For the people who are not in the SSO. <a href="/login?sso=1{{ "&next=" ~ (next | urlencode) if next }}">Log in with the SSO</a></p>{% endif %}
 {% endif %}
 {% endblock %}

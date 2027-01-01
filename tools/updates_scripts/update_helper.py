@@ -10,6 +10,8 @@
     update_helper.py ldap-check
     update_helper.py other-nodes  (run from the passhportd directory)
     update_helper.py db-find <database uri>
+    update_helper.py pg-env <passhportd.ini>  (shell variables for psql...)
+    update_helper.py pg-role <passhportd.ini>  (SQL: its user and password)
 
 passhportd is reached as the passhport script reaches it (passhport.ini:
 [Network] PASSHPORTD_HOSTNAME and PORT, [SSL] SSL and SSL_CERTIFICAT).
@@ -207,6 +209,40 @@ def db_find(uri):
     return 1
 
 
+def pg_url(path):
+    from sqlalchemy.engine import make_url
+    conf = configparser.ConfigParser()
+    conf.read(path)
+    return make_url(conf.get("Database", "SQLALCHEMY_DATABASE_URI"))
+
+
+def pg_env(path):
+    """Access to the database of this file: a password given as an argument
+       would be seen by every account of the machine"""
+    from shlex import quote
+    url = pg_url(path)
+    values = {"PGHOST": url.host, "PGPORT": url.port, "PGUSER": url.username,
+              "PGPASSWORD": url.password, "PGDATABASE": url.database}
+    values.update({"PG" + name.upper(): url.query[name] for name in
+                   ("host", "port", "sslmode", "sslrootcert")
+                   if isinstance(url.query.get(name), str)})
+    for name, value in values.items():
+        print("unset " + name if value is None else
+              "export " + name + "=" + quote(str(value)))
+
+
+def pg_role(path):
+    """For a new machine, whose installer chose another password"""
+    url = pg_url(path)
+    if url.host not in (None, "", "localhost", "127.0.0.1", "::1") or \
+       not url.username or not url.password:
+        sys.stderr.write("the database is on another machine\n")
+        return 1
+    print("ALTER ROLE \"" + url.username.replace('"', '""') +
+          "\" WITH LOGIN PASSWORD '" + url.password.replace("'", "''") + "';")
+    return 0
+
+
 def main(argv):
     if not argv:
         sys.stderr.write(__doc__)
@@ -236,6 +272,11 @@ def main(argv):
         return 0
     if cmd == "user-exists" and len(args) == 1:
         return 0 if show_user(args[0]) else 1
+    if cmd == "pg-env" and len(args) == 1:
+        pg_env(args[0])
+        return 0
+    if cmd == "pg-role" and len(args) == 1:
+        return pg_role(args[0])
     if cmd == "cert-check":
         return cert_check()
     if cmd == "ldap-check":

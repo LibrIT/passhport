@@ -53,6 +53,8 @@ LDAPTLS         = conf.get("LDAP", "LDAP_TLS", fallback='starttls').strip().lowe
 # Check the certificate of the LDAP server: CA file, "system", or empty (any
 # certificate is accepted)
 LDAPCAFILE      = conf.get("LDAP", "LDAP_CA_FILE", fallback='').strip()
+# Close the accounts which are not in the LDAP any more
+LDAP_CHECK      = conf.getboolean("LDAP", "LDAP_CHECK", fallback=False)
 
 """ SSL Configuration """
 SSL             = conf.get("SSL", "SSL")
@@ -106,13 +108,22 @@ MFA_SESSION_MAX_HOURS = conf.getint("MFA", "MFA_SESSION_MAX_HOURS", fallback=12)
 GRACE_MINUTES         = conf.getint("MFA", "GRACE_MINUTES", fallback=60)
 FIDO2_GRACE_MINUTES   = conf.getint("MFA", "FIDO2_GRACE_MINUTES", fallback=0)
 
+""" Remote desktop """
+RDP          = conf.getboolean("RDP", "RDP", fallback=False)
+RDP_PORT     = conf.getint("RDP", "PORT", fallback=3389)
+# Port of the relay on this machine, if the users see another one (Docker, NAT)
+RDP_LISTENING_PORT = conf.getint("RDP", "LISTENING_PORT", fallback=RDP_PORT)
+# Written by the relay when it starts, readable by the user passhport only
+RDP_SECRET_FILE = "/run/passhport-rdp/secret"
+RDP_HOSTNAME = conf.get("RDP", "HOSTNAME", fallback="").strip()
+
 """ SSH keys of the users """
 # Older than SSH_KEY_MAX_DAYS: shown on the dashboard (0: never).
 # SSH_KEY_REMINDER: tell the user when they connect, and the admins by mail
 SSH_KEY_MAX_DAYS = conf.getint("SSHKEYS", "SSH_KEY_MAX_DAYS", fallback=730)
 SSH_KEY_REMINDER = conf.getboolean("SSHKEYS", "SSH_KEY_REMINDER",
                                    fallback=False)
-# The users add and remove their own keys: ssh -t bastion add-key, rm-key
+# The users add and remove their own keys: ssh -t bastion passh-add-key, passh-rm-key
 SSH_KEY_SELF_SERVICE = conf.getboolean("SSHKEYS", "SSH_KEY_SELF_SERVICE",
                                        fallback=False)
 
@@ -132,7 +143,7 @@ TARGET_KEY_DIR = conf.get("TARGETKEYS", "TARGET_KEY_DIR",
 """ API access """
 # none: no authentication (default, the API must stay on localhost)
 # token: requests from outside TRUSTED_NETWORKS need an API token given by
-#        "ssh passhport@bastion api-token" (superadmins only)
+#        "ssh passhport@bastion passh-api-token" (superadmins only)
 API_AUTH              = conf.get("API", "AUTH", fallback='none').strip().lower()
 # Clients allowed without token (the passhport script, passhweb on the bastion)
 API_TRUSTED_NETWORKS  = [n.strip() for n in conf.get("API", "TRUSTED_NETWORKS",

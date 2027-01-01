@@ -29,7 +29,7 @@ except ImportError: # Windows: tests only
 import config
 from app import app, db
 from app.models import Target_Log
-from app.models_mod.logentry import Logentry
+from app.models_mod.logentry import connection_dates
 from app.models_mod.target import Target
 from app.models_mod.targetkey import Setting, Targetkey
 from .. import utilities as utils
@@ -126,7 +126,12 @@ def summary():
     rows = ssh_targets(Target.os_name, func.count(Target.id)).filter(
         *CONDITIONS["system"]).group_by(Target.os_name).all()
     return {"total": total, "others": Target.query.count() - total,
-            "down": counts["down"], "unknown": counts["unknown"],
+            "down": counts["down"],
+            # Windows servers: seen by the relay, not by the check
+            "desktops_down": Target.query.filter(
+                Target.targettype == "rdp",
+                Target.down_since != None).count(),
+            "unknown": counts["unknown"],
             "unread": counts["unread"],
             "systems": [{"name": name, "count": count} for name, count in
                         sorted(rows, key=lambda r: (-r[1], r[0]))],
@@ -135,10 +140,7 @@ def summary():
 
 def last_connections():
     """{id of the target: date}"""
-    return dict(db.session.query(Target_Log.target_id,
-                                 func.max(Logentry.connectiondate))
-                .join(Logentry, Logentry.id == Target_Log.logentry_id)
-                .group_by(Target_Log.target_id).all())
+    return connection_dates(Target_Log, Target_Log.target_id)
 
 
 @app.route("/internal/targets/state/<state>")
@@ -185,7 +187,8 @@ def api_targets_deletedown():
         t = Target.query.filter_by(name=name).first()
         if t is None: # deleted by somebody else
             continue
-        if not t.down_since or last.get(t.id, "") >= start or \
+        if t.is_rdp() or not t.down_since or \
+           last.get(t.id, "") >= start or \
            utils.delete_with_links(t) is not True:
             result["kept"].append(name)
             continue

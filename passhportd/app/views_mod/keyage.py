@@ -92,7 +92,7 @@ def mail_admins():
            " old, please change them:\n\n" + "\n".join(lines) + \
            "\n\nThe users see a reminder when they connect. To stop these " + \
            "mails: SSH_KEY_REMINDER = False in passhportd.ini.\n"
-    in_background(utils.notif, text.encode("ascii", "replace").decode(),
+    in_background(utils.notif, text,
                   "[PaSSHport] SSH keys to change: " + str(len(lines)))
 
 

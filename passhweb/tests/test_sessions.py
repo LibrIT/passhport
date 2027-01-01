@@ -1,6 +1,7 @@
 # -*-coding:Utf-8 -*-
 """Pages of the sessions: superadmins only"""
 import json
+import time
 
 import pytest
 
@@ -84,7 +85,7 @@ def test_replay(client, calls):
     assert client.get("/sessions/8").headers["Location"] == "/sessions"
     r = client.get("/sessions/7/output")
     assert r.data == b"content" and r.headers["Cache-Control"] == "no-store"
-    assert calls[-1] == "session/file/7/output?by=admin&part="
+    assert calls[-1] == "session/file/7/output?by=admin&part=0"
     assert client.get("/sessions/8/timing").status_code == 404
     assert client.get("/sessions/7/other").status_code == 404
 
@@ -186,3 +187,105 @@ def test_parts(client, calls, monkeypatch):
     assert "part 3 of 3" in client.get("/sessions/7?part=99").data.decode()
     client.get("/sessions/7/output?part=1")
     assert calls[-1] == "session/file/7/output?by=admin&part=1"
+
+
+@pytest.fixture
+def own(calls, monkeypatch):
+    """The users can read their own sessions: 7 and 9 are the ones of bob"""
+    monkeypatch.setattr(config, "OWN_SESSIONS", True)
+    monkeypatch.setitem(SESSION, "user", "bob")
+    return calls
+
+
+def strong(client, user):
+    login(client, user)
+    with client.session_transaction() as s:
+        s["strong"] = user
+
+
+FILES = ("/sessions/7/output", "/sessions/7/timing", "/sessions/7/video")
+
+
+def test_own_sessions(client, own):
+    strong(client, "bob")
+    text = client.get("/sessions?user=alice").data.decode()
+    assert "owner=bob" in own[0] and "My sessions" in text
+    assert 'href="/sessions/7"' in text and 'name="user"' not in text
+    assert ">Disconnect<" not in text
+    own.clear()
+    text = client.get("/sessions/7?place=5").data.decode()
+    assert own == ["session/show/7?place=5&owner=bob"]
+    assert 'data-session="7"' in text and "/list/usergroup" not in text
+    assert client.get("/sessions/7/output").data == b"content"
+    assert own[-1] == "session/file/7/output?by=bob&part=0"
+    text = client.get("/edit/user/bob").data.decode()
+    assert 'href="/sessions/7"' in text and 'href="/sessions"' in text
+    assert 'href="/sessions/' not in client.get(
+        "/edit/user/alice").data.decode()
+
+
+def test_the_password_is_not_enough_for_own_sessions(client, own):
+    login(client, "bob")
+    assert client.get("/sessions").status_code == 200 # no content
+    own.clear()
+    r = client.get("/sessions/7?place=5")
+    assert "/login/code" in r.headers["Location"]
+    assert "place%3D5" in r.headers["Location"]
+    for path in FILES:
+        assert client.get(path).status_code == 401
+    assert client.post("/ajax/sessions/search",
+                       data={"target": "x"}).status_code == 401
+    # The second factor of somebody else
+    with client.session_transaction() as s:
+        s["strong"] = "alice"
+    assert client.get("/sessions/7/output").status_code == 401
+    assert own == []
+
+
+def test_never_the_session_of_somebody_else(client, own, monkeypatch):
+    """Even with a passhportd which doesn't know the owner"""
+    strong(client, "alice")
+    videos = []
+    monkeypatch.setattr(rf, "video", lambda *a: videos.append(a))
+    assert "/sessions/7" not in client.get("/sessions").data.decode()
+    for path in ("/sessions/7", "/sessions/7?place=3", "/sessions/8"):
+        assert client.get(path).headers["Location"] == "/sessions"
+    for path in FILES:
+        assert client.get(path).status_code == 403
+    found = json.dumps({"found": [{"user": "bob", "line": "x"}]})
+    sent = []
+    monkeypatch.setattr(rf, "post", lambda path, data, **k:
+                        sent.append(data) or found)
+    r = client.post("/ajax/sessions/search", data={
+        "target": "x", "text": "y", "owner": "bob"})
+    assert r.status_code == 403 and sent[0]["owner"] == "alice"
+    assert videos == [] and not [c for c in own if "/file/" in c]
+    strong(client, "bob")
+    assert client.post("/ajax/sessions/search", data={
+        "target": "x", "text": "y"}).status_code == 200
+
+
+def test_superadmins_still_read_everything(client, own):
+    login(client, "admin")
+    text = client.get("/sessions").data.decode()
+    assert "owner" not in own[0] and 'name="user"' in text
+    assert client.get("/sessions/7/output").status_code == 200
+
+
+def test_the_page_of_the_code_says_why(client, own):
+    login(client, "bob")
+    client.get("/sessions/7")
+    assert "still logged in" in client.get("/login/code").data.decode()
+    client.get("/logout")
+    with client.session_transaction() as s:
+        s["pending"] = {"name": "bob", "at": int(time.time())}
+    assert "still logged in" not in client.get("/login/code").data.decode()
+
+
+def test_menu_of_an_error_page(client, own):
+    """The menu of the superadmins was shown to everybody"""
+    login(client, "bob")
+    r = client.get("/nothing-here")
+    assert r.status_code == 404
+    page = r.data.decode()
+    assert "My sessions" in page and "Usergroups" not in page

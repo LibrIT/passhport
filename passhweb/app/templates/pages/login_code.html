@@ -3,6 +3,7 @@
 {% set label = "Code from your phone" if totp else "Code from your admin" if web else "Code it gives you" %}
 {% block title %}{{ "Touch your security key" if question else label if totp or web else "Run this in your terminal" }}{% endblock %}
 {% block step %}
+{% if again %}<p>You are still logged in. This page also needs your second factor.</p>{% endif %}
 {% if question %}
 <form id="webkey" method="post" action="{{ url_for('login_key', next=next) }}" data-question="{{ question }}" data-auto="1">
     {{ form.hidden_tag() }}

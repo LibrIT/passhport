@@ -1,9 +1,12 @@
 # -*-coding:Utf-8 -*-
 
+import ipaddress
 import config
 import os
 import stat
 import smtplib
+from email.message import EmailMessage
+from email.utils import formatdate
 import tempfile
 import threading
 import unicodedata
@@ -122,6 +125,18 @@ def miss_mandatory(mandatory, form):
             return True
     return False
 
+
+def address(text):
+    """The IP address in this text, None without a valid one"""
+    try:
+        return str(ipaddress.ip_address((text or "").strip()))[:45]
+    except ValueError:
+        return None
+
+
+# The commands of the bastion start with it (ssh passhport@bastion passh-login):
+# no target can, "ssh passhport@bastion <name>" would be ambiguous
+COMMANDS = "passh-"
 
 # Characters that would break the authorized_keys line (command="... name")
 # or the API URLs (/user/show/<name>)
@@ -242,7 +257,7 @@ def authorized_keys_prefix(name):
 GRACE_KEY = "grace-key"
 
 
-# Key added by the user (add-key), never used yet: "new-key <hash>". The first
+# Key added by the user (passh-add-key), never used yet: "new-key <hash>". The first
 # login with it gives it a usual line, see views_mod/user/selfkey.py
 NEW_KEY = "new-key"
 
@@ -531,11 +546,16 @@ def send_email(msg, subject, recipient):
     """Simply send the email to recipient"""
     if not config.NOTIF_LOG_TYPE == "email":
         return False
-    server = smtplib.SMTP(config.NOTIF_SMTP)
-    from_mail = config.NOTIF_FROM
+    mail = EmailMessage()
+    # A name with a line break would add a header
+    mail["Subject"] = " ".join(subject.split())
+    mail["From"], mail["To"] = config.NOTIF_FROM, recipient.strip()
+    mail["Date"] = formatdate(localtime=True)
+    mail.set_content(msg)
+    # The website waits for it
+    with smtplib.SMTP(config.NOTIF_SMTP, timeout=10) as server:
+        server.send_message(mail)
     app.logger.info("Notification sent to: " + recipient)
-    server.sendmail(from_mail, recipient, "Subject: " + subject + "\n\n" +msg)
-    server.quit()
 
 
 def request_author():
@@ -556,8 +576,9 @@ def notif(msg,subject="PaSSHport Notification", request=None, emergency="log"):
                             author =  "\nModification made by " + \
                                                  request_author() + "."
                         send_email(msg + author, subject, recipient)
-                    except:
-                        app.logger.error("Error sending email. Check config.")
+                    except Exception as e:
+                        app.logger.error("Error sending email to " +
+                                         recipient + ": " + str(e))
 
 
 # Deletion

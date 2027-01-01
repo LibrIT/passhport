@@ -1,6 +1,6 @@
 # -*-coding:Utf-8 -*-
 """Login of passhweb ([Modules] WEB_MFA in passhweb.ini): the second factor
-is the TOTP code of the user, or a code given by "ssh bastion web-login"
+is the TOTP code of the user, or a code given by "ssh bastion passh-login"
 once sshd and the MFA of the user accepted the connection. A user without
 SSH key (web account) enrolls their phone or their key in passhweb, at the first login,
 with a code given by an admin (/mfa/web/invite). The wrong
@@ -192,7 +192,7 @@ def invite(u):
        keys too"""
     if not u.is_web_account() and not u.is_local():
         return utils.response("ERROR: " + u.name + " has an SSH key: " +
-                              "ssh -t passhport@bastion web-login", 403)
+                              "ssh -t passhport@bastion passh-login", 403)
     hours = config.TOTP_ENROLL_HOURS
     if hours <= 0:
         hours = INVITE_HOURS
@@ -261,7 +261,7 @@ def mfa_web_enroll_confirm():
 
 @app.route("/internal/mfa/web/verify", methods=["POST"])
 def mfa_web_verify():
-    """Code typed in passhweb, after the password: TOTP or web-login code"""
+    """Code typed in passhweb, after the password: TOTP or passh-login code"""
     u, error = mfa.post_user()
     if error:
         return error

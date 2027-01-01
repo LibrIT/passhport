@@ -21,9 +21,9 @@
 {% block body %}
 <section class="content">
 <div class="object full">
-    <header class="who"><h1>Sessions</h1></header>
+    <header class="who"><h1>{{ 'Sessions' if superadmin else 'My sessions' }}</h1></header>
     <form class="filters" method="get" action="/sessions" id="filters">
-        <input class="form-control" type="search" name="user" value="{{ filters.user }}" placeholder="User" aria-label="User">
+        {% if superadmin %}<input class="form-control" type="search" name="user" value="{{ filters.user }}" placeholder="User" aria-label="User">{% endif %}
         <input class="form-control" type="search" name="target" value="{{ filters.target }}" placeholder="Target" aria-label="Target">
         <label>From <input class="form-control" type="date" name="from" value="{{ filters.from }}"></label>
         <label>to <input class="form-control" type="date" name="to" value="{{ filters.to }}"></label>
@@ -33,11 +33,11 @@
         <span class="acts"><button class="act main" type="submit">Search</button>
         {% if filters.values() | select | list %}<a class="act" href="/sessions">All</a>{% endif %}</span>
     </form>
-    <div id="found" hidden>
+    <div id="found" hidden{% if superadmin %} data-people="1"{% endif %}>
         <p class="acts progressline"><span id="progress" role="status"></span> <button type="button" class="act small" id="next"></button> <button type="button" class="act small" id="closesearch">Back to the list</button></p>
         <div class="panel alone">
             <table class="list">
-                <thead><tr><th>Start</th><th>User</th><th>Text</th><th></th></tr></thead>
+                <thead><tr><th>Start</th>{% if superadmin %}<th>User</th>{% endif %}<th>Text</th><th></th></tr></thead>
                 <tbody></tbody>
             </table>
         </div>
@@ -49,26 +49,28 @@
     <div class="panel alone">
         {% if data.sessions or databases %}
         <table class="list" id="sessions">
-            <thead><tr><th>User</th><th>Target</th><th>Start</th><th class="wide">Duration</th><th></th></tr></thead>
+            <thead><tr>{% if superadmin %}<th>User</th>{% endif %}<th>Target</th><th>Start</th><th class="wide">Address</th><th class="wide">Duration</th><th></th></tr></thead>
             <tbody>
             {% for d in databases %}
                 <tr>
                     <td>{{ d.Email }}</td>
                     <td>{{ d.Target }} (database)</td>
                     <td><span class="dot ok"></span>Connected</td>
+                    <td class="wide"></td>
                     <td class="wide">{{ d.Date }}</td>
                     <td class="do">{{ disconnect(d.Email, d.Target, "/ajax/user/database/access/close/" + (d.Target | urlencode) + "/" + (d.Email | urlencode)) }}</td>
                 </tr>
             {% endfor %}
             {% for s in data.sessions %}
                 <tr>
-                    <td>{% if s.user_exists %}<a href="/edit/user/{{ s.user | urlencode }}">{{ s.user }}</a>{% else %}{{ s.user }}{% endif %}</td>
+                    {% if superadmin %}<td>{% if s.user_exists %}<a href="/edit/user/{{ s.user | urlencode }}">{{ s.user }}</a>{% else %}{{ s.user }}{% endif %}</td>{% endif %}
                     <td>{% if s.target_exists %}<a href="/edit/target/{{ s.target | urlencode }}">{{ s.target }}</a>{% else %}{{ s.target }}{% endif %}
                         {% if s.files %}<details class="copied"><summary>{{ s.files_count }} file{{ "s" if s.files_count > 1 }} copied</summary>
                         {% for f in s.files %}<div>{{ f.date | logdate }} {{ f.way }}: {{ f.path }}{% if f.size is not none %} ({{ f.size | filesizeformat }}){% endif %}</div>{% endfor %}{% if s.files_count > s.files | length %}... the others are in the log of passhportd.{% endif %}</details>{% endif %}</td>
                     <td class="line">{{ s.start | logdate }}</td>
+                    <td class="line wide">{{ s.address }}{% if s.new_address %} <span class="soft">(new)</span>{% endif %}</td>
                     <td class="line wide">{% if s.open %}<span class="dot ok"></span>Connected, {% endif %}{{ s | sessionlength }}</td>
-                    <td class="do">{% if s.pid %}{{ disconnect(s.user, s.target, "/ajax/connection/ssh/disconnect/" ~ s.pid) }} {% endif %}{% if s.replay %}<a class="act small" href="/sessions/{{ s.id }}"><i class="fa fa-play"></i> Replay</a>{% endif %}</td>
+                    <td class="do">{% if s.pid and superadmin %}{{ disconnect(s.user, s.target, "/ajax/connection/ssh/disconnect/" ~ s.pid) }} {% endif %}{% if s.replay or s.video %}<a class="act small" href="/sessions/{{ s.id }}"><i class="fa fa-play"></i> Replay</a>{% endif %}</td>
                 </tr>
             {% endfor %}
             </tbody>

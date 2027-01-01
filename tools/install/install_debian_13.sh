@@ -1,4 +1,4 @@
-#!/bin/bash -e
+#!/bin/bash
 # This program is free software: you can redistribute it and/or modify
 # it under the terms of the GNU General Public License as published by
 # the Free Software Foundation, either version 3 of the License, or
@@ -12,6 +12,8 @@
 # You should have received a copy of the GNU General Public License
 # along with this program.  If not, see <https://www.gnu.org/licenses/>.
 
+# Here and not in the first line: it is not read by "bash <(curl ...)"
+set -e
 
 # Should we run as interactive mode ? (-s non interactive mode)
 INTERACTIVE=1
@@ -51,11 +53,30 @@ purge()
   apt purge -f python3-pip python3-venv git openssl libpython3-dev postgresql apache2 libapache2-mod-wsgi-py3 libpq-dev
   echo
 
+  echo -e "${BLUE}Remove services${NC}"
+  for SERVICE in passhport-rdp passhport-webssh
+  do
+    systemctl disable --now ${SERVICE} 2>/dev/null || true
+    rm -f /etc/systemd/system/${SERVICE}.service
+  done
+  systemctl daemon-reload || true
+
+  # The key of the bastion, added to root for the target root@localhost
+  for KEY in /home/passhport/.ssh/id_*.pub
+  do
+    if [ -f "${KEY}" ] && [ -f /root/.ssh/authorized_keys ]
+    then
+      sed -i "\#$(cut -d' ' -f2 "${KEY}")#d" /root/.ssh/authorized_keys
+    fi
+  done
+
   echo -e "${BLUE}Remove directories${NC}"
-  rm -rf /etc/passhport/ /var/log/passhport/ /home/passhport /etc/bash_completion.d/passhport-admin /usr/local/bin/passhport-admin /var:lib/passhport
+  rm -rf /etc/passhport/ /var/log/passhport/ /home/passhport /etc/bash_completion.d/passhport-admin /usr/local/bin/passhport-admin /var/lib/passhport /opt/passhport-rdp
+  # /var/backups/passhport is kept: it may be the only copy
 
   echo -e "${BLUE}Remove user${NC}"
-  userdel  passhport
+  # -f: the shared connections of ssh may still be open
+  userdel -f passhport || true
 }
 
 install_packages()
@@ -76,7 +97,7 @@ create_passhport_user()
 {
   # Passhport user creation
   echo -e "${BLUE}Create passhport user...${NC}"
-  /usr/sbin/useradd --home-dir /home/passhport --shell /bin/bash --create-home passhport
+  id passhport >/dev/null 2>&1 || /usr/sbin/useradd --home-dir /home/passhport --shell /bin/bash --create-home passhport
   #in case the user exists but the homedir didn't... (happens if the purge is launched from a passhport ssh session)
   [ ! -e "/home/passhport/" ] && mkdir -p /home/passhport && chown passhport:passhport /home/passhport
   # Needed for Apache WSGI
@@ -112,6 +133,9 @@ bootstrap_config()
   cp /home/passhport/passhport/passhport/passhport.ini /etc/passhport/.
   cp /home/passhport/passhport/passhport-admin/passhport-admin.ini /etc/passhport/.
   cp /home/passhport/passhport/passhportd/passhportd.ini /etc/passhport/.
+  # It can hold passwords (database, LDAP)
+  chown root:passhport /etc/passhport/passhportd.ini
+  chmod 640 /etc/passhport/passhportd.ini
   #sed -i -e 's#SQLALCHEMY_DATABASE_DIR\s*=.*#SQLALCHEMY_DATABASE_DIR        = /var/lib/passhport/#' /etc/passhport/passhportd.ini
   #sed -i -e 's#LISTENING_IP\s*=.*#LISTENING_IP = 0.0.0.0#' /etc/passhport/passhportd.ini
   #sed -i -e 's#SQLALCHEMY_MIGRATE_REPO\s*=.*#SQLALCHEMY_MIGRATE_REPO        = /var/lib/passhport/db_repository#' /etc/passhport/passhportd.ini
@@ -162,19 +186,8 @@ generate_ssl_certs()
 {
   # SSL Certificates time!
   echo -e "${BLUE}Creating some http certificates for the passhportd service${NC}"
-  ${PASSHPORTDO} "mkdir -p /home/passhport/certs"
-  ${PASSHPORTDO} "chmod 700 /home/passhport/certs"
-  ${PASSHPORTDO} "openssl genrsa -out "/home/passhport/certs/key.pem" 4096"
-  sed -i -e "s#^\(DNS.*\s*=\s*\)TO_CHANGE#\1`hostname -f`#g" /home/passhport/passhport/tools/confs/openssl-for-passhportd.cnf
-  openssl req -new -key "/home/passhport/certs/key.pem" \
-    -config "/home/passhport/passhport/tools/confs/openssl-for-passhportd.cnf" \
-    -out "/home/passhport/certs/cert.pem" \
-    -subj "/C=FR/ST=Ile De France/L=Ivry sur Seine/O=LibrIT/OU=DSI/CN=passhport.librit.fr" \
-    -x509 \
-    -days 365 \
-    -sha256 \
-    -extensions v3_req
-    echo
+  bash /home/passhport/passhport/tools/bin/passhport-certificate.sh new
+  echo
 }
 
 configure_database()
@@ -185,9 +198,6 @@ configure_database()
     ${POSTGRESDO} "createuser -D -S -R passhport && createdb -O passhport 'passhport'" && \
     ${POSTGRESDO} "psql -q -U postgres -d passhport -c \"alter user passhport with password '${POSTGRESPASS}';\"" || \
     { echo -e "${RED}PostgreSQL doesn't answer, the installation is stopped.${NC}"; exit 1; }
-    # The password is in this file
-    chown root:passhport /etc/passhport/passhportd.ini
-    chmod 640 /etc/passhport/passhportd.ini
     sed -i -e "s#^SQLALCHEMY_DATABASE_URI\s*=.*#SQLALCHEMY_DATABASE_URI        = postgresql://passhport:${POSTGRESPASS}@localhost/passhport#" /etc/passhport/passhportd.ini
   fi
   ${PASSHPORTDO} "cd /home/passhport/passhport/passhportd && /home/passhport/passhport-run-env/bin/python /home/passhport/passhport/passhportd/db_create.py"
@@ -335,7 +345,9 @@ initial_configuration()
 {
   echo -e "${BLUE}Adding root@localhost target…${NC}"
   [ ! -d "/root/.ssh" ] && mkdir -p "/root/.ssh" && chmod 700 "/root/.ssh"
-  cat "/home/passhport/.ssh/id_ed25519.pub" >> "/root/.ssh/authorized_keys"
+  # Only from this machine
+  echo "from=\"127.0.0.1,::1\" $(cat /home/passhport/.ssh/id_ed25519.pub)" >> "/root/.ssh/authorized_keys"
+  chmod 600 "/root/.ssh/authorized_keys"
   ${PASSHPORTDO} 'passhport-admin target create root@localhost 127.0.0.1 --comment="Localhost target added during the PaSSHport installation process."'
   echo -e "${BLUE}PaSSHport should be installed on your system.${NC}"
   echo 'We test it with this command: curl -s --insecure https://localhost:5000'

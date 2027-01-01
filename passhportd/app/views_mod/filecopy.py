@@ -1,6 +1,9 @@
 # -*-coding:Utf-8 -*-
 """Files copied with passhweb: written in the log before the copy, which is
 refused if it can't be"""
+import os
+import select
+import threading
 from datetime import datetime
 
 from flask import request
@@ -16,6 +19,68 @@ from . import utilities as utils
 MAX_SHOWN = 200 # files of a session in passhweb
 WAYS = ("download", "upload")
 LOG_DATE = "%Y%m%dT%H%M%S"
+
+# The SSH logins use the same few threads: some are always left for them
+PLACES = 2
+SILENCE = 60 # seconds without anything from the target
+BUSY = "ERROR: other downloads are running, try again in a moment"
+busy, lock = [], threading.Lock()
+
+
+def take_place(user=""):
+    """False if there are too many downloads, or already one of this user"""
+    with lock:
+        if len(busy) >= PLACES or user and user in busy:
+            return False
+        busy.append(user)
+    return True
+
+
+def leave_place(user=""):
+    with lock:
+        busy.remove(user)
+
+
+def pieces(process):
+    """What the target sends. An error stops the download of the browser: a
+       part of the file must not look like the file"""
+    out = process.stdout.fileno()
+    while select.select([out], [], [], SILENCE)[0]:
+        piece = os.read(out, 65536)
+        if not piece:
+            if process.wait(SILENCE):
+                raise OSError("download: the file can't be read")
+            return
+        yield piece
+    raise OSError("download: no answer of the target")
+
+
+class Download:
+    """Body of the answer. It leaves its place at the end, or as soon as the
+       browser is gone. OSError if there is nothing to read"""
+    def __init__(self, process, user):
+        self.process, self.user, self.open = process, user, True
+        self.pieces = pieces(process)
+        try:
+            self.first = next(self.pieces, b"")
+        except OSError:
+            self.close()
+            raise
+
+    def __iter__(self):
+        try:
+            yield self.first
+            yield from self.pieces
+        finally:
+            self.close()
+
+    def close(self):
+        if self.open:
+            self.open = False
+            leave_place(self.user)
+            self.process.kill()
+            self.process.stdout.close()
+            self.process.wait()
 
 
 def add(entry_id, way, path, size):
@@ -101,7 +166,8 @@ def download_session(t, path):
     unusual = alert.check(u, t, date, ip) # before this line is in the log
     entry = Logentry(pid=0, connectiondate=date, endsessiondate=date,
                      connectioncmd="download",
-                     logfilepath="", logfilename="")
+                     logfilepath="", logfilename="",
+                     address=utils.address(ip))
     db.session.add(entry)
     u.addlogentry(entry)
     t.addlogentry(entry)

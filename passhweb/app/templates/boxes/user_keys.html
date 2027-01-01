@@ -59,14 +59,19 @@
 </div>
 {% if ldap or not keys %}
 <div class="row2">
-    <div><h2>Password</h2></div>
+    <div><h2>{{ "Login" if sso else "Password" }}</h2></div>
     <div>
         {% if superadmin %}
         {% if ldap %}
-        <label class="switch">{{ form.local() }}<span>Local account <span class="soft">{% if not elt.local %}for somebody who is not in the LDAP{% elif elt.password_set %}password chosen on {{ elt.password_set[:10] }}{% else %}password not chosen yet{% endif %}</span></span></label>
+        <label class="switch">{{ form.local() }}<span>Local account <span class="soft">{% if not elt.local %}for somebody who is not in the {{ "SSO" if sso else "LDAP" }}{% elif elt.password_set %}password chosen on {{ elt.password_set[:10] }}{% else %}password not chosen yet{% endif %}</span></span></label>
+        {% endif %}
+        {% if sso and not elt.local %}
+        <label class="switch">{{ form.no_sso() }}<span>Log in without the SSO <span class="soft">with the password of the LDAP, on /nosso</span></span></label>
+        {% if elt.sso %}<p class="soft mt-2">Linked to their account of the SSO. <button type="button" class="act small" id="ssounlink">Unlink</button></p>{% endif %}
         {% endif %}
         {% if elt.local or not keys %}<button id="mfainvite" type="button" class="act small mt-2">Give a new code</button>{% endif %}
         {% elif elt.local %}<a class="act small" href="/password">Change my password</a>
+        {% elif sso and not elt.no_sso %}<p>You log in with the SSO.</p>
         {% else %}<p>The one of your LDAP account.</p>{% endif %}
     </div>
 </div>

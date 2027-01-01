@@ -209,3 +209,8 @@ def listkeys(obj):
     """Ask the user whose keys are listed"""
     name = input("Name of the user: ")
     return req.listkeys(obj, {"<name>": name})
+
+
+def forgetcertificate(obj):
+    """Ask the name, then send the request"""
+    req.forgetcertificate(obj, {"<name>": input("Name: ")})

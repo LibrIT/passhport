@@ -51,9 +51,14 @@ def admin(client, monkeypatch, capsys):
             monkeypatch.setattr(sys.modules["manager." + name], "input",
                                 lambda *_: next(answers))
         monkeypatch.setattr(sys, "argv", ["passhport-admin"] + argv)
-        runpy.run_path(str(ADMIN / "passhport-admin"), run_name="__main__")
+        with pytest.raises(SystemExit) as end:
+            runpy.run_path(str(ADMIN / "passhport-admin"),
+                           run_name="__main__")
         assert list(answers) == [], "questions not asked"
-        return capsys.readouterr().out
+        out = capsys.readouterr().out
+        if "ERROR: " in out or "OK: " in out: # for the scripts
+            assert end.value.code == int("ERROR: " in out), out
+        return out
     run.used = used
     yield run
     for name in [m for m in sys.modules if m.split(".")[0] == "manager"]:
@@ -138,6 +143,18 @@ def test_every_command(admin, key, monkeypatch):
             web.changepwd) == ("www", 22, "h", "root", True, False)
     assert "session" not in admin("target edit db --sessiondur=7")
     assert "Session duration: 7h" in admin("target show db")
+    monkeypatch.setattr(sys.modules["manager.target"], "ask_password",
+                        lambda: "secret")
+    admin("target create win win.lan --type=rdp --login=svc --password")
+    win = Target.query.filter_by(name="win").one()
+    assert win.read_secret() == "secret"
+    assert "Password: set" in admin("target show win")
+    win.hostkey = "aa"
+    db.session.commit()
+    assert "remembers" in admin("target forgetcertificate win")
+    db.session.expire_all()
+    assert win.hostkey is None
+    assert "deleted" in admin("target delete win", "-f")
     codes = iter((0, 255))
     monkeypatch.setattr(v1, "try_connection", lambda t: (next(codes), "ssh x"))
     assert admin("target checkaccess H") == "OK:   h\twww\n"

@@ -14,7 +14,7 @@ $(document).ready(function () {
                {key: $(this).attr('data-key')},
                function(answer) { show(answer, true); })
          .fail(function(XMLHttpRequest) {
-            show(XMLHttpRequest.responseText, false);
+            show(XMLHttpRequest.responseText || "PaSSHport doesn\'t answer", false);
          });
     });
 
@@ -24,7 +24,7 @@ $(document).ready(function () {
                function() { window.location.reload(); })
          .fail(function(XMLHttpRequest) {
             bootbox.alert({message: $('<div>').text(
-                                        XMLHttpRequest.responseText).html(),
+                                        XMLHttpRequest.responseText || "PaSSHport doesn\'t answer").html(),
                            className: "modal modal-danger fade in"});
          });
     });

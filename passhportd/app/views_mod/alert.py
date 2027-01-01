@@ -73,7 +73,5 @@ def send(alert):
     text = "\n".join(lines) + "\n\nNot expected? Disconnect this user in " + \
            "passhweb (live sessions), and replace their SSH key.\n\n" + \
            "To stop these mails: ALERTS = False in passhportd.ini.\n"
-    # send_email() only takes ASCII
-    in_background(utils.notif, text.encode("ascii", "replace").decode(),
-                  ("[PaSSHport] " + subject).encode("ascii",
-                                                    "replace").decode())
+    in_background(utils.notif, text,
+                  "[PaSSHport] " + subject)

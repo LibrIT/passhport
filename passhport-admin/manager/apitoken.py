@@ -3,7 +3,7 @@
 """API token for a passhportd protected by [API] AUTH = token.
 
 Order: PASSHPORT_ADMIN_TOKEN environment variable, cached token, then
-TOKEN_COMMAND (by default "ssh passhport@<bastion> api-token"): the bastion
+TOKEN_COMMAND (by default "ssh passhport@<bastion> passh-api-token"): the bastion
 recognizes the superadmin by its ssh key and prints a token. Its prompts
 (ssh passphrase...) and messages stay on the terminal; only the token is
 read. A token refused by passhportd is forgotten and asked again once.

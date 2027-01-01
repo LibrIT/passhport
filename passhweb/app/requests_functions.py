@@ -12,6 +12,11 @@ from urllib.parse import unquote
 from werkzeug.exceptions import abort
 
 
+# Seconds: to connect, and without any answer. passhportd may ask the LDAP or
+# the targets
+TIMEOUT = (10, 300)
+
+
 def safe_list(text):
     """Parse a passhportd answer (JSON or Python literal), never as code"""
     try:
@@ -48,7 +53,7 @@ def get(path, errors = False):
     url = address(path)
     app.logger.info("==> Connection to passhportd: " + url)
     try:
-        r = requests.get(url, verify=config.certificate_path)
+        r = requests.get(url, verify=config.certificate_path, timeout=TIMEOUT)
     except requests.RequestException as e:
         app.logger.error("ERROR connecting to PaSSHportd")
         app.logger.error(e)
@@ -72,7 +77,8 @@ def post(path, data, author = None, errors = False):
 
 
     try:
-        r = requests.post(url, data = data, verify=config.certificate_path)
+        r = requests.post(url, data = data, verify=config.certificate_path,
+                          timeout=TIMEOUT)
     except requests.exceptions.Timeout:
         app.logger.error("ERROR: Connection timed out." + \
                                             "Check your configuration.")
@@ -150,16 +156,17 @@ def user(name):
     return g.users[name]
 
 
-def access(username, target):
-    """True if this user can open an SSH session on this target now"""
-    return any(a["target"] == target and a["type"] == "ssh"
+def access(username, target, kind="ssh"):
+    """True if this user can open an SSH session (or rdp: a remote desktop) on
+       this target now"""
+    return any(a["target"] == target and a["type"] == kind
                for a in items("users", username, "access"))
 
 
 def stream(path):
     """GET of a file, not loaded in memory. None if it is refused"""
     try:
-        r = requests.get(address(path), stream=True,
+        r = requests.get(address(path), stream=True, timeout=TIMEOUT,
                          verify=config.certificate_path)
     except requests.RequestException as e:
         app.logger.error("ERROR connecting to PaSSHportd: " + str(e))
@@ -170,11 +177,27 @@ def stream(path):
     return r
 
 
+def video(number, reader, part):
+    """Video of a remote desktop, or the part (header Range) that the player
+       wants. None without answer"""
+    try:
+        return requests.get(address("session/video/" + str(number)),
+                            params={"by": reader}, stream=True,
+                            headers={"Range": part} if part else None,
+                            verify=config.certificate_path)
+    except requests.RequestException as e:
+        app.logger.error("ERROR connecting to PaSSHportd: " + str(e))
+        return None
+
+
 def proxypost(path, data):
     """Return a streaming object"""
-    url = address(path)
-    print("==> Connection to passhportd via stream: " + url)
-    return requests.post(url, data = data, stream = True, verify=config.certificate_path)
+    try:
+        return requests.post(address(path), data=data, stream=True,
+                             verify=config.certificate_path, timeout=TIMEOUT)
+    except requests.RequestException as e:
+        app.logger.error("ERROR connecting to PaSSHportd: " + str(e))
+        return None
 
 
 def check_list(api_resp, escaped=True):
@@ -253,6 +276,8 @@ def htmldbcloseaccess(targetname, data, ishidden=True):
 def user_state(u):
     """Can this user connect? ("ok", "wait" or "no", text)"""
     keys, mfa = u.get("ssh_keys"), u.get("mfa_state") or ""
+    if u.get("deactivated"):
+        return "no", "Deactivated, " + (u.get("deactivated_why") or "")
     if u.get("ended"):
         return "no", "Account ended " + (u["ends"] or "")[:10]
     if u.get("closed"):
@@ -287,10 +312,12 @@ def overview(element, username, people):
             own = {a["target"] for a in access}
             found["items"] = [t for t in found["items"] if t["name"] in own]
         reached = {a["target"] for a in access
-                   if a["type"] == "ssh"} if config.WEB_SSH else ()
+                   if a["type"] == "ssh" or a["type"] == "rdp" and config.RDP
+                   } if config.WEB_SSH else ()
         for t in found["items"]:
             t["connect"] = t["name"] in reached
-            t["files"] = t["connect"] and bool(config.WEB_FILES)
+            t["files"] = t["connect"] and t["type"] == "ssh" and \
+                bool(config.WEB_FILES)
     elif element in ("usergroup", "targetgroup"):
         mine = (user(username) or {}).get("manager_of", [])
         shown = shown + ("users", "targets", "groups", "managers", "down",
@@ -301,9 +328,12 @@ def overview(element, username, people):
         shown = shown + ("prints", "superadmin", "mfa_method", "targets",
                          "usergroups",
                          "targetgroups", "last", "open", "inactive", "ends",
+                         "deactivated", "in_directory",
                          "state", "why") if people else shown
         for u in found["items"]:
             u["state"], u["why"] = user_state(u)
+            u.setdefault("deactivated", None) # older passhportd
+            u.setdefault("in_directory", None)
             # Whose key is this? As ssh-keygen -l writes it
             u["prints"] = ["SHA256:" + k["id"].replace("-", "+").replace(
                            "_", "/") for k in u.get("ssh_keys", [])]
@@ -403,7 +433,7 @@ def get_accessible_database_datatable(user):
                        htmlaskbutton(data["target"], useraccess),
                        htmldbcloseaccess(data["target"], useraccess)]
                       for data in escape(items("users", user, "access"))
-                      if data["type"] != "ssh"])
+                      if data["type"] not in ("ssh", "rdp")])
 
 
 def get_password_datatable(targetname):

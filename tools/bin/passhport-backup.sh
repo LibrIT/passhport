@@ -27,6 +27,7 @@ INI="${CONF_DIR}/passhportd.ini"
 HOME_DIR="${PASSHPORT_HOME:-/home/passhport}"
 CODE="${PASSHPORT_DIR:-${HOME_DIR}/passhport}"
 VENV="${PASSHPORT_RUN_ENV:-${HOME_DIR}/passhport-run-env}"
+HELPER="$(cd "$(dirname "$0")" && pwd)/../updates_scripts/update_helper.py"
 OUTPUT=/var/backups/passhport
 
 usage() { sed -n '2,8p' "$0" | sed 's/^# \{0,1\}//'; exit "${1:-0}"; }
@@ -72,14 +73,18 @@ OTHER_FILES=( "$(ini_value HTACCESSFILE)" "$(ini_value LDAP_CA_FILE)"
               "${WEB_SECRET}" "$(ini_get "${WEB_INI}" SSL_CERTIFICAT)"
               "$(ini_get "${WEB_INI}" PRIVSSH)" "$(ini_get "${WEB_INI}" SSLCERT)"
               "$(ini_get "${WEB_INI}" SSLKEY)"
-              "$(ini_get "${CONF_DIR}/passhport.ini" SSL_CERTIFICAT)" )
+              "$(ini_get "${CONF_DIR}/passhport.ini" SSL_CERTIFICAT)"
+              "$(ini_value CERTIFICATE)" "$(ini_value KEY)" # [RDP]
+              "$(ini_get "${WEB_INI}" LOGO)" "$(ini_get "${WEB_INI}" CA_FILE)" )
 
 STAMP="$(date +%Y%m%d-%H%M%S)"
 DB_FILE=""
 STAGE="$(mktemp -d)"
 trap 'rm -rf "${STAGE}"' EXIT
-mkdir -p "${STAGE}/files" "${STAGE}/db" "${OUTPUT}"
-chmod 700 "${OUTPUT}"
+mkdir -p "${STAGE}/files" "${STAGE}/db"
+# Not the mode of a directory which was there, /tmp for example: the archive
+# itself is only for root
+[ -d "${OUTPUT}" ] || mkdir -p -m 700 "${OUTPUT}"
 
 # Files, kept with their absolute path, owner and mode
 SAVED=()
@@ -123,9 +128,10 @@ EOF
         ;;
     postgresql://*|postgresql+psycopg2://*|postgres://*)
         command -v pg_dump >/dev/null || die "pg_dump not found (apt install postgresql-client)"
-        pg_dump --format=custom --no-owner \
-                --dbname="$(echo "${DB_URI}" | sed 's#^postgresql+psycopg2://#postgresql://#')" \
-                --file="${STAGE}/db/passhport.dump"
+        # In a subshell: these variables are only for pg_dump
+        PG_ENV="$("${VENV}/bin/python3" "${HELPER}" pg-env "${INI}")"
+        ( eval "${PG_ENV}"; pg_dump --format=custom --no-owner \
+                                    --file="${STAGE}/db/passhport.dump" )
         DB_KIND=postgresql
         ;;
     *)
@@ -134,10 +140,10 @@ EOF
 esac
 
 # Database revision (Alembic), code version
-REVISION="$("${VENV}/bin/python3" - "${DB_URI}" <<'EOF' 2>/dev/null || true
-import sys
+REVISION="$(DB_URI="${DB_URI}" "${VENV}/bin/python3" - <<'EOF' 2>/dev/null || true
+import os
 from sqlalchemy import create_engine, inspect, text
-engine = create_engine(sys.argv[1])
+engine = create_engine(os.environ["DB_URI"])
 with engine.connect() as c:
     if "alembic_version" in inspect(c).get_table_names():
         print(",".join(r[0] for r in c.execute(text("select version_num from alembic_version"))))

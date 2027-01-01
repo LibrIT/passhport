@@ -122,6 +122,10 @@ def extgetaccess(ip, targetname, username):
         return utils.response("ERROR: no access to this target", 403)
     if u.closed():
         return utils.response("ERROR: " + u.closed(), 403)
+    if t.is_rdp():
+        # Through PaSSHport only: second factor, recording
+        return utils.response("ERROR: " + targetname +
+                              " is a remote desktop", 403)
 
     #Date to stop access:
     startdate = datetime.now()
